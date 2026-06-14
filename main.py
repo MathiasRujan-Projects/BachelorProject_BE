@@ -40,6 +40,7 @@ logger = logging.getLogger("app")
 app = FastAPI(title="F1 2025 Telemetry Bridge")
 TRACK_MODELS_DIR = _BACKEND_DIR / "track-models"
 TRACK_IMAGES_DIR = _BACKEND_DIR / "track-images"
+TRACK_MAP_CONFIGS_DIR = _BACKEND_DIR / "track-map-configs"
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -259,10 +260,102 @@ async def api_db_test_delete() -> dict[str, Any]:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+def _slugify_track_name(name: str) -> str:
+    return name.lower().replace(" ", "_").replace("(", "").replace(")", "")
+
+
+def _track_map_config_path(track_slug: str) -> Path:
+    return TRACK_MAP_CONFIGS_DIR / f"{track_slug}.json"
+
+
+def _resolve_track_image_path(track_slug: str, image_file: str | None = None) -> Path | None:
+    if image_file:
+        candidate = TRACK_IMAGES_DIR / image_file
+        if candidate.is_file():
+            return candidate
+
+    slug = track_slug.lower()
+    title = slug.replace("_", " ").title().replace(" ", "")
+    candidates = [
+        TRACK_IMAGES_DIR / f"{image_file}" if image_file else None,
+        TRACK_IMAGES_DIR / f"{slug}.webp",
+        TRACK_IMAGES_DIR / f"{slug}.png",
+        TRACK_IMAGES_DIR / f"{slug.title()}.webp",
+        TRACK_IMAGES_DIR / f"{slug.title()}.png",
+        TRACK_IMAGES_DIR / f"{title}.webp",
+        TRACK_IMAGES_DIR / f"{title}.png",
+    ]
+    for candidate in candidates:
+        if candidate and candidate.is_file():
+            return candidate
+    return None
+
+
 @app.get("/assets/track/imola")
 async def get_imola_track_asset() -> FileResponse:
     track_image = TRACK_IMAGES_DIR / "Imola layout.png"
     return FileResponse(track_image)
+
+
+@app.get("/track-image/{track_slug}")
+async def get_track_image(track_slug: str) -> FileResponse:
+    slug = _slugify_track_name(track_slug)
+    config_path = _track_map_config_path(slug)
+    image_file: str | None = None
+    if config_path.is_file():
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        image_file = str(config.get("image_file") or "").strip() or None
+
+    image_path = _resolve_track_image_path(slug, image_file)
+    if image_path is None:
+        raise HTTPException(status_code=404, detail="Track image not found")
+    return FileResponse(image_path)
+
+
+@app.get("/track-map-configs")
+async def list_track_map_configs() -> dict[str, Any]:
+    TRACK_MAP_CONFIGS_DIR.mkdir(parents=True, exist_ok=True)
+    tracks: list[dict[str, Any]] = []
+    for path in sorted(TRACK_MAP_CONFIGS_DIR.glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        slug = str(data.get("track_slug") or path.stem)
+        tracks.append(
+            {
+                "track_slug": slug,
+                "track_name": str(data.get("track_name") or slug),
+                "demo_lap_time_ms": int(data.get("demo_lap_time_ms") or 90000),
+                "calibrated": bool(data.get("calibrated")),
+            }
+        )
+    return {"tracks": tracks}
+
+
+@app.get("/track-map-config/{track_slug}")
+async def get_track_map_config(track_slug: str) -> dict[str, Any]:
+    slug = _slugify_track_name(track_slug)
+    path = _track_map_config_path(slug)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Track map config not found")
+    config = json.loads(path.read_text(encoding="utf-8"))
+    image_path = _resolve_track_image_path(slug, str(config.get("image_file") or "").strip() or None)
+    if image_path is not None:
+        config["image_url"] = f"/track-image/{slug}"
+        config["image_file"] = image_path.name
+    return config
+
+
+@app.put("/track-map-config/{track_slug}")
+async def save_track_map_config(track_slug: str, body: dict[str, Any]) -> dict[str, Any]:
+    slug = _slugify_track_name(track_slug)
+    if not slug:
+        raise HTTPException(status_code=400, detail="Invalid track slug")
+
+    TRACK_MAP_CONFIGS_DIR.mkdir(parents=True, exist_ok=True)
+    payload = dict(body)
+    payload["track_slug"] = slug
+    path = _track_map_config_path(slug)
+    path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return {"ok": True, "track_slug": slug, "path": str(path)}
 
 
 @app.post("/track-model/capture/start")
