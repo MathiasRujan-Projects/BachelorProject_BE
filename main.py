@@ -1,0 +1,417 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import math
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+
+from telemetry.analytics_db import (
+    compute_summary,
+    get_car_motion,
+    get_driver_inputs,
+    get_race_state,
+    get_session_header_meta,
+    get_strategy_data,
+    get_tyre_data,
+    list_sessions,
+)
+from telemetry.db_admin import delete_test_rows, insert_test_rows
+from telemetry.mysql_sink import TelemetryMysqlSink, create_mysql_sink_from_env
+from telemetry.state import TelemetryState
+from telemetry.udp_listener import UdpTelemetryListener
+
+_BACKEND_DIR = Path(__file__).resolve().parent
+load_dotenv(_BACKEND_DIR / ".env")
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+)
+logger = logging.getLogger("app")
+
+app = FastAPI(title="F1 2025 Telemetry Bridge")
+TRACK_MODELS_DIR = _BACKEND_DIR / "track-models"
+TRACK_IMAGES_DIR = _BACKEND_DIR / "track-images"
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+telemetry_state = TelemetryState()
+mysql_sink: TelemetryMysqlSink | None = create_mysql_sink_from_env()
+udp_listener = UdpTelemetryListener(telemetry_state, port=20777, mysql_sink=mysql_sink)
+
+
+@app.on_event("startup")
+async def on_startup() -> None:
+    udp_listener.start()
+
+
+@app.on_event("shutdown")
+async def on_shutdown() -> None:
+    udp_listener.stop()
+    if mysql_sink is not None:
+        mysql_sink.stop()
+
+
+@app.get("/telemetry")
+async def get_telemetry() -> dict[str, Any]:
+    return telemetry_state.get_latest()
+
+
+@app.get("/api/udp/status")
+async def api_udp_status() -> dict[str, Any]:
+    """UDP listener diagnostics: verify the game is sending packets to this machine."""
+    status = udp_listener.get_status()
+    latest = telemetry_state.get_latest()
+    status["game_data_live"] = int(latest.get("session_uid") or 0) != 0
+    status["latest_frame_id"] = int(latest.get("frame_identifier") or 0)
+    status["latest_speed"] = int(latest.get("speed") or 0)
+    return status
+
+
+@app.post("/api/db/test-insert")
+async def api_db_test_insert() -> dict[str, Any]:
+    """Insert one dummy row per telemetry table (identifiable session_uid for cleanup)."""
+
+    def run() -> dict[str, Any]:
+        ok, message, inserted = insert_test_rows()
+        return {"ok": ok, "message": message, "tables": inserted}
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("DB test insert failed")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/sessions")
+async def analytics_list_sessions(limit: int = 50) -> dict[str, Any]:
+    """Distinct telemetry sessions (from driver_inputs) for analytics UI."""
+
+    def run() -> list[dict[str, Any]]:
+        return list_sessions(limit=limit)
+
+    try:
+        sessions = await asyncio.to_thread(run)
+        return {"sessions": sessions}
+    except Exception as exc:
+        logger.exception("List sessions failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+def _parse_session_uid(session_uid: str) -> int:
+    try:
+        return int(session_uid.strip(), 10)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail="Invalid session_uid") from e
+
+
+@app.get("/session/{session_uid}/driver-inputs")
+async def session_driver_inputs(
+    session_uid: str,
+    vehicle_idx: int = Query(
+        -1,
+        ge=-1,
+        le=23,
+        description="Car index; -1 = auto (most samples in driver_inputs for this session).",
+    ),
+    max_points: int = 8000,
+) -> dict[str, Any]:
+    uid = _parse_session_uid(session_uid)
+
+    def run() -> dict[str, Any]:
+        return get_driver_inputs(uid, vehicle_idx, max_points)
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("driver-inputs failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/session/{session_uid}/tyre-data")
+async def session_tyre_data(
+    session_uid: str,
+    vehicle_idx: int = Query(-1, ge=-1, le=23),
+    max_points: int = 8000,
+) -> dict[str, Any]:
+    uid = _parse_session_uid(session_uid)
+
+    def run() -> dict[str, Any]:
+        return get_tyre_data(uid, vehicle_idx, max_points)
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("tyre-data failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/session/{session_uid}/strategy-data")
+async def session_strategy_data(
+    session_uid: str,
+    vehicle_idx: int = Query(-1, ge=-1, le=23),
+    max_points: int = 8000,
+) -> dict[str, Any]:
+    uid = _parse_session_uid(session_uid)
+
+    def run() -> dict[str, Any]:
+        return get_strategy_data(uid, vehicle_idx, max_points)
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("strategy-data failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/session/{session_uid}/race-state")
+async def session_race_state(
+    session_uid: str,
+    vehicle_idx: int = Query(-1, ge=-1, le=23),
+    max_points: int = 8000,
+) -> dict[str, Any]:
+    uid = _parse_session_uid(session_uid)
+
+    def run() -> dict[str, Any]:
+        return get_race_state(uid, vehicle_idx, max_points)
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("race-state failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/session/{session_uid}/car-motion")
+async def session_car_motion(
+    session_uid: str,
+    vehicle_idx: int = Query(-1, ge=-1, le=23),
+    max_points: int = 12000,
+) -> dict[str, Any]:
+    uid = _parse_session_uid(session_uid)
+
+    def run() -> dict[str, Any]:
+        return get_car_motion(uid, vehicle_idx, max_points)
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("car-motion failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/session/{session_uid}/summary")
+async def session_summary(
+    session_uid: str,
+    vehicle_idx: int = Query(-1, ge=-1, le=23),
+) -> dict[str, Any]:
+    uid = _parse_session_uid(session_uid)
+
+    def run() -> dict[str, Any]:
+        return compute_summary(uid, vehicle_idx)
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("summary failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/session/{session_uid}/meta")
+async def session_meta(session_uid: str) -> dict[str, Any]:
+    uid = _parse_session_uid(session_uid)
+
+    def run() -> dict[str, Any]:
+        return get_session_header_meta(uid)
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("meta failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/db/test-delete")
+async def api_db_test_delete() -> dict[str, Any]:
+    """Remove all rows created for the UI DB test (same session_uid)."""
+
+    def run() -> dict[str, Any]:
+        ok, message, counts = delete_test_rows()
+        return {"ok": ok, "message": message, "deleted_per_table": counts}
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("DB test delete failed")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.get("/assets/track/imola")
+async def get_imola_track_asset() -> FileResponse:
+    track_image = TRACK_IMAGES_DIR / "Imola layout.png"
+    return FileResponse(track_image)
+
+
+@app.post("/track-model/capture/start")
+async def start_track_capture() -> dict[str, Any]:
+    telemetry_state.start_capture()
+    return {"ok": True, "message": "Track model capture started"}
+
+
+@app.get("/track-model/capture/status")
+async def capture_status() -> dict[str, Any]:
+    return telemetry_state.get_capture_status()
+
+
+@app.post("/track-model/capture/stop")
+async def stop_track_capture() -> dict[str, Any]:
+    samples = telemetry_state.stop_capture()
+    latest = telemetry_state.get_latest()
+    session = latest.get("session", {})
+    track_map = latest.get("track_map", {})
+    track_name = str(session.get("track_name", "unknown")).strip() or "unknown"
+    track_id = int(session.get("track_id", -1))
+    track_length_m = float(session.get("track_length_m", 0) or 0)
+
+    if not samples:
+        return {"ok": False, "message": "No samples captured"}
+
+    # Prefer sequential map points (already ordered by drive path) to avoid spider-web crossings.
+    seq_points = track_map.get("points", []) if isinstance(track_map, dict) else []
+    points: list[dict[str, float]] = []
+    best_lap_num = 0
+    lap_samples: list[dict[str, float]] = []
+    if isinstance(seq_points, list) and len(seq_points) > 120:
+        stride = max(1, len(seq_points) // 600)
+        simplified = seq_points[::stride]
+        if len(simplified) > 2:
+            cum_dist = [0.0]
+            total = 0.0
+            for i in range(1, len(simplified)):
+                ax = float(simplified[i - 1]["x"])
+                az = float(simplified[i - 1]["z"])
+                bx = float(simplified[i]["x"])
+                bz = float(simplified[i]["z"])
+                seg = math.hypot(bx - ax, bz - az)
+                total += seg
+                cum_dist.append(total)
+            if total > 0:
+                points = [
+                    {
+                        "progress": round(cum_dist[i] / total, 6),
+                        "x": round(float(p["x"]), 4),
+                        "z": round(float(p["z"]), 4),
+                    }
+                    for i, p in enumerate(simplified)
+                ]
+
+    # Fallback: build from captured samples if sequential map unavailable.
+    if not points:
+        # Use the densest single lap to avoid spider-web crossings from mixed laps.
+        lap_counts: dict[int, int] = {}
+        for sample in samples:
+            lap_num = int(sample.get("lap_num", 0))
+            if lap_num <= 0:
+                continue
+            lap_counts[lap_num] = lap_counts.get(lap_num, 0) + 1
+
+        if lap_counts:
+            best_lap_num = max(lap_counts, key=lap_counts.get)
+            lap_samples = [s for s in samples if int(s.get("lap_num", 0)) == best_lap_num]
+        else:
+            best_lap_num = 0
+            lap_samples = samples
+
+        if len(lap_samples) < 50:
+            return {"ok": False, "message": "Not enough samples in a single lap"}
+
+        # Bin by progress and average coordinates for a clean ordered centerline.
+        bin_count = 600
+        bins: list[list[dict[str, float]]] = [[] for _ in range(bin_count)]
+        for sample in lap_samples:
+            progress = float(sample.get("progress", 0.0))
+            x = float(sample.get("x", 0.0))
+            z = float(sample.get("z", 0.0))
+            if not (math.isfinite(progress) and math.isfinite(x) and math.isfinite(z)):
+                continue
+            if progress < 0.0 or progress > 1.0:
+                continue
+            idx = min(bin_count - 1, max(0, int(progress * (bin_count - 1))))
+            bins[idx].append({"progress": progress, "x": x, "z": z})
+
+        for idx, bucket in enumerate(bins):
+            if not bucket:
+                continue
+            avg_x = sum(float(s["x"]) for s in bucket) / len(bucket)
+            avg_z = sum(float(s["z"]) for s in bucket) / len(bucket)
+            points.append(
+                {
+                    "progress": idx / (bin_count - 1),
+                    "x": round(avg_x, 4),
+                    "z": round(avg_z, 4),
+                }
+            )
+
+        if len(points) < 100:
+            return {"ok": False, "message": "Model too sparse after cleanup"}
+
+    slug = track_name.lower().replace(" ", "_").replace("(", "").replace(")", "")
+    TRACK_MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = TRACK_MODELS_DIR / f"{slug}.json"
+
+    model = {
+        "track_name": track_name,
+        "track_id": track_id,
+        "track_length_m": track_length_m,
+        "sample_count": len(samples),
+        "selected_lap_num": best_lap_num,
+        "selected_lap_sample_count": len(lap_samples),
+        "points": points,
+    }
+    out_path.write_text(json.dumps(model, indent=2), encoding="utf-8")
+
+    return {
+        "ok": True,
+        "message": "Track model saved",
+        "path": str(out_path),
+        "track_name": track_name,
+        "track_id": track_id,
+        "sample_count": len(samples),
+        "points_saved": len(points),
+    }
+
+
+@app.get("/track-model/{track_slug}")
+async def get_track_model(track_slug: str) -> dict[str, Any]:
+    path = TRACK_MODELS_DIR / f"{track_slug}.json"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Track model not found")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@app.websocket("/ws")
+async def ws_telemetry(websocket: WebSocket) -> None:
+    await websocket.accept()
+    client = f"{websocket.client.host}:{websocket.client.port}" if websocket.client else "unknown"
+    logger.info("WebSocket client connected: %s", client)
+
+    try:
+        while True:
+            payload = telemetry_state.get_latest()
+            await websocket.send_text(json.dumps(payload))
+            await asyncio.sleep(0.1)
+    except WebSocketDisconnect:
+        logger.info("WebSocket client disconnected: %s", client)
