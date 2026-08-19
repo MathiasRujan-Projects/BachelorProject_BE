@@ -1,5 +1,5 @@
 fastapi
 uvicorn[standard]
-pymysql
-cryptography
+psycopg[binary]
+psycopg-pool
 python-dotenv

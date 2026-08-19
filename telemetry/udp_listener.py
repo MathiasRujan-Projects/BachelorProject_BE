@@ -11,7 +11,7 @@ from telemetry.parser import parse_f1_packet
 from telemetry.state import TelemetryState
 
 if TYPE_CHECKING:
-    from telemetry.mysql_sink import TelemetryMysqlSink
+    from telemetry.pg_sink import TelemetryPgSink
 
 
 logger = logging.getLogger("telemetry.udp")
@@ -23,10 +23,10 @@ class UdpTelemetryListener:
         state: TelemetryState,
         host: str = "0.0.0.0",
         port: int = 20777,
-        mysql_sink: Optional[TelemetryMysqlSink] = None,
+        pg_sink: Optional["TelemetryPgSink"] = None,
     ) -> None:
         self._state = state
-        self._mysql_sink = mysql_sink
+        self._pg_sink = pg_sink
         self._host = host
         self._port = port
         self._thread: Optional[threading.Thread] = None
@@ -122,5 +122,5 @@ class UdpTelemetryListener:
             if telemetry is not None:
                 self._parsed_counter += 1
                 self._state.update(telemetry)
-                if self._mysql_sink is not None:
-                    self._mysql_sink.offer(telemetry)
+                if self._pg_sink is not None:
+                    self._pg_sink.offer(telemetry)

@@ -23,6 +23,10 @@
   "mirror_x": false,
   "calibrated": true,
   "demo_lap_time_ms": 82478,
+  "map_dots": {
+    "player_radius": 13.5,
+    "other_radius": 9
+  },
   "image_url": "/track-image/melbourne",
   "anchor_spacing_m": 3,
   "anchor_points": [

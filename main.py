@@ -24,7 +24,9 @@ from telemetry.analytics_db import (
     list_sessions,
 )
 from telemetry.db_admin import delete_test_rows, insert_test_rows
-from telemetry.mysql_sink import TelemetryMysqlSink, create_mysql_sink_from_env
+from telemetry.pg_pool import close_pool
+from telemetry.pg_sink import TelemetryPgSink, create_pg_sink_from_env
+from telemetry.parser import session_uid_to_pg
 from telemetry.state import TelemetryState
 from telemetry.udp_listener import UdpTelemetryListener
 
@@ -50,8 +52,8 @@ app.add_middleware(
 )
 
 telemetry_state = TelemetryState()
-mysql_sink: TelemetryMysqlSink | None = create_mysql_sink_from_env()
-udp_listener = UdpTelemetryListener(telemetry_state, port=20777, mysql_sink=mysql_sink)
+pg_sink: TelemetryPgSink | None = create_pg_sink_from_env()
+udp_listener = UdpTelemetryListener(telemetry_state, port=20777, pg_sink=pg_sink)
 
 
 @app.on_event("startup")
@@ -62,8 +64,9 @@ async def on_startup() -> None:
 @app.on_event("shutdown")
 async def on_shutdown() -> None:
     udp_listener.stop()
-    if mysql_sink is not None:
-        mysql_sink.stop()
+    if pg_sink is not None:
+        pg_sink.stop()
+    close_pool()
 
 
 @app.get("/telemetry")
@@ -114,7 +117,8 @@ async def analytics_list_sessions(limit: int = 50) -> dict[str, Any]:
 
 def _parse_session_uid(session_uid: str) -> int:
     try:
-        return int(session_uid.strip(), 10)
+        # Accept both unsigned F1 wire form and signed BIGINT storage form.
+        return session_uid_to_pg(int(session_uid.strip(), 10))
     except ValueError as e:
         raise HTTPException(status_code=400, detail="Invalid session_uid") from e
 
@@ -324,6 +328,7 @@ async def list_track_map_configs() -> dict[str, Any]:
                 "track_slug": slug,
                 "track_name": str(data.get("track_name") or slug),
                 "demo_lap_time_ms": int(data.get("demo_lap_time_ms") or 90000),
+                "track_length_m": float(data.get("track_length_m") or 0) or None,
                 "calibrated": bool(data.get("calibrated")),
             }
         )
