@@ -42,6 +42,9 @@ DEFAULT_TELEMETRY: Dict[str, Any] = {
         "ers_store_energy": 0.0,
         "ers_store_pct": 0.0,
         "ers_deploy_mode": 0,
+        "vehicle_fia_flags": -1,
+        "engine_power_ice_w": 0.0,
+        "engine_power_mguk_w": 0.0,
         "ers_harvested_mguk": 0.0,
         "ers_harvested_mguh": 0.0,
         "ers_deployed_this_lap": 0.0,
@@ -81,6 +84,7 @@ DEFAULT_TELEMETRY: Dict[str, Any] = {
     "session_data": {},
     "events": {},
     "car_damage": {},
+    "car_setup": {},
     "participants": [],
     "cars_compounds": [],
 }
@@ -130,6 +134,17 @@ class TelemetryState:
             if "session" in data and isinstance(data["session"], dict):
                 merged_session = {**(self._latest.get("session") or {}), **data["session"]}
                 data = {**data, "session": merged_session}
+
+            live_setup = data.get("car_setup_live")
+            incoming_setup = data.get("car_setup")
+            if isinstance(incoming_setup, dict) or isinstance(live_setup, dict):
+                merged_setup = dict(self._latest.get("car_setup") or {})
+                if isinstance(incoming_setup, dict):
+                    merged_setup.update(incoming_setup)
+                if isinstance(live_setup, dict):
+                    merged_setup.update(live_setup)
+                data = {k: v for k, v in data.items() if k != "car_setup_live"}
+                data = {**data, "car_setup": merged_setup}
 
             self._latest.update(data)
             position = data.get("position")
