@@ -11,6 +11,10 @@ from typing import Any, Dict, List, Tuple
 # The original MySQL value exceeded that; this value stays safely below the limit
 # while remaining unlikely to collide with real F1 game session UIDs.
 TEST_SESSION_UID = 9_001_316_388_671_140_904
+# Dedicated catalog row so the UI test never collides with a real circuit slug
+# (uq_track_slug). Track 27 is Imola in the game; slug "monza" is the real Monza.
+TEST_TRACK_ID = 32767
+TEST_TRACK_SLUG = "ui-test-track"
 
 
 def insert_test_rows() -> Tuple[bool, str, List[str]]:
@@ -35,7 +39,7 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
                     "INSERT INTO track (track_id, name, slug, length_m)"
                     " VALUES (%s, %s, %s, %s)"
                     " ON CONFLICT (track_id) DO NOTHING",
-                    (27, "Monza", "monza", 5793),
+                    (TEST_TRACK_ID, "UI Test Track", TEST_TRACK_SLUG, 5793),
                 )
                 inserted.append("track")
 
@@ -60,7 +64,7 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
                     "  first_seen_at, last_seen_at, first_session_time, last_session_time)"
                     " VALUES (%s, %s, %s, %s, now(), now(), %s, %s)"
                     " ON CONFLICT (session_uid) DO NOTHING",
-                    (su, 27, 10, 63, st, st),
+                    (su, TEST_TRACK_ID, 10, 63, st, st),
                 )
                 inserted.append("session")
 
@@ -73,6 +77,39 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
                     (su, vid, 20, 1, 99, "Test Driver (UI seed)", False),
                 )
                 inserted.append("session_participant")
+
+                cur.execute(
+                    "INSERT INTO car_setup"
+                    " (session_uid, vehicle_idx,"
+                    "  front_wing, rear_wing, on_throttle_diff, off_throttle_diff,"
+                    "  front_camber, rear_camber, front_toe, rear_toe,"
+                    "  front_suspension, rear_suspension, front_anti_roll_bar, rear_anti_roll_bar,"
+                    "  front_ride_height, rear_ride_height, brake_pressure, brake_bias, engine_braking,"
+                    "  tyre_pressure_fl, tyre_pressure_fr, tyre_pressure_rl, tyre_pressure_rr,"
+                    "  ballast, fuel_load)"
+                    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
+                    "  %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                    " ON CONFLICT (session_uid, vehicle_idx) DO NOTHING",
+                    (su, vid,
+                     8, 9, 65, 50,
+                     -3.0, -1.5, 0.05, 0.12,
+                     8, 8, 5, 6,
+                     4, 5, 95, 54, 80,
+                     23.2, 23.2, 22.8, 22.8,
+                     0, 110.0),
+                )
+                inserted.append("car_setup")
+
+                cur.execute(
+                    "INSERT INTO setup_adjust"
+                    " (session_uid, vehicle_idx, lap_number, session_time,"
+                    "  brake_bias, on_throttle_diff, front_wing, next_front_wing,"
+                    "  off_throttle_diff, rear_wing)"
+                    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                    " ON CONFLICT (session_uid, vehicle_idx, lap_number) DO NOTHING",
+                    (su, vid, 12, st, 54, 65, 8, 7.0, 50, 9),
+                )
+                inserted.append("setup_adjust")
 
                 # ── Layer 3: time-series hypertables ─────────────────────────
                 cur.execute(
@@ -229,7 +266,10 @@ def delete_test_rows() -> Tuple[bool, str, Dict[str, int]]:
                 cur.execute("DELETE FROM team WHERE team_id = 1 AND name = 'Test Team'")
                 counts["team"] = cur.rowcount
 
-                cur.execute("DELETE FROM track WHERE track_id = 27 AND slug = 'monza'")
+                cur.execute(
+                    "DELETE FROM track WHERE track_id = %s AND slug = %s",
+                    (TEST_TRACK_ID, TEST_TRACK_SLUG),
+                )
                 counts["track"] = cur.rowcount
 
             conn.commit()

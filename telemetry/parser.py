@@ -16,12 +16,15 @@ PACKET_ID_SESSION = 1
 PACKET_ID_LAP_DATA = 2
 PACKET_ID_EVENT = 3
 PACKET_ID_PARTICIPANTS = 4
+PACKET_ID_CAR_SETUP = 5
 PACKET_ID_CAR_TELEMETRY = 6
 PACKET_ID_CAR_STATUS = 7
 PACKET_ID_CAR_DAMAGE = 10
 PACKET_ID_CAR_TELEMETRY_2 = 16
 
 CAR_TELEMETRY_2_CAR_SIZE = 10
+# Packed CarSetupData (F1 25/26 spec): 50 bytes + float m_nextFrontWingValue after the array.
+CAR_SETUP_STRUCT = "<BBBBffffBBBBBBBBBffffBf"
 
 PACKET_HEADER_SIZE = 29
 PARTICIPANT_NAME_LEN = 32
@@ -90,6 +93,7 @@ class UdpLayout:
     participant_size: int
     participant_wide_ids: bool
     car_damage_size: int
+    car_setup_size: int
 
 
 LAYOUT_2025 = UdpLayout(
@@ -115,6 +119,7 @@ LAYOUT_2025 = UdpLayout(
     participant_size=57,
     participant_wide_ids=False,
     car_damage_size=46,
+    car_setup_size=50,
 )
 
 LAYOUT_2026 = UdpLayout(
@@ -140,6 +145,7 @@ LAYOUT_2026 = UdpLayout(
     participant_size=60,
     participant_wide_ids=True,
     car_damage_size=46,
+    car_setup_size=50,
 )
 
 
@@ -317,9 +323,104 @@ def _parse_motion(packet: bytes, player_car_index: int, layout: UdpLayout) -> Op
     }
 
 
+# PacketSessionData (F1 25 2026 Season Pack): MarshalZone is float+int8 = 5 bytes, max 21.
+_MARSHAL_ZONE_COUNT = 21
+_MARSHAL_ZONE_SIZE = 5
+_SESSION_NUM_MARSHAL_ZONES = 18
+_SESSION_MARSHAL_ZONES = 19
+_SESSION_SAFETY_CAR = 19 + _MARSHAL_ZONE_COUNT * _MARSHAL_ZONE_SIZE  # 124
+# m_sector2LapDistanceStart / m_sector3LapDistanceStart after weekendStructure[12]
+_SESSION_SECTOR2_START = 716
+_SESSION_SECTOR3_START = 720
+
+
+def _zone_flag_priority(flag: int) -> int:
+    """Yellow > blue > green > none. Invalid (-1) ignored."""
+    if flag == 3:
+        return 3
+    if flag == 2:
+        return 2
+    if flag == 1:
+        return 1
+    return 0
+
+
+def _sectors_overlapping(start_m: float, end_m: float, s2: float, s3: float, track_len: float) -> List[int]:
+    if track_len <= 0 or s2 <= 0 or s3 <= 0 or end_m <= start_m:
+        return []
+    hit: List[int] = []
+    for sector, a, b in ((1, 0.0, s2), (2, s2, s3), (3, s3, track_len)):
+        if start_m < b and end_m > a:
+            hit.append(sector)
+    return hit
+
+
+def _parse_marshal_flags(
+    packet: bytes, h: int, track_length: int
+) -> Tuple[List[Dict[str, Any]], Dict[int, int], float, float]:
+    """
+    Marshal zones are NOT racing sectors. The spec gives zoneStart as a lap fraction
+    plus sector 2/3 split distances in metres — combine those to get S1/S2/S3 flags.
+    """
+    zones: List[Dict[str, Any]] = []
+    sector_flags = {1: 0, 2: 0, 3: 0}
+    sector2_start = 0.0
+    sector3_start = 0.0
+
+    if len(packet) > h + _SESSION_SECTOR3_START + 3:
+        sector2_start = float(struct.unpack_from("<f", packet, h + _SESSION_SECTOR2_START)[0])
+        sector3_start = float(struct.unpack_from("<f", packet, h + _SESSION_SECTOR3_START)[0])
+
+    n_zones = 0
+    if len(packet) > h + _SESSION_NUM_MARSHAL_ZONES:
+        n_zones = int(packet[h + _SESSION_NUM_MARSHAL_ZONES])
+    n_zones = max(0, min(n_zones, _MARSHAL_ZONE_COUNT))
+
+    starts: List[float] = []
+    flags: List[int] = []
+    for i in range(n_zones):
+        off = h + _SESSION_MARSHAL_ZONES + i * _MARSHAL_ZONE_SIZE
+        if len(packet) < off + _MARSHAL_ZONE_SIZE:
+            break
+        start_frac = float(struct.unpack_from("<f", packet, off)[0])
+        flag = int(struct.unpack_from("<b", packet, off + 4)[0])
+        starts.append(start_frac)
+        flags.append(flag)
+
+    track_len = float(track_length) if track_length else 0.0
+    for i, (start_frac, flag) in enumerate(zip(starts, flags)):
+        next_frac = starts[(i + 1) % len(starts)] if len(starts) > 1 else min(1.0, start_frac + 0.05)
+        start_m = max(0.0, start_frac) * track_len
+        end_frac = next_frac if next_frac > start_frac else 1.0
+        end_m = end_frac * track_len
+        sectors = _sectors_overlapping(start_m, end_m, sector2_start, sector3_start, track_len)
+        if next_frac <= start_frac and track_len > 0:
+            sectors = list(
+                dict.fromkeys(
+                    sectors + _sectors_overlapping(0.0, next_frac * track_len, sector2_start, sector3_start, track_len)
+                )
+            )
+        zones.append(
+            {
+                "index": i,
+                "start": round(start_frac, 4),
+                "flag": flag,
+                "sectors": sectors,
+            }
+        )
+        pri = _zone_flag_priority(flag)
+        if pri <= 0:
+            continue
+        for sector in sectors or []:
+            if pri > _zone_flag_priority(sector_flags[sector]):
+                sector_flags[sector] = flag
+
+    return zones, sector_flags, sector2_start, sector3_start
+
+
 def _parse_session(packet: bytes) -> Optional[Dict[str, Any]]:
     h = PACKET_HEADER_SIZE
-    if len(packet) < h + 124:
+    if len(packet) < h + _SESSION_SAFETY_CAR + 1:
         return None
 
     weather = int(packet[h + 0])
@@ -332,11 +433,11 @@ def _parse_session(packet: bytes) -> Optional[Dict[str, Any]]:
     session_time_left = int(struct.unpack_from("<H", packet, h + 9)[0])
     session_duration = int(struct.unpack_from("<H", packet, h + 11)[0])
 
-    # Fixed 21 marshal zones × 5 bytes + safety car index (see PacketSessionData)
-    safety_car_offset = h + 19 + (21 * 5)
-    if len(packet) <= safety_car_offset:
-        return None
+    safety_car_offset = h + _SESSION_SAFETY_CAR
     safety_car_status = int(packet[safety_car_offset])
+    marshal_zones, sector_flags, sector2_start, sector3_start = _parse_marshal_flags(
+        packet, h, track_length
+    )
 
     header = _unpack_header(packet)
     session_uid = session_uid_to_pg(int(header[6])) if header else 0
@@ -354,6 +455,12 @@ def _parse_session(packet: bytes) -> Optional[Dict[str, Any]]:
         "session_time_left": session_time_left,
         "session_duration": session_duration,
         "safety_car_status": safety_car_status,
+        "sector2_start_m": round(sector2_start, 3),
+        "sector3_start_m": round(sector3_start, 3),
+        "sector1_flag": sector_flags[1],
+        "sector2_flag": sector_flags[2],
+        "sector3_flag": sector_flags[3],
+        "marshal_zones": marshal_zones,
     }
 
     return {
@@ -691,6 +798,7 @@ def _parse_car_status(packet: bytes, player_car_index: int, layout: UdpLayout) -
         return None
 
     fuel_mix = int(packet[car_offset + 2])
+    front_brake_bias = int(packet[car_offset + 3])
     fuel_in_tank = float(struct.unpack_from("<f", packet, car_offset + 5)[0])
     fuel_capacity = float(struct.unpack_from("<f", packet, car_offset + 9)[0])
     fuel_remaining_laps = float(struct.unpack_from("<f", packet, car_offset + 13)[0])
@@ -807,7 +915,78 @@ def _parse_car_status(packet: bytes, player_car_index: int, layout: UdpLayout) -
         "strategy_data": strategy_data,
         "tyre_status": tyre_status,
         "cars_compounds": cars_compounds,
+        "car_setup_live": {"brake_bias": front_brake_bias},
     }
+
+
+def _parse_car_setup(
+    packet: bytes, player_car_index: int, layout: UdpLayout
+) -> Optional[Dict[str, Any]]:
+    """UDP packet ID 5 — Car Setups (2 Hz). Packed CarSetupData + next front wing."""
+    need = PACKET_HEADER_SIZE + layout.max_cars * layout.car_setup_size + 4
+    if len(packet) < need:
+        return None
+
+    car_offset = PACKET_HEADER_SIZE + player_car_index * layout.car_setup_size
+    if len(packet) < car_offset + layout.car_setup_size:
+        return None
+
+    (
+        front_wing,
+        rear_wing,
+        on_throttle,
+        off_throttle,
+        front_camber,
+        rear_camber,
+        front_toe,
+        rear_toe,
+        front_suspension,
+        rear_suspension,
+        front_arb,
+        rear_arb,
+        front_ride_height,
+        rear_ride_height,
+        brake_pressure,
+        brake_bias,
+        engine_braking,
+        tyre_pressure_rl,
+        tyre_pressure_rr,
+        tyre_pressure_fl,
+        tyre_pressure_fr,
+        ballast,
+        fuel_load,
+    ) = struct.unpack_from(CAR_SETUP_STRUCT, packet, car_offset)
+
+    next_wing_off = PACKET_HEADER_SIZE + layout.max_cars * layout.car_setup_size
+    next_front_wing = float(struct.unpack_from("<f", packet, next_wing_off)[0])
+
+    car_setup = {
+        "front_wing": int(front_wing),
+        "rear_wing": int(rear_wing),
+        "on_throttle": int(on_throttle),
+        "off_throttle": int(off_throttle),
+        "front_camber": round(float(front_camber), 4),
+        "rear_camber": round(float(rear_camber), 4),
+        "front_toe": round(float(front_toe), 4),
+        "rear_toe": round(float(rear_toe), 4),
+        "front_suspension": int(front_suspension),
+        "rear_suspension": int(rear_suspension),
+        "front_anti_roll_bar": int(front_arb),
+        "rear_anti_roll_bar": int(rear_arb),
+        "front_ride_height": int(front_ride_height),
+        "rear_ride_height": int(rear_ride_height),
+        "brake_pressure": int(brake_pressure),
+        "brake_bias": int(brake_bias),
+        "engine_braking": int(engine_braking),
+        "tyre_pressure_fl": round(float(tyre_pressure_fl), 3),
+        "tyre_pressure_fr": round(float(tyre_pressure_fr), 3),
+        "tyre_pressure_rl": round(float(tyre_pressure_rl), 3),
+        "tyre_pressure_rr": round(float(tyre_pressure_rr), 3),
+        "ballast": int(ballast),
+        "fuel_load": round(max(0.0, float(fuel_load)), 3),
+        "next_front_wing": round(float(next_front_wing), 3),
+    }
+    return {"car_setup": car_setup}
 
 
 def _parse_car_telemetry_2(
@@ -1050,6 +1229,8 @@ def parse_f1_packet(packet: bytes) -> Optional[Dict[str, Any]]:
         parsed = _parse_event(packet)
     elif packet_id == PACKET_ID_PARTICIPANTS:
         parsed = _parse_participants(packet, layout)
+    elif packet_id == PACKET_ID_CAR_SETUP:
+        parsed = _parse_car_setup(packet, player_car_index, layout)
     elif packet_id == PACKET_ID_CAR_TELEMETRY:
         parsed = _parse_car_telemetry(packet, player_car_index, layout)
     elif packet_id == PACKET_ID_CAR_STATUS:
@@ -1106,6 +1287,8 @@ def parse_f1_packet(packet: bytes) -> Optional[Dict[str, Any]]:
         parsed["events"]["timestamp"] = st
     if "car_damage" in parsed:
         parsed["car_damage"]["timestamp"] = st
+    if "car_setup" in parsed:
+        parsed["car_setup"]["timestamp"] = st
 
     return parsed
 
@@ -1178,6 +1361,8 @@ def row_for_mysql_table(table: str, parsed: Dict[str, Any], vehicle_idx: Optiona
         )
         slim = {k: cd[k] for k in allowed if k in cd}
         return {**base, **slim}
+    if table == "car_setup" and "car_setup" in parsed:
+        return {**base, **_drop_timestamp(parsed["car_setup"])}
     return None
 
 

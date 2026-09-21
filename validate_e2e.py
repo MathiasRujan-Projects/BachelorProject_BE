@@ -43,6 +43,7 @@ PACKET_ID_SESSION = 1
 PACKET_ID_LAP_DATA = 2
 PACKET_ID_EVENT = 3
 PACKET_ID_PARTICIPANTS = 4
+PACKET_ID_CAR_SETUP = 5
 PACKET_ID_CAR_TELEMETRY = 6
 PACKET_ID_CAR_STATUS = 7
 PACKET_ID_CAR_DAMAGE = 10
@@ -56,6 +57,7 @@ CAR_TELEMETRY_SIZE = 59
 LAP_DATA_SIZE = 57
 CAR_STATUS_SIZE = 59
 CAR_DAMAGE_SIZE = 46
+CAR_SETUP_SIZE = 50
 PARTICIPANT_SIZE = 60
 CAR_TELEMETRY_2_CAR_SIZE = 10
 
@@ -171,6 +173,7 @@ def build_car_status_packet(session_uid: int, session_time: float,
 
     car_offset = PACKET_HEADER_SIZE + PLAYER_CAR_INDEX * CAR_STATUS_SIZE
     buf[car_offset + 2] = 1                                        # fuel_mix
+    buf[car_offset + 3] = 54                                       # front brake bias
     struct.pack_into("<f", buf, car_offset + 5, 48.5)              # fuel_in_tank
     struct.pack_into("<f", buf, car_offset + 9, 110.0)             # fuel_capacity
     struct.pack_into("<f", buf, car_offset + 13, 14.2)             # fuel_remaining_laps
@@ -233,6 +236,27 @@ def build_lap_data_packet(session_uid: int, session_time: float,
         buf[car_offset + 44] = 4                # driver_status
         buf[car_offset + 45] = 2                # result_status
         struct.pack_into("<f", buf, car_offset + 52, 315.5)  # speed_trap
+    return bytes(buf)
+
+
+def build_car_setup_packet(session_uid: int, session_time: float,
+                           frame_id: int) -> bytes:
+    """PACKET_ID_CAR_SETUP=5 — garage setup + next front wing trailer."""
+    size = PACKET_HEADER_SIZE + MAX_CARS_2026 * CAR_SETUP_SIZE + 4
+    buf = _make_header(PACKET_ID_CAR_SETUP, session_uid, session_time, frame_id, PLAYER_CAR_INDEX, size)
+    car_offset = PACKET_HEADER_SIZE + PLAYER_CAR_INDEX * CAR_SETUP_SIZE
+    struct.pack_into(
+        "<BBBBffffBBBBBBBBBffffBf",
+        buf,
+        car_offset,
+        8, 9, 65, 50,
+        -3.0, -1.5, 0.05, 0.12,
+        8, 8, 5, 6, 4, 5, 95, 54, 80,
+        22.8, 22.8, 23.2, 23.2,
+        0, 110.0,
+    )
+    next_off = PACKET_HEADER_SIZE + MAX_CARS_2026 * CAR_SETUP_SIZE
+    struct.pack_into("<f", buf, next_off, 7.0)
     return bytes(buf)
 
 
@@ -403,6 +427,7 @@ def run_validation() -> None:
         "motion":         build_motion_packet(uid, st, fid),
         "car_telemetry":  build_car_telemetry_packet(uid, st, fid),
         "car_status":     build_car_status_packet(uid, st, fid),
+        "car_setup":      build_car_setup_packet(uid, st, fid),
         "lap_data":       build_lap_data_packet(uid, st, fid),
         "car_damage":     build_car_damage_packet(uid, st, fid),
         "event":          build_event_packet(uid, st, fid),
@@ -434,6 +459,15 @@ def run_validation() -> None:
     if "car_status" in parsed_packets:
         sd2 = parsed_packets["car_status"].get("strategy_data", {})
         check(sd2.get("ers_deploy_mode") == 2, f"strategy_data.ers_deploy_mode = {sd2.get('ers_deploy_mode')}")
+        live = parsed_packets["car_status"].get("car_setup_live", {})
+        check(live.get("brake_bias") == 54, f"car_setup_live.brake_bias = {live.get('brake_bias')}")
+    if "car_setup" in parsed_packets:
+        csu = parsed_packets["car_setup"].get("car_setup", {})
+        check(csu.get("front_wing") == 8, f"car_setup.front_wing = {csu.get('front_wing')}")
+        check(csu.get("on_throttle") == 65, f"car_setup.on_throttle = {csu.get('on_throttle')}")
+        check(csu.get("brake_bias") == 54, f"car_setup.brake_bias = {csu.get('brake_bias')}")
+        check(abs(float(csu.get("next_front_wing", 0)) - 7.0) < 0.01,
+              f"car_setup.next_front_wing = {csu.get('next_front_wing')}")
     if "lap_data" in parsed_packets:
         rs = parsed_packets["lap_data"].get("race_state", {})
         check(rs.get("lap_number") == 5,     f"race_state.lap_number = {rs.get('lap_number')}")
@@ -452,10 +486,18 @@ def run_validation() -> None:
     from telemetry.pg_sink import _OP_CAR_DAMAGE, _OP_SESSION_CONDITION, _OP_SESSION_EVENT
     from telemetry.pg_sink import _OP_SESSION_UPSERT, _OP_TRACK_UPSERT
     from telemetry.pg_sink import _OP_DRIVER_UPSERT, _OP_TEAM_UPSERT, _OP_PARTICIPANT_UPSERT
+    from telemetry.pg_sink import _OP_CAR_SETUP_UPSERT, _OP_SETUP_ADJUST
 
     all_ops: List[Tuple[str, tuple]] = []
     for pkt_dict in parsed_packets.values():
         all_ops.extend(parsed_to_pg_ops(pkt_dict))
+
+    from telemetry.pg_sink import TelemetryPgSink
+    sink = TelemetryPgSink(enabled=True)
+    for name in ("lap_data", "car_setup", "car_status"):
+        pkt = parsed_packets.get(name)
+        if pkt:
+            all_ops.extend(sink.setup_adjust_ops(pkt))
 
     op_types = [op for op, _ in all_ops]
     op_counts = {t: op_types.count(t) for t in set(op_types)}
@@ -474,6 +516,8 @@ def run_validation() -> None:
         (_OP_DRIVER_UPSERT,      "driver_upsert"),
         (_OP_TEAM_UPSERT,        "team_upsert"),
         (_OP_PARTICIPANT_UPSERT, "participant_upsert"),
+        (_OP_CAR_SETUP_UPSERT,   "car_setup_upsert"),
+        (_OP_SETUP_ADJUST,       "setup_adjust"),
     ]
     for op_key, op_label in expected_ops:
         n = op_counts.get(op_key, 0)
@@ -488,9 +532,6 @@ def run_validation() -> None:
     for op_type, row in all_ops:
         if op_type in batches:
             batches[op_type].append(row)
-
-    from telemetry.pg_sink import TelemetryPgSink
-    sink = TelemetryPgSink(enabled=True)
 
     flush_times: List[float] = []
     t0 = time.perf_counter()
@@ -514,6 +555,8 @@ def run_validation() -> None:
         ("car_damage",          "session_uid = %s"),
         ("session_event",       "session_uid = %s"),
         ("session_participant", "session_uid = %s"),
+        ("car_setup",           "session_uid = %s"),
+        ("setup_adjust",        "session_uid = %s"),
         ("driver",              "driver_id > 0"),
         ("team",                "team_id > 0"),
     ]
@@ -621,13 +664,18 @@ def run_validation() -> None:
     from telemetry.analytics_db import (
         list_sessions, get_session_header_meta, get_driver_inputs,
         get_tyre_data, get_strategy_data, get_race_state,
-        get_car_motion, compute_summary,
+        get_car_motion, compute_summary, compute_session_ml_readiness,
+        compute_corpus_ml_readiness,
     )
 
     try:
         sessions = list_sessions(10)
         found = any(s["session_uid"] == str(VALIDATION_SESSION_UID) for s in sessions)
         check(found, f"list_sessions: validation session found ({len(sessions)} total)")
+        labelled = next((s for s in sessions if s["session_uid"] == str(VALIDATION_SESSION_UID)), None)
+        if labelled:
+            check(bool(labelled.get("track_name")), f"list_sessions.track_name = {labelled.get('track_name')}")
+            check("first_seen_at" in labelled, "list_sessions includes first_seen_at")
     except Exception as exc:
         check(False, "list_sessions", str(exc))
 
@@ -680,6 +728,17 @@ def run_validation() -> None:
               f"compute_summary.pit_stops = {summary['pit_stops']}")
     except Exception as exc:
         check(False, "compute_summary", str(exc))
+
+    try:
+        ready = compute_session_ml_readiness(VALIDATION_SESSION_UID, 0)
+        check(ready["overall"] in ("pass", "warn", "fail"),
+              f"ml-readiness.overall = {ready['overall']}")
+        check(len(ready.get("checks") or []) >= 8,
+              f"ml-readiness.checks = {len(ready.get('checks') or [])}")
+        corpus = compute_corpus_ml_readiness(10)
+        check("track_count" in corpus, f"corpus.track_count = {corpus.get('track_count')}")
+    except Exception as exc:
+        check(False, "ml-readiness", str(exc))
 
     # ── 11. Continuous ingestion — SQL error probe ──────────────────────────
     _print("\n⓫  SQL error probe (continuous ingestion)")

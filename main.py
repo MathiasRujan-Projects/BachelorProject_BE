@@ -14,7 +14,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
 from telemetry.analytics_db import (
+    compute_corpus_ml_readiness,
+    compute_session_ml_readiness,
     compute_summary,
+    delete_session,
     get_car_motion,
     get_driver_inputs,
     get_race_state,
@@ -113,6 +116,24 @@ async def analytics_list_sessions(limit: int = 50) -> dict[str, Any]:
     except Exception as exc:
         logger.exception("List sessions failed")
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.delete("/sessions/{session_uid}")
+async def sessions_delete(session_uid: str) -> dict[str, Any]:
+    """Remove one session and all cascaded telemetry rows."""
+    uid = _parse_session_uid(session_uid)
+
+    def run() -> dict[str, Any] | None:
+        return delete_session(uid)
+
+    try:
+        result = await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("session delete failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return result
 
 
 def _parse_session_uid(session_uid: str) -> int:
@@ -246,6 +267,38 @@ async def session_meta(session_uid: str) -> dict[str, Any]:
         return await asyncio.to_thread(run)
     except Exception as exc:
         logger.exception("meta failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/session/{session_uid}/ml-readiness")
+async def session_ml_readiness(
+    session_uid: str,
+    vehicle_idx: int = Query(-1, ge=-1, le=23),
+) -> dict[str, Any]:
+    """Per-session checks: is the stored telemetry usable for lap-level models?"""
+    uid = _parse_session_uid(session_uid)
+
+    def run() -> dict[str, Any]:
+        return compute_session_ml_readiness(uid, vehicle_idx)
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("ml-readiness failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/ml-readiness")
+async def corpus_ml_readiness(limit: int = Query(100, ge=1, le=500)) -> dict[str, Any]:
+    """Corpus coverage across stored sessions (tracks, laps, compounds, pits)."""
+
+    def run() -> dict[str, Any]:
+        return compute_corpus_ml_readiness(limit=limit)
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("corpus ml-readiness failed")
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 

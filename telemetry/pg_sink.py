@@ -134,8 +134,9 @@ _SQL_SESSION_CONDITION = """
 INSERT INTO session_condition
     (session_uid, session_time, frame_id,
      weather, track_temperature, air_temperature,
-     session_time_left, session_duration, safety_car_status)
-VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+     session_time_left, session_duration, safety_car_status,
+     sector1_flag, sector2_flag, sector3_flag, marshal_zones)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)
 """
 
 _SQL_SESSION_EVENT = """
@@ -162,15 +163,18 @@ ON CONFLICT (session_uid) DO NOTHING
 _SQL_SESSION_UPSERT = """
 INSERT INTO session
     (session_uid, track_id, session_type, total_laps_configured,
-     first_seen_at, last_seen_at, first_session_time, last_session_time)
-VALUES (%s, %s, %s, %s, now(), now(), %s, %s)
+     first_seen_at, last_seen_at, first_session_time, last_session_time,
+     sector2_start_m, sector3_start_m)
+VALUES (%s, %s, %s, %s, now(), now(), %s, %s, %s, %s)
 ON CONFLICT (session_uid) DO UPDATE SET
     track_id               = EXCLUDED.track_id,
     session_type           = EXCLUDED.session_type,
     total_laps_configured  = EXCLUDED.total_laps_configured,
     last_seen_at           = now(),
     first_session_time     = LEAST(session.first_session_time, EXCLUDED.first_session_time),
-    last_session_time      = GREATEST(session.last_session_time, EXCLUDED.last_session_time)
+    last_session_time      = GREATEST(session.last_session_time, EXCLUDED.last_session_time),
+    sector2_start_m        = COALESCE(EXCLUDED.sector2_start_m, session.sector2_start_m),
+    sector3_start_m        = COALESCE(EXCLUDED.sector3_start_m, session.sector3_start_m)
 """
 
 _SQL_TRACK_UPSERT = """
@@ -207,6 +211,62 @@ ON CONFLICT (session_uid, vehicle_idx) DO UPDATE SET
     display_name    = EXCLUDED.display_name,
     ai_controlled   = EXCLUDED.ai_controlled,
     last_updated_at = now()
+"""
+
+
+_SQL_CAR_SETUP_UPSERT = """
+INSERT INTO car_setup
+    (session_uid, vehicle_idx,
+     front_wing, rear_wing, on_throttle_diff, off_throttle_diff,
+     front_camber, rear_camber, front_toe, rear_toe,
+     front_suspension, rear_suspension, front_anti_roll_bar, rear_anti_roll_bar,
+     front_ride_height, rear_ride_height, brake_pressure, brake_bias, engine_braking,
+     tyre_pressure_fl, tyre_pressure_fr, tyre_pressure_rl, tyre_pressure_rr,
+     ballast, fuel_load, first_seen_at, last_updated_at)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+        %s, %s, %s, %s, %s, %s, now(), now())
+ON CONFLICT (session_uid, vehicle_idx) DO UPDATE SET
+    front_wing          = EXCLUDED.front_wing,
+    rear_wing           = EXCLUDED.rear_wing,
+    on_throttle_diff    = EXCLUDED.on_throttle_diff,
+    off_throttle_diff   = EXCLUDED.off_throttle_diff,
+    front_camber        = EXCLUDED.front_camber,
+    rear_camber         = EXCLUDED.rear_camber,
+    front_toe           = EXCLUDED.front_toe,
+    rear_toe            = EXCLUDED.rear_toe,
+    front_suspension    = EXCLUDED.front_suspension,
+    rear_suspension     = EXCLUDED.rear_suspension,
+    front_anti_roll_bar = EXCLUDED.front_anti_roll_bar,
+    rear_anti_roll_bar  = EXCLUDED.rear_anti_roll_bar,
+    front_ride_height   = EXCLUDED.front_ride_height,
+    rear_ride_height    = EXCLUDED.rear_ride_height,
+    brake_pressure      = EXCLUDED.brake_pressure,
+    brake_bias          = EXCLUDED.brake_bias,
+    engine_braking      = EXCLUDED.engine_braking,
+    tyre_pressure_fl    = EXCLUDED.tyre_pressure_fl,
+    tyre_pressure_fr    = EXCLUDED.tyre_pressure_fr,
+    tyre_pressure_rl    = EXCLUDED.tyre_pressure_rl,
+    tyre_pressure_rr    = EXCLUDED.tyre_pressure_rr,
+    ballast             = EXCLUDED.ballast,
+    fuel_load           = EXCLUDED.fuel_load,
+    last_updated_at     = now()
+"""
+
+_SQL_SETUP_ADJUST_UPSERT = """
+INSERT INTO setup_adjust
+    (session_uid, vehicle_idx, lap_number, session_time,
+     brake_bias, on_throttle_diff, front_wing, next_front_wing,
+     off_throttle_diff, rear_wing, created_at, last_updated_at)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now(), now())
+ON CONFLICT (session_uid, vehicle_idx, lap_number) DO UPDATE SET
+    session_time        = EXCLUDED.session_time,
+    brake_bias          = COALESCE(EXCLUDED.brake_bias, setup_adjust.brake_bias),
+    on_throttle_diff    = COALESCE(EXCLUDED.on_throttle_diff, setup_adjust.on_throttle_diff),
+    front_wing          = COALESCE(EXCLUDED.front_wing, setup_adjust.front_wing),
+    next_front_wing     = COALESCE(EXCLUDED.next_front_wing, setup_adjust.next_front_wing),
+    off_throttle_diff   = COALESCE(EXCLUDED.off_throttle_diff, setup_adjust.off_throttle_diff),
+    rear_wing           = COALESCE(EXCLUDED.rear_wing, setup_adjust.rear_wing),
+    last_updated_at     = now()
 """
 
 
@@ -278,10 +338,17 @@ def _row_car_damage(r: Dict) -> tuple:
 
 
 def _row_session_condition(r: Dict) -> tuple:
+    zones = r.get("marshal_zones") or []
+    if not isinstance(zones, str):
+        zones = json.dumps(zones)
     return (
         r["session_uid"], r["session_time"], r["frame_id"],
         r["weather"], r["track_temperature"], r["air_temperature"],
         r["session_time_left"], r["session_duration"], r["safety_car_status"],
+        int(r.get("sector1_flag") or 0),
+        int(r.get("sector2_flag") or 0),
+        int(r.get("sector3_flag") or 0),
+        zones,
     )
 
 
@@ -291,6 +358,23 @@ def _row_session_event(r: Dict) -> tuple:
         r["session_time"], r["frame_id"],
         r.get("lap_number"), r["event_type"],
         r.get("event_details") or "{}",
+    )
+
+
+def _row_car_setup(r: Dict) -> tuple:
+    return (
+        r["session_uid"], r["vehicle_idx"],
+        r["front_wing"], r["rear_wing"],
+        r.get("on_throttle_diff", r.get("on_throttle")),
+        r.get("off_throttle_diff", r.get("off_throttle")),
+        r["front_camber"], r["rear_camber"], r["front_toe"], r["rear_toe"],
+        r["front_suspension"], r["rear_suspension"],
+        r["front_anti_roll_bar"], r["rear_anti_roll_bar"],
+        r["front_ride_height"], r["rear_ride_height"],
+        r["brake_pressure"], r["brake_bias"], r["engine_braking"],
+        r["tyre_pressure_fl"], r["tyre_pressure_fr"],
+        r["tyre_pressure_rl"], r["tyre_pressure_rr"],
+        r["ballast"], r["fuel_load"],
     )
 
 
@@ -313,6 +397,8 @@ _OP_TRACK_UPSERT       = "track_upsert"
 _OP_DRIVER_UPSERT      = "driver_upsert"
 _OP_TEAM_UPSERT        = "team_upsert"
 _OP_PARTICIPANT_UPSERT = "participant_upsert"
+_OP_CAR_SETUP_UPSERT   = "car_setup_upsert"
+_OP_SETUP_ADJUST       = "setup_adjust"
 
 
 # ---------------------------------------------------------------------------
@@ -405,6 +491,12 @@ def parsed_to_pg_ops(parsed: Dict[str, Any]) -> List[Tuple[str, tuple]]:
             track_slug = _slugify(track_name)
 
             # Full session upsert (session_uid, track_id, session_type, total_laps, st, st)
+            s2 = sd.get("sector2_start_m") or None
+            s3 = sd.get("sector3_start_m") or None
+            if s2 is not None and float(s2) <= 0:
+                s2 = None
+            if s3 is not None and float(s3) <= 0:
+                s3 = None
             out.append((_OP_SESSION_UPSERT, (
                 sd.get("session_uid"),
                 track_id,
@@ -412,6 +504,8 @@ def parsed_to_pg_ops(parsed: Dict[str, Any]) -> List[Tuple[str, tuple]]:
                 sd.get("total_laps"),
                 sd.get("session_time"),
                 sd.get("session_time"),
+                s2,
+                s3,
             )))
 
             # Track upsert (track_id, name, slug, length_m)
@@ -470,6 +564,12 @@ def parsed_to_pg_ops(parsed: Dict[str, Any]) -> List[Tuple[str, tuple]]:
                 bool(p.get("ai_controlled", 0)),
             )))
 
+    # ── car_setup (packet 5) ─────────────────────────────────────────────────
+    if "car_setup" in parsed:
+        r = row_for_mysql_table("car_setup", parsed)
+        if r:
+            out.append((_OP_CAR_SETUP_UPSERT, _row_car_setup(r)))
+
     return out
 
 
@@ -518,6 +618,10 @@ class TelemetryPgSink:
         # packet_id distinguishes packet types so different packet types at the
         # same frame_id are never blocked by each other.
         self._dedup: Dict[Tuple[int, int, int], int] = {}
+        # Last known lap / MFD values for per-lap setup_adjust upserts.
+        self._last_lap: Dict[Tuple[int, int], int] = {}
+        self._last_mfd: Dict[Tuple[int, int], Dict[str, Any]] = {}
+        self._last_setup_sig: Dict[Tuple[int, int], tuple] = {}
 
     @classmethod
     def from_env(cls) -> Optional["TelemetryPgSink"]:
@@ -617,6 +721,80 @@ class TelemetryPgSink:
             except queue.Full:
                 self._dropped += 1
 
+    def setup_adjust_ops(self, parsed: Dict[str, Any]) -> List[Tuple[str, tuple]]:
+        """Emit a setup_adjust upsert when lap or MFD values are known."""
+        uid = parsed.get("session_uid")
+        if uid is None:
+            return []
+        vid = int(parsed.get("player_car_index", 0))
+        key = (int(uid), vid)
+        lap_changed = False
+
+        rs = parsed.get("race_state")
+        if isinstance(rs, dict) and rs.get("lap_number") is not None:
+            new_lap = int(rs["lap_number"])
+            old_lap = self._last_lap.get(key)
+            self._last_lap[key] = new_lap
+            lap_changed = old_lap is not None and new_lap != old_lap
+
+        cs = parsed.get("car_setup")
+        if isinstance(cs, dict):
+            prev = self._last_mfd.get(key, {})
+            prev.update(
+                {
+                    "brake_bias": cs.get("brake_bias"),
+                    "on_throttle_diff": cs.get("on_throttle", cs.get("on_throttle_diff")),
+                    "off_throttle_diff": cs.get("off_throttle", cs.get("off_throttle_diff")),
+                    "front_wing": cs.get("front_wing"),
+                    "next_front_wing": cs.get("next_front_wing"),
+                    "rear_wing": cs.get("rear_wing"),
+                }
+            )
+            self._last_mfd[key] = prev
+
+        live = parsed.get("car_setup_live")
+        if isinstance(live, dict) and live.get("brake_bias") is not None:
+            prev = self._last_mfd.get(key, {})
+            prev["brake_bias"] = live["brake_bias"]
+            self._last_mfd[key] = prev
+
+        mfd = self._last_mfd.get(key)
+        lap = self._last_lap.get(key)
+        if mfd is None or lap is None:
+            return []
+
+        should_write = isinstance(cs, dict) or (
+            isinstance(live, dict) and live.get("brake_bias") is not None
+        ) or lap_changed
+        if not should_write:
+            return []
+
+        sig = (
+            lap,
+            mfd.get("brake_bias"),
+            mfd.get("on_throttle_diff"),
+            mfd.get("front_wing"),
+            mfd.get("next_front_wing"),
+            mfd.get("off_throttle_diff"),
+            mfd.get("rear_wing"),
+        )
+        if self._last_setup_sig.get(key) == sig:
+            return []
+        self._last_setup_sig[key] = sig
+
+        st = parsed.get("session_time")
+        if st is None:
+            st = 0.0
+        return [(_OP_SETUP_ADJUST, (
+            int(uid), vid, lap, float(st),
+            mfd.get("brake_bias"),
+            mfd.get("on_throttle_diff"),
+            mfd.get("front_wing"),
+            mfd.get("next_front_wing"),
+            mfd.get("off_throttle_diff"),
+            mfd.get("rear_wing"),
+        ))]
+
     def _should_skip_high_rate(self, op_type: str, frame_id: Optional[int]) -> bool:
         if op_type not in _HIGH_RATE_TABLES:
             return False
@@ -643,6 +821,12 @@ class TelemetryPgSink:
                         if row[0] is not None:
                             session_uids.add(int(row[0]))
                 for row in batches.get(_OP_PARTICIPANT_UPSERT, []):
+                    if row[0] is not None:
+                        session_uids.add(int(row[0]))
+                for row in batches.get(_OP_CAR_SETUP_UPSERT, []):
+                    if row[0] is not None:
+                        session_uids.add(int(row[0]))
+                for row in batches.get(_OP_SETUP_ADJUST, []):
                     if row[0] is not None:
                         session_uids.add(int(row[0]))
 
@@ -674,6 +858,14 @@ class TelemetryPgSink:
                 rows = batches.get(_OP_PARTICIPANT_UPSERT, [])
                 if rows:
                     cur.executemany(_SQL_PARTICIPANT_UPSERT, rows)
+
+                rows = batches.get(_OP_CAR_SETUP_UPSERT, [])
+                if rows:
+                    cur.executemany(_SQL_CAR_SETUP_UPSERT, rows)
+
+                rows = batches.get(_OP_SETUP_ADJUST, [])
+                if rows:
+                    cur.executemany(_SQL_SETUP_ADJUST_UPSERT, rows)
 
                 # ── Step 5: time-series INSERTs ───────────────────────────────────
                 for op, sql in (
@@ -708,6 +900,7 @@ class TelemetryPgSink:
             _OP_SESSION_CONDITION, _OP_SESSION_EVENT,
             _OP_SESSION_UPSERT, _OP_TRACK_UPSERT,
             _OP_DRIVER_UPSERT, _OP_TEAM_UPSERT, _OP_PARTICIPANT_UPSERT,
+            _OP_CAR_SETUP_UPSERT, _OP_SETUP_ADJUST,
         ]
         batches: Dict[str, List[tuple]] = {t: [] for t in all_op_types}
         next_flush = time_mod.monotonic() + self._batch_ms / 1000.0
@@ -753,6 +946,17 @@ class TelemetryPgSink:
                         continue
                     batches[op_type].append(row)
                     # Per-table batch-size flush
+                    if len(batches[op_type]) >= self._batch_rows:
+                        sub = {op_type: list(batches[op_type])}
+                        try:
+                            pool = get_pool()
+                            with pool.connection() as conn:
+                                self._flush(conn, sub)
+                        except Exception:
+                            logger.exception("Mid-batch flush failed for %s", op_type)
+                        batches[op_type].clear()
+                for op_type, row in self.setup_adjust_ops(item):
+                    batches[op_type].append(row)
                     if len(batches[op_type]) >= self._batch_rows:
                         sub = {op_type: list(batches[op_type])}
                         try:
