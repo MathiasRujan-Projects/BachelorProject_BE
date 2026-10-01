@@ -3,3 +3,7 @@ uvicorn[standard]
 pymysql
 cryptography
 python-dotenv
+psycopg[binary]
+numpy
+pillow
+scikit-learn>=1.4

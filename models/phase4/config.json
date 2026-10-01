@@ -1,0 +1,46 @@
+{
+  "model_version": "phase4_v1",
+  "engine_model": "ridge",
+  "random_state": 0,
+  "calendar_track_order": [
+    "Melbourne",
+    "Shanghai",
+    "Suzuka",
+    "Sakhir (Bahrain)",
+    "Jeddah",
+    "Miami",
+    "Montreal"
+  ],
+  "holdout_val_track": "Miami",
+  "holdout_test_track": "Montreal",
+  "learned_models": [
+    "ridge",
+    "random_forest",
+    "hist_gradient_boosting"
+  ],
+  "naive_models": [
+    "naive_previous",
+    "naive_rolling",
+    "naive_compound"
+  ],
+  "ridge": {
+    "alpha": 1.0,
+    "imputer": "median",
+    "scaler": "standard"
+  },
+  "random_forest": {
+    "n_estimators": 80,
+    "max_depth": 5,
+    "min_samples_leaf": 5,
+    "random_state": 0
+  },
+  "hist_gradient_boosting": {
+    "max_depth": 3,
+    "max_iter": 80,
+    "learning_rate": 0.1,
+    "min_samples_leaf": 5,
+    "random_state": 0
+  },
+  "no_external_checkpoints": true,
+  "no_deep_learning": true
+}

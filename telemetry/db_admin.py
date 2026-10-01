@@ -1,50 +1,82 @@
 """
-Manual DB test rows (UI): insert one dummy row per table, identifiable by TEST_SESSION_UID.
+Manual DB test rows (UI): insert one dummy row per Timescale table,
+identifiable by TEST_SESSION_UID. Uses F1_PG_* (not MySQL).
 """
 from __future__ import annotations
 
 import json
-import os
 from typing import Any, Dict, List, Tuple
 
-# Unlikely to collide with real F1 session_uid (uint64 from game).
-TEST_SESSION_UID = 13_163_883_671_140_904_000
+from telemetry.lap_builder import load_pg_kwargs
 
+# Negative: game session_uid is unsigned, so this cannot collide.
+# Must fit PostgreSQL signed BIGINT (the old MySQL uid overflowed).
+TEST_SESSION_UID = -13_163_883_671
 
-def _mysql_connect_kwargs() -> Dict[str, Any]:
-    return {
-        "host": os.getenv("F1_MYSQL_HOST", "127.0.0.1"),
-        "port": int(os.getenv("F1_MYSQL_PORT", "3306")),
-        "user": os.getenv("F1_MYSQL_USER", "root"),
-        "password": os.getenv("F1_MYSQL_PASSWORD", ""),
-        "database": os.getenv("F1_MYSQL_DATABASE", "f1_telemetry"),
-        "charset": "utf8mb4",
-    }
+_FACT_TABLES = (
+    "driver_input",
+    "tyre_state",
+    "strategy_state",
+    "race_state",
+    "car_motion",
+    "session_condition",
+    "session_event",
+    "car_damage",
+    "session_participant",
+)
 
 
 def insert_test_rows() -> Tuple[bool, str, List[str]]:
     """Returns (ok, message, list of table names inserted)."""
     try:
-        import pymysql
+        import psycopg
     except ImportError:
-        return False, "pymysql non installato", []
+        return False, "psycopg non installato", []
 
-    cfg = _mysql_connect_kwargs()
-
-    inserted: List[str] = []
     su = TEST_SESSION_UID
     st = 12345.678
     fid = 424242
-    vid = 0
+    vid = 21
 
     rows: List[Tuple[str, str, Dict[str, Any]]] = [
         (
-            "driver_inputs",
+            "session",
             (
-                "INSERT INTO driver_inputs (session_uid, session_time, frame_id, vehicle_idx, speed, throttle, "
-                "brake, steer, clutch, gear, engine_rpm, drs, suggested_gear) VALUES "
-                "(%(session_uid)s, %(session_time)s, %(frame_id)s, %(vehicle_idx)s, %(speed)s, %(throttle)s, "
-                "%(brake)s, %(steer)s, %(clutch)s, %(gear)s, %(engine_rpm)s, %(drs)s, %(suggested_gear)s)"
+                "INSERT INTO session (session_uid, session_type, total_laps_configured, "
+                "game_version, primary_vehicle_idx) VALUES "
+                "(%(session_uid)s, %(session_type)s, %(total_laps_configured)s, "
+                "%(game_version)s, %(primary_vehicle_idx)s)"
+            ),
+            {
+                "session_uid": su,
+                "session_type": 10,
+                "total_laps_configured": 63,
+                "game_version": 2025,
+                "primary_vehicle_idx": vid,
+            },
+        ),
+        (
+            "session_participant",
+            (
+                "INSERT INTO session_participant (session_uid, vehicle_idx, display_name, "
+                "ai_controlled) VALUES (%(session_uid)s, %(vehicle_idx)s, %(display_name)s, "
+                "%(ai_controlled)s)"
+            ),
+            {
+                "session_uid": su,
+                "vehicle_idx": vid,
+                "display_name": "Test Driver (UI seed)",
+                "ai_controlled": False,
+            },
+        ),
+        (
+            "driver_input",
+            (
+                "INSERT INTO driver_input (session_uid, session_time, frame_id, vehicle_idx, "
+                "speed, throttle, brake, steer, clutch, gear, engine_rpm, drs, suggested_gear) "
+                "VALUES (%(session_uid)s, %(session_time)s, %(frame_id)s, %(vehicle_idx)s, "
+                "%(speed)s, %(throttle)s, %(brake)s, %(steer)s, %(clutch)s, %(gear)s, "
+                "%(engine_rpm)s, %(drs)s, %(suggested_gear)s)"
             ),
             {
                 "session_uid": su,
@@ -63,19 +95,21 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
             },
         ),
         (
-            "tyre_data",
+            "tyre_state",
             (
-                "INSERT INTO tyre_data (session_uid, session_time, frame_id, vehicle_idx, tyre_wear_fl, tyre_wear_fr, "
-                "tyre_wear_rl, tyre_wear_rr, tyre_temp_surface_fl, tyre_temp_surface_fr, tyre_temp_surface_rl, "
-                "tyre_temp_surface_rr, tyre_temp_inner_fl, tyre_temp_inner_fr, tyre_temp_inner_rl, tyre_temp_inner_rr, "
-                "tyre_pressure_fl, tyre_pressure_fr, tyre_pressure_rl, tyre_pressure_rr, tyre_age_laps, "
-                "tyre_compound_actual, tyre_compound_visual) VALUES "
-                "(%(session_uid)s, %(session_time)s, %(frame_id)s, %(vehicle_idx)s, %(tyre_wear_fl)s, %(tyre_wear_fr)s, "
-                "%(tyre_wear_rl)s, %(tyre_wear_rr)s, %(tyre_temp_surface_fl)s, %(tyre_temp_surface_fr)s, "
-                "%(tyre_temp_surface_rl)s, %(tyre_temp_surface_rr)s, %(tyre_temp_inner_fl)s, %(tyre_temp_inner_fr)s, "
-                "%(tyre_temp_inner_rl)s, %(tyre_temp_inner_rr)s, %(tyre_pressure_fl)s, %(tyre_pressure_fr)s, "
-                "%(tyre_pressure_rl)s, %(tyre_pressure_rr)s, %(tyre_age_laps)s, %(tyre_compound_actual)s, "
-                "%(tyre_compound_visual)s)"
+                "INSERT INTO tyre_state (session_uid, session_time, frame_id, vehicle_idx, "
+                "tyre_wear_fl, tyre_wear_fr, tyre_wear_rl, tyre_wear_rr, tyre_temp_surface_fl, "
+                "tyre_temp_surface_fr, tyre_temp_surface_rl, tyre_temp_surface_rr, "
+                "tyre_temp_inner_fl, tyre_temp_inner_fr, tyre_temp_inner_rl, tyre_temp_inner_rr, "
+                "tyre_pressure_fl, tyre_pressure_fr, tyre_pressure_rl, tyre_pressure_rr, "
+                "tyre_age_laps, tyre_compound_actual, tyre_compound_visual) VALUES "
+                "(%(session_uid)s, %(session_time)s, %(frame_id)s, %(vehicle_idx)s, "
+                "%(tyre_wear_fl)s, %(tyre_wear_fr)s, %(tyre_wear_rl)s, %(tyre_wear_rr)s, "
+                "%(tyre_temp_surface_fl)s, %(tyre_temp_surface_fr)s, %(tyre_temp_surface_rl)s, "
+                "%(tyre_temp_surface_rr)s, %(tyre_temp_inner_fl)s, %(tyre_temp_inner_fr)s, "
+                "%(tyre_temp_inner_rl)s, %(tyre_temp_inner_rr)s, %(tyre_pressure_fl)s, "
+                "%(tyre_pressure_fr)s, %(tyre_pressure_rl)s, %(tyre_pressure_rr)s, "
+                "%(tyre_age_laps)s, %(tyre_compound_actual)s, %(tyre_compound_visual)s)"
             ),
             {
                 "session_uid": su,
@@ -104,14 +138,15 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
             },
         ),
         (
-            "strategy_data",
+            "strategy_state",
             (
-                "INSERT INTO strategy_data (session_uid, session_time, frame_id, vehicle_idx, fuel_in_tank, "
-                "fuel_capacity, fuel_remaining_laps, fuel_mix, ers_energy, ers_deploy_mode, ers_harvested_mguk, "
-                "ers_harvested_mguh, ers_deployed_this_lap) VALUES (%(session_uid)s, %(session_time)s, %(frame_id)s, "
-                "%(vehicle_idx)s, %(fuel_in_tank)s, %(fuel_capacity)s, %(fuel_remaining_laps)s, %(fuel_mix)s, "
-                "%(ers_energy)s, %(ers_deploy_mode)s, %(ers_harvested_mguk)s, %(ers_harvested_mguh)s, "
-                "%(ers_deployed_this_lap)s)"
+                "INSERT INTO strategy_state (session_uid, session_time, frame_id, vehicle_idx, "
+                "fuel_in_tank, fuel_capacity, fuel_remaining_laps, fuel_mix, ers_energy, "
+                "ers_deploy_mode, ers_harvested_mguk, ers_harvested_mguh, ers_deployed_this_lap) "
+                "VALUES (%(session_uid)s, %(session_time)s, %(frame_id)s, %(vehicle_idx)s, "
+                "%(fuel_in_tank)s, %(fuel_capacity)s, %(fuel_remaining_laps)s, %(fuel_mix)s, "
+                "%(ers_energy)s, %(ers_deploy_mode)s, %(ers_harvested_mguk)s, "
+                "%(ers_harvested_mguh)s, %(ers_deployed_this_lap)s)"
             ),
             {
                 "session_uid": su,
@@ -132,13 +167,15 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
         (
             "race_state",
             (
-                "INSERT INTO race_state (session_uid, session_time, frame_id, vehicle_idx, lap_number, lap_distance, "
-                "total_distance, current_lap_time, last_lap_time, sector, position, delta_to_car_in_front, "
-                "delta_to_leader, pit_status, num_pit_stops, penalties, warnings, result_status, driver_status) "
-                "VALUES (%(session_uid)s, %(session_time)s, %(frame_id)s, %(vehicle_idx)s, %(lap_number)s, "
-                "%(lap_distance)s, %(total_distance)s, %(current_lap_time)s, %(last_lap_time)s, %(sector)s, "
-                "%(position)s, %(delta_to_car_in_front)s, %(delta_to_leader)s, %(pit_status)s, %(num_pit_stops)s, "
-                "%(penalties)s, %(warnings)s, %(result_status)s, %(driver_status)s)"
+                "INSERT INTO race_state (session_uid, session_time, frame_id, vehicle_idx, "
+                "lap_number, lap_distance, total_distance, current_lap_time, last_lap_time, "
+                "sector, position, delta_to_car_in_front, delta_to_leader, pit_status, "
+                "num_pit_stops, penalties, warnings, result_status, driver_status) VALUES "
+                "(%(session_uid)s, %(session_time)s, %(frame_id)s, %(vehicle_idx)s, "
+                "%(lap_number)s, %(lap_distance)s, %(total_distance)s, %(current_lap_time)s, "
+                "%(last_lap_time)s, %(sector)s, %(position)s, %(delta_to_car_in_front)s, "
+                "%(delta_to_leader)s, %(pit_status)s, %(num_pit_stops)s, %(penalties)s, "
+                "%(warnings)s, %(result_status)s, %(driver_status)s)"
             ),
             {
                 "session_uid": su,
@@ -165,11 +202,12 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
         (
             "car_motion",
             (
-                "INSERT INTO car_motion (session_uid, session_time, frame_id, vehicle_idx, pos_x, pos_y, pos_z, vel_x, "
-                "vel_y, vel_z, g_force_lat, g_force_long, g_force_vert, yaw, pitch, roll) VALUES (%(session_uid)s, "
-                "%(session_time)s, %(frame_id)s, %(vehicle_idx)s, %(pos_x)s, %(pos_y)s, %(pos_z)s, %(vel_x)s, "
-                "%(vel_y)s, %(vel_z)s, %(g_force_lat)s, %(g_force_long)s, %(g_force_vert)s, %(yaw)s, %(pitch)s, "
-                "%(roll)s)"
+                "INSERT INTO car_motion (session_uid, session_time, frame_id, vehicle_idx, "
+                "pos_x, pos_y, pos_z, vel_x, vel_y, vel_z, g_force_lat, g_force_long, "
+                "g_force_vert, yaw, pitch, roll) VALUES (%(session_uid)s, %(session_time)s, "
+                "%(frame_id)s, %(vehicle_idx)s, %(pos_x)s, %(pos_y)s, %(pos_z)s, %(vel_x)s, "
+                "%(vel_y)s, %(vel_z)s, %(g_force_lat)s, %(g_force_long)s, %(g_force_vert)s, "
+                "%(yaw)s, %(pitch)s, %(roll)s)"
             ),
             {
                 "session_uid": su,
@@ -191,43 +229,40 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
             },
         ),
         (
-            "session_data",
+            "session_condition",
             (
-                "INSERT INTO session_data (session_uid, session_time, frame_id, track_id, track_length, total_laps, "
-                "weather, track_temperature, air_temperature, session_type, session_time_left, session_duration, "
-                "safety_car_status) VALUES (%(session_uid)s, %(session_time)s, %(frame_id)s, %(track_id)s, "
-                "%(track_length)s, %(total_laps)s, %(weather)s, %(track_temperature)s, %(air_temperature)s, "
-                "%(session_type)s, %(session_time_left)s, %(session_duration)s, %(safety_car_status)s)"
+                "INSERT INTO session_condition (session_uid, session_time, frame_id, weather, "
+                "track_temperature, air_temperature, session_time_left, session_duration, "
+                "safety_car_status) VALUES (%(session_uid)s, %(session_time)s, %(frame_id)s, "
+                "%(weather)s, %(track_temperature)s, %(air_temperature)s, "
+                "%(session_time_left)s, %(session_duration)s, %(safety_car_status)s)"
             ),
             {
                 "session_uid": su,
                 "session_time": st,
                 "frame_id": fid,
-                "track_id": 27,
-                "track_length": 4909,
-                "total_laps": 63,
                 "weather": 0,
                 "track_temperature": 42,
                 "air_temperature": 24,
-                "session_type": 10,
                 "session_time_left": 3600,
                 "session_duration": 7200,
                 "safety_car_status": 0,
             },
         ),
         (
-            "events",
+            "session_event",
             (
-                "INSERT INTO events (session_uid, session_time, frame_id, vehicle_idx, other_vehicle_idx, lap_number, "
-                "event_type, event_details) VALUES (%(session_uid)s, %(session_time)s, %(frame_id)s, %(vehicle_idx)s, "
-                "%(other_vehicle_idx)s, %(lap_number)s, %(event_type)s, CAST(%(event_details)s AS JSON))"
+                "INSERT INTO session_event (session_uid, vehicle_idx, other_vehicle_idx, "
+                "session_time, frame_id, lap_number, event_type, event_details) VALUES "
+                "(%(session_uid)s, %(vehicle_idx)s, %(other_vehicle_idx)s, %(session_time)s, "
+                "%(frame_id)s, %(lap_number)s, %(event_type)s, %(event_details)s::jsonb)"
             ),
             {
                 "session_uid": su,
+                "vehicle_idx": vid,
+                "other_vehicle_idx": 5,
                 "session_time": st,
                 "frame_id": fid,
-                "vehicle_idx": 0,
-                "other_vehicle_idx": 5,
                 "lap_number": 12,
                 "event_type": "FTLP",
                 "event_details": json.dumps({"test_seed": True, "lap_time_s": 97.21}),
@@ -236,12 +271,15 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
         (
             "car_damage",
             (
-                "INSERT INTO car_damage (session_uid, session_time, frame_id, vehicle_idx, tyre_damage_fl, "
-                "tyre_damage_fr, tyre_damage_rl, tyre_damage_rr, front_wing_damage, rear_wing_damage, floor_damage, "
-                "diffuser_damage, sidepod_damage, engine_damage, gearbox_damage) VALUES (%(session_uid)s, "
-                "%(session_time)s, %(frame_id)s, %(vehicle_idx)s, %(tyre_damage_fl)s, %(tyre_damage_fr)s, "
-                "%(tyre_damage_rl)s, %(tyre_damage_rr)s, %(front_wing_damage)s, %(rear_wing_damage)s, "
-                "%(floor_damage)s, %(diffuser_damage)s, %(sidepod_damage)s, %(engine_damage)s, %(gearbox_damage)s)"
+                "INSERT INTO car_damage (session_uid, session_time, frame_id, vehicle_idx, "
+                "tyre_damage_fl, tyre_damage_fr, tyre_damage_rl, tyre_damage_rr, "
+                "front_wing_damage, rear_wing_damage, floor_damage, diffuser_damage, "
+                "sidepod_damage, engine_damage, gearbox_damage) VALUES "
+                "(%(session_uid)s, %(session_time)s, %(frame_id)s, %(vehicle_idx)s, "
+                "%(tyre_damage_fl)s, %(tyre_damage_fr)s, %(tyre_damage_rl)s, "
+                "%(tyre_damage_rr)s, %(front_wing_damage)s, %(rear_wing_damage)s, "
+                "%(floor_damage)s, %(diffuser_damage)s, %(sidepod_damage)s, "
+                "%(engine_damage)s, %(gearbox_damage)s)"
             ),
             {
                 "session_uid": su,
@@ -261,37 +299,23 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
                 "gearbox_damage": 0,
             },
         ),
-        (
-            "participants",
-            (
-                "REPLACE INTO participants (session_uid, vehicle_idx, driver_id, name, team_id, race_number, "
-                "nationality, ai_controlled) VALUES (%(session_uid)s, %(vehicle_idx)s, %(driver_id)s, %(name)s, "
-                "%(team_id)s, %(race_number)s, %(nationality)s, %(ai_controlled)s)"
-            ),
-            {
-                "session_uid": su,
-                "vehicle_idx": vid,
-                "driver_id": 20,
-                "name": "Test Driver (UI seed)",
-                "team_id": 1,
-                "race_number": 99,
-                "nationality": 21,
-                "ai_controlled": 0,
-            },
-        ),
     ]
 
-    conn = pymysql.connect(**cfg)
+    inserted: List[str] = []
     try:
-        cur = conn.cursor()
-        for name, sql, params in rows:
-            cur.execute(sql, params)
-            inserted.append(name)
-        conn.commit()
-        cur.close()
-    except Exception:
-        conn.rollback()
-        raise
+        conn = psycopg.connect(**load_pg_kwargs())
+    except Exception as exc:
+        return False, f"Timescale/Postgres non raggiungibile: {exc}", []
+
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                _delete_test_session(cur, su)
+                for name, sql, params in rows:
+                    cur.execute(sql, params)
+                    inserted.append(name)
+    except Exception as exc:
+        return False, str(exc), inserted
     finally:
         conn.close()
 
@@ -299,35 +323,37 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
 
 
 def delete_test_rows() -> Tuple[bool, str, Dict[str, int]]:
-    """Delete all rows with TEST_SESSION_UID. Returns counts per table."""
-    import pymysql
-
-    cfg = _mysql_connect_kwargs()
-    tables = [
-        "driver_inputs",
-        "tyre_data",
-        "strategy_data",
-        "race_state",
-        "car_motion",
-        "session_data",
-        "events",
-        "car_damage",
-        "participants",
-    ]
-    counts: Dict[str, int] = {}
-    conn = pymysql.connect(**cfg)
+    """Delete all rows created for the UI DB test (same session_uid)."""
     try:
-        cur = conn.cursor()
-        for t in tables:
-            cur.execute(f"DELETE FROM {t} WHERE session_uid = %s", (TEST_SESSION_UID,))
-            counts[t] = int(cur.rowcount)
-        conn.commit()
-        cur.close()
-    except Exception:
-        conn.rollback()
-        raise
+        import psycopg
+    except ImportError:
+        return False, "psycopg non installato", {}
+
+    try:
+        conn = psycopg.connect(**load_pg_kwargs())
+    except Exception as exc:
+        return False, f"Timescale/Postgres non raggiungibile: {exc}", {}
+
+    counts: Dict[str, int] = {}
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                counts = _delete_test_session(cur, TEST_SESSION_UID)
+    except Exception as exc:
+        return False, str(exc), counts
     finally:
         conn.close()
 
     total = sum(counts.values())
     return True, f"Rimosse {total} righe (session_uid={TEST_SESSION_UID})", counts
+
+
+def _delete_test_session(cur: Any, session_uid: int) -> Dict[str, int]:
+    counts: Dict[str, int] = {}
+    for table in _FACT_TABLES:
+        cur.execute(f"SELECT COUNT(*) FROM {table} WHERE session_uid = %s", (session_uid,))
+        counts[table] = int(cur.fetchone()[0])
+    cur.execute("SELECT COUNT(*) FROM session WHERE session_uid = %s", (session_uid,))
+    counts["session"] = int(cur.fetchone()[0])
+    cur.execute("DELETE FROM session WHERE session_uid = %s", (session_uid,))
+    return counts

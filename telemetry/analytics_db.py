@@ -1,24 +1,31 @@
 """
-Read time-series telemetry from MySQL for post-session analytics APIs.
+Read time-series telemetry from Timescale/Postgres for post-session analytics APIs.
+
+Uses F1_PG_* (same as lap_builder / Live Race Engineer). Response shapes stay
+the same as the MySQL-era dashboard client.
 """
 from __future__ import annotations
 
-import os
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from telemetry.lap_builder import connect
 from telemetry.parser import TRACK_ID_TO_NAME
 
+_PG_TABLES = {
+    "driver_inputs": "driver_input",
+    "driver_input": "driver_input",
+    "tyre_data": "tyre_state",
+    "tyre_state": "tyre_state",
+    "strategy_data": "strategy_state",
+    "strategy_state": "strategy_state",
+    "race_state": "race_state",
+    "car_motion": "car_motion",
+}
 
-def _connect_kwargs() -> Dict[str, Any]:
-    return {
-        "host": os.getenv("F1_MYSQL_HOST", "127.0.0.1"),
-        "port": int(os.getenv("F1_MYSQL_PORT", "3306")),
-        "user": os.getenv("F1_MYSQL_USER", "root"),
-        "password": os.getenv("F1_MYSQL_PASSWORD", ""),
-        "database": os.getenv("F1_MYSQL_DATABASE", "f1_telemetry"),
-        "charset": "utf8mb4",
-    }
+
+def _connect():
+    return connect()
 
 
 def _downsample(rows: List[Any], max_points: int) -> List[Any]:
@@ -40,46 +47,43 @@ def _coerce_point(row: Dict[str, Any]) -> Dict[str, Any]:
 
 def resolve_vehicle_idx(session_uid: int, vehicle_idx: int) -> Tuple[int, bool]:
     """
-    If vehicle_idx < 0, use the car with the most driver_inputs rows for this session
+    If vehicle_idx < 0, use the car with the most driver_input rows for this session
     (player index is not always 0).
     """
     if vehicle_idx >= 0:
         return vehicle_idx, False
 
-    import pymysql
-
-    cfg = _connect_kwargs()
-    conn = pymysql.connect(**cfg)
+    conn = _connect()
     try:
-        cur = conn.cursor()
-        cur.execute(
-            """
-            SELECT vehicle_idx, COUNT(*) AS c
-            FROM driver_inputs
-            WHERE session_uid = %s
-            GROUP BY vehicle_idx
-            ORDER BY c DESC
-            LIMIT 1
-            """,
-            (session_uid,),
-        )
-        row = cur.fetchone()
-        if row:
-            return int(row[0]), True
-        cur.execute(
-            """
-            SELECT vehicle_idx, COUNT(*) AS c
-            FROM race_state
-            WHERE session_uid = %s
-            GROUP BY vehicle_idx
-            ORDER BY c DESC
-            LIMIT 1
-            """,
-            (session_uid,),
-        )
-        row2 = cur.fetchone()
-        if row2:
-            return int(row2[0]), True
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT vehicle_idx, COUNT(*) AS c
+                FROM driver_input
+                WHERE session_uid = %s
+                GROUP BY vehicle_idx
+                ORDER BY c DESC
+                LIMIT 1
+                """,
+                (session_uid,),
+            )
+            row = cur.fetchone()
+            if row:
+                return int(row[0]), True
+            cur.execute(
+                """
+                SELECT vehicle_idx, COUNT(*) AS c
+                FROM race_state
+                WHERE session_uid = %s
+                GROUP BY vehicle_idx
+                ORDER BY c DESC
+                LIMIT 1
+                """,
+                (session_uid,),
+            )
+            row2 = cur.fetchone()
+            if row2:
+                return int(row2[0]), True
         return 0, True
     finally:
         conn.close()
@@ -98,91 +102,200 @@ def _rows_to_relative_t(rows: List[Dict[str, Any]], time_key: str = "session_tim
     return out, t0
 
 
-def list_sessions(limit: int = 50) -> List[Dict[str, Any]]:
-    import pymysql
+def _iso(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return str(value)
 
-    cfg = _connect_kwargs()
-    conn = pymysql.connect(**cfg)
+
+def list_sessions(limit: int = 50) -> List[Dict[str, Any]]:
+    conn = _connect()
     try:
-        cur = conn.cursor()
-        cur.execute(
-            """
-            SELECT session_uid, COUNT(*) AS sample_count,
-                   MIN(session_time) AS session_time_start,
-                   MAX(session_time) AS session_time_end
-            FROM driver_inputs
-            GROUP BY session_uid
-            ORDER BY session_time_end DESC
-            LIMIT %s
-            """,
-            (limit,),
-        )
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT session_uid, sample_count, session_time_start, session_time_end,
+                       track_id, session_type, first_seen_at, last_seen_at, total_laps_configured
+                FROM (
+                  SELECT
+                    s.session_uid,
+                    COALESCE(d.sample_count, 0)::bigint AS sample_count,
+                    COALESCE(s.first_session_time, d.t0, 0) AS session_time_start,
+                    COALESCE(s.last_session_time, d.t1, 0) AS session_time_end,
+                    s.last_seen_at AS ord_ts,
+                    s.track_id,
+                    s.session_type,
+                    s.first_seen_at,
+                    s.last_seen_at,
+                    s.total_laps_configured
+                  FROM session s
+                  LEFT JOIN (
+                    SELECT session_uid, COUNT(*) AS sample_count,
+                           MIN(session_time) AS t0, MAX(session_time) AS t1
+                    FROM driver_input
+                    GROUP BY session_uid
+                  ) d ON d.session_uid = s.session_uid
+                  UNION ALL
+                  SELECT
+                    d.session_uid,
+                    d.sample_count,
+                    d.t0,
+                    d.t1,
+                    d.last_created,
+                    NULL, NULL, NULL, NULL, NULL
+                  FROM (
+                    SELECT session_uid, COUNT(*) AS sample_count,
+                           MIN(session_time) AS t0, MAX(session_time) AS t1,
+                           MAX(created_at) AS last_created
+                    FROM driver_input
+                    GROUP BY session_uid
+                  ) d
+                  WHERE NOT EXISTS (
+                    SELECT 1 FROM session s WHERE s.session_uid = d.session_uid
+                  )
+                ) listed
+                ORDER BY ord_ts DESC NULLS LAST
+                LIMIT %s
+                """,
+                (limit,),
+            )
+            rows = cur.fetchall()
         sessions: List[Dict[str, Any]] = []
-        for row in cur.fetchall():
-            su, n, t0, t1 = row
+        for row in rows:
+            su, n, t0, t1, track_id, session_type, first_seen, last_seen, laps = row
+            tid = int(track_id) if track_id is not None else None
             sessions.append(
                 {
                     "session_uid": str(int(su)),
                     "sample_count": int(n),
                     "session_time_start": float(t0) if t0 is not None else 0.0,
                     "session_time_end": float(t1) if t1 is not None else 0.0,
+                    "track_id": tid,
+                    "track_name": TRACK_ID_TO_NAME.get(tid, "Unknown track") if tid is not None else "Unknown track",
+                    "session_type": int(session_type) if session_type is not None else None,
+                    "first_seen_at": _iso(first_seen),
+                    "last_seen_at": _iso(last_seen),
+                    "total_laps_configured": int(laps) if laps is not None else None,
                 }
             )
-        cur.close()
         return sessions
     finally:
         conn.close()
 
 
-def get_session_header_meta(session_uid: int) -> Dict[str, Any]:
-    """Latest session_data row + aggregates from race_state."""
-    import pymysql
+_ORPHAN_TABLES = (
+    "recommendations",
+    "session_summary",
+    "setup_adjust",
+    "car_setup",
+    "session_event",
+    "car_damage",
+    "car_motion",
+    "strategy_state",
+    "tyre_state",
+    "race_state",
+    "driver_input",
+    "session_condition",
+    "session_participant",
+)
 
-    cfg = _connect_kwargs()
-    conn = pymysql.connect(**cfg)
+
+def delete_session(session_uid: int) -> Optional[Dict[str, Any]]:
+    """Remove one session and cascaded telemetry. None if the uid is not stored."""
+    conn = _connect()
     try:
-        cur = conn.cursor()
-        cur.execute(
-            """
-            SELECT track_id, track_length, total_laps, weather, track_temperature, air_temperature,
-                   session_type, session_time_left, session_duration, safety_car_status, session_time
-            FROM session_data
-            WHERE session_uid = %s
-            ORDER BY session_time DESC
-            LIMIT 1
-            """,
-            (session_uid,),
-        )
-        row = cur.fetchone()
-        track_name = "Unknown"
-        track_id = -1
-        track_length = 0
-        total_laps_cfg = 0
-        weather = 0
-        tr_temp = 0
-        air_temp = 0
-        if row:
-            track_id = int(row[0])
-            track_length = int(row[1])
-            total_laps_cfg = int(row[2])
-            weather = int(row[3])
-            tr_temp = int(row[4])
-            air_temp = int(row[5])
-            track_name = TRACK_ID_TO_NAME.get(track_id, f"Track {track_id}")
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM driver_input WHERE session_uid = %s", (session_uid,))
+            samples = int(cur.fetchone()[0])
+            cur.execute("SELECT 1 FROM session WHERE session_uid = %s LIMIT 1", (session_uid,))
+            has_session = cur.fetchone() is not None
+            if not has_session and samples == 0:
+                cur.execute("SELECT 1 FROM race_state WHERE session_uid = %s LIMIT 1", (session_uid,))
+                if cur.fetchone() is None:
+                    return None
+            if has_session:
+                cur.execute("DELETE FROM session WHERE session_uid = %s", (session_uid,))
+            else:
+                cur.execute(
+                    """
+                    DELETE FROM lap_feature
+                    WHERE lap_id IN (SELECT lap_id FROM lap WHERE session_uid = %s)
+                    """,
+                    (session_uid,),
+                )
+                cur.execute("DELETE FROM lap WHERE session_uid = %s", (session_uid,))
+                for table in _ORPHAN_TABLES:
+                    cur.execute(f"DELETE FROM {table} WHERE session_uid = %s", (session_uid,))
+        return {
+            "ok": True,
+            "deleted": samples,
+            "session_uid": str(session_uid),
+        }
+    finally:
+        conn.close()
 
-        cur.execute(
-            """
-            SELECT MAX(lap_number), MAX(num_pit_stops)
-            FROM race_state
-            WHERE session_uid = %s
-            """,
-            (session_uid,),
-        )
-        mx = cur.fetchone()
+
+def get_session_header_meta(session_uid: int) -> Dict[str, Any]:
+    """Latest session + session_condition row + aggregates from race_state."""
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT s.track_id, t.length_m, s.total_laps_configured
+                FROM session s
+                LEFT JOIN track t ON t.track_id = s.track_id
+                WHERE s.session_uid = %s
+                """,
+                (session_uid,),
+            )
+            row = cur.fetchone()
+            track_name = "Unknown"
+            track_id = -1
+            track_length = 0
+            total_laps_cfg = 0
+            weather = 0
+            tr_temp = 0
+            air_temp = 0
+            if row:
+                if row[0] is not None:
+                    track_id = int(row[0])
+                    track_name = TRACK_ID_TO_NAME.get(track_id, f"Track {track_id}")
+                if row[1] is not None:
+                    track_length = int(row[1])
+                if row[2] is not None:
+                    total_laps_cfg = int(row[2])
+
+            cur.execute(
+                """
+                SELECT weather, track_temperature, air_temperature
+                FROM session_condition
+                WHERE session_uid = %s
+                ORDER BY session_time DESC
+                LIMIT 1
+                """,
+                (session_uid,),
+            )
+            cond = cur.fetchone()
+            if cond:
+                weather = int(cond[0] or 0)
+                tr_temp = int(cond[1] or 0)
+                air_temp = int(cond[2] or 0)
+
+            cur.execute(
+                """
+                SELECT MAX(lap_number), MAX(num_pit_stops)
+                FROM race_state
+                WHERE session_uid = %s
+                """,
+                (session_uid,),
+            )
+            mx = cur.fetchone()
         max_lap = int(mx[0] or 0) if mx else 0
         pit_stops = int(mx[1] or 0) if mx and mx[1] is not None else 0
 
-        cur.close()
         return {
             "track_id": track_id,
             "track_name": track_name,
@@ -205,19 +318,18 @@ def _fetch_table_series(
     columns: Sequence[str],
     max_points: int,
 ) -> List[Dict[str, Any]]:
-    import pymysql
-
+    pg_table = _PG_TABLES.get(table)
+    if not pg_table:
+        raise ValueError(f"unknown analytics table: {table}")
     cols_sql = ", ".join(["session_time", *columns])
-    cfg = _connect_kwargs()
-    conn = pymysql.connect(**cfg)
+    conn = _connect()
     try:
-        cur = conn.cursor()
-        cur.execute(
-            f"SELECT {cols_sql} FROM {table} WHERE session_uid = %s AND vehicle_idx = %s ORDER BY session_time ASC",
-            (session_uid, vehicle_idx),
-        )
-        raw = cur.fetchall()
-        cur.close()
+        with conn.cursor() as cur:
+            cur.execute(
+                f"SELECT {cols_sql} FROM {pg_table} WHERE session_uid = %s AND vehicle_idx = %s ORDER BY session_time ASC",
+                (session_uid, vehicle_idx),
+            )
+            raw = cur.fetchall()
         names = ["session_time", *columns]
         rows = [dict(zip(names, r)) for r in raw]
         rows = _downsample(rows, max_points)
@@ -368,14 +480,11 @@ def get_car_motion(session_uid: int, vehicle_idx: int, max_points: int) -> Dict[
 
 def compute_summary(session_uid: int, vehicle_idx: int) -> Dict[str, Any]:
     """Aggregates from DB (full rows, downsampled only for motion)."""
-    import pymysql
-
     vid, auto = resolve_vehicle_idx(session_uid, vehicle_idx)
     vehicle_idx = vid
 
     meta = get_session_header_meta(session_uid)
-    cfg = _connect_kwargs()
-    conn = pymysql.connect(**cfg)
+    conn = _connect()
     try:
         cur = conn.cursor()
 
@@ -404,7 +513,7 @@ def compute_summary(session_uid: int, vehicle_idx: int) -> Dict[str, Any]:
         cur.execute(
             """
             SELECT tyre_wear_fl, tyre_wear_fr, tyre_wear_rl, tyre_wear_rr, session_time
-            FROM tyre_data
+            FROM tyre_state
             WHERE session_uid = %s AND vehicle_idx = %s
               AND tyre_wear_fl IS NOT NULL
             ORDER BY session_time ASC
@@ -425,7 +534,7 @@ def compute_summary(session_uid: int, vehicle_idx: int) -> Dict[str, Any]:
         cur.execute(
             """
             SELECT fuel_in_tank, session_time
-            FROM strategy_data
+            FROM strategy_state
             WHERE session_uid = %s AND vehicle_idx = %s
             ORDER BY session_time ASC
             """,
@@ -450,7 +559,7 @@ def compute_summary(session_uid: int, vehicle_idx: int) -> Dict[str, Any]:
         cur.execute(
             """
             SELECT ers_deploy_mode, COUNT(*) AS c
-            FROM strategy_data
+            FROM strategy_state
             WHERE session_uid = %s AND vehicle_idx = %s
             GROUP BY ers_deploy_mode
             """,
