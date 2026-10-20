@@ -563,8 +563,12 @@ def load_excluding(session_uid: int) -> Optional[NextStintModel]:
     return fit_next_stint([s for s in snapshots_from_db() if s.session_uid in uids])
 
 
-def dataset_path():
-    return models_dir() / "dataset.json"
+def dataset_path(start_rule: Optional[str] = None):
+    """Transitions built under a race-start rule (default: the active one); "off" = dataset.json."""
+    from telemetry.race_state import get_race_start_rule
+
+    rule = start_rule or get_race_start_rule()
+    return models_dir() / ("dataset.json" if rule == "off" else f"dataset_{rule}.json")
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -572,7 +576,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     p = argparse.ArgumentParser(description="Next-stint degradation: dataset and evaluation.")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("dataset")
+    d = sub.add_parser("dataset")
+    d.add_argument("--start-rule", choices=("off", "standing_start", "first_two_laps"), default="off")
     sub.add_parser("evaluate")
     w = sub.add_parser("write", help="store ns1 fitted on every F1 26 race plus its evaluation (not active)")
     w.add_argument("--version", default=NS_VERSION)
@@ -613,10 +618,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0
     logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
     if args.cmd == "dataset":
+        from telemetry.race_state import set_race_start_rule
+
+        set_race_start_rule(args.start_rule)
         jobs = build_jobs()
         rows = [r for job in jobs if job["race_index"] > 0 for r in _transitions(job)]
         races = [race_stints(job) for job in jobs]
-        _write(dataset_path(), {"rows": rows, "races": races})
+        _write(dataset_path(), {"rows": rows, "races": races, "start_rule": args.start_rule})
         print(f"{len(rows)} transitions from {len({r['session_uid'] for r in rows})} races")
         for r in rows:
             t, b = r["truth"], r["baseline"]

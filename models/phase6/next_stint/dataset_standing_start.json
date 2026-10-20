@@ -1,0 +1,2787 @@
+{
+  "rows": [
+    {
+      "session_uid": "-4697599036954504297",
+      "race_index": 1,
+      "track": "Shanghai",
+      "total_laps": 56,
+      "in_lap": 16,
+      "decision_lap": 15,
+      "laps_after_stop": 40,
+      "code_cur": 18,
+      "code_new": 17,
+      "truth": {
+        "stint_id": 3,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 205.22119780219833,
+        "intercept_ms": 95774.23183516483,
+        "n_laps": 14,
+        "first_lap": 18,
+        "last_lap": 34,
+        "age_range": [
+          3,
+          16
+        ],
+        "wear_rate_pct": 2.427035714285714,
+        "wear_max_corner_pct": 3.124642857142857,
+        "tyre_temp_c": 75.15381192278278,
+        "track_temp_c": 26.785714285714285,
+        "lat_g": -0.23763220739804056
+      },
+      "current": {
+        "stint_id": 1,
+        "compound": 18,
+        "softness": 3.0,
+        "slope_ms": 103.9922307692306,
+        "intercept_ms": 96748.41862637363,
+        "n_laps": 14,
+        "first_lap": 1,
+        "last_lap": 15,
+        "age_range": [
+          1,
+          14
+        ],
+        "wear_rate_pct": 1.7417166666666664,
+        "wear_max_corner_pct": 2.160642857142857,
+        "tyre_temp_c": 77.04880132295307,
+        "track_temp_c": 28.0,
+        "lat_g": -0.23071141930233208
+      },
+      "earlier_stints": [],
+      "state": {
+        "slope_ms": 90.74747658556274,
+        "slope_observed_ms": 103.9922307692306,
+        "slope_prior_ms": 70.88034531006095,
+        "n_slope_laps": 14,
+        "wear_rate_pct": 1.7081481380788122,
+        "track_temp_c": 28.0,
+        "tyre_age": 14.0
+      },
+      "prior_slope_new_ms": 70.88034531006095,
+      "baseline": {
+        "slope_ms": 90.74747658556275,
+        "fresh_ms": 96704.21780438768,
+        "wear_rate_pct": 2.1562033983294513
+      },
+      "race_lat_g": -0.22929047325800414
+    },
+    {
+      "session_uid": "-4697599036954504297",
+      "race_index": 1,
+      "track": "Shanghai",
+      "total_laps": 56,
+      "in_lap": 34,
+      "decision_lap": 33,
+      "laps_after_stop": 22,
+      "code_cur": 17,
+      "code_new": 18,
+      "truth": {
+        "stint_id": 5,
+        "compound": 18,
+        "softness": 3.0,
+        "slope_ms": 154.65672727272786,
+        "intercept_ms": 96260.1729090909,
+        "n_laps": 11,
+        "first_lap": 36,
+        "last_lap": 51,
+        "age_range": [
+          2,
+          12
+        ],
+        "wear_rate_pct": 1.616535714285714,
+        "wear_max_corner_pct": 2.2412727272727273,
+        "tyre_temp_c": 75.24534661813637,
+        "track_temp_c": 25.272727272727273,
+        "lat_g": -0.23898240374867338
+      },
+      "current": {
+        "stint_id": 3,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 205.22119780219833,
+        "intercept_ms": 95774.23183516483,
+        "n_laps": 14,
+        "first_lap": 18,
+        "last_lap": 33,
+        "age_range": [
+          3,
+          16
+        ],
+        "wear_rate_pct": 2.427035714285714,
+        "wear_max_corner_pct": 3.124642857142857,
+        "tyre_temp_c": 75.15381192278278,
+        "track_temp_c": 26.785714285714285,
+        "lat_g": -0.23763220739804056
+      },
+      "earlier_stints": [
+        {
+          "stint_id": 1,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 103.9922307692306,
+          "intercept_ms": 96748.41862637363,
+          "n_laps": 14,
+          "first_lap": 1,
+          "last_lap": 16,
+          "age_range": [
+            1,
+            14
+          ],
+          "wear_rate_pct": 1.7417166666666664,
+          "wear_max_corner_pct": 2.160642857142857,
+          "tyre_temp_c": 77.04880132295307,
+          "track_temp_c": 28.0,
+          "lat_g": -0.23071141930233208
+        }
+      ],
+      "state": {
+        "slope_ms": 151.48485680534338,
+        "slope_observed_ms": 205.22119780219833,
+        "slope_prior_ms": 70.88034531006095,
+        "n_slope_laps": 14,
+        "wear_rate_pct": 2.4249967035606836,
+        "track_temp_c": 25.0,
+        "tyre_age": 16.0
+      },
+      "prior_slope_new_ms": 70.88034531006095,
+      "baseline": {
+        "slope_ms": 151.48485680534338,
+        "fresh_ms": 96967.6354812532,
+        "wear_rate_pct": 1.8636928896938834
+      },
+      "race_lat_g": -0.2333175173256079
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "race_index": 2,
+      "track": "Suzuka",
+      "total_laps": 53,
+      "in_lap": 20,
+      "decision_lap": 19,
+      "laps_after_stop": 33,
+      "code_cur": 18,
+      "code_new": 19,
+      "truth": {
+        "stint_id": 3,
+        "compound": 19,
+        "softness": 2.0,
+        "slope_ms": 109.79314950980395,
+        "intercept_ms": 93441.37056372549,
+        "n_laps": 17,
+        "first_lap": 22,
+        "last_lap": 40,
+        "age_range": [
+          2,
+          18
+        ],
+        "wear_rate_pct": 1.5341029411764706,
+        "wear_max_corner_pct": 1.68564705882353,
+        "tyre_temp_c": 74.70673265012411,
+        "track_temp_c": 24.88235294117647,
+        "lat_g": -0.07299590943098401
+      },
+      "current": {
+        "stint_id": 1,
+        "compound": 18,
+        "softness": 3.0,
+        "slope_ms": 151.58888544891647,
+        "intercept_ms": 93446.45003267974,
+        "n_laps": 18,
+        "first_lap": 1,
+        "last_lap": 19,
+        "age_range": [
+          1,
+          18
+        ],
+        "wear_rate_pct": 2.1205131578947376,
+        "wear_max_corner_pct": 2.2745000000000006,
+        "tyre_temp_c": 75.85010296322865,
+        "track_temp_c": 26.0,
+        "lat_g": -0.07504277127470438
+      },
+      "earlier_stints": [],
+      "state": {
+        "slope_ms": 140.5400373101722,
+        "slope_observed_ms": 151.58888544891647,
+        "slope_prior_ms": 118.44234103268369,
+        "n_slope_laps": 18,
+        "wear_rate_pct": 2.0061454261890885,
+        "track_temp_c": 26.0,
+        "tyre_age": 18.0
+      },
+      "prior_slope_new_ms": 60.35025407256894,
+      "baseline": {
+        "slope_ms": 82.44795035005745,
+        "fresh_ms": 94125.11436572707,
+        "wear_rate_pct": 1.2773736103039985
+      },
+      "race_lat_g": -0.07291983138339492
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "race_index": 2,
+      "track": "Suzuka",
+      "total_laps": 53,
+      "in_lap": 40,
+      "decision_lap": 39,
+      "laps_after_stop": 13,
+      "code_cur": 19,
+      "code_new": 18,
+      "truth": {
+        "stint_id": 5,
+        "compound": 18,
+        "softness": 3.0,
+        "slope_ms": 167.7167878787886,
+        "intercept_ms": 93597.00887878786,
+        "n_laps": 10,
+        "first_lap": 42,
+        "last_lap": 53,
+        "age_range": [
+          2,
+          11
+        ],
+        "wear_rate_pct": 1.9396750000000005,
+        "wear_max_corner_pct": 2.1986,
+        "tyre_temp_c": 72.72123274689916,
+        "track_temp_c": 24.0,
+        "lat_g": -0.07688307476354786
+      },
+      "current": {
+        "stint_id": 3,
+        "compound": 19,
+        "softness": 2.0,
+        "slope_ms": 109.79314950980395,
+        "intercept_ms": 93441.37056372549,
+        "n_laps": 17,
+        "first_lap": 22,
+        "last_lap": 39,
+        "age_range": [
+          2,
+          18
+        ],
+        "wear_rate_pct": 1.5341029411764706,
+        "wear_max_corner_pct": 1.68564705882353,
+        "tyre_temp_c": 74.70673265012411,
+        "track_temp_c": 24.88235294117647,
+        "lat_g": -0.07299590943098401
+      },
+      "earlier_stints": [
+        {
+          "stint_id": 1,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 151.58888544891647,
+          "intercept_ms": 93446.45003267974,
+          "n_laps": 18,
+          "first_lap": 1,
+          "last_lap": 20,
+          "age_range": [
+            1,
+            18
+          ],
+          "wear_rate_pct": 2.1205131578947376,
+          "wear_max_corner_pct": 2.2745000000000006,
+          "tyre_temp_c": 75.85010296322865,
+          "track_temp_c": 26.0,
+          "lat_g": -0.07504277127470438
+        }
+      ],
+      "state": {
+        "slope_ms": 116.65752515451888,
+        "slope_observed_ms": 109.79314950980395,
+        "slope_prior_ms": 129.52822948835936,
+        "n_slope_laps": 17,
+        "wear_rate_pct": 1.521895097934339,
+        "track_temp_c": 24.0,
+        "tyre_age": 18.0
+      },
+      "prior_slope_new_ms": 187.6203164484741,
+      "baseline": {
+        "slope_ms": 174.74961211463366,
+        "fresh_ms": 92712.21873903985,
+        "wear_rate_pct": 2.229075344480011
+      },
+      "race_lat_g": -0.07295575712808976
+    },
+    {
+      "session_uid": "6954570820955283546",
+      "race_index": 3,
+      "track": "Sakhir (Bahrain)",
+      "total_laps": 57,
+      "in_lap": 18,
+      "decision_lap": 17,
+      "laps_after_stop": 39,
+      "code_cur": 18,
+      "code_new": 18,
+      "truth": {
+        "stint_id": 3,
+        "compound": 18,
+        "softness": 3.0,
+        "slope_ms": 168.51203676470587,
+        "intercept_ms": 91338.29346323528,
+        "n_laps": 16,
+        "first_lap": 20,
+        "last_lap": 37,
+        "age_range": [
+          2,
+          17
+        ],
+        "wear_rate_pct": 2.053015625,
+        "wear_max_corner_pct": 2.68075,
+        "tyre_temp_c": 75.15254340575345,
+        "track_temp_c": 32.625,
+        "lat_g": -0.22453121358789682
+      },
+      "current": {
+        "stint_id": 1,
+        "compound": 18,
+        "softness": 3.0,
+        "slope_ms": 198.91399264705913,
+        "intercept_ms": 91224.12199999999,
+        "n_laps": 16,
+        "first_lap": 1,
+        "last_lap": 17,
+        "age_range": [
+          1,
+          16
+        ],
+        "wear_rate_pct": 2.2816470588235287,
+        "wear_max_corner_pct": 2.8689999999999993,
+        "tyre_temp_c": 76.93465848701963,
+        "track_temp_c": 33.625,
+        "lat_g": -0.2173820584141696
+      },
+      "earlier_stints": [],
+      "state": {
+        "slope_ms": 90.66081700699925,
+        "slope_observed_ms": 198.91399264705913,
+        "slope_prior_ms": -98.78224036310553,
+        "n_slope_laps": 16,
+        "wear_rate_pct": 2.2554407455026806,
+        "track_temp_c": 33.0,
+        "tyre_age": 16.0
+      },
+      "prior_slope_new_ms": -98.78224036310553,
+      "baseline": {
+        "slope_ms": 90.66081700699925,
+        "fresh_ms": 92797.11941156167,
+        "wear_rate_pct": 2.2554407455026806
+      },
+      "race_lat_g": -0.21558944647818268
+    },
+    {
+      "session_uid": "6954570820955283546",
+      "race_index": 3,
+      "track": "Sakhir (Bahrain)",
+      "total_laps": 57,
+      "in_lap": 37,
+      "decision_lap": 36,
+      "laps_after_stop": 20,
+      "code_cur": 18,
+      "code_new": 19,
+      "truth": {
+        "stint_id": 5,
+        "compound": 19,
+        "softness": 2.0,
+        "slope_ms": 110.89932598039235,
+        "intercept_ms": 92018.22468137255,
+        "n_laps": 17,
+        "first_lap": 39,
+        "last_lap": 57,
+        "age_range": [
+          2,
+          18
+        ],
+        "wear_rate_pct": 1.529985294117647,
+        "wear_max_corner_pct": 2.015411764705882,
+        "tyre_temp_c": 73.57457520079372,
+        "track_temp_c": 31.58823529411765,
+        "lat_g": -0.2279338057381776
+      },
+      "current": {
+        "stint_id": 3,
+        "compound": 18,
+        "softness": 3.0,
+        "slope_ms": 168.51203676470587,
+        "intercept_ms": 91338.29346323528,
+        "n_laps": 16,
+        "first_lap": 20,
+        "last_lap": 36,
+        "age_range": [
+          2,
+          17
+        ],
+        "wear_rate_pct": 2.053015625,
+        "wear_max_corner_pct": 2.68075,
+        "tyre_temp_c": 75.15254340575345,
+        "track_temp_c": 32.625,
+        "lat_g": -0.22453121358789682
+      },
+      "earlier_stints": [
+        {
+          "stint_id": 1,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 198.91399264705913,
+          "intercept_ms": 91224.12199999999,
+          "n_laps": 16,
+          "first_lap": 1,
+          "last_lap": 18,
+          "age_range": [
+            1,
+            16
+          ],
+          "wear_rate_pct": 2.2816470588235287,
+          "wear_max_corner_pct": 2.8689999999999993,
+          "tyre_temp_c": 76.93465848701963,
+          "track_temp_c": 33.625,
+          "lat_g": -0.2173820584141696
+        }
+      ],
+      "state": {
+        "slope_ms": 82.8358507858651,
+        "slope_observed_ms": 168.51203676470587,
+        "slope_prior_ms": -67.09747467710622,
+        "n_slope_laps": 16,
+        "wear_rate_pct": 2.052586947371816,
+        "track_temp_c": 32.0,
+        "tyre_age": 17.0
+      },
+      "prior_slope_new_ms": -115.6565663691672,
+      "baseline": {
+        "slope_ms": 34.27675909380413,
+        "fresh_ms": 92935.77138742618,
+        "wear_rate_pct": 1.2414342070072721
+      },
+      "race_lat_g": -0.21992484871319562
+    },
+    {
+      "session_uid": "-1614456595997852986",
+      "race_index": 4,
+      "track": "Jeddah",
+      "total_laps": 50,
+      "in_lap": 10,
+      "decision_lap": 9,
+      "laps_after_stop": 40,
+      "code_cur": 17,
+      "code_new": 17,
+      "truth": {
+        "stint_id": 3,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 90.35779220779247,
+        "intercept_ms": 95235.73554112554,
+        "n_laps": 21,
+        "first_lap": 12,
+        "last_lap": 34,
+        "age_range": [
+          2,
+          22
+        ],
+        "wear_rate_pct": 1.971892857142857,
+        "wear_max_corner_pct": 2.2650952380952383,
+        "tyre_temp_c": 77.52467645170202,
+        "track_temp_c": 30.952380952380953,
+        "lat_g": 0.32190105415056847
+      },
+      "current": {
+        "stint_id": 1,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 190.072202380951,
+        "intercept_ms": 94267.14071428572,
+        "n_laps": 8,
+        "first_lap": 1,
+        "last_lap": 9,
+        "age_range": [
+          1,
+          8
+        ],
+        "wear_rate_pct": 2.0983055555555556,
+        "wear_max_corner_pct": 2.6113750000000002,
+        "tyre_temp_c": 78.35252128617537,
+        "track_temp_c": 32.0,
+        "lat_g": 0.3315504022005162
+      },
+      "earlier_stints": [],
+      "state": {
+        "slope_ms": 166.20981346953127,
+        "slope_observed_ms": 190.072202380951,
+        "slope_prior_ms": 148.3130217859664,
+        "n_slope_laps": 8,
+        "wear_rate_pct": 2.051805958089108,
+        "track_temp_c": 32.0,
+        "tyre_age": 8.0
+      },
+      "prior_slope_new_ms": 148.3130217859664,
+      "baseline": {
+        "slope_ms": 166.20981346953127,
+        "fresh_ms": 94642.97630571328,
+        "wear_rate_pct": 2.051805958089108
+      },
+      "race_lat_g": 0.32895030957293137
+    },
+    {
+      "session_uid": "-1614456595997852986",
+      "race_index": 4,
+      "track": "Jeddah",
+      "total_laps": 50,
+      "in_lap": 34,
+      "decision_lap": 33,
+      "laps_after_stop": 16,
+      "code_cur": 17,
+      "code_new": 16,
+      "truth": {
+        "stint_id": 5,
+        "compound": 16,
+        "softness": 5.0,
+        "slope_ms": 302.61566666666596,
+        "intercept_ms": 94745.42211111111,
+        "n_laps": 9,
+        "first_lap": 36,
+        "last_lap": 46,
+        "age_range": [
+          2,
+          10
+        ],
+        "wear_rate_pct": 3.3018055555555565,
+        "wear_max_corner_pct": 4.660555555555555,
+        "tyre_temp_c": 77.29256850325334,
+        "track_temp_c": 30.0,
+        "lat_g": 0.3335692368483494
+      },
+      "current": {
+        "stint_id": 3,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 90.35779220779247,
+        "intercept_ms": 95235.73554112554,
+        "n_laps": 21,
+        "first_lap": 12,
+        "last_lap": 33,
+        "age_range": [
+          2,
+          22
+        ],
+        "wear_rate_pct": 1.971892857142857,
+        "wear_max_corner_pct": 2.2650952380952383,
+        "tyre_temp_c": 77.52467645170202,
+        "track_temp_c": 30.952380952380953,
+        "lat_g": 0.32190105415056847
+      },
+      "earlier_stints": [
+        {
+          "stint_id": 1,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 190.072202380951,
+          "intercept_ms": 94267.14071428572,
+          "n_laps": 8,
+          "first_lap": 1,
+          "last_lap": 10,
+          "age_range": [
+            1,
+            8
+          ],
+          "wear_rate_pct": 2.0983055555555556,
+          "wear_max_corner_pct": 2.6113750000000002,
+          "tyre_temp_c": 78.35252128617537,
+          "track_temp_c": 32.0,
+          "lat_g": 0.3315504022005162
+        }
+      ],
+      "state": {
+        "slope_ms": 104.98311680623304,
+        "slope_observed_ms": 90.35779220779247,
+        "slope_prior_ms": 139.7182627275294,
+        "n_slope_laps": 21,
+        "wear_rate_pct": 1.912882967199067,
+        "track_temp_c": 30.0,
+        "tyre_age": 22.0
+      },
+      "prior_slope_new_ms": 143.55151123030078,
+      "baseline": {
+        "slope_ms": 108.81636530900442,
+        "fresh_ms": 94171.9345470691,
+        "wear_rate_pct": 2.070286284280089
+      },
+      "race_lat_g": 0.3240158307772773
+    },
+    {
+      "session_uid": "7953282041055238750",
+      "race_index": 5,
+      "track": "Miami",
+      "total_laps": 57,
+      "in_lap": 10,
+      "decision_lap": 9,
+      "laps_after_stop": 47,
+      "code_cur": 16,
+      "code_new": 17,
+      "truth": {
+        "stint_id": 2,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 130.98171929824568,
+        "intercept_ms": 90930.84357894736,
+        "n_laps": 19,
+        "first_lap": 11,
+        "last_lap": 33,
+        "age_range": [
+          3,
+          21
+        ],
+        "wear_rate_pct": 1.7613947368421043,
+        "wear_max_corner_pct": 2.116473684210526,
+        "tyre_temp_c": 78.11147400602655,
+        "track_temp_c": 38.10526315789474,
+        "lat_g": 0.21738061135902784
+      },
+      "current": {
+        "stint_id": 1,
+        "compound": 16,
+        "softness": 5.0,
+        "slope_ms": 344.176071428571,
+        "intercept_ms": 89932.82642857142,
+        "n_laps": 8,
+        "first_lap": 1,
+        "last_lap": 9,
+        "age_range": [
+          1,
+          8
+        ],
+        "wear_rate_pct": 2.7423333333333337,
+        "wear_max_corner_pct": 3.2686249999999992,
+        "tyre_temp_c": 78.4898240674848,
+        "track_temp_c": 38.375,
+        "lat_g": 0.22413811009995094
+      },
+      "earlier_stints": [],
+      "state": {
+        "slope_ms": 266.4210443626515,
+        "slope_observed_ms": 344.176071428571,
+        "slope_prior_ms": 208.10477406321195,
+        "n_slope_laps": 8,
+        "wear_rate_pct": 2.673688506087061,
+        "track_temp_c": 39.0,
+        "tyre_age": 8.0
+      },
+      "prior_slope_new_ms": 189.11092061899666,
+      "baseline": {
+        "slope_ms": 247.42719091843622,
+        "fresh_ms": 90785.14602279478,
+        "wear_rate_pct": 2.3919302744341473
+      },
+      "race_lat_g": 0.22260332407799474
+    },
+    {
+      "session_uid": "7953282041055238750",
+      "race_index": 5,
+      "track": "Miami",
+      "total_laps": 57,
+      "in_lap": 33,
+      "decision_lap": 32,
+      "laps_after_stop": 24,
+      "code_cur": 17,
+      "code_new": 17,
+      "truth": {
+        "stint_id": 3,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 120.00198475437588,
+        "intercept_ms": 90644.15740259741,
+        "n_laps": 22,
+        "first_lap": 34,
+        "last_lap": 57,
+        "age_range": [
+          1,
+          22
+        ],
+        "wear_rate_pct": 1.6064772727272727,
+        "wear_max_corner_pct": 1.9830454545454546,
+        "tyre_temp_c": 76.92566156716222,
+        "track_temp_c": 36.36363636363637,
+        "lat_g": 0.2254022138867611
+      },
+      "current": {
+        "stint_id": 2,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 130.98171929824568,
+        "intercept_ms": 90930.84357894736,
+        "n_laps": 19,
+        "first_lap": 11,
+        "last_lap": 32,
+        "age_range": [
+          3,
+          21
+        ],
+        "wear_rate_pct": 1.7613947368421043,
+        "wear_max_corner_pct": 2.116473684210526,
+        "tyre_temp_c": 78.11147400602655,
+        "track_temp_c": 38.10526315789474,
+        "lat_g": 0.21738061135902784
+      },
+      "earlier_stints": [
+        {
+          "stint_id": 1,
+          "compound": 16,
+          "softness": 5.0,
+          "slope_ms": 344.176071428571,
+          "intercept_ms": 89932.82642857142,
+          "n_laps": 8,
+          "first_lap": 1,
+          "last_lap": 10,
+          "age_range": [
+            1,
+            8
+          ],
+          "wear_rate_pct": 2.7423333333333337,
+          "wear_max_corner_pct": 3.2686249999999992,
+          "tyre_temp_c": 78.4898240674848,
+          "track_temp_c": 38.375,
+          "lat_g": 0.22413811009995094
+        }
+      ],
+      "state": {
+        "slope_ms": 148.31814925095827,
+        "slope_observed_ms": 130.98171929824568,
+        "slope_prior_ms": 185.15806290047254,
+        "n_slope_laps": 19,
+        "wear_rate_pct": 1.7079087723542652,
+        "track_temp_c": 38.0,
+        "tyre_age": 21.0
+      },
+      "prior_slope_new_ms": 185.15806290047254,
+      "baseline": {
+        "slope_ms": 148.31814925095824,
+        "fresh_ms": 90388.36534831417,
+        "wear_rate_pct": 1.7079087723542652
+      },
+      "race_lat_g": 0.21905934044726721
+    },
+    {
+      "session_uid": "6150552979700733157",
+      "race_index": 6,
+      "track": "Montreal",
+      "total_laps": 70,
+      "in_lap": 16,
+      "decision_lap": 15,
+      "laps_after_stop": 54,
+      "code_cur": 16,
+      "code_new": 16,
+      "truth": {
+        "stint_id": 3,
+        "compound": 16,
+        "softness": 5.0,
+        "slope_ms": 178.12943956043912,
+        "intercept_ms": 72831.0017032967,
+        "n_laps": 14,
+        "first_lap": 17,
+        "last_lap": 31,
+        "age_range": [
+          1,
+          14
+        ],
+        "wear_rate_pct": 1.7009107142857143,
+        "wear_max_corner_pct": 2.325,
+        "tyre_temp_c": 67.74822681235926,
+        "track_temp_c": 27.0,
+        "lat_g": -0.2884692397622711
+      },
+      "current": {
+        "stint_id": 1,
+        "compound": 16,
+        "softness": 5.0,
+        "slope_ms": 232.36478021978039,
+        "intercept_ms": 72677.34307692308,
+        "n_laps": 14,
+        "first_lap": 1,
+        "last_lap": 15,
+        "age_range": [
+          1,
+          14
+        ],
+        "wear_rate_pct": 1.7457833333333328,
+        "wear_max_corner_pct": 2.3998571428571416,
+        "tyre_temp_c": 68.5204274267546,
+        "track_temp_c": 27.714285714285715,
+        "lat_g": -0.28096564760456294
+      },
+      "earlier_stints": [],
+      "state": {
+        "slope_ms": 208.96720120004497,
+        "slope_observed_ms": 232.36478021978039,
+        "slope_prior_ms": 173.87083267044187,
+        "n_slope_laps": 14,
+        "wear_rate_pct": 1.7358049305282455,
+        "track_temp_c": 27.0,
+        "tyre_age": 14.0
+      },
+      "prior_slope_new_ms": 173.87083267044187,
+      "baseline": {
+        "slope_ms": 208.96720120004494,
+        "fresh_ms": 72829.95638439941,
+        "wear_rate_pct": 1.7358049305282455
+      },
+      "race_lat_g": -0.27960600626510096
+    },
+    {
+      "session_uid": "6150552979700733157",
+      "race_index": 6,
+      "track": "Montreal",
+      "total_laps": 70,
+      "in_lap": 32,
+      "decision_lap": 31,
+      "laps_after_stop": 38,
+      "code_cur": 16,
+      "code_new": 17,
+      "truth": {
+        "stint_id": 5,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 83.35345717234254,
+        "intercept_ms": 73520.46160130718,
+        "n_laps": 18,
+        "first_lap": 33,
+        "last_lap": 51,
+        "age_range": [
+          1,
+          18
+        ],
+        "wear_rate_pct": 1.0913749999999998,
+        "wear_max_corner_pct": 1.5392777777777775,
+        "tyre_temp_c": 66.47747241150142,
+        "track_temp_c": 27.055555555555557,
+        "lat_g": -0.28961579913683894
+      },
+      "current": {
+        "stint_id": 3,
+        "compound": 16,
+        "softness": 5.0,
+        "slope_ms": 178.12943956043912,
+        "intercept_ms": 72831.0017032967,
+        "n_laps": 14,
+        "first_lap": 17,
+        "last_lap": 31,
+        "age_range": [
+          1,
+          14
+        ],
+        "wear_rate_pct": 1.7009107142857143,
+        "wear_max_corner_pct": 2.325,
+        "tyre_temp_c": 67.74822681235926,
+        "track_temp_c": 27.0,
+        "lat_g": -0.2884692397622711
+      },
+      "earlier_stints": [
+        {
+          "stint_id": 1,
+          "compound": 16,
+          "softness": 5.0,
+          "slope_ms": 232.36478021978039,
+          "intercept_ms": 72677.34307692308,
+          "n_laps": 14,
+          "first_lap": 1,
+          "last_lap": 15,
+          "age_range": [
+            1,
+            14
+          ],
+          "wear_rate_pct": 1.7457833333333328,
+          "wear_max_corner_pct": 2.3998571428571416,
+          "tyre_temp_c": 68.5204274267546,
+          "track_temp_c": 27.714285714285715,
+          "lat_g": -0.28096564760456294
+        }
+      ],
+      "state": {
+        "slope_ms": 176.42599680444022,
+        "slope_observed_ms": 178.12943956043912,
+        "slope_prior_ms": 173.87083267044187,
+        "n_slope_laps": 14,
+        "wear_rate_pct": 1.7225437128625873,
+        "track_temp_c": 27.0,
+        "tyre_age": 14.0
+      },
+      "prior_slope_new_ms": 147.7219032778156,
+      "baseline": {
+        "slope_ms": 150.27706741181396,
+        "fresh_ms": 73019.37870820895,
+        "wear_rate_pct": 1.516332400914057
+      },
+      "race_lat_g": -0.28388480864304516
+    },
+    {
+      "session_uid": "6150552979700733157",
+      "race_index": 6,
+      "track": "Montreal",
+      "total_laps": 70,
+      "in_lap": 52,
+      "decision_lap": 51,
+      "laps_after_stop": 18,
+      "code_cur": 17,
+      "code_new": 17,
+      "truth": {
+        "stint_id": 7,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 105.89969117647111,
+        "intercept_ms": 73495.980125,
+        "n_laps": 16,
+        "first_lap": 53,
+        "last_lap": 70,
+        "age_range": [
+          1,
+          16
+        ],
+        "wear_rate_pct": 1.0316874999999999,
+        "wear_max_corner_pct": 1.4601874999999995,
+        "tyre_temp_c": 65.18986358110142,
+        "track_temp_c": 26.0,
+        "lat_g": -0.29921894783541353
+      },
+      "current": {
+        "stint_id": 5,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 83.35345717234254,
+        "intercept_ms": 73520.46160130718,
+        "n_laps": 18,
+        "first_lap": 33,
+        "last_lap": 51,
+        "age_range": [
+          1,
+          18
+        ],
+        "wear_rate_pct": 1.0913749999999998,
+        "wear_max_corner_pct": 1.5392777777777775,
+        "tyre_temp_c": 66.47747241150142,
+        "track_temp_c": 27.055555555555557,
+        "lat_g": -0.28961579913683894
+      },
+      "earlier_stints": [
+        {
+          "stint_id": 1,
+          "compound": 16,
+          "softness": 5.0,
+          "slope_ms": 232.36478021978039,
+          "intercept_ms": 72677.34307692308,
+          "n_laps": 14,
+          "first_lap": 1,
+          "last_lap": 15,
+          "age_range": [
+            1,
+            14
+          ],
+          "wear_rate_pct": 1.7457833333333328,
+          "wear_max_corner_pct": 2.3998571428571416,
+          "tyre_temp_c": 68.5204274267546,
+          "track_temp_c": 27.714285714285715,
+          "lat_g": -0.28096564760456294
+        },
+        {
+          "stint_id": 3,
+          "compound": 16,
+          "softness": 5.0,
+          "slope_ms": 178.12943956043912,
+          "intercept_ms": 72831.0017032967,
+          "n_laps": 14,
+          "first_lap": 17,
+          "last_lap": 31,
+          "age_range": [
+            1,
+            14
+          ],
+          "wear_rate_pct": 1.7009107142857143,
+          "wear_max_corner_pct": 2.325,
+          "tyre_temp_c": 67.74822681235926,
+          "track_temp_c": 27.0,
+          "lat_g": -0.2884692397622711
+        }
+      ],
+      "state": {
+        "slope_ms": 104.15839545929691,
+        "slope_observed_ms": 83.35345717234254,
+        "slope_prior_ms": 145.76827203320562,
+        "n_slope_laps": 18,
+        "wear_rate_pct": 1.1032457398491478,
+        "track_temp_c": 26.0,
+        "tyre_age": 18.0
+      },
+      "prior_slope_new_ms": 145.76827203320562,
+      "baseline": {
+        "slope_ms": 104.15839545929691,
+        "fresh_ms": 72909.18727719196,
+        "wear_rate_pct": 1.1032457398491478
+      },
+      "race_lat_g": -0.2860796560662002
+    },
+    {
+      "session_uid": "-4673527392356552328",
+      "race_index": 7,
+      "track": "Monaco",
+      "total_laps": 78,
+      "in_lap": 38,
+      "decision_lap": 37,
+      "laps_after_stop": 40,
+      "code_cur": 18,
+      "code_new": 17,
+      "truth": {
+        "stint_id": 3,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 95.92117661596957,
+        "intercept_ms": 74647.09259410645,
+        "n_laps": 23,
+        "first_lap": 39,
+        "last_lap": 63,
+        "age_range": [
+          1,
+          24
+        ],
+        "wear_rate_pct": 1.32196875,
+        "wear_max_corner_pct": 1.5390869565217395,
+        "tyre_temp_c": 75.55979577855088,
+        "track_temp_c": 30.217391304347824,
+        "lat_g": -0.21881564291038066
+      },
+      "current": {
+        "stint_id": 1,
+        "compound": 18,
+        "softness": 3.0,
+        "slope_ms": 87.44301415701419,
+        "intercept_ms": 74422.68562698412,
+        "n_laps": 36,
+        "first_lap": 1,
+        "last_lap": 37,
+        "age_range": [
+          1,
+          36
+        ],
+        "wear_rate_pct": 0.9950067567567565,
+        "wear_max_corner_pct": 1.125638888888889,
+        "tyre_temp_c": 76.41682228329461,
+        "track_temp_c": 32.166666666666664,
+        "lat_g": -0.2119284776854806
+      },
+      "earlier_stints": [],
+      "state": {
+        "slope_ms": 94.8945672404231,
+        "slope_observed_ms": 87.44301415701419,
+        "slope_prior_ms": 126.56366784491098,
+        "n_slope_laps": 36,
+        "wear_rate_pct": 0.9687210997057777,
+        "track_temp_c": 31.0,
+        "tyre_age": 36.0
+      },
+      "prior_slope_new_ms": 154.12772970211068,
+      "baseline": {
+        "slope_ms": 122.4586290976228,
+        "fresh_ms": 74004.16514658518,
+        "wear_rate_pct": 1.0202625748210268
+      },
+      "race_lat_g": -0.2108958753299411
+    },
+    {
+      "session_uid": "-4673527392356552328",
+      "race_index": 7,
+      "track": "Monaco",
+      "total_laps": 78,
+      "in_lap": 64,
+      "decision_lap": 63,
+      "laps_after_stop": 14,
+      "code_cur": 17,
+      "code_new": 16,
+      "truth": {
+        "stint_id": 5,
+        "compound": 16,
+        "softness": 5.0,
+        "slope_ms": 332.71094405594397,
+        "intercept_ms": 73318.64303030302,
+        "n_laps": 12,
+        "first_lap": 65,
+        "last_lap": 78,
+        "age_range": [
+          1,
+          12
+        ],
+        "wear_rate_pct": 2.1809583333333333,
+        "wear_max_corner_pct": 2.459916666666667,
+        "tyre_temp_c": 75.47779291951353,
+        "track_temp_c": 30.0,
+        "lat_g": -0.2227170501389181
+      },
+      "current": {
+        "stint_id": 3,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 95.92117661596957,
+        "intercept_ms": 74647.09259410645,
+        "n_laps": 23,
+        "first_lap": 39,
+        "last_lap": 63,
+        "age_range": [
+          1,
+          24
+        ],
+        "wear_rate_pct": 1.32196875,
+        "wear_max_corner_pct": 1.5390869565217395,
+        "tyre_temp_c": 75.55979577855088,
+        "track_temp_c": 30.217391304347824,
+        "lat_g": -0.21881564291038066
+      },
+      "earlier_stints": [
+        {
+          "stint_id": 1,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 87.44301415701419,
+          "intercept_ms": 74422.68562698412,
+          "n_laps": 36,
+          "first_lap": 1,
+          "last_lap": 37,
+          "age_range": [
+            1,
+            36
+          ],
+          "wear_rate_pct": 0.9950067567567565,
+          "wear_max_corner_pct": 1.125638888888889,
+          "tyre_temp_c": 76.41682228329461,
+          "track_temp_c": 32.166666666666664,
+          "lat_g": -0.2119284776854806
+        }
+      ],
+      "state": {
+        "slope_ms": 111.2835403945196,
+        "slope_observed_ms": 95.92117661596957,
+        "slope_prior_ms": 151.60974531321344,
+        "n_slope_laps": 23,
+        "wear_rate_pct": 1.2837513465749018,
+        "track_temp_c": 30.0,
+        "tyre_age": 24.0
+      },
+      "prior_slope_new_ms": 179.17380717041314,
+      "baseline": {
+        "slope_ms": 138.84760225171934,
+        "fresh_ms": 73513.9302375927,
+        "wear_rate_pct": 1.3496415335127956
+      },
+      "race_lat_g": -0.21329506585322755
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "race_index": 8,
+      "track": "Catalunya",
+      "total_laps": 66,
+      "in_lap": 10,
+      "decision_lap": 9,
+      "laps_after_stop": 56,
+      "code_cur": 17,
+      "code_new": 19,
+      "truth": {
+        "stint_id": 3,
+        "compound": 19,
+        "softness": 2.0,
+        "slope_ms": 53.12167630700773,
+        "intercept_ms": 77131.13717426771,
+        "n_laps": 30,
+        "first_lap": 12,
+        "last_lap": 43,
+        "age_range": [
+          2,
+          31
+        ],
+        "wear_rate_pct": 1.3696583333333328,
+        "wear_max_corner_pct": 1.8775333333333335,
+        "tyre_temp_c": 84.44929745375471,
+        "track_temp_c": 38.7,
+        "lat_g": -0.5593532015794963
+      },
+      "current": {
+        "stint_id": 1,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 234.52487318840548,
+        "intercept_ms": 76218.53054347826,
+        "n_laps": 7,
+        "first_lap": 1,
+        "last_lap": 9,
+        "age_range": [
+          1,
+          8
+        ],
+        "wear_rate_pct": 2.497722222222222,
+        "wear_max_corner_pct": 3.513142857142857,
+        "tyre_temp_c": 86.12217116225001,
+        "track_temp_c": 39.0,
+        "lat_g": -0.559102193909952
+      },
+      "earlier_stints": [],
+      "state": {
+        "slope_ms": 192.80588790164424,
+        "slope_observed_ms": 234.52487318840548,
+        "slope_prior_ms": 166.7315220974185,
+        "n_slope_laps": 7,
+        "wear_rate_pct": 2.521060054331005,
+        "track_temp_c": 39.0,
+        "tyre_age": 8.0
+      },
+      "prior_slope_new_ms": 88.68290596587899,
+      "baseline": {
+        "slope_ms": 114.75727177010472,
+        "fresh_ms": 77071.83408065571,
+        "wear_rate_pct": 2.146709706270429
+      },
+      "race_lat_g": -0.5473819436627818
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "race_index": 8,
+      "track": "Catalunya",
+      "total_laps": 66,
+      "in_lap": 43,
+      "decision_lap": 42,
+      "laps_after_stop": 23,
+      "code_cur": 19,
+      "code_new": 18,
+      "truth": {
+        "stint_id": 5,
+        "compound": 18,
+        "softness": 3.0,
+        "slope_ms": 151.83849122807018,
+        "intercept_ms": 76691.37554385964,
+        "n_laps": 19,
+        "first_lap": 45,
+        "last_lap": 66,
+        "age_range": [
+          2,
+          20
+        ],
+        "wear_rate_pct": 1.7219624999999996,
+        "wear_max_corner_pct": 2.685842105263158,
+        "tyre_temp_c": 83.3789782014503,
+        "track_temp_c": 37.473684210526315,
+        "lat_g": -0.5653459460014151
+      },
+      "current": {
+        "stint_id": 3,
+        "compound": 19,
+        "softness": 2.0,
+        "slope_ms": 53.12167630700773,
+        "intercept_ms": 77131.13717426771,
+        "n_laps": 30,
+        "first_lap": 12,
+        "last_lap": 42,
+        "age_range": [
+          2,
+          31
+        ],
+        "wear_rate_pct": 1.3696583333333328,
+        "wear_max_corner_pct": 1.8775333333333335,
+        "tyre_temp_c": 84.44929745375471,
+        "track_temp_c": 38.7,
+        "lat_g": -0.5593532015794963
+      },
+      "earlier_stints": [
+        {
+          "stint_id": 1,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 234.52487318840548,
+          "intercept_ms": 76218.53054347826,
+          "n_laps": 7,
+          "first_lap": 1,
+          "last_lap": 10,
+          "age_range": [
+            1,
+            8
+          ],
+          "wear_rate_pct": 2.497722222222222,
+          "wear_max_corner_pct": 3.513142857142857,
+          "tyre_temp_c": 86.12217116225001,
+          "track_temp_c": 39.0,
+          "lat_g": -0.559102193909952
+        }
+      ],
+      "state": {
+        "slope_ms": 60.69758121493747,
+        "slope_observed_ms": 53.12167630700773,
+        "slope_prior_ms": 87.21324839269158,
+        "n_slope_laps": 30,
+        "wear_rate_pct": 1.3434399773225225,
+        "track_temp_c": 38.0,
+        "tyre_age": 31.0
+      },
+      "prior_slope_new_ms": 126.23755645846133,
+      "baseline": {
+        "slope_ms": 99.72188928070722,
+        "fresh_ms": 76393.53423021853,
+        "wear_rate_pct": 1.461786016057385
+      },
+      "race_lat_g": -0.556590603598716
+    },
+    {
+      "session_uid": "2765523246234102676",
+      "race_index": 9,
+      "track": "Austria",
+      "total_laps": 71,
+      "in_lap": 25,
+      "decision_lap": 24,
+      "laps_after_stop": 46,
+      "code_cur": 18,
+      "code_new": 17,
+      "truth": {
+        "stint_id": 5,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 92.45203557312244,
+        "intercept_ms": 68529.29752964426,
+        "n_laps": 22,
+        "first_lap": 27,
+        "last_lap": 53,
+        "age_range": [
+          4,
+          25
+        ],
+        "wear_rate_pct": 1.5171521739130445,
+        "wear_max_corner_pct": 1.7595454545454543,
+        "tyre_temp_c": 73.06480216555131,
+        "track_temp_c": 34.09090909090909,
+        "lat_g": -0.3055291731813524
+      },
+      "current": {
+        "stint_id": 3,
+        "compound": 18,
+        "softness": 3.0,
+        "slope_ms": 41.538663911845816,
+        "intercept_ms": 68939.66871900826,
+        "n_laps": 10,
+        "first_lap": 13,
+        "last_lap": 24,
+        "age_range": [
+          2,
+          12
+        ],
+        "wear_rate_pct": 1.412772727272728,
+        "wear_max_corner_pct": 1.6301,
+        "tyre_temp_c": 74.02674374674436,
+        "track_temp_c": 33.5,
+        "lat_g": -0.29150226105279076
+      },
+      "earlier_stints": [],
+      "state": {
+        "slope_ms": 79.78173014058066,
+        "slope_observed_ms": 41.538663911845816,
+        "slope_prior_ms": 118.02479636931551,
+        "n_slope_laps": 10,
+        "wear_rate_pct": 1.3963626747112141,
+        "track_temp_c": 34.0,
+        "tyre_age": 12.0
+      },
+      "prior_slope_new_ms": 161.4061116171674,
+      "baseline": {
+        "slope_ms": 123.16304538843255,
+        "fresh_ms": 68406.60430178694,
+        "wear_rate_pct": 1.530181406829766
+      },
+      "race_lat_g": -0.25901931735406597
+    },
+    {
+      "session_uid": "5640539975200582069",
+      "race_index": 10,
+      "track": "Silverstone",
+      "total_laps": 52,
+      "in_lap": 9,
+      "decision_lap": 8,
+      "laps_after_stop": 43,
+      "code_cur": 18,
+      "code_new": 20,
+      "truth": {
+        "stint_id": 3,
+        "compound": 20,
+        "softness": 1.0,
+        "slope_ms": 21.220210600375175,
+        "intercept_ms": 93109.95259709193,
+        "n_laps": 40,
+        "first_lap": 11,
+        "last_lap": 52,
+        "age_range": [
+          2,
+          41
+        ],
+        "wear_rate_pct": 0.9211374999999997,
+        "wear_max_corner_pct": 1.29855,
+        "tyre_temp_c": 80.68536592648594,
+        "track_temp_c": 35.35,
+        "lat_g": -0.3973993059512514
+      },
+      "current": {
+        "stint_id": 1,
+        "compound": 18,
+        "softness": 3.0,
+        "slope_ms": -53.776964285714975,
+        "intercept_ms": 93274.98785714287,
+        "n_laps": 7,
+        "first_lap": 1,
+        "last_lap": 8,
+        "age_range": [
+          1,
+          7
+        ],
+        "wear_rate_pct": 1.56078125,
+        "wear_max_corner_pct": 2.1271428571428572,
+        "tyre_temp_c": 81.36578732194552,
+        "track_temp_c": 35.0,
+        "lat_g": -0.39199828732756525
+      },
+      "earlier_stints": [],
+      "state": {
+        "slope_ms": 48.75657344378001,
+        "slope_observed_ms": -53.776964285714975,
+        "slope_prior_ms": 112.84003452471437,
+        "n_slope_laps": 7,
+        "wear_rate_pct": 1.560885545118316,
+        "track_temp_c": 35.0,
+        "tyre_age": 7.0
+      },
+      "prior_slope_new_ms": 28.9007047472831,
+      "baseline": {
+        "slope_ms": 0.0,
+        "fresh_ms": 93341.252226004,
+        "wear_rate_pct": 1.2625004630523637
+      },
+      "race_lat_g": -0.3878438647003385
+    },
+    {
+      "session_uid": "104959715054854725",
+      "race_index": 12,
+      "track": "Hungaroring",
+      "total_laps": 70,
+      "in_lap": 44,
+      "decision_lap": 43,
+      "laps_after_stop": 26,
+      "code_cur": 17,
+      "code_new": 17,
+      "truth": {
+        "stint_id": 7,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 184.6897027972026,
+        "intercept_ms": 79285.74853729605,
+        "n_laps": 12,
+        "first_lap": 46,
+        "last_lap": 59,
+        "age_range": [
+          5,
+          16
+        ],
+        "wear_rate_pct": 1.0828333333333335,
+        "wear_max_corner_pct": 1.4948333333333335,
+        "tyre_temp_c": 81.52572821985315,
+        "track_temp_c": 36.333333333333336,
+        "lat_g": -0.3431088849555042
+      },
+      "current": {
+        "stint_id": 5,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 135.86177192982444,
+        "intercept_ms": 80346.57656140352,
+        "n_laps": 19,
+        "first_lap": 24,
+        "last_lap": 43,
+        "age_range": [
+          2,
+          20
+        ],
+        "wear_rate_pct": 1.1715394736842104,
+        "wear_max_corner_pct": 1.5754210526315788,
+        "tyre_temp_c": 83.35867522398216,
+        "track_temp_c": 38.31578947368421,
+        "lat_g": -0.33339318839480503
+      },
+      "earlier_stints": [
+        {
+          "stint_id": 1,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 51.52736519607888,
+          "intercept_ms": 80518.73665441175,
+          "n_laps": 17,
+          "first_lap": 1,
+          "last_lap": 19,
+          "age_range": [
+            1,
+            17
+          ],
+          "wear_rate_pct": 0.9482916666666673,
+          "wear_max_corner_pct": 1.2127647058823532,
+          "tyre_temp_c": 83.85754660497071,
+          "track_temp_c": 38.0,
+          "lat_g": -0.3370546139712191
+        }
+      ],
+      "state": {
+        "slope_ms": 140.50538741004885,
+        "slope_observed_ms": 135.86177192982444,
+        "slope_prior_ms": 150.37307030552574,
+        "n_slope_laps": 19,
+        "wear_rate_pct": 1.186545706381767,
+        "track_temp_c": 37.0,
+        "tyre_age": 20.0
+      },
+      "prior_slope_new_ms": 150.37307030552574,
+      "baseline": {
+        "slope_ms": 140.50538741004885,
+        "fresh_ms": 80437.10430587574,
+        "wear_rate_pct": 1.186545706381767
+      },
+      "race_lat_g": -0.3335434326706837
+    },
+    {
+      "session_uid": "104959715054854725",
+      "race_index": 12,
+      "track": "Hungaroring",
+      "total_laps": 70,
+      "in_lap": 59,
+      "decision_lap": 58,
+      "laps_after_stop": 11,
+      "code_cur": 17,
+      "code_new": 16,
+      "truth": {
+        "stint_id": 9,
+        "compound": 16,
+        "softness": 5.0,
+        "slope_ms": 336.3614285714279,
+        "intercept_ms": 78811.41071428572,
+        "n_laps": 7,
+        "first_lap": 61,
+        "last_lap": 70,
+        "age_range": [
+          2,
+          8
+        ],
+        "wear_rate_pct": 1.8985000000000003,
+        "wear_max_corner_pct": 2.551571428571428,
+        "tyre_temp_c": 81.64795101374784,
+        "track_temp_c": 34.857142857142854,
+        "lat_g": -0.35448998927778375
+      },
+      "current": {
+        "stint_id": 7,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 184.6897027972026,
+        "intercept_ms": 79285.74853729605,
+        "n_laps": 12,
+        "first_lap": 46,
+        "last_lap": 58,
+        "age_range": [
+          5,
+          16
+        ],
+        "wear_rate_pct": 1.0828333333333335,
+        "wear_max_corner_pct": 1.4948333333333335,
+        "tyre_temp_c": 81.52572821985315,
+        "track_temp_c": 36.333333333333336,
+        "lat_g": -0.3431088849555042
+      },
+      "earlier_stints": [
+        {
+          "stint_id": 1,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 51.52736519607888,
+          "intercept_ms": 80518.73665441175,
+          "n_laps": 17,
+          "first_lap": 1,
+          "last_lap": 19,
+          "age_range": [
+            1,
+            17
+          ],
+          "wear_rate_pct": 0.9482916666666673,
+          "wear_max_corner_pct": 1.2127647058823532,
+          "tyre_temp_c": 83.85754660497071,
+          "track_temp_c": 38.0,
+          "lat_g": -0.3370546139712191
+        },
+        {
+          "stint_id": 5,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 135.86177192982444,
+          "intercept_ms": 80346.57656140352,
+          "n_laps": 19,
+          "first_lap": 24,
+          "last_lap": 44,
+          "age_range": [
+            2,
+            20
+          ],
+          "wear_rate_pct": 1.1715394736842104,
+          "wear_max_corner_pct": 1.5754210526315788,
+          "tyre_temp_c": 83.35867522398216,
+          "track_temp_c": 38.31578947368421,
+          "lat_g": -0.33339318839480503
+        }
+      ],
+      "state": {
+        "slope_ms": 169.54051258549882,
+        "slope_observed_ms": 184.6897027972026,
+        "slope_prior_ms": 150.6040248208691,
+        "n_slope_laps": 12,
+        "wear_rate_pct": 1.0748001369627393,
+        "track_temp_c": 36.0,
+        "tyre_age": 16.0
+      },
+      "prior_slope_new_ms": 191.82203719747002,
+      "baseline": {
+        "slope_ms": 210.7585249620997,
+        "fresh_ms": 79365.21564455084,
+        "wear_rate_pct": 1.1687046694352876
+      },
+      "race_lat_g": -0.3358859924139051
+    },
+    {
+      "session_uid": "-6556677989076561486",
+      "race_index": 13,
+      "track": "Zandvoort",
+      "total_laps": 72,
+      "in_lap": 21,
+      "decision_lap": 20,
+      "laps_after_stop": 51,
+      "code_cur": 17,
+      "code_new": 17,
+      "truth": {
+        "stint_id": 3,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 121.49287008253818,
+        "intercept_ms": 73895.82704523527,
+        "n_laps": 18,
+        "first_lap": 23,
+        "last_lap": 43,
+        "age_range": [
+          2,
+          20
+        ],
+        "wear_rate_pct": 1.608776315789474,
+        "wear_max_corner_pct": 2.139166666666667,
+        "tyre_temp_c": 77.96817288925048,
+        "track_temp_c": 27.0,
+        "lat_g": -0.5605644133819045
+      },
+      "current": {
+        "stint_id": 1,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 166.17690350877209,
+        "intercept_ms": 73600.72333333331,
+        "n_laps": 19,
+        "first_lap": 1,
+        "last_lap": 20,
+        "age_range": [
+          1,
+          19
+        ],
+        "wear_rate_pct": 1.6704,
+        "wear_max_corner_pct": 2.2012631578947377,
+        "tyre_temp_c": 78.83432842913491,
+        "track_temp_c": 28.05263157894737,
+        "lat_g": -0.5440284895467729
+      },
+      "earlier_stints": [],
+      "state": {
+        "slope_ms": 162.72726762926666,
+        "slope_observed_ms": 166.17690350877209,
+        "slope_prior_ms": 155.3967913853176,
+        "n_slope_laps": 19,
+        "wear_rate_pct": 1.5903994234719945,
+        "track_temp_c": 28.0,
+        "tyre_age": 19.0
+      },
+      "prior_slope_new_ms": 155.3967913853176,
+      "baseline": {
+        "slope_ms": 162.7272676292667,
+        "fresh_ms": 73284.6691826732,
+        "wear_rate_pct": 1.5903994234719945
+      },
+      "race_lat_g": -0.5403057890879099
+    },
+    {
+      "session_uid": "-6556677989076561486",
+      "race_index": 13,
+      "track": "Zandvoort",
+      "total_laps": 72,
+      "in_lap": 43,
+      "decision_lap": 42,
+      "laps_after_stop": 29,
+      "code_cur": 17,
+      "code_new": 19,
+      "truth": {
+        "stint_id": 5,
+        "compound": 19,
+        "softness": 2.0,
+        "slope_ms": 62.6768461538461,
+        "intercept_ms": 73891.81284615384,
+        "n_laps": 26,
+        "first_lap": 45,
+        "last_lap": 72,
+        "age_range": [
+          2,
+          27
+        ],
+        "wear_rate_pct": 0.8964519230769228,
+        "wear_max_corner_pct": 1.1963461538461535,
+        "tyre_temp_c": 76.73826845913685,
+        "track_temp_c": 26.153846153846153,
+        "lat_g": -0.5861108632109293
+      },
+      "current": {
+        "stint_id": 3,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 121.49287008253818,
+        "intercept_ms": 73895.82704523527,
+        "n_laps": 18,
+        "first_lap": 23,
+        "last_lap": 42,
+        "age_range": [
+          2,
+          20
+        ],
+        "wear_rate_pct": 1.608776315789474,
+        "wear_max_corner_pct": 2.139166666666667,
+        "tyre_temp_c": 77.96817288925048,
+        "track_temp_c": 27.0,
+        "lat_g": -0.5605644133819045
+      },
+      "earlier_stints": [
+        {
+          "stint_id": 1,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 166.17690350877209,
+          "intercept_ms": 73600.72333333331,
+          "n_laps": 19,
+          "first_lap": 1,
+          "last_lap": 21,
+          "age_range": [
+            1,
+            19
+          ],
+          "wear_rate_pct": 1.6704,
+          "wear_max_corner_pct": 2.2012631578947377,
+          "tyre_temp_c": 78.83432842913491,
+          "track_temp_c": 28.05263157894737,
+          "lat_g": -0.5440284895467729
+        }
+      ],
+      "state": {
+        "slope_ms": 132.9187054006204,
+        "slope_observed_ms": 121.49287008253818,
+        "slope_prior_ms": 155.77037603678485,
+        "n_slope_laps": 18,
+        "wear_rate_pct": 1.6142557596974234,
+        "track_temp_c": 27.0,
+        "tyre_age": 20.0
+      },
+      "prior_slope_new_ms": 67.32161670357084,
+      "baseline": {
+        "slope_ms": 44.4699460674064,
+        "fresh_ms": 73830.57916585509,
+        "wear_rate_pct": 1.3641853065513545
+      },
+      "race_lat_g": -0.5485804546254265
+    },
+    {
+      "session_uid": "6911927446674222524",
+      "race_index": 14,
+      "track": "Monza",
+      "total_laps": 53,
+      "in_lap": 16,
+      "decision_lap": 15,
+      "laps_after_stop": 37,
+      "code_cur": 17,
+      "code_new": 17,
+      "truth": {
+        "stint_id": 3,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 129.2504397233203,
+        "intercept_ms": 83402.48602272727,
+        "n_laps": 23,
+        "first_lap": 18,
+        "last_lap": 43,
+        "age_range": [
+          2,
+          24
+        ],
+        "wear_rate_pct": 1.5997395833333325,
+        "wear_max_corner_pct": 2.401869565217391,
+        "tyre_temp_c": 65.94918859860775,
+        "track_temp_c": 31.82608695652174,
+        "lat_g": -0.4699880163693449
+      },
+      "current": {
+        "stint_id": 1,
+        "compound": 17,
+        "softness": 4.0,
+        "slope_ms": 26.738604395604433,
+        "intercept_ms": 84011.48010989012,
+        "n_laps": 14,
+        "first_lap": 1,
+        "last_lap": 15,
+        "age_range": [
+          1,
+          14
+        ],
+        "wear_rate_pct": 1.7200333333333335,
+        "wear_max_corner_pct": 2.4323571428571427,
+        "tyre_temp_c": 67.7525672777658,
+        "track_temp_c": 34.785714285714285,
+        "lat_g": -0.47404784782583237
+      },
+      "earlier_stints": [],
+      "state": {
+        "slope_ms": 77.16401558396745,
+        "slope_observed_ms": 26.738604395604433,
+        "slope_prior_ms": 152.80213236651198,
+        "n_slope_laps": 14,
+        "wear_rate_pct": 1.7116656115866136,
+        "track_temp_c": 34.0,
+        "tyre_age": 14.0
+      },
+      "prior_slope_new_ms": 152.80213236651198,
+      "baseline": {
+        "slope_ms": 77.16401558396745,
+        "fresh_ms": 83614.30279740844,
+        "wear_rate_pct": 1.7116656115866136
+      },
+      "race_lat_g": -0.47013354685966574
+    }
+  ],
+  "races": [
+    {
+      "session_uid": "-4715357987510556745",
+      "race_index": 0,
+      "track": "Melbourne",
+      "total_laps": 58,
+      "stints": [
+        {
+          "stint_id": 1,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 74.98118500273668,
+          "intercept_ms": 82518.48746031744,
+          "n_laps": 28,
+          "first_lap": 1,
+          "last_lap": 29,
+          "age_range": [
+            1,
+            28
+          ],
+          "wear_rate_pct": 1.5301637931034477,
+          "wear_max_corner_pct": 2.237142857142857,
+          "tyre_temp_c": 73.77339235822431,
+          "track_temp_c": 28.142857142857142,
+          "lat_g": -0.39433988250416036
+        },
+        {
+          "stint_id": 3,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 66.4640564102563,
+          "intercept_ms": 82431.47696923077,
+          "n_laps": 26,
+          "first_lap": 31,
+          "last_lap": 58,
+          "age_range": [
+            1,
+            26
+          ],
+          "wear_rate_pct": 1.1273461538461542,
+          "wear_max_corner_pct": 1.6628076923076924,
+          "tyre_temp_c": 71.91412768832174,
+          "track_temp_c": 26.5,
+          "lat_g": -0.408544728415324
+        }
+      ]
+    },
+    {
+      "session_uid": "-4697599036954504297",
+      "race_index": 1,
+      "track": "Shanghai",
+      "total_laps": 56,
+      "stints": [
+        {
+          "stint_id": 1,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 103.9922307692306,
+          "intercept_ms": 96748.41862637363,
+          "n_laps": 14,
+          "first_lap": 1,
+          "last_lap": 16,
+          "age_range": [
+            1,
+            14
+          ],
+          "wear_rate_pct": 1.7417166666666664,
+          "wear_max_corner_pct": 2.160642857142857,
+          "tyre_temp_c": 77.04880132295307,
+          "track_temp_c": 28.0,
+          "lat_g": -0.23071141930233208
+        },
+        {
+          "stint_id": 3,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 205.22119780219833,
+          "intercept_ms": 95774.23183516483,
+          "n_laps": 14,
+          "first_lap": 18,
+          "last_lap": 34,
+          "age_range": [
+            3,
+            16
+          ],
+          "wear_rate_pct": 2.427035714285714,
+          "wear_max_corner_pct": 3.124642857142857,
+          "tyre_temp_c": 75.15381192278278,
+          "track_temp_c": 26.785714285714285,
+          "lat_g": -0.23763220739804056
+        },
+        {
+          "stint_id": 5,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 154.65672727272786,
+          "intercept_ms": 96260.1729090909,
+          "n_laps": 11,
+          "first_lap": 36,
+          "last_lap": 51,
+          "age_range": [
+            2,
+            12
+          ],
+          "wear_rate_pct": 1.616535714285714,
+          "wear_max_corner_pct": 2.2412727272727273,
+          "tyre_temp_c": 75.24534661813637,
+          "track_temp_c": 25.272727272727273,
+          "lat_g": -0.23898240374867338
+        }
+      ]
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "race_index": 2,
+      "track": "Suzuka",
+      "total_laps": 53,
+      "stints": [
+        {
+          "stint_id": 1,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 151.58888544891647,
+          "intercept_ms": 93446.45003267974,
+          "n_laps": 18,
+          "first_lap": 1,
+          "last_lap": 20,
+          "age_range": [
+            1,
+            18
+          ],
+          "wear_rate_pct": 2.1205131578947376,
+          "wear_max_corner_pct": 2.2745000000000006,
+          "tyre_temp_c": 75.85010296322865,
+          "track_temp_c": 26.0,
+          "lat_g": -0.07504277127470438
+        },
+        {
+          "stint_id": 3,
+          "compound": 19,
+          "softness": 2.0,
+          "slope_ms": 109.79314950980395,
+          "intercept_ms": 93441.37056372549,
+          "n_laps": 17,
+          "first_lap": 22,
+          "last_lap": 40,
+          "age_range": [
+            2,
+            18
+          ],
+          "wear_rate_pct": 1.5341029411764706,
+          "wear_max_corner_pct": 1.68564705882353,
+          "tyre_temp_c": 74.70673265012411,
+          "track_temp_c": 24.88235294117647,
+          "lat_g": -0.07299590943098401
+        },
+        {
+          "stint_id": 5,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 167.7167878787886,
+          "intercept_ms": 93597.00887878786,
+          "n_laps": 10,
+          "first_lap": 42,
+          "last_lap": 53,
+          "age_range": [
+            2,
+            11
+          ],
+          "wear_rate_pct": 1.9396750000000005,
+          "wear_max_corner_pct": 2.1986,
+          "tyre_temp_c": 72.72123274689916,
+          "track_temp_c": 24.0,
+          "lat_g": -0.07688307476354786
+        }
+      ]
+    },
+    {
+      "session_uid": "6954570820955283546",
+      "race_index": 3,
+      "track": "Sakhir (Bahrain)",
+      "total_laps": 57,
+      "stints": [
+        {
+          "stint_id": 1,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 198.91399264705913,
+          "intercept_ms": 91224.12199999999,
+          "n_laps": 16,
+          "first_lap": 1,
+          "last_lap": 18,
+          "age_range": [
+            1,
+            16
+          ],
+          "wear_rate_pct": 2.2816470588235287,
+          "wear_max_corner_pct": 2.8689999999999993,
+          "tyre_temp_c": 76.93465848701963,
+          "track_temp_c": 33.625,
+          "lat_g": -0.2173820584141696
+        },
+        {
+          "stint_id": 3,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 168.51203676470587,
+          "intercept_ms": 91338.29346323528,
+          "n_laps": 16,
+          "first_lap": 20,
+          "last_lap": 37,
+          "age_range": [
+            2,
+            17
+          ],
+          "wear_rate_pct": 2.053015625,
+          "wear_max_corner_pct": 2.68075,
+          "tyre_temp_c": 75.15254340575345,
+          "track_temp_c": 32.625,
+          "lat_g": -0.22453121358789682
+        },
+        {
+          "stint_id": 5,
+          "compound": 19,
+          "softness": 2.0,
+          "slope_ms": 110.89932598039235,
+          "intercept_ms": 92018.22468137255,
+          "n_laps": 17,
+          "first_lap": 39,
+          "last_lap": 57,
+          "age_range": [
+            2,
+            18
+          ],
+          "wear_rate_pct": 1.529985294117647,
+          "wear_max_corner_pct": 2.015411764705882,
+          "tyre_temp_c": 73.57457520079372,
+          "track_temp_c": 31.58823529411765,
+          "lat_g": -0.2279338057381776
+        }
+      ]
+    },
+    {
+      "session_uid": "-1614456595997852986",
+      "race_index": 4,
+      "track": "Jeddah",
+      "total_laps": 50,
+      "stints": [
+        {
+          "stint_id": 1,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 190.072202380951,
+          "intercept_ms": 94267.14071428572,
+          "n_laps": 8,
+          "first_lap": 1,
+          "last_lap": 10,
+          "age_range": [
+            1,
+            8
+          ],
+          "wear_rate_pct": 2.0983055555555556,
+          "wear_max_corner_pct": 2.6113750000000002,
+          "tyre_temp_c": 78.35252128617537,
+          "track_temp_c": 32.0,
+          "lat_g": 0.3315504022005162
+        },
+        {
+          "stint_id": 3,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 90.35779220779247,
+          "intercept_ms": 95235.73554112554,
+          "n_laps": 21,
+          "first_lap": 12,
+          "last_lap": 34,
+          "age_range": [
+            2,
+            22
+          ],
+          "wear_rate_pct": 1.971892857142857,
+          "wear_max_corner_pct": 2.2650952380952383,
+          "tyre_temp_c": 77.52467645170202,
+          "track_temp_c": 30.952380952380953,
+          "lat_g": 0.32190105415056847
+        },
+        {
+          "stint_id": 5,
+          "compound": 16,
+          "softness": 5.0,
+          "slope_ms": 302.61566666666596,
+          "intercept_ms": 94745.42211111111,
+          "n_laps": 9,
+          "first_lap": 36,
+          "last_lap": 46,
+          "age_range": [
+            2,
+            10
+          ],
+          "wear_rate_pct": 3.3018055555555565,
+          "wear_max_corner_pct": 4.660555555555555,
+          "tyre_temp_c": 77.29256850325334,
+          "track_temp_c": 30.0,
+          "lat_g": 0.3335692368483494
+        }
+      ]
+    },
+    {
+      "session_uid": "7953282041055238750",
+      "race_index": 5,
+      "track": "Miami",
+      "total_laps": 57,
+      "stints": [
+        {
+          "stint_id": 1,
+          "compound": 16,
+          "softness": 5.0,
+          "slope_ms": 344.176071428571,
+          "intercept_ms": 89932.82642857142,
+          "n_laps": 8,
+          "first_lap": 1,
+          "last_lap": 10,
+          "age_range": [
+            1,
+            8
+          ],
+          "wear_rate_pct": 2.7423333333333337,
+          "wear_max_corner_pct": 3.2686249999999992,
+          "tyre_temp_c": 78.4898240674848,
+          "track_temp_c": 38.375,
+          "lat_g": 0.22413811009995094
+        },
+        {
+          "stint_id": 2,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 130.98171929824568,
+          "intercept_ms": 90930.84357894736,
+          "n_laps": 19,
+          "first_lap": 11,
+          "last_lap": 33,
+          "age_range": [
+            3,
+            21
+          ],
+          "wear_rate_pct": 1.7613947368421043,
+          "wear_max_corner_pct": 2.116473684210526,
+          "tyre_temp_c": 78.11147400602655,
+          "track_temp_c": 38.10526315789474,
+          "lat_g": 0.21738061135902784
+        },
+        {
+          "stint_id": 3,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 120.00198475437588,
+          "intercept_ms": 90644.15740259741,
+          "n_laps": 22,
+          "first_lap": 34,
+          "last_lap": 57,
+          "age_range": [
+            1,
+            22
+          ],
+          "wear_rate_pct": 1.6064772727272727,
+          "wear_max_corner_pct": 1.9830454545454546,
+          "tyre_temp_c": 76.92566156716222,
+          "track_temp_c": 36.36363636363637,
+          "lat_g": 0.2254022138867611
+        }
+      ]
+    },
+    {
+      "session_uid": "6150552979700733157",
+      "race_index": 6,
+      "track": "Montreal",
+      "total_laps": 70,
+      "stints": [
+        {
+          "stint_id": 1,
+          "compound": 16,
+          "softness": 5.0,
+          "slope_ms": 232.36478021978039,
+          "intercept_ms": 72677.34307692308,
+          "n_laps": 14,
+          "first_lap": 1,
+          "last_lap": 15,
+          "age_range": [
+            1,
+            14
+          ],
+          "wear_rate_pct": 1.7457833333333328,
+          "wear_max_corner_pct": 2.3998571428571416,
+          "tyre_temp_c": 68.5204274267546,
+          "track_temp_c": 27.714285714285715,
+          "lat_g": -0.28096564760456294
+        },
+        {
+          "stint_id": 3,
+          "compound": 16,
+          "softness": 5.0,
+          "slope_ms": 178.12943956043912,
+          "intercept_ms": 72831.0017032967,
+          "n_laps": 14,
+          "first_lap": 17,
+          "last_lap": 31,
+          "age_range": [
+            1,
+            14
+          ],
+          "wear_rate_pct": 1.7009107142857143,
+          "wear_max_corner_pct": 2.325,
+          "tyre_temp_c": 67.74822681235926,
+          "track_temp_c": 27.0,
+          "lat_g": -0.2884692397622711
+        },
+        {
+          "stint_id": 5,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 83.35345717234254,
+          "intercept_ms": 73520.46160130718,
+          "n_laps": 18,
+          "first_lap": 33,
+          "last_lap": 51,
+          "age_range": [
+            1,
+            18
+          ],
+          "wear_rate_pct": 1.0913749999999998,
+          "wear_max_corner_pct": 1.5392777777777775,
+          "tyre_temp_c": 66.47747241150142,
+          "track_temp_c": 27.055555555555557,
+          "lat_g": -0.28961579913683894
+        },
+        {
+          "stint_id": 7,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 105.89969117647111,
+          "intercept_ms": 73495.980125,
+          "n_laps": 16,
+          "first_lap": 53,
+          "last_lap": 70,
+          "age_range": [
+            1,
+            16
+          ],
+          "wear_rate_pct": 1.0316874999999999,
+          "wear_max_corner_pct": 1.4601874999999995,
+          "tyre_temp_c": 65.18986358110142,
+          "track_temp_c": 26.0,
+          "lat_g": -0.29921894783541353
+        }
+      ]
+    },
+    {
+      "session_uid": "-4673527392356552328",
+      "race_index": 7,
+      "track": "Monaco",
+      "total_laps": 78,
+      "stints": [
+        {
+          "stint_id": 1,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 87.44301415701419,
+          "intercept_ms": 74422.68562698412,
+          "n_laps": 36,
+          "first_lap": 1,
+          "last_lap": 37,
+          "age_range": [
+            1,
+            36
+          ],
+          "wear_rate_pct": 0.9950067567567565,
+          "wear_max_corner_pct": 1.125638888888889,
+          "tyre_temp_c": 76.41682228329461,
+          "track_temp_c": 32.166666666666664,
+          "lat_g": -0.2119284776854806
+        },
+        {
+          "stint_id": 3,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 95.92117661596957,
+          "intercept_ms": 74647.09259410645,
+          "n_laps": 23,
+          "first_lap": 39,
+          "last_lap": 63,
+          "age_range": [
+            1,
+            24
+          ],
+          "wear_rate_pct": 1.32196875,
+          "wear_max_corner_pct": 1.5390869565217395,
+          "tyre_temp_c": 75.55979577855088,
+          "track_temp_c": 30.217391304347824,
+          "lat_g": -0.21881564291038066
+        },
+        {
+          "stint_id": 5,
+          "compound": 16,
+          "softness": 5.0,
+          "slope_ms": 332.71094405594397,
+          "intercept_ms": 73318.64303030302,
+          "n_laps": 12,
+          "first_lap": 65,
+          "last_lap": 78,
+          "age_range": [
+            1,
+            12
+          ],
+          "wear_rate_pct": 2.1809583333333333,
+          "wear_max_corner_pct": 2.459916666666667,
+          "tyre_temp_c": 75.47779291951353,
+          "track_temp_c": 30.0,
+          "lat_g": -0.2227170501389181
+        }
+      ]
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "race_index": 8,
+      "track": "Catalunya",
+      "total_laps": 66,
+      "stints": [
+        {
+          "stint_id": 1,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 234.52487318840548,
+          "intercept_ms": 76218.53054347826,
+          "n_laps": 7,
+          "first_lap": 1,
+          "last_lap": 10,
+          "age_range": [
+            1,
+            8
+          ],
+          "wear_rate_pct": 2.497722222222222,
+          "wear_max_corner_pct": 3.513142857142857,
+          "tyre_temp_c": 86.12217116225001,
+          "track_temp_c": 39.0,
+          "lat_g": -0.559102193909952
+        },
+        {
+          "stint_id": 3,
+          "compound": 19,
+          "softness": 2.0,
+          "slope_ms": 53.12167630700773,
+          "intercept_ms": 77131.13717426771,
+          "n_laps": 30,
+          "first_lap": 12,
+          "last_lap": 43,
+          "age_range": [
+            2,
+            31
+          ],
+          "wear_rate_pct": 1.3696583333333328,
+          "wear_max_corner_pct": 1.8775333333333335,
+          "tyre_temp_c": 84.44929745375471,
+          "track_temp_c": 38.7,
+          "lat_g": -0.5593532015794963
+        },
+        {
+          "stint_id": 5,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 151.83849122807018,
+          "intercept_ms": 76691.37554385964,
+          "n_laps": 19,
+          "first_lap": 45,
+          "last_lap": 66,
+          "age_range": [
+            2,
+            20
+          ],
+          "wear_rate_pct": 1.7219624999999996,
+          "wear_max_corner_pct": 2.685842105263158,
+          "tyre_temp_c": 83.3789782014503,
+          "track_temp_c": 37.473684210526315,
+          "lat_g": -0.5653459460014151
+        }
+      ]
+    },
+    {
+      "session_uid": "2765523246234102676",
+      "race_index": 9,
+      "track": "Austria",
+      "total_laps": 71,
+      "stints": [
+        {
+          "stint_id": 3,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 41.538663911845816,
+          "intercept_ms": 68939.66871900826,
+          "n_laps": 10,
+          "first_lap": 13,
+          "last_lap": 25,
+          "age_range": [
+            2,
+            12
+          ],
+          "wear_rate_pct": 1.412772727272728,
+          "wear_max_corner_pct": 1.6301,
+          "tyre_temp_c": 74.02674374674436,
+          "track_temp_c": 33.5,
+          "lat_g": -0.29150226105279076
+        },
+        {
+          "stint_id": 5,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 92.45203557312244,
+          "intercept_ms": 68529.29752964426,
+          "n_laps": 22,
+          "first_lap": 27,
+          "last_lap": 53,
+          "age_range": [
+            4,
+            25
+          ],
+          "wear_rate_pct": 1.5171521739130445,
+          "wear_max_corner_pct": 1.7595454545454543,
+          "tyre_temp_c": 73.06480216555131,
+          "track_temp_c": 34.09090909090909,
+          "lat_g": -0.3055291731813524
+        }
+      ]
+    },
+    {
+      "session_uid": "5640539975200582069",
+      "race_index": 10,
+      "track": "Silverstone",
+      "total_laps": 52,
+      "stints": [
+        {
+          "stint_id": 1,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": -53.776964285714975,
+          "intercept_ms": 93274.98785714287,
+          "n_laps": 7,
+          "first_lap": 1,
+          "last_lap": 9,
+          "age_range": [
+            1,
+            7
+          ],
+          "wear_rate_pct": 1.56078125,
+          "wear_max_corner_pct": 2.1271428571428572,
+          "tyre_temp_c": 81.36578732194552,
+          "track_temp_c": 35.0,
+          "lat_g": -0.39199828732756525
+        },
+        {
+          "stint_id": 3,
+          "compound": 20,
+          "softness": 1.0,
+          "slope_ms": 21.220210600375175,
+          "intercept_ms": 93109.95259709193,
+          "n_laps": 40,
+          "first_lap": 11,
+          "last_lap": 52,
+          "age_range": [
+            2,
+            41
+          ],
+          "wear_rate_pct": 0.9211374999999997,
+          "wear_max_corner_pct": 1.29855,
+          "tyre_temp_c": 80.68536592648594,
+          "track_temp_c": 35.35,
+          "lat_g": -0.3973993059512514
+        }
+      ]
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "race_index": 11,
+      "track": "Spa",
+      "total_laps": 44,
+      "stints": [
+        {
+          "stint_id": 1,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 218.94393939393947,
+          "intercept_ms": 109619.07733333333,
+          "n_laps": 10,
+          "first_lap": 1,
+          "last_lap": 12,
+          "age_range": [
+            1,
+            10
+          ],
+          "wear_rate_pct": 2.6161590909090906,
+          "wear_max_corner_pct": 3.1524,
+          "tyre_temp_c": 71.76808680831897,
+          "track_temp_c": 28.5,
+          "lat_g": -0.17026779269100678
+        },
+        {
+          "stint_id": 2,
+          "compound": 19,
+          "softness": 2.0,
+          "slope_ms": 85.74430788177341,
+          "intercept_ms": 109237.30903448275,
+          "n_laps": 29,
+          "first_lap": 14,
+          "last_lap": 44,
+          "age_range": [
+            14,
+            42
+          ],
+          "wear_rate_pct": 1.7668965517241375,
+          "wear_max_corner_pct": 2.0527931034482756,
+          "tyre_temp_c": 69.76659813051099,
+          "track_temp_c": 28.413793103448278,
+          "lat_g": -0.17238286016839588
+        }
+      ]
+    },
+    {
+      "session_uid": "104959715054854725",
+      "race_index": 12,
+      "track": "Hungaroring",
+      "total_laps": 70,
+      "stints": [
+        {
+          "stint_id": 1,
+          "compound": 18,
+          "softness": 3.0,
+          "slope_ms": 51.52736519607888,
+          "intercept_ms": 80518.73665441175,
+          "n_laps": 17,
+          "first_lap": 1,
+          "last_lap": 19,
+          "age_range": [
+            1,
+            17
+          ],
+          "wear_rate_pct": 0.9482916666666673,
+          "wear_max_corner_pct": 1.2127647058823532,
+          "tyre_temp_c": 83.85754660497071,
+          "track_temp_c": 38.0,
+          "lat_g": -0.3370546139712191
+        },
+        {
+          "stint_id": 5,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 135.86177192982444,
+          "intercept_ms": 80346.57656140352,
+          "n_laps": 19,
+          "first_lap": 24,
+          "last_lap": 44,
+          "age_range": [
+            2,
+            20
+          ],
+          "wear_rate_pct": 1.1715394736842104,
+          "wear_max_corner_pct": 1.5754210526315788,
+          "tyre_temp_c": 83.35867522398216,
+          "track_temp_c": 38.31578947368421,
+          "lat_g": -0.33339318839480503
+        },
+        {
+          "stint_id": 7,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 184.6897027972026,
+          "intercept_ms": 79285.74853729605,
+          "n_laps": 12,
+          "first_lap": 46,
+          "last_lap": 59,
+          "age_range": [
+            5,
+            16
+          ],
+          "wear_rate_pct": 1.0828333333333335,
+          "wear_max_corner_pct": 1.4948333333333335,
+          "tyre_temp_c": 81.52572821985315,
+          "track_temp_c": 36.333333333333336,
+          "lat_g": -0.3431088849555042
+        },
+        {
+          "stint_id": 9,
+          "compound": 16,
+          "softness": 5.0,
+          "slope_ms": 336.3614285714279,
+          "intercept_ms": 78811.41071428572,
+          "n_laps": 7,
+          "first_lap": 61,
+          "last_lap": 70,
+          "age_range": [
+            2,
+            8
+          ],
+          "wear_rate_pct": 1.8985000000000003,
+          "wear_max_corner_pct": 2.551571428571428,
+          "tyre_temp_c": 81.64795101374784,
+          "track_temp_c": 34.857142857142854,
+          "lat_g": -0.35448998927778375
+        }
+      ]
+    },
+    {
+      "session_uid": "-6556677989076561486",
+      "race_index": 13,
+      "track": "Zandvoort",
+      "total_laps": 72,
+      "stints": [
+        {
+          "stint_id": 1,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 166.17690350877209,
+          "intercept_ms": 73600.72333333331,
+          "n_laps": 19,
+          "first_lap": 1,
+          "last_lap": 21,
+          "age_range": [
+            1,
+            19
+          ],
+          "wear_rate_pct": 1.6704,
+          "wear_max_corner_pct": 2.2012631578947377,
+          "tyre_temp_c": 78.83432842913491,
+          "track_temp_c": 28.05263157894737,
+          "lat_g": -0.5440284895467729
+        },
+        {
+          "stint_id": 3,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 121.49287008253818,
+          "intercept_ms": 73895.82704523527,
+          "n_laps": 18,
+          "first_lap": 23,
+          "last_lap": 43,
+          "age_range": [
+            2,
+            20
+          ],
+          "wear_rate_pct": 1.608776315789474,
+          "wear_max_corner_pct": 2.139166666666667,
+          "tyre_temp_c": 77.96817288925048,
+          "track_temp_c": 27.0,
+          "lat_g": -0.5605644133819045
+        },
+        {
+          "stint_id": 5,
+          "compound": 19,
+          "softness": 2.0,
+          "slope_ms": 62.6768461538461,
+          "intercept_ms": 73891.81284615384,
+          "n_laps": 26,
+          "first_lap": 45,
+          "last_lap": 72,
+          "age_range": [
+            2,
+            27
+          ],
+          "wear_rate_pct": 0.8964519230769228,
+          "wear_max_corner_pct": 1.1963461538461535,
+          "tyre_temp_c": 76.73826845913685,
+          "track_temp_c": 26.153846153846153,
+          "lat_g": -0.5861108632109293
+        }
+      ]
+    },
+    {
+      "session_uid": "6911927446674222524",
+      "race_index": 14,
+      "track": "Monza",
+      "total_laps": 53,
+      "stints": [
+        {
+          "stint_id": 1,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 26.738604395604433,
+          "intercept_ms": 84011.48010989012,
+          "n_laps": 14,
+          "first_lap": 1,
+          "last_lap": 16,
+          "age_range": [
+            1,
+            14
+          ],
+          "wear_rate_pct": 1.7200333333333335,
+          "wear_max_corner_pct": 2.4323571428571427,
+          "tyre_temp_c": 67.7525672777658,
+          "track_temp_c": 34.785714285714285,
+          "lat_g": -0.47404784782583237
+        },
+        {
+          "stint_id": 3,
+          "compound": 17,
+          "softness": 4.0,
+          "slope_ms": 129.2504397233203,
+          "intercept_ms": 83402.48602272727,
+          "n_laps": 23,
+          "first_lap": 18,
+          "last_lap": 43,
+          "age_range": [
+            2,
+            24
+          ],
+          "wear_rate_pct": 1.5997395833333325,
+          "wear_max_corner_pct": 2.401869565217391,
+          "tyre_temp_c": 65.94918859860775,
+          "track_temp_c": 31.82608695652174,
+          "lat_g": -0.4699880163693449
+        }
+      ]
+    }
+  ],
+  "start_rule": "standing_start"
+}

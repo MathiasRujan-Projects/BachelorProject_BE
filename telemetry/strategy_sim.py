@@ -93,7 +93,7 @@ from telemetry.ml_models import to_jsonable
 from telemetry.fresh_pace import FreshPaceModel
 from telemetry.next_stint import NextStintModel, observed_current_stint
 from telemetry.pit_context import ASSUMPTION, GAME_ESTIMATE, LEARNED, TELEMETRY, PitContext
-from telemetry.race_state import LapSnapshot, group_by_car, is_green_lap, snapshots_from_db
+from telemetry.race_state import LapSnapshot, group_by_car, is_green_lap, is_start_affected, snapshots_from_db
 from telemetry.strategy_model import (
     ANCHOR_LAPS,
     FUEL_EFFECT_MS_PER_KG,
@@ -834,7 +834,7 @@ def fit_damage_cost(
             tc = corrected_time_ms(s)
             if w is None or not w.steady or tc is None or s.stint_id is None:
                 continue
-            if not is_green_lap(s) or s.tyre_age_at_start is None:
+            if not is_green_lap(s) or is_start_affected(s, hist) or s.tyre_age_at_start is None:
                 continue
             by_stint.setdefault((uid, vid, s.stint_id), []).append((float(s.tyre_age_at_start), tc, w.max_pct))
     stints: list[list[tuple[float, float, float]]] = []

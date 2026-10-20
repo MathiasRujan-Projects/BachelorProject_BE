@@ -89,7 +89,17 @@ def _replay(job: dict[str, Any]) -> dict[str, Any]:
         new_stint_model,
     )
 
+    from telemetry import range_judge
+    from telemetry.race_state import race_start_rule, set_race_start_rule
+
+    set_race_start_rule(job.get("start_rule", "off"))
     hist = job["hist"]
+    judge_rules = (range_judge.JUDGE_RULE, "first_two_laps")
+    judge_prior, judge_cost = {}, {}
+    for rule in judge_rules:
+        with race_start_rule(rule):
+            judge_prior[rule] = fit_prior(job["earlier"])
+            judge_cost[rule] = fit_damage_cost(job["earlier"], job["wing_earlier"])
     prior = fit_prior(job["earlier"])
     ns = fit_next_stint(job["earlier"])
     earlier_uids = {str(u) for u in job["earlier_uids"]}
@@ -118,6 +128,12 @@ def _replay(job: dict[str, Any]) -> dict[str, Any]:
         used_before = {
             int(s.compound_at_start) for s in hist if s.lap_number < stint_laps[0] and s.compound_at_start is not None
         }
+        evidence_by_rule = {}
+        for rule in judge_rules:
+            with race_start_rule(rule):
+                ev = range_judge.stint_evidence(hist, cur.stint_id, P)
+            if ev is not None:
+                evidence_by_rule[rule] = ev
         laps = []
         for L in range(stint_laps[0], P):
             snap = by_lap.get(L)
@@ -200,6 +216,33 @@ def _replay(job: dict[str, Any]) -> dict[str, Any]:
                 ns_models, _ = engineer_stint_models(state, prior, cands, observed, ns, None, current_code=code)
                 for name, models in (("diag_v2_fresh", base_models), ("diag_ns1_fresh", ns_models)):
                     row[name] = curve({c: replace(m, fresh_ms=m.fresh_ms + fresh_shift) for c, m in models.items()})
+            if range_judge.JUDGE_RULE in evidence_by_rule:
+                state_by_rule, plan_kwargs = {}, None
+                for rule in judge_rules:
+                    with race_start_rule(rule):
+                        state_by_rule[rule] = build_state(snap, seen, judge_prior[rule])
+                j_state = state_by_rule[range_judge.JUDGE_RULE]
+                if j_state is not None:
+                    j_dmg = replace(dmg, ms_per_pct=judge_cost[range_judge.JUDGE_RULE].effective_ms_per_pct())
+                    plan_kwargs = {k: v for k, v in common.items() if k != "pit_loss_ms"} | {"damage": j_dmg}
+                    j_prior = judge_prior[range_judge.JUDGE_RULE]
+                    row.update(
+                        range_judge.judge_curves(
+                            evidence_by_rule=evidence_by_rule,
+                            state_by_rule=state_by_rule,
+                            prior_by_rule=judge_prior,
+                            cands=cands,
+                            to_code=to_code,
+                            engineer_wear={c: new_stint_model(j_state, j_prior, c).wear_rate_pct for c in cands},
+                            fam_fp=job.get("judge_family_fp"),
+                            fam_ns=job.get("judge_family_ns"),
+                            plan_kwargs=plan_kwargs,
+                            pit_loss_ms=job["pit_loss_ms"],
+                            pit_loss_sd_ms=job.get("pit_loss_sd_ms"),
+                            in_lap=P,
+                            driver_stops=[(p, c) for p, c in actual if p >= P],
+                        )
+                    )
             laps.append(row)
         stints.append(
             {
@@ -207,6 +250,8 @@ def _replay(job: dict[str, Any]) -> dict[str, Any]:
                 "compound_from": stop["compound_from"],
                 "compound_to": to_code,
                 "driver_stops": [p for p, _ in actual],
+                "safety_car_laps": sorted(s.lap_number for s in hist if s.had_safety_car and s.lap_number >= stint_laps[0]),
+                "evidence": evidence_by_rule.get(range_judge.JUDGE_RULE),
                 "laps": laps,
             }
         )
@@ -369,9 +414,9 @@ def evaluate_policy(
             stop = first_call if first_call is not None else _continue(laps[-1], T, cal, key)
             ref = _ref_lap(laps, (earliest_stop or {}).get((race["session_uid"], P)))
             _, judge0 = _curves(ref, key, judge)
-            best0 = min(judge0.values())
-            regret = judge0[stop] - best0 if stop in judge0 else None
-            judge_best = min(judge0, key=lambda k: judge0[k])
+            best0 = min(judge0.values()) if judge0 else None
+            regret = judge0[stop] - best0 if best0 is not None and stop in judge0 else None
+            judge_best = min(judge0, key=lambda k: judge0[k]) if judge0 else None
             per_stint.append(
                 {
                     "session_uid": race["session_uid"],
@@ -399,7 +444,9 @@ def evaluate_policy(
         "first_call_early_by_3plus": sum(1 for o in offsets if o <= -3),
         "stop_minus_actual": [s["stop_minus_actual"] for s in per_stint],
         "stop_minus_judge_best": [
-            None if s["policy_stop"] == NO_STOP or s["judge_best_lap"] == NO_STOP else s["policy_stop"] - s["judge_best_lap"]
+            None
+            if s["policy_stop"] == NO_STOP or s["judge_best_lap"] in (NO_STOP, None)
+            else s["policy_stop"] - s["judge_best_lap"]
             for s in per_stint
         ],
         "regret_median_s": None if not regrets else round(float(np.median(regrets)), 2),
@@ -600,8 +647,9 @@ def paired(a: dict[str, Any], b: dict[str, Any], n_boot: int = 4000, seed: int =
 # --------------------------------------------------------------------------- CLI
 
 
-def _replay_path():
-    return models_dir() / "replay.json"
+def _replay_path(start_rule: Optional[str] = None):
+    """``replay.json`` = the baseline replay (before the race-start rule existed)."""
+    return models_dir() / ("replay.json" if start_rule is None else f"replay_{start_rule}.json")
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -612,7 +660,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     r = sub.add_parser("replay")
     r.add_argument("--pit-loss-version", default="v1")
     r.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    r.add_argument("--start-rule", choices=("off", "standing_start", "first_two_laps"), default="off",
+                   help="race-start rule of the engineer's fits (the range judge always uses its own)")
     e = sub.add_parser("evaluate")
+    e.add_argument("--replay", choices=("off", "standing_start", "first_two_laps"),
+                   help="replay_<rule>.json instead of the baseline replay.json")
     e.add_argument("--write", metavar="VERSION")
     e.add_argument("--key", choices=sorted(ENGINEER_MODELS), default="base",
                    help="engineer predictions the written calibration is fitted on")
@@ -626,22 +678,34 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.cmd == "replay":
         from telemetry.early_stop_study import build_jobs
 
+        from telemetry import range_judge
         from telemetry.fresh_pace import CANDIDATES, fit_fresh_pace, load_transitions
-        from telemetry.next_stint import NextStintModel
+        from telemetry.next_stint import NextStintModel, fit_next_stint
         from telemetry.next_stint import models_dir as ns_dir
+        from telemetry.race_state import race_start_rule, snapshots_from_db
 
         jobs = build_jobs(args.pit_loss_version)
-        rows = load_transitions()
-        # Judge only (never the engineer): fitted on every F1 26 race.
+        with race_start_rule(args.start_rule):
+            rows = load_transitions()
+        # Judges only (never the engineer): fitted on every F1 26 race.
         judge_fp = fit_fresh_pace(rows, **CANDIDATES["ols+huber"])
         judge_ns = NextStintModel(**json.loads((ns_dir() / "ns1" / "model.json").read_text(encoding="utf-8")))
+        race_uids = {j["session_uid"] for j in jobs} | {s.session_uid for j in jobs for s in j["earlier"]}
+        with race_start_rule(range_judge.JUDGE_RULE):
+            fam_fp = fit_fresh_pace(load_transitions(), **CANDIDATES["ols+huber"])
+            fam_ns = fit_next_stint([s for s in snapshots_from_db() if s.session_uid in race_uids])
         for j in jobs:
             j["earlier_uids"] = sorted({s.session_uid for s in j["earlier"]})
             j["fresh_rows"] = rows
             j["judge_alt_fp"], j["judge_alt_ns"] = judge_fp, judge_ns
+            j["judge_family_fp"], j["judge_family_ns"] = fam_fp, fam_ns
+            j["start_rule"] = args.start_rule
         with ProcessPoolExecutor(max_workers=args.workers) as ex:
             races = list(ex.map(_replay, jobs))
-        _write(_replay_path(), {"pit_loss_version": args.pit_loss_version, "races": races})
+        _write(_replay_path(args.start_rule), {
+            "pit_loss_version": args.pit_loss_version, "start_rule": args.start_rule,
+            "judge_rule": range_judge.JUDGE_RULE, "races": races,
+        })
         print(f"replayed {sum(len(s['laps']) for r in races for s in r['stints'])} decision laps")
         return 0
 
@@ -653,7 +717,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"active pit-window calibration: {args.version}")
         return 0
 
-    races = json.loads(_replay_path().read_text(encoding="utf-8"))["races"]
+    races = json.loads(_replay_path(args.replay).read_text(encoding="utf-8"))["races"]
     errors = prediction_errors(races)
     for what, models in errors.items():
         for name, e in models.items():
@@ -704,7 +768,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("chronological box thresholds (s):")
         for k, v in thresholds.items():
             print(f"  {k:<18} {v}")
-    _write(models_dir() / "comparison.json", report)
+    _write(models_dir() / ("comparison.json" if args.replay is None else f"comparison_{args.replay}.json"), report)
     full = calibrate(races, args.key) if args.rule == "isotonic" else regret_threshold(races, args.key)
     if full is None:
         raise SystemExit("no calibration evidence")

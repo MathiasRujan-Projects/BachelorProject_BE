@@ -78,6 +78,7 @@ from telemetry.race_state import (
     LapSnapshot,
     group_by_car,
     is_green_lap,
+    is_start_affected,
     recent_fuel_mean_kg,
     snapshots_from_db,
 )
@@ -139,7 +140,8 @@ def _opt(v: Any) -> float:
 def clean_stint_laps(history: Sequence[LapSnapshot], current: LapSnapshot) -> list[LapSnapshot]:
     """Green laps of ``current``'s stint up to L with a corrected time and a tyre age.
 
-    Mistake / traffic laps slower than the stint median + CLEAN_LAP_MARGIN_MS are dropped.
+    Mistake / traffic laps slower than the stint median + CLEAN_LAP_MARGIN_MS are dropped, and
+    race-start laps under the active race-start rule (race_state.is_start_affected).
     """
     if current.stint_id is None:
         return []
@@ -150,6 +152,7 @@ def clean_stint_laps(history: Sequence[LapSnapshot], current: LapSnapshot) -> li
             if s.lap_number <= current.lap_number
             and s.stint_id == current.stint_id
             and is_green_lap(s)
+            and not is_start_affected(s, history)
             and s.tyre_age_at_start is not None
             and corrected_time_ms(s) is not None
         ),

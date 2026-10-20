@@ -70,6 +70,7 @@ from telemetry.race_engineer_message import (
 from telemetry.race_state import (
     LapSnapshot,
     build_race_state,
+    set_race_start_rule,
     snapshots_from_db,
 )
 from telemetry.strategy_model import fit_prior, forecast
@@ -91,6 +92,8 @@ DEFAULT_VEHICLE_IDX = 21
 DEFAULT_POLL_S = 1.0
 DEFAULT_LIVE_PULSE_S = 20.0
 DEFAULT_TELEMETRY_URL = "http://127.0.0.1:8000/telemetry"
+# race_state.RACE_START_RULES. "off" = phase5_v2 as validated; "standing_start" is pending review.
+LIVE_RACE_START_RULE = "off"
 
 
 # ---------------------------------------------------------------------------
@@ -851,6 +854,8 @@ def run_loop(
     live_pulse_s: float = DEFAULT_LIVE_PULSE_S,
     telemetry_url: str = DEFAULT_TELEMETRY_URL,
 ) -> int:
+    set_race_start_rule(LIVE_RACE_START_RULE)
+    logger.info("race-start laps in pace fits: %s", LIVE_RACE_START_RULE)
     bundle_uid: Optional[int] = None
     bundle = None
     prior: Any = None

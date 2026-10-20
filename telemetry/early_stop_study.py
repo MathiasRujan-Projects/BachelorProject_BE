@@ -390,8 +390,10 @@ def build_jobs(pit_loss_version: str) -> list[dict[str, Any]]:
         race_stops = [asdict_stop(s) for s in all_stops if s.session_uid == uid and s.status == "ok"]
         if not race_stops:
             continue
+        pit = pit_loss_for(profile_as_of(all_stops, as_of=race.first_seen_at), race.track)
         jobs.append(
             {
+                "pit_loss_sd_ms": pit.get("posterior_sd_ms"),
                 "session_uid": uid,
                 "race_index": i,
                 "track": race.track,

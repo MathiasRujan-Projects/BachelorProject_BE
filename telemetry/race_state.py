@@ -53,9 +53,10 @@ import json
 import logging
 import sys
 from collections import defaultdict
-from dataclasses import dataclass
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from typing import Any, Iterable, Optional, Sequence
+from typing import Any, Iterable, Iterator, Optional, Sequence
 
 from telemetry.feature_validator import (
     COMPOUND_NAMES,
@@ -129,6 +130,8 @@ class LapSnapshot:
     any_tyre_damage_increase: Optional[bool] = None
     max_g_force_lat: Optional[float] = None
     min_g_force_long: Optional[float] = None
+    # Lap in progress at a lights-out (LGOT) event; None = the session has no start event stored.
+    standing_start: Optional[bool] = None
 
     @classmethod
     def from_view(cls, row: LapView) -> "LapSnapshot":
@@ -180,6 +183,99 @@ def is_green_lap(s: LapSnapshot) -> bool:
         and not s.pit_this_lap
         and not s.had_safety_car
     )
+
+
+# Race-start laps in pace / degradation fits (PHASE 6, telemetry/race_start.py):
+#   off             every green lap is used (phase5_v2 as deployed)
+#   standing_start  the lap in progress at lights-out is not a tyre sample: it starts from
+#                   standstill on the grid, off the timing line. Race lap 1 when the session has
+#                   no start event (labelled fallback). Lap 2 and restart laps are kept.
+#   first_two_laps  sensitivity only: race laps 1-2 (and the lap after a standing restart) dropped
+RACE_START_RULES: tuple[str, ...] = ("off", "standing_start", "first_two_laps")
+_race_start_rule = "off"
+
+
+def get_race_start_rule() -> str:
+    return _race_start_rule
+
+
+def set_race_start_rule(rule: str) -> None:
+    global _race_start_rule
+    if rule not in RACE_START_RULES:
+        raise ValueError(f"unknown race-start rule {rule!r}; one of {RACE_START_RULES}")
+    _race_start_rule = rule
+
+
+@contextmanager
+def race_start_rule(rule: str) -> Iterator[None]:
+    previous = get_race_start_rule()
+    set_race_start_rule(rule)
+    try:
+        yield
+    finally:
+        set_race_start_rule(previous)
+
+
+def start_lap_source(s: LapSnapshot) -> Optional[str]:
+    """Why ``s`` is a standing-start lap: "event" (lights-out during it), "lap1_fallback" (race lap 1,
+    no start event stored for the session), or None."""
+    if s.standing_start:
+        return "event"
+    if s.standing_start is None and s.lap_number == 1:
+        return "lap1_fallback"
+    return None
+
+
+def is_start_affected(s: LapSnapshot, history: Sequence[LapSnapshot] = ()) -> bool:
+    """Excluded from pace / degradation fits under the active race-start rule.
+
+    ``history`` (same car and session) is only read by ``first_two_laps``, for the lap after a
+    standing restart."""
+    rule = _race_start_rule
+    if rule == "off":
+        return False
+    if start_lap_source(s) is not None:
+        return True
+    if rule == "first_two_laps":
+        if s.lap_number == 2:
+            return True
+        prev = next((h for h in history if h.lap_number == s.lap_number - 1), None)
+        return prev is not None and bool(prev.standing_start)
+    return False
+
+
+def mark_standing_starts(
+    snaps: Sequence[LapSnapshot],
+    lights_out: dict[int, Sequence[float]],
+    lap_end_time: dict[tuple[int, int, int], Optional[float]],
+) -> list[LapSnapshot]:
+    """Set ``standing_start`` from lights-out times per session.
+
+    The standing-start lap is the first lap of the car whose end time is after the lights-out
+    time (the lap in progress, or about to start, at lights-out). Sessions without a
+    lights-out event keep None.
+    """
+    out: list[LapSnapshot] = []
+    by_car = group_by_car(snaps)
+    flagged: set[tuple[int, int, int]] = set()
+    for (uid, vid), laps in by_car.items():
+        times = lights_out.get(uid)
+        if not times:
+            continue
+        ordered = sorted(laps, key=lambda s: s.lap_number)
+        for t in times:
+            hit = next(
+                (s for s in ordered if (lap_end_time.get((uid, vid, s.lap_number)) or float("-inf")) > float(t)),
+                None,
+            )
+            if hit is not None:
+                flagged.add((uid, vid, hit.lap_number))
+    for s in snaps:
+        if not lights_out.get(s.session_uid):
+            out.append(s)
+            continue
+        out.append(replace(s, standing_start=(s.session_uid, s.vehicle_idx, s.lap_number) in flagged))
+    return out
 
 
 def is_wear_reset_plausible(s: LapSnapshot) -> bool:
@@ -449,12 +545,34 @@ def snapshots_from_db(session_uid: Optional[int] = None) -> list[LapSnapshot]:
     conn = connect()
     try:
         views = load_rows(conn)
+        lights_out, lap_end = load_start_events(conn, session_uid)
     finally:
         conn.close()
     snaps = [LapSnapshot.from_view(v) for v in views]
     if session_uid is not None:
         snaps = [s for s in snaps if s.session_uid == session_uid]
-    return snaps
+    return mark_standing_starts(snaps, lights_out, lap_end)
+
+
+def load_start_events(
+    conn: Any, session_uid: Optional[int] = None
+) -> tuple[dict[int, list[float]], dict[tuple[int, int, int], Optional[float]]]:
+    """Lights-out (LGOT) session times per session and each lap's end session time."""
+    cur = conn.cursor()
+    where, args = ("and session_uid = %s", (session_uid,)) if session_uid is not None else ("", ())
+    cur.execute(
+        f"select session_uid, session_time from session_event where event_type = 'LGOT' {where} order by 1, 2",
+        args,
+    )
+    lights_out: dict[int, list[float]] = defaultdict(list)
+    for uid, t in cur.fetchall():
+        if t is not None:
+            lights_out[int(uid)].append(float(t))
+    cur.execute(f"select session_uid, vehicle_idx, lap_number, session_time_end from lap where true {where}", args)
+    lap_end = {
+        (int(u), int(v), int(n)): (None if t is None else float(t)) for u, v, n, t in cur.fetchall()
+    }
+    return dict(lights_out), lap_end
 
 
 def render_phase3_report(example: dict[str, Any], n_states: int, n_sessions: int) -> str:
