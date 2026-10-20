@@ -86,6 +86,10 @@ DEFAULT_TELEMETRY: Dict[str, Any] = {
 }
 
 
+# Merged into tyre_data above, or recorder-only (one car per packet, whole-race history).
+_NOT_LIVE_STATE = frozenset({"tyre_status", "tyre_wear_partial", "session_history", "final_classification"})
+
+
 class TelemetryState:
     def __init__(self) -> None:
         self._lock = Lock()
@@ -115,7 +119,7 @@ class TelemetryState:
             if isinstance(tw, dict):
                 tyre_patch.update(tw)
 
-            data = {k: v for k, v in data.items() if k not in ("tyre_status", "tyre_wear_partial")}
+            data = {k: v for k, v in data.items() if k not in _NOT_LIVE_STATE}
             if tyre_patch:
                 merged = self._merge_tyre_data(self._latest.get("tyre_data") or {}, tyre_patch)
                 st = data.get("session_time")
