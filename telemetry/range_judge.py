@@ -31,9 +31,10 @@ Two curves per scenario:
 Regret of a policy's stop lap = its cost minus the best option, priced at one common lap
 per stint for every policy and every scenario. It is reported as a range over scenarios,
 never as one number, with a verdict:
-  bad             evidence-based regret >= MATERIAL_S in every scenario
-  fine            evidence-based regret <= MATERIAL_S in every scenario
-  uncertain       the range crosses MATERIAL_S
+  bad             evidence- and model-based regret >= MATERIAL_S in every scenario
+  fine            evidence- and model-based regret <= MATERIAL_S in every scenario
+  uncertain       a range crosses MATERIAL_S, or evidence and model disagree (the supported
+                  curve can only reach a stop through an extra stop or a shorter stint)
   bad_model_only  stop beyond the evidence; model-based regret >= MATERIAL_S in every scenario
   not_established stop beyond the evidence and the model-based range does not exclude a small regret
 A policy is called better than another only if its total regret is lower in every scenario.
@@ -379,10 +380,10 @@ def judge_names(races: Sequence[dict[str, Any]]) -> list[str]:
 
 def verdict(evidence: Optional[list[float]], model: list[float]) -> str:
     if evidence:
-        lo, hi = min(evidence), max(evidence)
-        if lo >= MATERIAL_S:
+        both = list(evidence) + list(model or [])
+        if min(both) >= MATERIAL_S:
             return "bad"
-        if hi <= MATERIAL_S:
+        if max(both) <= MATERIAL_S:
             return "fine"
         return "uncertain"
     if model and min(model) >= MATERIAL_S:

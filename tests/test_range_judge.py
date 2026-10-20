@@ -170,8 +170,11 @@ class MonzaEvaluatorRegressionTests(unittest.TestCase):
 class VerdictAndComparisonTests(unittest.TestCase):
     def test_verdicts(self) -> None:
         self.assertEqual(rj.verdict([4.0, 9.0], [4.0, 30.0]), "bad")
-        self.assertEqual(rj.verdict([0.0, 2.0], [0.0, 55.0]), "fine")
+        self.assertEqual(rj.verdict([0.0, 2.0], [0.0, 2.5]), "fine")
         self.assertEqual(rj.verdict([1.0, 6.0], [1.0, 6.0]), "uncertain")
+        # Bahrain in-lap 37: the supported curve needs an extra stop, the model does not.
+        self.assertEqual(rj.verdict([5.0, 9.1], [0.2, 4.3]), "uncertain")
+        self.assertEqual(rj.verdict([0.0, 2.0], [0.0, 55.0]), "uncertain")
         self.assertEqual(rj.verdict(None, [5.0, 12.0]), "bad_model_only")
         self.assertEqual(rj.verdict(None, [0.0, 12.0]), "not_established")
 

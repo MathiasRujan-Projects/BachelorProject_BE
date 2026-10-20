@@ -1165,10 +1165,10 @@
   "policies": {
     "old|off:base": {
       "verdicts": {
-        "uncertain": 7,
+        "uncertain": 9,
         "not_established": 3,
-        "fine": 3,
-        "bad": 2,
+        "fine": 2,
+        "bad": 1,
         "bad_model_only": 1
       },
       "total_regret_model_s": {
@@ -1383,7 +1383,7 @@
             33,
             38
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-1614456595997852986",
@@ -1623,7 +1623,7 @@
             55,
             "none"
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-4673527392356552328",
@@ -1967,10 +1967,10 @@
     },
     "new|off:base": {
       "verdicts": {
-        "uncertain": 4,
+        "uncertain": 5,
         "not_established": 5,
         "fine": 2,
-        "bad": 3,
+        "bad": 2,
         "bad_model_only": 2
       },
       "total_regret_model_s": {
@@ -2185,7 +2185,7 @@
             33,
             38
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-1614456595997852986",
@@ -2740,10 +2740,10 @@
     },
     "reg|off:base": {
       "verdicts": {
-        "uncertain": 5,
+        "uncertain": 8,
         "not_established": 3,
-        "fine": 3,
-        "bad": 4,
+        "fine": 2,
+        "bad": 2,
         "bad_model_only": 1
       },
       "total_regret_model_s": {
@@ -2958,7 +2958,7 @@
             33,
             38
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-1614456595997852986",
@@ -3198,7 +3198,7 @@
             55,
             "none"
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-4673527392356552328",
@@ -3392,7 +3392,7 @@
             56,
             60
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-6556677989076561486",
@@ -3540,11 +3540,11 @@
     },
     "old|off:base_ns1": {
       "verdicts": {
-        "uncertain": 4,
+        "uncertain": 7,
         "bad_model_only": 2,
         "not_established": 4,
-        "fine": 4,
-        "bad": 2
+        "fine": 2,
+        "bad": 1
       },
       "total_regret_model_s": {
         "central": 105.44,
@@ -3994,7 +3994,7 @@
             55,
             "none"
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-4673527392356552328",
@@ -4044,7 +4044,7 @@
             19,
             23
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-4673527392356552328",
@@ -4094,7 +4094,7 @@
             54,
             65
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "104959715054854725",
@@ -5884,11 +5884,11 @@
     },
     "old|off:base_fpr": {
       "verdicts": {
-        "uncertain": 6,
+        "uncertain": 7,
         "not_established": 4,
         "bad_model_only": 2,
         "bad": 2,
-        "fine": 2
+        "fine": 1
       },
       "total_regret_model_s": {
         "central": 109.0,
@@ -6341,7 +6341,7 @@
             55,
             "none"
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-4673527392356552328",
@@ -8196,11 +8196,11 @@
     },
     "old|off:base_ns1_fpr": {
       "verdicts": {
-        "uncertain": 5,
-        "fine": 2,
-        "bad": 3,
+        "uncertain": 7,
+        "fine": 1,
         "bad_model_only": 2,
-        "not_established": 4
+        "not_established": 4,
+        "bad": 2
       },
       "total_regret_model_s": {
         "central": 93.38,
@@ -8418,7 +8418,7 @@
             33,
             38
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-1614456595997852986",
@@ -8513,7 +8513,7 @@
             23,
             28
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "6150552979700733157",
@@ -8989,9 +8989,8 @@
     },
     "new|off:base_ns1_fpr": {
       "verdicts": {
-        "uncertain": 3,
+        "uncertain": 4,
         "fine": 2,
-        "bad": 1,
         "bad_model_only": 4,
         "not_established": 6
       },
@@ -9211,7 +9210,7 @@
             33,
             38
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-1614456595997852986",
@@ -9743,11 +9742,11 @@
     },
     "reg|off:base_ns1_fpr": {
       "verdicts": {
-        "uncertain": 6,
-        "fine": 2,
-        "bad": 3,
+        "uncertain": 9,
+        "fine": 1,
         "bad_model_only": 1,
-        "not_established": 4
+        "not_established": 4,
+        "bad": 1
       },
       "total_regret_model_s": {
         "central": 95.95,
@@ -9965,7 +9964,7 @@
             33,
             38
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-1614456595997852986",
@@ -10060,7 +10059,7 @@
             23,
             28
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "6150552979700733157",
@@ -10295,7 +10294,7 @@
             54,
             65
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "104959715054854725",
@@ -10535,11 +10534,11 @@
     },
     "old|off:base_fpl": {
       "verdicts": {
-        "uncertain": 5,
+        "uncertain": 7,
         "not_established": 3,
         "bad_model_only": 3,
-        "bad": 3,
-        "fine": 2
+        "bad": 2,
+        "fine": 1
       },
       "total_regret_model_s": {
         "central": 128.06,
@@ -11046,7 +11045,7 @@
             19,
             23
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-4673527392356552328",
@@ -11096,7 +11095,7 @@
             54,
             65
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "104959715054854725",
@@ -12089,10 +12088,10 @@
     },
     "reg|off:base_fpl": {
       "verdicts": {
-        "uncertain": 5,
+        "uncertain": 6,
         "not_established": 4,
         "bad_model_only": 5,
-        "bad": 2
+        "bad": 1
       },
       "total_regret_model_s": {
         "central": 132.28,
@@ -12722,7 +12721,7 @@
             56,
             60
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-6556677989076561486",
@@ -12868,11 +12867,11 @@
     },
     "old|off:base_ns1_fpl": {
       "verdicts": {
-        "uncertain": 6,
-        "fine": 2,
-        "bad": 2,
+        "uncertain": 8,
+        "fine": 1,
         "bad_model_only": 2,
-        "not_established": 4
+        "not_established": 4,
+        "bad": 1
       },
       "total_regret_model_s": {
         "central": 91.5,
@@ -13090,7 +13089,7 @@
             33,
             38
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-1614456595997852986",
@@ -13185,7 +13184,7 @@
             23,
             28
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "6150552979700733157",
@@ -13665,11 +13664,11 @@
     },
     "new|off:base_ns1_fpl": {
       "verdicts": {
-        "uncertain": 2,
-        "fine": 3,
-        "bad": 2,
+        "uncertain": 4,
+        "fine": 2,
         "bad_model_only": 6,
-        "not_established": 3
+        "not_established": 3,
+        "bad": 1
       },
       "total_regret_model_s": {
         "central": 149.14,
@@ -13887,7 +13886,7 @@
             33,
             38
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-1614456595997852986",
@@ -13982,7 +13981,7 @@
             23,
             28
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "6150552979700733157",
@@ -14423,11 +14422,11 @@
     },
     "reg|off:base_ns1_fpl": {
       "verdicts": {
-        "uncertain": 7,
-        "fine": 2,
-        "bad": 3,
+        "uncertain": 10,
+        "fine": 1,
         "bad_model_only": 1,
-        "not_established": 3
+        "not_established": 3,
+        "bad": 1
       },
       "total_regret_model_s": {
         "central": 105.43,
@@ -14645,7 +14644,7 @@
             33,
             38
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-1614456595997852986",
@@ -14740,7 +14739,7 @@
             23,
             28
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "6150552979700733157",
@@ -14978,7 +14977,7 @@
             54,
             65
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "104959715054854725",
@@ -15218,10 +15217,10 @@
     },
     "old|fix:base": {
       "verdicts": {
-        "uncertain": 7,
+        "uncertain": 9,
         "not_established": 3,
-        "bad": 3,
-        "fine": 2,
+        "bad": 2,
+        "fine": 1,
         "bad_model_only": 1
       },
       "total_regret_model_s": {
@@ -15436,7 +15435,7 @@
             33,
             38
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-1614456595997852986",
@@ -15676,7 +15675,7 @@
             55,
             "none"
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-4673527392356552328",
@@ -16020,9 +16019,9 @@
     },
     "new|fix:base": {
       "verdicts": {
-        "uncertain": 4,
+        "uncertain": 5,
         "not_established": 4,
-        "bad": 3,
+        "bad": 2,
         "fine": 2,
         "bad_model_only": 3
       },
@@ -16238,7 +16237,7 @@
             33,
             38
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-1614456595997852986",
@@ -16793,10 +16792,10 @@
     },
     "reg|fix:base": {
       "verdicts": {
-        "uncertain": 5,
+        "uncertain": 7,
         "not_established": 2,
-        "bad": 3,
-        "fine": 4,
+        "bad": 2,
+        "fine": 3,
         "bad_model_only": 2
       },
       "total_regret_model_s": {
@@ -17011,7 +17010,7 @@
             33,
             38
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-1614456595997852986",
@@ -17251,7 +17250,7 @@
             55,
             "none"
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-4673527392356552328",
@@ -17596,10 +17595,10 @@
     },
     "old|fix:base_ns1": {
       "verdicts": {
-        "uncertain": 6,
+        "uncertain": 8,
         "not_established": 5,
         "bad_model_only": 1,
-        "fine": 3,
+        "fine": 1,
         "bad": 1
       },
       "total_regret_model_s": {
@@ -18050,7 +18049,7 @@
             55,
             "none"
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-4673527392356552328",
@@ -18100,7 +18099,7 @@
             19,
             23
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-4673527392356552328",
@@ -19157,10 +19156,10 @@
     },
     "reg|fix:base_ns1": {
       "verdicts": {
-        "uncertain": 7,
+        "uncertain": 8,
         "not_established": 5,
         "bad_model_only": 1,
-        "fine": 2,
+        "fine": 1,
         "bad": 1
       },
       "total_regret_model_s": {
@@ -19611,7 +19610,7 @@
             55,
             "none"
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-4673527392356552328",
@@ -19951,11 +19950,11 @@
     },
     "old|fix:base_fpr": {
       "verdicts": {
-        "uncertain": 4,
+        "uncertain": 6,
         "not_established": 3,
         "bad_model_only": 3,
-        "bad": 3,
-        "fine": 3
+        "bad": 2,
+        "fine": 2
       },
       "total_regret_model_s": {
         "central": 112.28,
@@ -20408,7 +20407,7 @@
             55,
             "none"
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-4673527392356552328",
@@ -20604,7 +20603,7 @@
             56,
             60
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-6556677989076561486",
@@ -21497,10 +21496,10 @@
     },
     "reg|fix:base_fpr": {
       "verdicts": {
-        "uncertain": 4,
+        "uncertain": 5,
         "not_established": 4,
         "bad_model_only": 5,
-        "bad": 3
+        "bad": 2
       },
       "total_regret_model_s": {
         "central": 146.23,
@@ -22136,7 +22135,7 @@
             56,
             60
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-6556677989076561486",
@@ -22282,8 +22281,8 @@
     },
     "old|fix:base_ns1_fpr": {
       "verdicts": {
-        "uncertain": 6,
-        "fine": 3,
+        "uncertain": 7,
+        "fine": 2,
         "bad_model_only": 2,
         "not_established": 3,
         "bad": 2
@@ -22599,7 +22598,7 @@
             23,
             28
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "6150552979700733157",
@@ -23854,10 +23853,10 @@
     },
     "reg|fix:base_ns1_fpr": {
       "verdicts": {
-        "uncertain": 6,
+        "uncertain": 7,
         "fine": 2,
         "bad_model_only": 4,
-        "bad": 2,
+        "bad": 1,
         "not_established": 2
       },
       "total_regret_model_s": {
@@ -24407,7 +24406,7 @@
             54,
             65
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "104959715054854725",
@@ -24649,11 +24648,11 @@
     },
     "old|fix:base_fpl": {
       "verdicts": {
-        "uncertain": 7,
+        "uncertain": 8,
         "not_established": 4,
         "bad_model_only": 2,
         "bad": 1,
-        "fine": 2
+        "fine": 1
       },
       "total_regret_model_s": {
         "central": 112.98,
@@ -25106,7 +25105,7 @@
             55,
             "none"
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-4673527392356552328",
@@ -26197,10 +26196,10 @@
     },
     "reg|fix:base_fpl": {
       "verdicts": {
-        "uncertain": 5,
+        "uncertain": 6,
         "not_established": 5,
         "bad_model_only": 4,
-        "bad": 2
+        "bad": 1
       },
       "total_regret_model_s": {
         "central": 137.26,
@@ -26836,7 +26835,7 @@
             56,
             60
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-6556677989076561486",
@@ -26981,11 +26980,11 @@
     },
     "old|fix:base_ns1_fpl": {
       "verdicts": {
-        "uncertain": 6,
-        "fine": 3,
+        "uncertain": 8,
+        "fine": 2,
         "bad_model_only": 2,
         "not_established": 3,
-        "bad": 2
+        "bad": 1
       },
       "total_regret_model_s": {
         "central": 96.4,
@@ -27298,7 +27297,7 @@
             23,
             28
           ],
-          "verdict": "fine"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "6150552979700733157",
@@ -27633,7 +27632,7 @@
             56,
             60
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "-6556677989076561486",
@@ -28557,11 +28556,10 @@
     },
     "reg|fix:base_ns1_fpl": {
       "verdicts": {
-        "uncertain": 6,
+        "uncertain": 7,
         "fine": 3,
         "bad_model_only": 3,
-        "not_established": 3,
-        "bad": 1
+        "not_established": 3
       },
       "total_regret_model_s": {
         "central": 104.03,
@@ -29110,7 +29108,7 @@
             54,
             65
           ],
-          "verdict": "bad"
+          "verdict": "uncertain"
         },
         {
           "session_uid": "104959715054854725",
