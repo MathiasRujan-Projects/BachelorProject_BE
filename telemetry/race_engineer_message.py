@@ -124,6 +124,8 @@ def format_race_engineer_message(
     decision: Optional[dict[str, Any]] = None,
     gaps: Optional[GapContext] = None,
     prediction_error: Optional[str] = None,
+    strategy: Optional[dict[str, Any]] = None,
+    forecast: Optional[dict[str, Any]] = None,
 ) -> str:
     """Deterministic text. ``processed_lap`` is the completed lap N (header uses N+1)."""
     decision = decision or {}
@@ -204,6 +206,7 @@ def format_race_engineer_message(
         f"Next degradation:      {next_wear}",
         f"Next fuel:             {next_fuel}",
         "",
+        *_strategy_lines(strategy, forecast),
         "RECOMMENDATION",
         f"-> {rec}",
         "",
@@ -213,6 +216,107 @@ def format_race_engineer_message(
         "==================================================",
     ]
     return "\n".join(lines)
+
+
+def _tyre_lines(s: dict[str, Any]) -> list[str]:
+    """Which tyres the plan may use, the game's own pit numbers, and where each input comes from."""
+    lines: list[str] = []
+    sets = s.get("tyre_sets")
+    if sets:
+        text = ", ".join(
+            f"{t['compound_name']} x{t['sets']}"
+            + (f" ({'/'.join(f'{w:.0f}' for w in t['wear_pct'])}% worn)" if any(w > 0 for w in t["wear_pct"]) else " new")
+            for t in sets
+        )
+        lines.append(f"Spare sets:            {text}   (game tyre sets)")
+    elif s.get("compounds"):
+        lines.append(f"Compounds:             {'/'.join(s['compounds'])}   (assumed: current +-1, no tyre-set data)")
+    game = s.get("game") or {}
+    parts = []
+    if game.get("pit_window_ideal_lap") is not None:
+        latest = game.get("pit_window_latest_lap")
+        parts.append(f"window L{game['pit_window_ideal_lap']}" + (f"-L{latest}" if latest else ""))
+    if game.get("rejoin_position") is not None:
+        lost = game.get("positions_lost_if_box_now")
+        parts.append(f"rejoin P{game['rejoin_position']}" + (f" ({lost:+d})" if lost is not None else ""))
+    if parts:
+        lines.append(f"Game estimate:         {', '.join(parts)}   (game, not used in the plan)")
+    inputs = s.get("inputs") or {}
+    if inputs:
+        model, fresh = s.get("next_stint_model"), s.get("fresh_pace_model")
+        notes = ([f"next-stint degradation {model}"] if model else []) + (
+            [f"fresh-tyre pace {fresh}"] if fresh and fresh != model else []
+        )
+        tail = f"   ({'; '.join(notes)})" if notes else ""
+        lines.append(
+            "Basis:                 " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in inputs.items()) + tail
+        )
+    return lines
+
+
+def _window_lines(s: dict[str, Any]) -> list[str]:
+    """Pit window call and what it rests on."""
+    if not s.get("callout"):
+        return []
+    lines = [f"Pit window:            {s['callout']}"]
+    cost, thr = s.get("delay_cost_s"), s.get("box_threshold_s")
+    if cost is not None:
+        basis = (
+            f"box above {float(thr):.2f} s, calibrated on past races"
+            if s.get("box_threshold_source") == "calibrated"
+            else "uncalibrated: box when cheapest"
+        )
+        lines.append(f"Staying out costs:     {float(cost):+.1f} s   ({basis})")
+    if s.get("mandatory_stop") and s.get("last_feasible_stop_lap") is not None:
+        lines.append(f"Mandatory stop:        by lap {s['last_feasible_stop_lap']} (two-compound rule)")
+    return lines
+
+
+def _strategy_lines(strategy: Optional[dict[str, Any]], forecast: Optional[dict[str, Any]]) -> list[str]:
+    """PHASE 5 block. Empty when the strategy layer is not loaded."""
+    if strategy is None and forecast is None:
+        return []
+    s = strategy or {}
+    lines = ["STRATEGY  (PHASE 5 simulator, model estimates)"]
+    if s.get("available"):
+        alt_loss = s.get("alternative_loss_s")
+        lines += [
+            f"Plan:                  {_na(s.get('plan'))}",
+            f"Box this lap:          {'YES' if s.get('box_this_lap') else 'no'}"
+            f"   (box now vs stay {_na(s.get('box_now_vs_stay_s'), lambda v: f'{float(v):+.1f} s')})",
+        ]
+        lines += _window_lines(s)
+        lines += [
+            f"Next best:             {_na(s.get('alternative'))}"
+            f"{'' if alt_loss is None else f'   (+{float(alt_loss):.1f} s)'}",
+            f"If we box now:         {_na(s.get('if_box_now'))}",
+        ]
+        pit = s.get("pit_loss") or {}
+        if pit.get("pit_loss_ms") is not None:
+            basis = (
+                "fixed assumption"
+                if pit.get("source") == "fixed_default"
+                else f"measured, {pit.get('n_stops', 0)} stops, {pit.get('reliability')}"
+            )
+            lines.append(f"Pit loss:              {float(pit['pit_loss_ms']) / 1000.0:.1f} s   ({basis})")
+        lines += _tyre_lines(s)
+    else:
+        lines.append(f"Plan:                  {NA} ({_na(s.get('reason'))})")
+    f = forecast or {}
+    if f.get("available"):
+        for h in ("3", "10", "20"):
+            b = (f.get("horizons") or {}).get(h)
+            if not b:
+                continue
+            flags = f"  [{', '.join(b['flags'])}]" if b.get("flags") else ""
+            lines.append(
+                f"+{h:<2} laps:              {_fmt_lap_time(b['mean_lap_s'] * 1000)} avg, "
+                f"wear {_fmt_float(b.get('wear_end_pct'), 1)} %, fuel {_fmt_float(b.get('fuel_end_kg'), 1)} kg{flags}"
+            )
+        lines.append(f"Tyre laps to cliff:    {_fmt_int(f.get('tyre_laps_to_cliff'))}")
+        lines.append(f"Fuel margin:           {_fmt_float(f.get('fuel_margin_laps'), 1)} laps")
+    lines.append("")
+    return lines
 
 
 def observed_repair_reasons(car_damage: Optional[dict[str, Any]]) -> list[str]:

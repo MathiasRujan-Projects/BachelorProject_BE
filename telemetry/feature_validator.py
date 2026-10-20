@@ -35,6 +35,7 @@ COMPOUND_NAMES = {
     19: "C2",
     20: "C1",
     21: "C0",
+    22: "C6",
 }
 
 # Diagnostic thresholds only — never used to rewrite stored rows.

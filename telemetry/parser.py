@@ -15,12 +15,30 @@ PACKET_ID_CAR_SETUPS = 5
 PACKET_ID_CAR_TELEMETRY = 6
 PACKET_ID_CAR_STATUS = 7
 PACKET_ID_CAR_DAMAGE = 10
+PACKET_ID_TYRE_SETS = 12
 PACKET_ID_CAR_TELEMETRY_2 = 16
 
 CAR_TELEMETRY_2_CAR_SIZE = 10
 CAR_SETUP_SIZE = 50
 MARSHAL_ZONES_MAX = 21
 MARSHAL_ZONE_SIZE = 5
+
+# F1 26 PacketTyreSetsData: header, carIdx, 20 x TyreSetData (13 dry + 7 wet), fittedIdx.
+TYRE_SETS_COUNT = 20
+TYRE_SET_SIZE = 10
+TYRE_SETS_PACKET_SIZE = 231
+
+# F1 26 PacketSessionData (926 bytes), offsets after the header. The weather forecast
+# array (64 x 8 bytes) sits between the marshal zones and the pit-window fields.
+SESSION_2026_SIZE = 926
+SESSION_2026_PIT_SPEED_LIMIT = 13
+SESSION_2026_PIT_WINDOW_IDEAL = 653
+SESSION_2026_PIT_WINDOW_LATEST = 654
+SESSION_2026_PIT_REJOIN_POSITION = 655
+SESSION_2026_SECTOR2_START = 716
+
+# F1 26 actual compounds (16..22 dry, 22 = C6) and inter / wet.
+F1_26_TYRE_COMPOUNDS = frozenset({7, 8, 16, 17, 18, 19, 20, 21, 22})
 
 PACKET_HEADER_SIZE = 29
 PARTICIPANT_NAME_LEN = 32
@@ -319,6 +337,29 @@ def _sector_flags(
     return flags[0], flags[1], flags[2]
 
 
+def _session_pit_fields(packet: bytes, total_laps: int) -> Dict[str, Optional[int]]:
+    """F1 26 pit speed limit and the game's own pit window / rejoin prediction (player car).
+
+    0 means "not set" in the game; laps past the race distance and positions
+    past the grid are treated as not set too.
+    """
+    h = PACKET_HEADER_SIZE
+    limit = int(packet[h + SESSION_2026_PIT_SPEED_LIMIT])
+    ideal = int(packet[h + SESSION_2026_PIT_WINDOW_IDEAL])
+    latest = int(packet[h + SESSION_2026_PIT_WINDOW_LATEST])
+    rejoin = int(packet[h + SESSION_2026_PIT_REJOIN_POSITION])
+
+    def lap_or_none(v: int) -> Optional[int]:
+        return v if 0 < v and (total_laps <= 0 or v <= total_laps) else None
+
+    return {
+        "pit_speed_limit_kph": limit if 0 < limit <= 120 else None,
+        "pit_window_ideal_lap": lap_or_none(ideal),
+        "pit_window_latest_lap": lap_or_none(latest),
+        "pit_rejoin_position": rejoin if 0 < rejoin <= LAYOUT_2026.max_cars else None,
+    }
+
+
 def _parse_session(packet: bytes) -> Optional[Dict[str, Any]]:
     h = PACKET_HEADER_SIZE
     if len(packet) < h + 124:
@@ -346,14 +387,18 @@ def _parse_session(packet: bytes) -> Optional[Dict[str, Any]]:
         zone_start, zone_flag = struct.unpack_from("<fb", packet, h + 19 + i * MARSHAL_ZONE_SIZE)
         zones.append((float(zone_start), int(zone_flag)))
 
-    # m_sector2LapDistanceStart / m_sector3LapDistanceStart close PacketSessionData.
+    f1_26 = _layout_for_packet(packet).packet_format >= PACKET_FORMAT_2026 and len(packet) >= SESSION_2026_SIZE
+    # F1 25 closes PacketSessionData with the sector starts; F1 26 has aero/DRS zones after them.
     sector2_start_m: Optional[float] = None
     sector3_start_m: Optional[float] = None
-    if len(packet) >= safety_car_offset + 8:
-        s2, s3 = struct.unpack_from("<ff", packet, len(packet) - 8)
+    sector_offset = h + SESSION_2026_SECTOR2_START if f1_26 else len(packet) - 8
+    if len(packet) >= safety_car_offset + 8 and sector_offset + 8 <= len(packet):
+        s2, s3 = struct.unpack_from("<ff", packet, sector_offset)
         if 0.0 < s2 < s3 and (track_length <= 0 or s3 < track_length):
             sector2_start_m = round(float(s2), 2)
             sector3_start_m = round(float(s3), 2)
+
+    pit = _session_pit_fields(packet, total_laps) if f1_26 else {}
 
     sector_flags = _sector_flags(zones, sector2_start_m, sector3_start_m, track_length)
     marshal_zones = [
@@ -383,6 +428,7 @@ def _parse_session(packet: bytes) -> Optional[Dict[str, Any]]:
         "marshal_zones": marshal_zones,
         "sector2_start_m": sector2_start_m,
         "sector3_start_m": sector3_start_m,
+        **pit,
     }
 
     return {
@@ -392,6 +438,7 @@ def _parse_session(packet: bytes) -> Optional[Dict[str, Any]]:
             "track_name": track_name,
             "total_laps": total_laps,
             "session_type": session_type,
+            **pit,
         },
         "session_data": session_data,
     }
@@ -540,8 +587,14 @@ def _parse_lap_data(packet: bytes, player_car_index: int, layout: UdpLayout) -> 
     current_lap_invalid = int(packet[car_offset + 37])
     penalties = int(packet[car_offset + 38])
     total_warnings = int(packet[car_offset + 39])
+    unserved_drive_through = int(packet[car_offset + 41])
+    unserved_stop_go = int(packet[car_offset + 42])
     driver_status = int(packet[car_offset + 44])
     result_status = int(packet[car_offset + 45])
+    pit_lane_timer_active = 1 if packet[car_offset + 46] else 0
+    pit_lane_time_ms = int(struct.unpack_from("<H", packet, car_offset + 47)[0])
+    pit_stop_timer_ms = int(struct.unpack_from("<H", packet, car_offset + 49)[0])
+    pit_stop_should_serve_pen = 1 if packet[car_offset + 51] else 0
     speed_trap_fastest_speed = float(struct.unpack_from("<f", packet, car_offset + 52)[0])
 
     sector_1_total_ms = (sector_1_minutes * 60_000) + sector_1_ms_part
@@ -630,6 +683,14 @@ def _parse_lap_data(packet: bytes, player_car_index: int, layout: UdpLayout) -> 
         "current_lap_invalid": 1 if current_lap_invalid else 0,
         "sector1_time_ms": sector_1_total_ms if sector_1_total_ms > 0 else None,
         "sector2_time_ms": sector_2_total_ms if sector_2_total_ms > 0 else None,
+        # Game pit timers: lane time only counts while the timer is active; the stop timer
+        # holds the stationary time of the current / last stop.
+        "pit_lane_timer_active": pit_lane_timer_active,
+        "pit_lane_time_ms": pit_lane_time_ms if pit_lane_timer_active else None,
+        "pit_stop_timer_ms": pit_stop_timer_ms if pit_stop_timer_ms > 0 else None,
+        "pit_stop_should_serve_pen": pit_stop_should_serve_pen,
+        "unserved_drive_through_pens": unserved_drive_through,
+        "unserved_stop_go_pens": unserved_stop_go,
     }
 
     return {
@@ -1033,6 +1094,51 @@ def _parse_event(packet: bytes) -> Optional[Dict[str, Any]]:
     return {"events": events}
 
 
+def _parse_tyre_sets(packet: bytes, player_car_index: int, layout: UdpLayout) -> Optional[Dict[str, Any]]:
+    """F1 26 tyre sets (packet 12) for the player car; other cars' packets are dropped.
+
+    The game sends one car per packet, cycling through the grid. Sets with an
+    unknown compound code are kept with ``known_compound`` False so a new code
+    is visible instead of silently lost.
+    """
+    if layout.packet_format < PACKET_FORMAT_2026 or len(packet) < TYRE_SETS_PACKET_SIZE:
+        return None
+    h = PACKET_HEADER_SIZE
+    car_idx = int(packet[h])
+    if car_idx != player_car_index or car_idx >= layout.max_cars:
+        return None
+    sets: List[Dict[str, Any]] = []
+    for i in range(TYRE_SETS_COUNT):
+        (actual, visual, wear, available, rec_session, life_span, usable_life, lap_delta, fitted) = struct.unpack_from(
+            "<BBBBBBBhB", packet, h + 1 + i * TYRE_SET_SIZE
+        )
+        if actual == 0 and visual == 0:
+            continue
+        sets.append(
+            {
+                "set_idx": i,
+                "actual_compound": int(actual),
+                "visual_compound": int(visual),
+                "known_compound": int(actual) in F1_26_TYRE_COMPOUNDS,
+                "wear_pct": min(int(wear), 100),
+                "available": 1 if available else 0,
+                "recommended_session": int(rec_session),
+                "life_span_laps": int(life_span),
+                "usable_life_laps": int(usable_life),
+                "lap_delta_ms": int(lap_delta),
+                "fitted": 1 if fitted else 0,
+            }
+        )
+    fitted_idx = int(packet[h + 1 + TYRE_SETS_COUNT * TYRE_SET_SIZE])
+    return {
+        "tyre_sets": {
+            "car_idx": car_idx,
+            "fitted_idx": fitted_idx if fitted_idx < TYRE_SETS_COUNT else None,
+            "sets": sets,
+        }
+    }
+
+
 def parse_f1_packet(packet: bytes) -> Optional[Dict[str, Any]]:
     """
     Parse F1 25/26 UDP packets into dashboard state + structured blobs for MySQL ingestion.
@@ -1068,6 +1174,8 @@ def parse_f1_packet(packet: bytes) -> Optional[Dict[str, Any]]:
         parsed = _parse_car_damage(packet, player_car_index, layout)
     elif packet_id == PACKET_ID_CAR_TELEMETRY_2:
         parsed = _parse_car_telemetry_2(packet, player_car_index, layout)
+    elif packet_id == PACKET_ID_TYRE_SETS:
+        parsed = _parse_tyre_sets(packet, player_car_index, layout)
 
     if parsed is None:
         return None

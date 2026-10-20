@@ -205,8 +205,26 @@ class IntegrationDbTests(unittest.TestCase):
         self.assertEqual(leak["stint_baseline"], 0)
 
     def test_feature_row_count_matches_lap(self) -> None:
-        self.assertEqual(len(self.result.rows), 401)
-        self.assertEqual(len(self.result.sessions), 7)
+        """Every lap has exactly one feature row, and the validator loads all of them."""
+        from telemetry.lap_builder import connect
+
+        conn = connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT (SELECT COUNT(*) FROM lap), "
+                    "(SELECT COUNT(*) FROM lap_feature), "
+                    "(SELECT COUNT(*) FROM lap l LEFT JOIN lap_feature lf ON lf.lap_id = l.lap_id "
+                    " WHERE lf.lap_id IS NULL), "
+                    "(SELECT COUNT(DISTINCT l.session_uid) FROM lap l JOIN lap_feature lf ON lf.lap_id = l.lap_id)"
+                )
+                n_lap, n_feature, n_missing, n_sessions = cur.fetchone()
+        finally:
+            conn.close()
+        self.assertEqual(n_missing, 0)
+        self.assertEqual(n_feature, n_lap)
+        self.assertEqual(len(self.result.rows), n_lap)
+        self.assertEqual(len(self.result.sessions), n_sessions)
 
 
 if __name__ == "__main__":

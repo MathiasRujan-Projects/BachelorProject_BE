@@ -9,9 +9,9 @@ from typing import Any
 
 from dotenv import load_dotenv
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import Body, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from telemetry.analytics_db import (
     compute_summary,
@@ -25,7 +25,10 @@ from telemetry.analytics_db import (
     list_sessions,
 )
 from telemetry.db_admin import delete_test_rows, insert_test_rows
-from telemetry.live_message_feed import read_live_messages
+from telemetry.live_message_feed import publish_live_message, read_live_messages
+from telemetry.race_brief import append_note, read_brief
+from telemetry.radio_voice import RadioVoiceError, connect_realtime, phrase_reply
+from telemetry.test_race import commit_test_lap, public_test_race
 from telemetry.mysql_sink import TelemetryMysqlSink, create_mysql_sink_from_env
 from telemetry.pg_sink import TelemetryPgSink, create_pg_sink_from_env
 from telemetry.state import TelemetryState
@@ -120,10 +123,114 @@ async def api_db_recording_status() -> dict[str, Any]:
     return status
 
 
+@app.get("/api/race-engineer/test-race")
+async def api_race_engineer_test_race() -> dict[str, Any]:
+    """Fifteen scripted laps. The importance gate decides which laps open the radio."""
+    return public_test_race()
+
+
+@app.post("/api/race-engineer/test-race/lap")
+async def api_race_engineer_test_lap(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """Point the engineer brief at one lap of the 15-lap test."""
+    try:
+        lap = int(payload.get("lap"))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="lap required") from exc
+    try:
+        return await asyncio.to_thread(commit_test_lap, lap)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/api/race-engineer/messages")
 async def api_race_engineer_messages() -> dict[str, Any]:
     """Latest Live Race Engineer messages (file feed; no DB)."""
     return read_live_messages()
+
+
+@app.get("/api/race-engineer/brief")
+async def api_race_engineer_brief() -> dict[str, Any]:
+    """Current call and figures. Updated on quiet laps too, so questions stay fresh."""
+    return read_brief()
+
+
+def _clean_text(value: Any) -> str:
+    return " ".join(str(value or "").split())
+
+
+def _publish_exchange(driver: str, engineer: str, *, kind: str, speak: bool) -> dict[str, Any]:
+    brief = read_brief()
+    lap = int(brief.get("lap") or 0)
+    lines = []
+    if driver:
+        lines.append({"who": "driver", "text": driver})
+    if engineer:
+        lines.append({"who": "engineer", "text": engineer})
+    publish_live_message(
+        lap_number=lap,
+        live_lap=int(brief.get("live_lap") or lap),
+        text=engineer or driver,
+        action=brief.get("action"),
+        session_uid=brief.get("session_uid"),
+        vehicle_idx=brief.get("vehicle_idx"),
+        kind=kind,
+        speak=speak,
+        importance=int(brief.get("importance") or 0),
+        lines=lines,
+    )
+    feed = read_live_messages()
+    messages = feed.get("messages") if isinstance(feed.get("messages"), list) else []
+    last = messages[-1] if messages else {}
+    return {
+        "driver": driver,
+        "engineer": engineer,
+        "lap": lap,
+        "emitted_utc": last.get("emitted_utc") if isinstance(last, dict) else None,
+    }
+
+
+@app.post("/api/race-engineer/ask")
+async def api_race_engineer_ask(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """Driver question. Answered from the current brief, on a quiet lap the same as a loud one."""
+    text = _clean_text(payload.get("text"))
+    if not text:
+        raise HTTPException(status_code=400, detail="text required")
+    try:
+        brief = await asyncio.to_thread(append_note, text)
+        engineer = await asyncio.to_thread(phrase_reply, text, brief)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _publish_exchange(text, engineer, kind="question", speak=True)
+
+
+@app.post("/api/race-engineer/exchange")
+async def api_race_engineer_exchange(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """Record a voice turn that the Realtime session already spoke."""
+    driver = _clean_text(payload.get("driver"))
+    engineer = _clean_text(payload.get("engineer"))
+    if not driver and not engineer:
+        raise HTTPException(status_code=400, detail="driver or engineer text required")
+    if driver:
+        await asyncio.to_thread(append_note, driver)
+    return _publish_exchange(driver, engineer, kind="voice", speak=False)
+
+
+@app.post("/api/race-engineer/realtime/connect")
+async def api_race_engineer_realtime(request: Request) -> Response:
+    """Browser SDP offer in, SDP answer out. The API key stays in Backend/.env."""
+    raw = (await request.body()).decode("utf-8", errors="replace")
+    sdp = raw
+    if raw.lstrip().startswith("{"):
+        try:
+            body = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=400, detail="SDP offer required") from exc
+        sdp = str(body.get("sdp") or "") if isinstance(body, dict) else ""
+    try:
+        answer = await asyncio.to_thread(connect_realtime, sdp)
+    except RadioVoiceError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from exc
+    return Response(content=answer, media_type="application/sdp")
 
 
 @app.post("/api/db/test-insert")

@@ -1,0 +1,64 @@
+{
+  "model_version": "phase5_v2",
+  "horizons": [
+    1,
+    3,
+    10,
+    15,
+    20,
+    30
+  ],
+  "fixed_assumptions": {
+    "fuel_effect_ms_per_kg": 30.0,
+    "wear_cliff_pct": 70.0
+  },
+  "live_blend": {
+    "anchor_laps": 3,
+    "clean_lap_margin_ms": 2500.0,
+    "min_live_laps_for_slope": 3,
+    "slope_prior_weight_laps": 8.0,
+    "slope_observed_weight": "n_clean_laps - 2",
+    "wear_rate": "recency-weighted mean of the stint's usable wear deltas; prior only if none",
+    "wear_half_life_laps": 3.0
+  },
+  "changes": {
+    "phase5_v2": "Wear rate no longer blends the cross-race prior and uses a recency-weighted stint mean. Decided after the phase5_v1 LORO run (results in models/phase5/v1/); v2 LORO is therefore not a clean test."
+  },
+  "prior": {
+    "slope": {
+      "features": [
+        "softness",
+        "track_temperature"
+      ],
+      "row": "one per stint",
+      "weight": "clean laps"
+    },
+    "wear": {
+      "features": [
+        "softness",
+        "track_temperature",
+        "tyre_age"
+      ],
+      "row": "one per usable lap"
+    },
+    "ridge_alpha": 1.0,
+    "imputer": "median",
+    "min_stints": 4,
+    "min_stint_laps": 5,
+    "min_wear_laps": 20
+  },
+  "compound_softness": {
+    "16": 5.0,
+    "17": 4.0,
+    "18": 3.0,
+    "19": 2.0,
+    "20": 1.0,
+    "21": 0.0
+  },
+  "eval_models": [
+    "phase5",
+    "naive_last",
+    "naive_stint_mean"
+  ],
+  "note": "Constants set before any LORO run, except the phase5_v2 wear rule (see changes)."
+}

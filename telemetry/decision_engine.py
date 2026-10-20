@@ -212,6 +212,20 @@ def _score_box(current: LapSnapshot, pred: Predictions, cfg: EngineConfig) -> di
     }
 
 
+def strategy_usable(strategy: Optional[dict[str, Any]]) -> bool:
+    return bool(strategy and strategy.get("available") and strategy.get("box_now_vs_stay_s") is not None)
+
+
+def _score_box_strategy(strategy: dict[str, Any]) -> dict[str, float]:
+    """Seconds gained by boxing this lap vs the best plan that stays out (PHASE 5 simulator).
+
+    BOX can only win when the simulator calls box this lap (``pit_window.decide``).
+    """
+    gain = -float(strategy["box_now_vs_stay_s"])
+    total = gain if strategy.get("box_this_lap") else min(gain, 0.0)
+    return {"box_now_gain_s": gain, "total": total}
+
+
 def _score_stay(cfg: EngineConfig) -> dict[str, float]:
     """Stay is the reference. Track position is kept; no pit loss."""
     total = cfg.weights["stay_reference"]
@@ -419,13 +433,26 @@ def decide(
     predictions: Predictions,
     gaps: Optional[GapContext] = None,
     config: Optional[EngineConfig] = None,
+    strategy: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
-    """Decision at lap L. Must not be given L+1 snapshots."""
+    """Decision at lap L. Must not be given L+1 snapshots.
+
+    ``strategy`` is the compact PHASE 5 simulator output (``strategy_sim.brief_strategy``).
+    When usable, BOX is scored as the time gained by boxing this lap instead of the
+    PHASE 4 age/wear heuristic. Without it the PHASE 4 behaviour is unchanged.
+    """
     cfg = config or EngineConfig()
     gaps = gaps or GapContext()
     applicable = applicable_actions(current, predictions, gaps, cfg)
+    use_strategy = strategy_usable(strategy) and is_green_lap(current)
+    if use_strategy and "BOX" not in applicable:
+        applicable = [a for a in ACTIONS if a in set(applicable) | {"BOX"}]
     scores = score_actions(current, predictions, gaps, cfg, applicable, features)
+    if use_strategy:
+        scores["BOX"] = _score_box_strategy(strategy)  # type: ignore[arg-type]
     action, reason = _pick_action(scores, cfg)
+    if action == "BOX" and use_strategy:
+        reason = f"strategy: box now gains {scores['BOX']['total']:.1f}s over staying out"
     conf, conf_parts = _confidence(state, features, predictions, scores, action)
     ranked = sorted(
         ((a, s.get("total", 0.0)) for a, s in scores.items()),
@@ -461,6 +488,8 @@ def decide(
         },
         "weights": dict(cfg.weights),
         "pit_loss_ms": cfg.pit_loss_ms,
+        "box_source": "phase5_strategy_sim" if use_strategy else "phase4_heuristic",
+        "strategy": strategy if strategy else None,
         "lap_number": current.lap_number,
         "session_uid": str(current.session_uid),
     }
