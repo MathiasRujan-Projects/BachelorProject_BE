@@ -97,6 +97,38 @@ class IdempotencyTests(unittest.TestCase):
         self.assertEqual(src.refresh_calls, 1)
 
 
+class FlashbackTests(unittest.TestCase):
+    def test_rewound_laps_are_dropped_and_analysed_again(self) -> None:
+        orch, src = _orch([12, 13, 14])
+        orch.progress.set(99, 21, 12)
+        src.complete(13)
+        src.complete(14)
+        self.assertEqual([r.lap_number for r in orch.tick()], [13, 14])
+        src.flashback_to(14)
+        self.assertEqual(orch.tick(), [])
+        self.assertEqual((orch.last_processed_lap, orch.rewound_to), (13, 13))
+        self.assertEqual(src.discarded_after, [13])
+        src.complete(14)
+        self.assertEqual([r.lap_number for r in orch.tick()], [14])
+
+    def test_rewind_to_the_first_lap(self) -> None:
+        orch, src = _orch([1, 2])
+        src.complete(1)
+        orch.tick()
+        src.flashback_to(1)
+        self.assertEqual(orch.tick(), [])
+        self.assertEqual((orch.last_processed_lap, src.discarded_after), (0, [0]))
+        src.complete(1)
+        self.assertEqual([r.lap_number for r in orch.tick()], [1])
+
+    def test_no_rewind_without_flashback(self) -> None:
+        orch, src = _orch([12, 13])
+        orch.progress.set(99, 21, 12)
+        src.complete(12)
+        orch.tick()
+        self.assertEqual((src.discarded_after, orch.rewound_to), ([], None))
+
+
 class LeakageTests(unittest.TestCase):
     def test_lap_14_does_not_enter_state_or_features_for_lap_13(self) -> None:
         future = _s(14, lap_time_ms=999_999, wear_delta_avg=50.0, fuel_consumed_kg=9.9)

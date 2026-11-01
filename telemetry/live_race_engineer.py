@@ -44,7 +44,7 @@ from telemetry.lap_builder import (
     process_session_txn as upsert_laps,
 )
 from telemetry.live_message_feed import clear_live_messages, publish_live_message
-from telemetry.race_brief import clear_brief, commit_radio, plan_radio, read_brief
+from telemetry.race_brief import clear_brief, commit_radio, plan_radio, read_brief, rewind_brief
 from telemetry.radio_importance import gap_behind_ms, observed_driver_controls
 from telemetry.ml_models import (
     ENGINE_MODEL,
@@ -178,6 +178,9 @@ class LapDataPort(Protocol):
         ...
 
     def gap_for(self, lap_number: int) -> GapContext:
+        ...
+
+    def discard_laps_after(self, lap_number: int) -> int:
         ...
 
 
@@ -325,6 +328,19 @@ class DbLapSource:
         finally:
             conn.close()
 
+    def discard_laps_after(self, lap_number: int) -> int:
+        """Built laps a flashback took back. lap_feature rows go with them (ON DELETE CASCADE)."""
+        conn = connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM lap WHERE session_uid = %s AND vehicle_idx = %s AND lap_number > %s",
+                    (self.session_uid, self.vehicle_idx, lap_number),
+                )
+                return cur.rowcount or 0
+        finally:
+            conn.close()
+
     def pit_context(self, lap_number: int) -> Optional[PitContext]:
         conn = connect()
         try:
@@ -351,6 +367,7 @@ class MemoryLapSource:
         self.vehicle_idx = vehicle_idx
         self._all = list(snapshots)
         self.completed: list[int] = []
+        self.discarded_after: list[int] = []
         self.gaps = gaps or {}
         self.refresh_calls = 0
         self.fail_refresh = False
@@ -373,6 +390,14 @@ class MemoryLapSource:
 
     def newest_completed_lap(self) -> Optional[int]:
         return max(self.completed) if self.completed else None
+
+    def flashback_to(self, lap_number: int) -> None:
+        """The game rewound into ``lap_number``: later completions are gone."""
+        self.completed = [n for n in self.completed if n < lap_number]
+
+    def discard_laps_after(self, lap_number: int) -> int:
+        self.discarded_after.append(int(lap_number))
+        return 0
 
     def refresh_tables(self) -> None:
         self.refresh_calls += 1
@@ -630,6 +655,8 @@ class LiveOrchestrator:
     pit_window: Any = None
     next_stint: Any = None
     fresh_pace: Any = None
+    # Set when a tick found a flashback; the caller drops what it kept from the undone laps.
+    rewound_to: Optional[int] = None
 
     @property
     def last_processed_lap(self) -> Optional[int]:
@@ -637,6 +664,20 @@ class LiveOrchestrator:
 
     def _set_last(self, lap: int) -> None:
         self.progress.set(self.source.session_uid, self.source.vehicle_idx, lap)
+
+    def _rewind(self, lap: int) -> None:
+        """A flashback took back laps already processed: drop them so they are analysed again."""
+        removed = self.source.discard_laps_after(lap)
+        self._set_last(lap)
+        if self.emit:
+            rewind_brief(lap)
+        self.rewound_to = lap
+        logger.info(
+            "flashback: session=%s back to lap %s completed; %s built laps removed",
+            self.source.session_uid,
+            lap,
+            removed,
+        )
 
     def history_upto(self, snapshots: Sequence[LapSnapshot], lap_number: int) -> list[LapSnapshot]:
         """Hard boundary: never pass lap > N into Race State / ML / Decision."""
@@ -753,9 +794,12 @@ class LiveOrchestrator:
     def tick(self) -> list[ProcessResult]:
         """Process newly completed laps in order. Does not advance on failure."""
         newest = self.source.newest_completed_lap()
+        last = self.last_processed_lap
+        if last is not None and (newest or 0) < last:
+            self._rewind(newest or 0)
+            last = newest or 0
         if newest is None:
             return []
-        last = self.last_processed_lap
         start = 1 if last is None else last + 1
         emitted: list[ProcessResult] = []
         for lap in range(start, newest + 1):
@@ -765,7 +809,7 @@ class LiveOrchestrator:
                 if hasattr(self.source, "lap_has_time"):
                     has_time = bool(self.source.lap_has_time(lap))
                 if not has_time:
-                    if last is None and lap < newest:
+                    if not last and lap < newest:
                         logger.info(
                             "lap %s untimed while newest completed is %s; skip",
                             lap,
@@ -966,6 +1010,9 @@ def run_loop(
             orch.next_stint = ns
             orch.fresh_pace = fp
         completed = orch.tick()
+        if orch.rewound_to is not None:
+            pulser.last_decision = None
+            orch.rewound_to = None
         if completed:
             pulser.last_decision = completed[-1].decision
         pulser.maybe_emit(emit=True)

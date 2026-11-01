@@ -14,8 +14,11 @@ if str(BACKEND) not in sys.path:
 from telemetry import opponent_validation as ov  # noqa: E402
 from telemetry.opponent_telemetry import (  # noqa: E402
     OPPONENT_TABLES,
+    REWIND_CLEAR_SQL,
+    REWIND_DELETE_SQL,
     OpponentTracker,
     merge_pending,
+    rewind_pending,
     upsert_sql,
 )
 from telemetry.parser import parse_f1_packet  # noqa: E402
@@ -50,9 +53,12 @@ def _race_rows(plan: ov.RacePlan):
     for packet in ov.race_packets(UID, plan):
         parsed = parse_f1_packet(packet)
         if parsed.get("events", {}).get("event_type") == "FLBK":
-            tracker.reset_session(uid)
+            tracker.reset_session(uid, parsed["events"]["event_details"]["flashback_session_time"])
         for table, row in tracker.observe(parsed, uid):
             merge_pending(pending, table, row)
+        rewound = tracker.take_rewound()
+        if rewound:
+            rewind_pending(pending, uid, rewound)
     return pending
 
 
@@ -182,6 +188,60 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual((rewound[(1, 3)]["compound_actual_start"], rewound[(1, 3)]["pitted"]), (18, 1))
         self.assertEqual(rewound[(0, 5)], {**self.laps[(0, 5)], "session_time_end": rewound[(0, 5)]["session_time_end"]})
 
+    def _pit_in_lap_3(self, rewind_to: float, rejoin_lap: int, pit_again: bool = False):
+        """Car 0 pits at t=170 in lap 3, completes lap 3 at 190, then the race is rewound."""
+        tracker, uid = OpponentTracker(), to_pg_session_uid(UID)
+        _observe(tracker, _laps({0: ov.CarFrame(2, 90_000, 1)}, t=10.0, frame=10))
+        _observe(tracker, _laps({0: ov.CarFrame(3, 90_500, 1)}, t=100.0, frame=20))
+        _observe(tracker, _status({0: (18, 18, 4)}, t=100.5, frame=21))
+        _observe(tracker, _laps({0: ov.CarFrame(3, 90_500, 1, pit_status=1)}, t=170.0, frame=30))
+        _observe(tracker, _laps({0: ov.CarFrame(4, 91_000, 1)}, t=190.0, frame=40))
+        tracker.reset_session(uid, rewind_to)
+        _observe(tracker, _laps({0: ov.CarFrame(rejoin_lap, 90_500, 1)}, t=rewind_to, frame=50))
+        rewound = tracker.take_rewound()
+        if pit_again:
+            _observe(tracker, _laps({0: ov.CarFrame(3, 90_500, 1, pit_status=1)}, t=175.0, frame=55))
+        rows = _observe(tracker, _laps({0: ov.CarFrame(4, 91_000, 1)}, t=195.0, frame=60))
+        return rewound, next(r for _, r in rows if r["lap_number"] == 3), tracker
+
+    def test_flashback_before_the_pit_forgets_it(self) -> None:
+        rewound, lap3, tracker = self._pit_in_lap_3(rewind_to=120.0, rejoin_lap=3)
+        self.assertEqual(rewound, {0: 3})
+        self.assertEqual(tracker.take_rewound(), {})
+        self.assertEqual((lap3["pitted"], lap3["compound_actual_start"], lap3["tyre_age_start"]), (0, 18, 4))
+
+    def test_flashback_after_the_pit_keeps_it(self) -> None:
+        _, lap3, _ = self._pit_in_lap_3(rewind_to=180.0, rejoin_lap=3)
+        self.assertEqual((lap3["pitted"], lap3["compound_actual_start"]), (1, 18))
+
+    def test_pit_driven_again_after_the_flashback(self) -> None:
+        _, lap3, _ = self._pit_in_lap_3(rewind_to=120.0, rejoin_lap=3, pit_again=True)
+        self.assertEqual(lap3["pitted"], 1)
+
+    def test_flashback_skips_cars_already_finished(self) -> None:
+        tracker, uid = OpponentTracker(), to_pg_session_uid(UID)
+        cars = {0: ov.CarFrame(6, 90_000, 1, result_status=3), 1: ov.CarFrame(5, 90_000, 2)}
+        _observe(tracker, _laps(cars, t=500.0, frame=10))
+        tracker.reset_session(uid)
+        _observe(tracker, _laps(cars, t=490.0, frame=20))
+        self.assertEqual(tracker.take_rewound(), {1: 5})
+
+    def test_rewind_pending_drops_later_laps_and_clears_the_current_end(self) -> None:
+        uid = to_pg_session_uid(UID)
+        pending = {}
+        for lap in (3, 4, 5):
+            merge_pending(pending, "opponent_lap", {
+                "session_uid": uid, "vehicle_idx": 0, "lap_number": lap, "lap_time_ms": 90_000,
+                "pitted": 1, "compound_actual_start": 18, "tyre_age_start": lap,
+            })
+        merge_pending(pending, "opponent_lap", {"session_uid": uid, "vehicle_idx": 1, "lap_number": 5, "lap_time_ms": 91_000})
+        rewind_pending(pending, uid, {0: 4})
+        laps = {k[1][1:]: r for k, r in pending.items()}
+        self.assertEqual(sorted(laps), [(0, 3), (0, 4), (1, 5)])
+        self.assertEqual(laps[(0, 3)]["pitted"], 1)
+        self.assertEqual(laps[(0, 4)], {"session_uid": uid, "vehicle_idx": 0, "lap_number": 4,
+                                        "compound_actual_start": 18, "tyre_age_start": 4})
+
     def test_missed_laps_leave_the_start_unknown(self) -> None:
         tracker = OpponentTracker()
         _observe(tracker, _laps({0: ov.CarFrame(2, 90_000, 1)}))
@@ -204,6 +264,8 @@ class TrackerTests(unittest.TestCase):
 
 
 class _Cursor:
+    rowcount = 0
+
     def __init__(self, conn) -> None:
         self.conn = conn
 
@@ -287,6 +349,38 @@ class SinkTests(unittest.TestCase):
             sink._opp_tables = tables
             sink._observe_opponents(packet, to_pg_session_uid(UID))
             self.assertEqual(sink._opp_pending, {})
+
+    def test_flashback_cleanup_and_trim_before_replayed_laps(self) -> None:
+        uid = to_pg_session_uid(UID)
+        sink = _sink_with([])
+        sink._observe_opponents(parse_f1_packet(_laps({0: ov.CarFrame(4, 90_000, 1)}, t=300.0, frame=10)), uid)
+        conn = _Conn()
+        sink._apply_flashback(conn, uid, 250.0)
+        sql = " ".join(s for _, s, _ in conn.log)
+        self.assertIn("DELETE FROM session_event WHERE session_uid = %s AND session_time > %s AND event_type <> 'FLBK'", sql)
+        self.assertIn("DELETE FROM opponent_result", sql)
+        self.assertIn("DELETE FROM opponent_stint WHERE session_uid = %s", sql)
+
+        sink._observe_opponents(parse_f1_packet(_laps({0: ov.CarFrame(3, 89_500, 1)}, t=250.0, frame=20)), uid)
+        sink._observe_opponents(parse_f1_packet(_history(car=0, laps=[(90_000, 27_000, 33_000, 30_000, 0x0F)], stints=[(255, 18, 18)])), uid)
+        conn = _Conn()
+        self.assertTrue(sink._flush_opponents(conn))
+        order = [s for _, s, _ in conn.log]
+        self.assertEqual(order[:2], [REWIND_DELETE_SQL, REWIND_CLEAR_SQL])
+        self.assertEqual(conn.log[0][2], [(uid, 0, 3)])
+        self.assertTrue(any("INTO opponent_lap" in s for s in order[2:]))
+        self.assertEqual(sink._opp_rewinds, [])
+
+    def test_lost_connection_keeps_the_trim(self) -> None:
+        sink = _sink_with([])
+        sink._opp_rewinds = [(1, 0, 3)]
+        self.assertFalse(sink._flush_opponents(_Conn(fail_on=lambda sql, row: True, broken=True)))
+        self.assertEqual(sink._opp_rewinds, [(1, 0, 3)])
+
+    def test_rewind_clear_keeps_the_start_tyre(self) -> None:
+        self.assertNotIn("compound_actual_start", REWIND_CLEAR_SQL)
+        self.assertIn("pitted = NULL", REWIND_CLEAR_SQL)
+        self.assertIn("lap_time_ms = NULL", REWIND_CLEAR_SQL)
 
     def test_upsert_merges_laps_and_replaces_stints(self) -> None:
         self.assertIn("lap_time_ms = COALESCE(EXCLUDED.lap_time_ms, opponent_lap.lap_time_ms)", upsert_sql("opponent_lap"))

@@ -84,6 +84,23 @@ def clear_brief(path: Optional[Path] = None) -> Path:
     return write_brief(empty_brief(), path)
 
 
+def rewind_brief(lap: int, path: Optional[Path] = None) -> dict[str, Any]:
+    """After a flashback to the lap after ``lap``: forget every later lap, keep the driver's notes."""
+    brief = read_brief(path)
+    history = [h for h in brief["gap_history"] if isinstance(h, dict) and int(h.get("lap", 0)) <= lap]
+    spoken = brief.get("last_spoken")
+    if isinstance(spoken, dict) and int(spoken.get("lap") or 0) > lap:
+        spoken = None
+    if brief.get("lap") is not None and int(brief["lap"]) > lap:
+        kept = {k: brief.get(k) for k in ("session_uid", "vehicle_idx", "driver_notes", "driver_controls")}
+        brief = {**empty_brief(), **kept}
+    brief["gap_history"] = history
+    brief["last_spoken"] = spoken
+    brief["updated_utc"] = _now()
+    write_brief(brief, path)
+    return brief
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 

@@ -109,6 +109,20 @@ OPPONENT_TABLES: Dict[str, OpponentTable] = {
 }
 
 
+# The tyre a car started a lap on is sampled at the line, so a flashback into the lap
+# leaves it standing; everything else on the row was recorded later.
+_LAP_START_COLS = ("compound_actual_start", "compound_visual_start", "tyre_age_start")
+_LAP_UNDONE_COLS = tuple(c for c in OPPONENT_TABLES["opponent_lap"].cols if c not in _LAP_START_COLS)
+
+# Parameters (session_uid, vehicle_idx, lap the car is on after the flashback).
+REWIND_DELETE_SQL = "DELETE FROM opponent_lap WHERE session_uid = %s AND vehicle_idx = %s AND lap_number > %s"
+REWIND_CLEAR_SQL = (
+    "UPDATE opponent_lap SET "
+    + ", ".join(f"{c} = NULL" for c in _LAP_UNDONE_COLS)
+    + ", updated_at = now() WHERE session_uid = %s AND vehicle_idx = %s AND lap_number = %s"
+)
+
+
 def upsert_sql(table: str) -> str:
     t = OPPONENT_TABLES[table]
     cols = t.key + t.cols
@@ -144,6 +158,19 @@ def merge_pending(pending: Dict[PendingKey, Dict[str, Any]], table: str, row: Di
     pending[key] = {**old, **{k: v for k, v in row.items() if v is not None}}
 
 
+def rewind_pending(pending: Dict[PendingKey, Dict[str, Any]], uid: int, laps: Dict[int, int]) -> None:
+    """REWIND_DELETE_SQL / REWIND_CLEAR_SQL applied to rows not yet written."""
+    for key in list(pending):
+        table, (row_uid, idx, *rest) = key
+        if table != "opponent_lap" or row_uid != uid or idx not in laps:
+            continue
+        lap = rest[0]
+        if lap > laps[idx]:
+            del pending[key]
+        elif lap == laps[idx]:
+            pending[key] = {c: v for c, v in pending[key].items() if c not in _LAP_UNDONE_COLS}
+
+
 @dataclass
 class _CarLap:
     lap: int
@@ -153,6 +180,9 @@ class _CarLap:
     pitted: bool
     finished: bool = False
     last_emitted_ms: Optional[int] = None
+    # Session time the car was first seen in the pit lane this lap; decides whether the
+    # pit still happened after a flashback.
+    pit_at: Optional[float] = None
 
 
 class OpponentTracker:
@@ -161,17 +191,29 @@ class OpponentTracker:
     def __init__(self) -> None:
         self._uid: Optional[int] = None
         self._cars: Dict[int, _CarLap] = {}
+        # Completed laps per car, for a flashback back into one of them.
+        self._done: Dict[int, Dict[int, _CarLap]] = {}
         self._status: Dict[int, Tuple[int, int, int]] = {}
         self._history_laps: Dict[int, Dict[int, Tuple]] = {}
         self._history_stints: Dict[int, Dict[int, Tuple]] = {}
         self._sigs: Dict[Tuple[str, int], Tuple] = {}
+        self._rewinding = False
+        self._rewind_to: Optional[float] = None
+        self._rewound: Dict[int, int] = {}
 
-    def reset_session(self, uid: int) -> None:
-        """After a flashback: resend the full history (lap progress rewinds on its own)."""
+    def reset_session(self, uid: int, target_time: Optional[float] = None) -> None:
+        """After a flashback to ``target_time``: resend the full history, resync every car at the next Lap Data."""
         if self._uid == uid:
             self._history_laps.clear()
             self._history_stints.clear()
             self._sigs.clear()
+            self._rewinding = True
+            self._rewind_to = target_time
+
+    def take_rewound(self) -> Dict[int, int]:
+        """Cars still racing after the last flashback -> the lap each is on. Returned once."""
+        out, self._rewound = self._rewound, {}
+        return out
 
     def _session(self, uid: int) -> None:
         if self._uid != uid:
@@ -219,7 +261,7 @@ class OpponentTracker:
         self, uid: int, idx: int, lap: int, car: Dict[str, Any], st: _CarLap, session_time: Any
     ) -> Dict[str, Any]:
         end = self._status.get(idx)
-        start = st.start if st.observed_start else None
+        start = st.start
         last_ms = int(car.get("last_lap_time_ms") or 0)
         if st.observed_start:
             pitted: Optional[int] = 1 if st.pitted else 0
@@ -243,28 +285,54 @@ class OpponentTracker:
             "tyre_age_end": end[2] if end else None,
         }
 
+    def _rewound_lap(
+        self, idx: int, lap: int, st: Optional[_CarLap], pitting: bool, t: Optional[float]
+    ) -> _CarLap:
+        """The car's lap state right after a flashback into ``lap``.
+
+        The start of the lap was seen before the rewind point, so the start tyre stands; a pit
+        stands only if the car entered the pit lane before the rewind point.
+        """
+        done = self._done.get(idx, {})
+        prev = st if st is not None and st.lap == lap else done.get(lap)
+        self._done[idx] = {n: v for n, v in done.items() if n < lap}
+        target = self._rewind_to
+        if prev is None or target is None:
+            return _CarLap(lap, False, prev.start if prev else None, pitting, pit_at=t if pitting else None)
+        pit_at = prev.pit_at if prev.pit_at is not None and prev.pit_at <= target else None
+        if pit_at is None and pitting:
+            pit_at = t
+        return _CarLap(lap, prev.observed_start, prev.start, pit_at is not None, pit_at=pit_at)
+
     def _observe_laps(
         self, cars: Iterable[Dict[str, Any]], player: int, uid: int, session_time: Any
     ) -> List[Tuple[str, Dict[str, Any]]]:
         out: List[Tuple[str, Dict[str, Any]]] = []
+        rewinding, self._rewinding = self._rewinding, False
+        t = float(session_time) if session_time is not None else None
         for c in cars:
             idx = c.get("index")
             if idx is None or idx == player:
                 continue
             idx = int(idx)
-            if int(c.get("result_status") or 0) < _RESULT_ACTIVE_MIN:
+            status = int(c.get("result_status") or 0)
+            if status < _RESULT_ACTIVE_MIN:
                 continue
             lap = int(c.get("current_lap_num") or 0)
             if lap <= 0:
                 continue
             pitting = int(c.get("pit_status") or 0) != 0
             st = self._cars.get(idx)
+            if rewinding and status < _RESULT_FINISHED:
+                self._cars[idx] = self._rewound_lap(idx, lap, st, pitting, t)
+                self._rewound[idx] = lap
+                continue
             if st is None or lap < st.lap:
                 # First sight of the car, or a flashback into an earlier lap. The start of a lap
                 # in progress was not seen: its start tyre and pitted flag stay NULL here, and the
                 # upsert keeps what was stored before the flashback.
                 first = st is None and lap == 1
-                self._cars[idx] = _CarLap(lap, first, None, pitting and first)
+                self._cars[idx] = _CarLap(lap, first, None, pitting and first, pit_at=t if pitting and first else None)
                 continue
             if lap > st.lap:
                 row = self._lap_row(uid, idx, lap - 1, c, st, session_time)
@@ -272,8 +340,13 @@ class OpponentTracker:
                     # Laps were missed: the start of lap - 1 was not seen.
                     row.update(compound_actual_start=None, compound_visual_start=None, tyre_age_start=None, pitted=None)
                 out.append(("opponent_lap", row))
-                self._cars[idx] = _CarLap(lap, True, None, pitting, last_emitted_ms=row["last_lap_time_ms"])
+                self._done.setdefault(idx, {})[st.lap] = st
+                self._cars[idx] = _CarLap(
+                    lap, True, None, pitting, last_emitted_ms=row["last_lap_time_ms"], pit_at=t if pitting else None
+                )
                 continue
+            if pitting and not st.pitted:
+                st.pit_at = t
             st.pitted = st.pitted or pitting
             # Some games stop counting laps at the flag: the final lap then completes without an increment.
             if int(c.get("result_status") or 0) == _RESULT_FINISHED and not st.finished:

@@ -10,7 +10,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
-from telemetry.race_brief import append_note, plan_radio, read_brief, write_brief  # noqa: E402
+from telemetry.race_brief import append_note, plan_radio, read_brief, rewind_brief, write_brief  # noqa: E402
 from telemetry.test_race import build_test_race, commit_test_lap, public_test_race  # noqa: E402
 from telemetry.radio_importance import (  # noqa: E402
     gap_behind_ms,
@@ -132,6 +132,31 @@ class BriefTests(unittest.TestCase):
             self.assertTrue(again["speak"])
             self.assertEqual(again["driver_notes"][-1]["text"], "Fronts are gone")
             self.assertFalse(speak_allowed({"score": 5, "code": again["radio_code"]}, again["last_spoken"]))
+
+    def test_flashback_forgets_later_laps_and_keeps_notes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "race_brief.json"
+            brief = plan_radio({}, lap=12, live_lap=13, session_uid=99, vehicle_idx=21, action="STAY_OUT",
+                               gap_ahead_ms=1500)
+            brief = plan_radio(brief, lap=13, live_lap=14, session_uid=99, vehicle_idx=21, action="BOX",
+                               gap_ahead_ms=1200)
+            write_brief(brief, path)
+            append_note("Fronts are gone", path)
+            self.assertEqual(brief["last_spoken"]["lap"], 13)
+
+            rewound = rewind_brief(12, path)
+            self.assertIsNone(rewound["lap"])
+            self.assertIsNone(rewound["action"])
+            self.assertIsNone(rewound["last_spoken"])
+            self.assertEqual([h["lap"] for h in rewound["gap_history"]], [12])
+            self.assertEqual(rewound["driver_notes"][-1]["text"], "Fronts are gone")
+            self.assertEqual(read_brief(path)["session_uid"], "99")
+
+    def test_flashback_within_the_next_lap_keeps_the_brief(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "race_brief.json"
+            write_brief(plan_radio({}, lap=12, live_lap=13, action="BOX"), path)
+            self.assertEqual(rewind_brief(12, path)["action"], "BOX")
 
 
 class ReplyTests(unittest.TestCase):

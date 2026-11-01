@@ -18,6 +18,7 @@ from telemetry.analytics_db import (
     delete_session,
     get_car_motion,
     get_driver_inputs,
+    get_race_events,
     get_race_state,
     get_session_header_meta,
     get_strategy_data,
@@ -298,11 +299,15 @@ async def session_driver_inputs(
         description="Car index; -1 = auto (most samples in driver_inputs for this session).",
     ),
     max_points: int = 8000,
+    t_min: float | None = Query(None, description="Inclusive session_time lower bound, seconds."),
+    t_max: float | None = Query(None, description="Inclusive session_time upper bound, seconds."),
 ) -> dict[str, Any]:
     uid = _parse_session_uid(session_uid)
+    if t_min is not None and t_max is not None and t_min > t_max:
+        raise HTTPException(status_code=400, detail="t_min is after t_max")
 
     def run() -> dict[str, Any]:
-        return get_driver_inputs(uid, vehicle_idx, max_points)
+        return get_driver_inputs(uid, vehicle_idx, max_points, t_min, t_max)
 
     try:
         return await asyncio.to_thread(run)
@@ -362,6 +367,23 @@ async def session_race_state(
         return await asyncio.to_thread(run)
     except Exception as exc:
         logger.exception("race-state failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/session/{session_uid}/race-events")
+async def session_race_events(
+    session_uid: str,
+    vehicle_idx: int = Query(-1, ge=-1, le=23),
+) -> dict[str, Any]:
+    uid = _parse_session_uid(session_uid)
+
+    def run() -> dict[str, Any]:
+        return get_race_events(uid, vehicle_idx)
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("race-events failed")
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
