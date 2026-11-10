@@ -1,5 +1,10 @@
 fastapi
 uvicorn[standard]
+pymysql
+cryptography
+python-dotenv
 psycopg[binary]
 psycopg-pool
-python-dotenv
+numpy
+pillow
+scikit-learn>=1.4

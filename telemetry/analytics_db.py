@@ -65,6 +65,18 @@ WEATHER_NAMES: Dict[int, str] = {
     5: "Storm",
 }
 
+# Old MySQL-era table names still used by callers map onto the Timescale tables.
+_PG_TABLES = {
+    "driver_inputs": "driver_input",
+    "driver_input": "driver_input",
+    "tyre_data": "tyre_state",
+    "tyre_state": "tyre_state",
+    "strategy_data": "strategy_state",
+    "strategy_state": "strategy_state",
+    "race_state": "race_state",
+    "car_motion": "car_motion",
+}
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -338,7 +350,27 @@ def list_sessions(limit: int = 50) -> List[Dict[str, Any]]:
                     FROM driver_input
                     GROUP BY session_uid
                 ) d ON d.session_uid = s.session_uid
-                ORDER BY s.last_seen_at DESC
+                UNION ALL
+                -- Telemetry recorded before its session row existed (orphans) stays listable.
+                SELECT
+                    d.session_uid,
+                    d.t0,
+                    d.t1,
+                    d.cnt,
+                    NULL, NULL, NULL,
+                    d.last_created,
+                    NULL, NULL, NULL
+                FROM (
+                    SELECT session_uid, COUNT(*) AS cnt,
+                           MIN(session_time) AS t0, MAX(session_time) AS t1,
+                           MAX(created_at) AS last_created
+                    FROM driver_input
+                    GROUP BY session_uid
+                ) d
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM session s WHERE s.session_uid = d.session_uid
+                )
+                ORDER BY 8 DESC NULLS LAST
                 LIMIT %s
                 """,
                 (limit,),
@@ -366,25 +398,57 @@ def list_sessions(limit: int = 50) -> List[Dict[str, Any]]:
             return sessions
 
 
+_ORPHAN_TABLES = (
+    "recommendations",
+    "session_summary",
+    "setup_adjust",
+    "car_setup",
+    "session_event",
+    "car_damage",
+    "car_motion",
+    "strategy_state",
+    "tyre_state",
+    "race_state",
+    "driver_input",
+    "session_condition",
+    "session_participant",
+)
+
+
 def delete_session(session_uid: int) -> Optional[Dict[str, Any]]:
     """
     Delete one session and all child telemetry (FK ON DELETE CASCADE).
+    Telemetry without a session row (orphans) is deleted table by table.
     Track / driver / team catalog rows are kept.
-    Returns None if the session_uid does not exist.
+    Returns None if the session_uid is not stored anywhere.
     """
     with get_pool().connection() as conn:
-        conn.autocommit = True
         with conn.cursor() as cur:
-            cur.execute(
-                "DELETE FROM session WHERE session_uid = %s",
-                (session_uid,),
-            )
-            deleted = int(cur.rowcount or 0)
-    if deleted < 1:
-        return None
+            cur.execute("SELECT COUNT(*) FROM driver_input WHERE session_uid = %s", (session_uid,))
+            samples = int(cur.fetchone()[0])
+            cur.execute("SELECT 1 FROM session WHERE session_uid = %s LIMIT 1", (session_uid,))
+            has_session = cur.fetchone() is not None
+            if not has_session and samples == 0:
+                cur.execute("SELECT 1 FROM race_state WHERE session_uid = %s LIMIT 1", (session_uid,))
+                if cur.fetchone() is None:
+                    return None
+            if has_session:
+                cur.execute("DELETE FROM session WHERE session_uid = %s", (session_uid,))
+            else:
+                cur.execute(
+                    """
+                    DELETE FROM lap_feature
+                    WHERE lap_id IN (SELECT lap_id FROM lap WHERE session_uid = %s)
+                    """,
+                    (session_uid,),
+                )
+                cur.execute("DELETE FROM lap WHERE session_uid = %s", (session_uid,))
+                for table in _ORPHAN_TABLES:
+                    cur.execute(f"DELETE FROM {table} WHERE session_uid = %s", (session_uid,))
+        conn.commit()
     return {
         "ok": True,
-        "deleted": deleted,
+        "deleted": samples,
         "session_uid": session_uid_to_api_str(session_uid),
     }
 
@@ -482,12 +546,15 @@ def _fetch_table_series(
     columns: Sequence[str],
     max_points: int,
 ) -> List[Dict[str, Any]]:
+    pg_table = _PG_TABLES.get(table)
+    if not pg_table:
+        raise ValueError(f"unknown analytics table: {table}")
     cols_sql = ", ".join(["session_time", *columns])
     with get_pool().connection() as conn:
         conn.autocommit = True
         with conn.cursor() as cur:
             cur.execute(
-                f"SELECT {cols_sql} FROM {table}"
+                f"SELECT {cols_sql} FROM {pg_table}"
                 " WHERE session_uid = %s AND vehicle_idx = %s"
                 " ORDER BY session_time ASC",
                 (session_uid, vehicle_idx),

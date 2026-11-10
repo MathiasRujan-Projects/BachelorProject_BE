@@ -464,7 +464,7 @@ def run_validation() -> None:
     if "car_setup" in parsed_packets:
         csu = parsed_packets["car_setup"].get("car_setup", {})
         check(csu.get("front_wing") == 8, f"car_setup.front_wing = {csu.get('front_wing')}")
-        check(csu.get("on_throttle") == 65, f"car_setup.on_throttle = {csu.get('on_throttle')}")
+        check(csu.get("on_throttle_diff") == 65, f"car_setup.on_throttle_diff = {csu.get('on_throttle_diff')}")
         check(csu.get("brake_bias") == 54, f"car_setup.brake_bias = {csu.get('brake_bias')}")
         check(abs(float(csu.get("next_front_wing", 0)) - 7.0) < 0.01,
               f"car_setup.next_front_wing = {csu.get('next_front_wing')}")
@@ -479,64 +479,58 @@ def run_validation() -> None:
         ev = parsed_packets["event"].get("events", {})
         check(ev.get("event_type") == "FTLP", f"event.event_type = {ev.get('event_type')}")
 
-    # ── 4. pg_sink ops mapping ──────────────────────────────────────────────
-    _print("\n❹  pg_sink ops mapping (parsed → pg operations)")
-    from telemetry.pg_sink import parsed_to_pg_ops, _OP_DRIVER_INPUT, _OP_TYRE_STATE
-    from telemetry.pg_sink import _OP_STRATEGY_STATE, _OP_RACE_STATE, _OP_CAR_MOTION
-    from telemetry.pg_sink import _OP_CAR_DAMAGE, _OP_SESSION_CONDITION, _OP_SESSION_EVENT
-    from telemetry.pg_sink import _OP_SESSION_UPSERT, _OP_TRACK_UPSERT
-    from telemetry.pg_sink import _OP_DRIVER_UPSERT, _OP_TEAM_UPSERT, _OP_PARTICIPANT_UPSERT
-    from telemetry.pg_sink import _OP_CAR_SETUP_UPSERT, _OP_SETUP_ADJUST
+    # ── 4. pg_sink row mapping ──────────────────────────────────────────────
+    _print("\n❹  pg_sink row mapping (parsed → pg tables)")
+    from telemetry.lap_builder import load_pg_kwargs
+    from telemetry.pg_sink import TelemetryPgSink, parsed_to_pg_rows
 
-    all_ops: List[Tuple[str, tuple]] = []
-    for pkt_dict in parsed_packets.values():
-        all_ops.extend(parsed_to_pg_ops(pkt_dict))
+    sink = TelemetryPgSink(enabled=True, connect_kwargs=load_pg_kwargs())
 
-    from telemetry.pg_sink import TelemetryPgSink
-    sink = TelemetryPgSink(enabled=True)
-    for name in ("lap_data", "car_setup", "car_status"):
+    def rows_for(parsed: Dict[str, Any], metas: Dict[int, Dict[str, Any]]) -> List[Tuple[str, Dict[str, Any]]]:
+        """Same steps as the sink worker: table rows, session upsert meta, per-lap setup_adjust."""
+        rows, meta = parsed_to_pg_rows(parsed)
+        uid_pg = meta.get("session_uid")
+        if uid_pg is not None:
+            prev = metas.get(int(uid_pg), {})
+            metas[int(uid_pg)] = {k: (v if v is not None else prev.get(k)) for k, v in meta.items()}
+        return rows + sink.setup_adjust_rows(parsed, uid_pg)
+
+    # Lap data before setup packets, so setup_adjust knows the lap (as in a live stream).
+    order = ["session", "participants", "lap_data", "car_setup", "car_status"]
+    session_metas: Dict[int, Dict[str, Any]] = {}
+    all_rows: List[Tuple[str, Dict[str, Any]]] = []
+    for name in order + [n for n in parsed_packets if n not in order]:
         pkt = parsed_packets.get(name)
         if pkt:
-            all_ops.extend(sink.setup_adjust_ops(pkt))
+            all_rows.extend(rows_for(pkt, session_metas))
 
-    op_types = [op for op, _ in all_ops]
-    op_counts = {t: op_types.count(t) for t in set(op_types)}
+    table_counts: Dict[str, int] = {}
+    for table, _ in all_rows:
+        table_counts[table] = table_counts.get(table, 0) + 1
 
-    expected_ops = [
-        (_OP_SESSION_UPSERT,     "session_upsert"),
-        (_OP_TRACK_UPSERT,       "track_upsert"),
-        (_OP_SESSION_CONDITION,  "session_condition"),
-        (_OP_DRIVER_INPUT,       "driver_input"),
-        (_OP_TYRE_STATE,         "tyre_state"),
-        (_OP_STRATEGY_STATE,     "strategy_state"),
-        (_OP_RACE_STATE,         "race_state"),
-        (_OP_CAR_MOTION,         "car_motion"),
-        (_OP_CAR_DAMAGE,         "car_damage"),
-        (_OP_SESSION_EVENT,      "session_event"),
-        (_OP_DRIVER_UPSERT,      "driver_upsert"),
-        (_OP_TEAM_UPSERT,        "team_upsert"),
-        (_OP_PARTICIPANT_UPSERT, "participant_upsert"),
-        (_OP_CAR_SETUP_UPSERT,   "car_setup_upsert"),
-        (_OP_SETUP_ADJUST,       "setup_adjust"),
+    check(bool(session_metas), f"session upsert meta: {len(session_metas)} session(s)")
+    check(any(m.get("track_id") is not None for m in session_metas.values()), "track upsert: track_id known")
+    expected_tables = [
+        "session_condition", "driver_input", "tyre_state", "strategy_state",
+        "race_state", "car_motion", "car_damage", "session_event",
+        "driver", "team", "session_participant", "car_setup", "setup_adjust",
     ]
-    for op_key, op_label in expected_ops:
-        n = op_counts.get(op_key, 0)
-        check(n > 0, f"{op_label}: {n} op(s) generated")
+    for table in expected_tables:
+        n = table_counts.get(table, 0)
+        check(n > 0, f"{table}: {n} row(s) generated")
 
     # ── 5. Flush to database + measure latency ──────────────────────────────
     _print("\n❺  Database flush (single-frame)")
 
     # Build a batches dict exactly as the worker would
-    all_op_types = [k for k, _ in expected_ops]
-    batches: Dict[str, List[tuple]] = {t: [] for t in all_op_types}
-    for op_type, row in all_ops:
-        if op_type in batches:
-            batches[op_type].append(row)
+    batches: Dict[str, List[Dict[str, Any]]] = sink._empty_batches()
+    for table, row in all_rows:
+        batches.setdefault(table, []).append(row)
 
     flush_times: List[float] = []
     t0 = time.perf_counter()
     with pool.connection() as conn:
-        ok_flush = sink._flush(conn, batches)
+        ok_flush = sink._flush(conn, batches, session_metas)
     single_flush_ms = (time.perf_counter() - t0) * 1000
     flush_times.append(single_flush_ms)
     check(ok_flush, f"Single-frame flush succeeded ({single_flush_ms:.1f} ms)")
@@ -574,32 +568,21 @@ def run_validation() -> None:
 
     # ── 7. Deduplication test ───────────────────────────────────────────────
     _print("\n❼  Deduplication (frame replay)")
-    sink2 = TelemetryPgSink(enabled=True)
+    sink2 = TelemetryPgSink(enabled=True, connect_kwargs=load_pg_kwargs())
 
-    # Feed the same frame_id twice — second offer must be rejected
-    same_parsed = {**parsed_packets.get("car_telemetry", {}), "frame_identifier": FRAME_BASE}
-    same_parsed["session_uid"] = VALIDATION_SESSION_UID
-    same_parsed["player_car_index"] = PLAYER_CAR_INDEX
+    # The worker drops a row whose frame is not newer than the last one for that table / car.
+    first = sink2._is_dup_frame("driver_input", VALIDATION_SESSION_UID, PLAYER_CAR_INDEX, FRAME_BASE)
+    again = sink2._is_dup_frame("driver_input", VALIDATION_SESSION_UID, PLAYER_CAR_INDEX, FRAME_BASE)
+    check(not first and again, f"Duplicate frame dropped (first={first}, replay={again})")
 
-    sink2.offer(same_parsed)     # 1st — accepted
-    q_after_first = sink2._queue.qsize()
-    sink2.offer(same_parsed)     # 2nd — same frame_id, must be dropped
-    q_after_second = sink2._queue.qsize()
-    check(q_after_second == q_after_first,
-          f"Duplicate frame dropped (queue: {q_after_first} → {q_after_second})")
-
-    # New frame_id must pass
-    newer = {**same_parsed, "frame_identifier": FRAME_BASE + 1}
-    sink2.offer(newer)
-    q_after_new = sink2._queue.qsize()
-    check(q_after_new == q_after_first + 1,
-          f"Higher frame_id accepted (queue: {q_after_new})")
-    sink2.stop()
+    newer = sink2._is_dup_frame("driver_input", VALIDATION_SESSION_UID, PLAYER_CAR_INDEX, FRAME_BASE + 1)
+    check(not newer, f"Higher frame_id accepted (dup={newer})")
 
     # ── 8. Burst simulation + latency measurement ───────────────────────────
     _print(f"\n❽  Burst simulation ({BURST_SIZE} frames)")
 
-    burst_batches: Dict[str, List[tuple]] = {t: [] for t in all_op_types}
+    burst_batches: Dict[str, List[Dict[str, Any]]] = sink._empty_batches()
+    burst_metas: Dict[int, Dict[str, Any]] = {}
     for i in range(BURST_SIZE):
         frame_i = FRAME_BASE + 100 + i
         st_i = SESSION_TIME_BASE + float(i) * 0.1  # 100ms per frame ~10Hz
@@ -614,16 +597,15 @@ def run_validation() -> None:
         for raw in raw_pkts:
             parsed = parse_f1_packet(raw)
             if parsed:
-                for op_type, row in parsed_to_pg_ops(parsed):
-                    if op_type in burst_batches:
-                        burst_batches[op_type].append(row)
+                for table, row in rows_for(parsed, burst_metas):
+                    burst_batches.setdefault(table, []).append(row)
 
     burst_row_count = sum(len(v) for v in burst_batches.values())
-    _ok(f"Generated {burst_row_count} ops from {BURST_SIZE} frames × 5 packets")
+    _ok(f"Generated {burst_row_count} rows from {BURST_SIZE} frames × 5 packets")
 
     t0 = time.perf_counter()
     with pool.connection() as conn:
-        ok_burst = sink._flush(conn, burst_batches)
+        ok_burst = sink._flush(conn, burst_batches, burst_metas)
     burst_flush_ms = (time.perf_counter() - t0) * 1000
     flush_times.append(burst_flush_ms)
     rows_per_ms = burst_row_count / burst_flush_ms if burst_flush_ms > 0 else 0

@@ -1,0 +1,167 @@
+{
+  "model_version": "phase4_v1",
+  "columns": [
+    "lap_time_ms",
+    "delta_previous_lap_ms",
+    "rolling_mean_3_lap_ms",
+    "rolling_median_3_lap_ms",
+    "rolling_mean_5_lap_ms",
+    "pace_delta_from_stint_baseline_ms",
+    "tyre_age_at_start",
+    "wear_avg_end",
+    "wear_delta_avg",
+    "fuel_at_end_kg",
+    "fuel_consumed_kg",
+    "recent_fuel_mean_kg",
+    "end_position",
+    "track_temperature",
+    "air_temperature",
+    "weather",
+    "lap_number",
+    "lap_in_stint",
+    "compound_c5",
+    "compound_c4",
+    "compound_c3",
+    "compound_c2",
+    "compound_c1",
+    "compound_c0",
+    "compound_inter",
+    "compound_wet"
+  ],
+  "docs": {
+    "lap_time_ms": {
+      "unit": "ms",
+      "origin": "lap.lap_time_ms",
+      "transform": "none",
+      "time": "<=L"
+    },
+    "delta_previous_lap_ms": {
+      "unit": "ms",
+      "origin": "lap_feature.delta_previous_lap_ms",
+      "transform": "none (PHASE 2 causal)",
+      "time": "<=L"
+    },
+    "rolling_mean_3_lap_ms": {
+      "unit": "ms",
+      "origin": "lap_feature.rolling_mean_3_lap_ms",
+      "transform": "mean of up to 3 green times ending at L",
+      "time": "<=L"
+    },
+    "rolling_median_3_lap_ms": {
+      "unit": "ms",
+      "origin": "lap_feature.rolling_median_3_lap_ms",
+      "transform": "median of up to 3 green times ending at L",
+      "time": "<=L"
+    },
+    "rolling_mean_5_lap_ms": {
+      "unit": "ms",
+      "origin": "lap_feature.rolling_mean_5_lap_ms",
+      "transform": "mean of up to 5 green times ending at L",
+      "time": "<=L"
+    },
+    "pace_delta_from_stint_baseline_ms": {
+      "unit": "ms",
+      "origin": "lap_feature.pace_delta_from_stint_baseline_ms",
+      "transform": "L minus mean of prior same-stint timed laps",
+      "time": "<=L"
+    },
+    "tyre_age_at_start": {
+      "unit": "laps",
+      "origin": "lap.tyre_age_at_start",
+      "transform": "none",
+      "time": "L start"
+    },
+    "wear_avg_end": {
+      "unit": "percent",
+      "origin": "lap_feature.tyre_wear_avg_end",
+      "transform": "none",
+      "time": "L"
+    },
+    "wear_delta_avg": {
+      "unit": "percent",
+      "origin": "lap_feature.tyre_wear_delta_avg",
+      "transform": "end-start; pit resets are not training targets",
+      "time": "L"
+    },
+    "fuel_at_end_kg": {
+      "unit": "kg",
+      "origin": "lap_feature.fuel_at_end_kg",
+      "transform": "none",
+      "time": "L"
+    },
+    "fuel_consumed_kg": {
+      "unit": "kg",
+      "origin": "lap_feature.fuel_consumed_kg",
+      "transform": "none",
+      "time": "L"
+    },
+    "recent_fuel_mean_kg": {
+      "unit": "kg",
+      "origin": "DERIVED race_state.recent_fuel_mean_kg",
+      "transform": "mean of last <=3 green consumed values among 1..L",
+      "time": "<=L"
+    },
+    "end_position": {
+      "unit": "place",
+      "origin": "lap_feature.end_position",
+      "transform": "none",
+      "time": "L"
+    },
+    "track_temperature": {
+      "unit": "C",
+      "origin": "lap_feature.track_temperature",
+      "transform": "none",
+      "time": "L"
+    },
+    "air_temperature": {
+      "unit": "C",
+      "origin": "lap_feature.air_temperature",
+      "transform": "none",
+      "time": "L"
+    },
+    "weather": {
+      "unit": "enum",
+      "origin": "lap_feature.weather",
+      "transform": "integer code as stored",
+      "time": "L"
+    },
+    "lap_number": {
+      "unit": "lap",
+      "origin": "lap.lap_number",
+      "transform": "none",
+      "time": "L"
+    },
+    "lap_in_stint": {
+      "unit": "laps",
+      "origin": "lap_feature.lap_in_stint",
+      "transform": "none",
+      "time": "L"
+    }
+  },
+  "targets": {
+    "next_lap_time_ms": {
+      "unit": "ms",
+      "origin": "lap.lap_time_ms of L+1",
+      "valid": "L green AND L+1 green AND L+1.lap_time_ms not NULL"
+    },
+    "next_wear_delta": {
+      "unit": "percent",
+      "origin": "lap_feature.tyre_wear_delta_avg of L+1",
+      "valid": "L and L+1 usable_for_degradation, same stint_id, wear_delta not NULL"
+    },
+    "next_fuel_kg": {
+      "unit": "kg",
+      "origin": "lap_feature.fuel_consumed_kg of L+1",
+      "valid": "L green AND L+1 green AND both fuel_consumed_kg not NULL"
+    }
+  },
+  "forbidden_tokens": [
+    "next_",
+    "future",
+    "target",
+    "l+1",
+    "lead_",
+    "ahead"
+  ],
+  "note": "No track_id one-hot: LORO tests unseen circuits; absolute lap time would not transfer."
+}
