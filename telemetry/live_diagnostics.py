@@ -470,7 +470,7 @@ def one_line(record: dict[str, Any]) -> str:
     rejoin = strat.get("rejoin") if isinstance(strat.get("rejoin"), dict) else {}
     setup_bit = rec.get("control") or setup.get("skip") or "none"
     return (
-        f"lap {record.get('lap')} stint {st.get('lap_in_stint')} compound {comp.get('code')} "
+        f"lap {record.get('lap')} stint {st.get('id')} lap_in_stint {st.get('lap_in_stint')} compound {comp.get('code')} "
         f"age {comp.get('tyre_age')} action {dec.get('action')} call {strat.get('call')} "
         f"reason {strat.get('call_reason')} box_vs_stay_s {strat.get('box_now_vs_stay_s')} "
         f"rejoin {rejoin.get('rejoin_expected')} setup {setup_bit}"
@@ -531,6 +531,20 @@ def replay_recorded(
         chosen = [s for s in race if s.lap_time_ms is not None][: int(max_laps)]
     log = JsonlLog(out or default_log_root())
     conn = connect()
+    session_type = None
+    track_id = None
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT session_type, track_id FROM session WHERE session_uid = %s",
+                (uid,),
+            )
+            meta = cur.fetchone()
+        if meta:
+            session_type = meta[0]
+            track_id = meta[1]
+    except Exception:
+        logger.exception("session rule lookup failed during replay")
     try:
         for current in chosen:
             hist = [s for s in race if s.lap_number <= current.lap_number]
@@ -539,13 +553,19 @@ def replay_recorded(
             except Exception:
                 logger.exception("pit context unavailable for lap %s", current.lap_number)
                 ctx = None
-            _replay_one(log, current, hist, prior, total, pit, window, damage, ctx)
+            _replay_one(
+                log, current, hist, prior, total, pit, window, damage, ctx,
+                session_type=session_type, track_id=track_id,
+            )
     finally:
         conn.close()
     return log.root / f"session_{uid}" / "laps.jsonl"
 
 
-def _replay_one(log, current, hist, prior, total, pit, window, damage, ctx) -> None:
+def _replay_one(
+    log, current, hist, prior, total, pit, window, damage, ctx,
+    session_type=None, track_id=None,
+) -> None:
     from telemetry.decision_engine import Predictions, decide
     from telemetry.ml_models import extract_features
     from telemetry.race_state import build_race_state
@@ -564,6 +584,9 @@ def _replay_one(log, current, hist, prior, total, pit, window, damage, ctx) -> N
         pit_loss=pit,
         pit_context=ctx,
         window_calibration=window,
+        session_type=session_type,
+        track_id=track_id,
+        weather=getattr(current, "weather", None),
     )
     strategy = brief_strategy(sim)
     decision = decide(

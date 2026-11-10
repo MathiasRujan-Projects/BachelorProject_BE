@@ -813,6 +813,33 @@ class FallbackBoxTests(unittest.TestCase):
         self.assertFalse(d["degraded_mode"]["active"])
         self.assertIn("mandatory", d["reason"])
 
+    def test_mandatory_without_a_stay_comparison_still_boxes(self) -> None:
+        cur = _s(20, tyre_age_at_start=8, lap_in_stint=8)
+        strategy = {
+            "available": True,
+            "box_this_lap": True,
+            "box_now_vs_stay_s": None,
+            "mandatory_stop": True,
+            "call_reason": "mandatory",
+        }
+        d = _decide(cur, _pred(), strategy=strategy, total_laps=66)
+        self.assertEqual(d["action"], "BOX")
+        self.assertEqual(d["box_source"], "phase5_strategy_sim")
+        self.assertIn("no legal stay-out plan", d["reason"])
+
+    def test_mandatory_without_a_stay_comparison_does_not_box_on_the_final_lap(self) -> None:
+        cur = _s(65, tyre_age_at_start=20, lap_in_stint=20)
+        strategy = {
+            "available": True,
+            "box_this_lap": True,
+            "box_now_vs_stay_s": None,
+            "mandatory_stop": True,
+            "call_reason": "mandatory",
+        }
+        d = _decide(cur, _pred(), strategy=strategy, total_laps=66)
+        self.assertNotEqual(d["action"], "BOX")
+        self.assertNotIn("BOX", d["applicable"])
+
     def test_mandatory_pit_bypasses_early_stint_guard(self) -> None:
         cur = _s(2, tyre_age_at_start=1, lap_in_stint=2)
         strategy = {

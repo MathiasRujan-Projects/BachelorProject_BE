@@ -14,9 +14,13 @@ from telemetry.race_state import compound_name as rs_compound_name
 
 NA = "N/A"
 PRED_UNAVAILABLE = "Prediction unavailable"
-# Observed bodywork % at/above this -> live BOX for end of THIS lap (not a DE weight).
+# Observed bodywork % at/above this is reported. It is not by itself a pit call.
 LIVE_REPAIR_WING_PCT = 15
 LIVE_REPAIR_BODY_PCT = 20
+# A wing or panel at/above this is treated as undriveable and still calls a stop.
+SEVERE_REPAIR_PCT = 40
+# Same assumed pace cost the strategy simulator uses when the fitted cost is not significant.
+ASSUMED_DAMAGE_MS_PER_PCT = 20.0
 
 
 def _is_missing(v: Any) -> bool:
@@ -385,6 +389,66 @@ def observed_repair_reasons(car_damage: Optional[dict[str, Any]]) -> list[str]:
     return reasons
 
 
+def repair_box_reasons(
+    car_damage: Optional[dict[str, Any]],
+    *,
+    total_laps: Optional[int],
+    live_lap: Optional[int],
+    pit_loss_s: Optional[float],
+    ms_per_pct: float = ASSUMED_DAMAGE_MS_PER_PCT,
+) -> list[str]:
+    """Repair lines that justify saying box on this lap.
+
+    Severe damage still boxes. Moderate damage boxes only when the assumed
+    time loss over the laps still to run exceeds the pit-loss estimate. The
+    last lap never gets a repair box. Missing race length or pit loss does
+    not become a box.
+    """
+    reasons = observed_repair_reasons(car_damage)
+    if not reasons:
+        return []
+    if total_laps is not None:
+        try:
+            total_laps = int(total_laps)
+        except (TypeError, ValueError):
+            total_laps = None
+    if total_laps is not None and total_laps <= 0:
+        total_laps = None
+    if live_lap is not None and total_laps is not None and int(live_lap) >= total_laps:
+        return []
+    cd = car_damage if isinstance(car_damage, dict) else {}
+
+    def _pct(key: str) -> Optional[int]:
+        v = cd.get(key)
+        if _is_missing(v):
+            return None
+        try:
+            return int(v)
+        except (TypeError, ValueError):
+            return None
+
+    parts = [
+        _pct(key)
+        for key in (
+            "front_wing_damage",
+            "rear_wing_damage",
+            "floor_damage",
+            "diffuser_damage",
+            "sidepod_damage",
+        )
+    ]
+    worst = max((p for p in parts if p is not None), default=0)
+    if worst >= SEVERE_REPAIR_PCT:
+        return reasons
+    if pit_loss_s is None or total_laps is None or live_lap is None:
+        return []
+    laps_left = max(0, total_laps - int(live_lap))
+    saved_s = worst * float(ms_per_pct) / 1000.0 * laps_left
+    if saved_s > float(pit_loss_s):
+        return reasons
+    return []
+
+
 def _player_row(telemetry: dict[str, Any], key: str) -> dict[str, Any]:
     try:
         idx = int(telemetry.get("player_car_index") or 0)
@@ -493,7 +557,22 @@ def format_inlap_race_engineer_message(
                 pass
     wear_avg = sum(wear_nums) / len(wear_nums) if wear_nums else None
 
-    repairs = observed_repair_reasons(cd)
+    session_laps = session.get("total_laps")
+    try:
+        total_laps = int(session_laps) if session_laps not in (None, "") else None
+    except (TypeError, ValueError):
+        total_laps = None
+    raw_pit = telemetry.get("pit_loss_s")
+    try:
+        pit_loss_s = float(raw_pit) if raw_pit is not None else None
+    except (TypeError, ValueError):
+        pit_loss_s = None
+    repairs = repair_box_reasons(
+        cd,
+        total_laps=total_laps,
+        live_lap=live_lap,
+        pit_loss_s=pit_loss_s,
+    )
     de_action = last_decision.get("action")
     if repairs:
         rec = "BOX"

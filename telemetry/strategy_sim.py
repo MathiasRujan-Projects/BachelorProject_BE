@@ -123,6 +123,28 @@ DAMAGE_PACE_MS_PER_PCT = 20.0
 CLIFF_PENALTY_MS_PER_LAP = 2000.0
 MIN_STINT_LAPS = 3
 MAX_STOPS = 2
+
+# How the dry two-compound obligation is resolved for this session.
+# ``legacy_unspecified`` keeps the historical planner rule when the caller
+# does not describe the session. A live race always passes session type.
+COMPOUND_CHANGE_REQUIRED = "compound_change_required"
+COMPOUND_CHANGE_NOT_REQUIRED = "compound_change_not_required"
+COMPOUND_RULE_UNKNOWN = "compound_rule_unknown"
+RACE_SESSION_TYPES = (15, 16, 17)
+STANDARD_SHORT_RACE_LAPS = 5
+# Rain, heavy rain, storm. Clear / cloud / overcast stay dry.
+WET_WEATHER = (3, 4, 5)
+INTER_COMPOUND = 7
+WET_COMPOUND = 8
+# 2025 championship full-race lap counts. Used only to recognise the game's
+# 25%, 35%, 50% and 100% presets. The plan itself always uses session total_laps.
+# F1 26 has no decoded PacketSessionData field for the compound rule.
+FULL_RACE_LAPS = {
+    0: 58, 2: 56, 3: 57, 4: 66, 5: 78, 6: 70, 7: 52, 9: 70, 10: 44, 11: 53,
+    12: 62, 13: 53, 14: 58, 15: 56, 16: 71, 17: 71, 19: 71, 20: 51, 26: 72,
+    27: 63, 29: 50, 30: 57, 31: 50, 32: 57,
+}
+STANDARD_DISTANCE_FRACTIONS = (0.25, 0.35, 0.50, 1.0)
 PRIOR_WEAR_REF_AGE = 5.0
 N_ALTERNATIVES = 5
 
@@ -294,11 +316,99 @@ def new_stint_cost(model: StintModel, n: int, wear_start: float = 0.0) -> tuple[
     return laps, wear_start + n * model.wear_rate_pct, _cliff_laps(wear_start, model.wear_rate_pct, n)
 
 
-def _rule_ok(used: set[int], plan_codes: Sequence[int]) -> bool:
+def _rule_ok(
+    used: set[int],
+    plan_codes: Sequence[int],
+    *,
+    compound_rule: str = COMPOUND_CHANGE_REQUIRED,
+) -> bool:
+    """Two different dry compounds, only when this session actually requires it.
+
+    A wet compound in the plan still satisfies the rule. ``not_required`` and
+    ``unknown`` do not invent a mandatory stop.
+    """
+    if compound_rule != COMPOUND_CHANGE_REQUIRED:
+        return True
     all_codes = used | set(plan_codes)
     if any(c not in DRY_CODES for c in all_codes):
         return True
     return len(all_codes) >= 2
+
+
+def _positive_int(value: Any) -> Optional[int]:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return None
+    return n if n > 0 else None
+
+
+def _standard_distance_band(track_id: Optional[int], total_laps: int) -> Optional[str]:
+    full = FULL_RACE_LAPS.get(int(track_id)) if track_id is not None else None
+    if not full:
+        return None
+    labels = {0.25: "25%", 0.35: "35%", 0.50: "50%", 1.0: "100%"}
+    for frac in STANDARD_DISTANCE_FRACTIONS:
+        target = full * frac
+        accepted = {int(target), round(target)}
+        if frac == 1.0:
+            accepted = {full}
+        if int(total_laps) in accepted:
+            return labels[frac]
+    return None
+
+
+def resolve_compound_rule(
+    *,
+    total_laps: Optional[int],
+    session_type: Optional[int] = None,
+    track_id: Optional[int] = None,
+    weather: Optional[int] = None,
+    current_compound: Optional[int] = None,
+    override: Optional[str] = None,
+) -> dict[str, Any]:
+    """Decide whether a dry two-compound stop is obligatory.
+
+    Five-lap standard races are not obligatory. 25%, 35%, 50% and 100% presets
+    of a known circuit are. Anything else on a race session is unknown and is
+    not treated as mandatory. Callers that omit the session keep the old rule.
+    """
+    known = {COMPOUND_CHANGE_REQUIRED, COMPOUND_CHANGE_NOT_REQUIRED, COMPOUND_RULE_UNKNOWN}
+    if override in known:
+        status = str(override)
+        source = "override"
+    else:
+        laps = _positive_int(total_laps)
+        kind = _positive_int(session_type)
+        if kind is None or laps is None:
+            status, source = COMPOUND_CHANGE_REQUIRED, "legacy_unspecified"
+        elif kind not in RACE_SESSION_TYPES:
+            status, source = COMPOUND_CHANGE_NOT_REQUIRED, "not_a_race_session"
+        elif weather in WET_WEATHER or current_compound in (INTER_COMPOUND, WET_COMPOUND):
+            status, source = COMPOUND_CHANGE_NOT_REQUIRED, "wet_or_intermediate"
+        elif laps == STANDARD_SHORT_RACE_LAPS:
+            status, source = COMPOUND_CHANGE_NOT_REQUIRED, "standard_five_lap_race"
+        else:
+            band = _standard_distance_band(track_id, laps)
+            if band:
+                status, source = COMPOUND_CHANGE_REQUIRED, f"standard_{band}"
+            else:
+                status, source = COMPOUND_RULE_UNKNOWN, "unrecognised_distance"
+    # The three-lap floor is a planning heuristic, not a sporting regulation.
+    # It stays on races long enough to fit it. A five-lap override must still
+    # be able to place a stop, and a short or unknown race must still be able
+    # to stay out.
+    laps_n = _positive_int(total_laps)
+    if status == COMPOUND_CHANGE_REQUIRED and (laps_n is None or laps_n >= MIN_STINT_LAPS * 2):
+        floor = MIN_STINT_LAPS
+    else:
+        floor = 1
+    return {
+        "status": status,
+        "source": source,
+        "min_stint_laps": floor,
+        "min_stint_role": "planner_heuristic",
+    }
 
 
 def enumerate_plans(
@@ -316,6 +426,8 @@ def enumerate_plans(
     set_wear: Optional[dict[int, list[float]]] = None,
     set_life: Optional[dict[int, list[Optional[int]]]] = None,
     pit_loss_for_lap: Optional[Callable[[int], float]] = None,
+    compound_rule: str = COMPOUND_CHANGE_REQUIRED,
+    min_stint_laps: int = MIN_STINT_LAPS,
 ) -> list[Plan]:
     """``set_wear`` (from the game's tyre sets): wear % of every spare set per compound,
     freshest first. A compound is then used at most once per spare set, the k-th
@@ -347,7 +459,7 @@ def enumerate_plans(
         beyond_life = False
         for k, (_p, code) in enumerate(stops):
             n = bounds[k + 2] - bounds[k + 1]
-            if n < MIN_STINT_LAPS:
+            if n < int(min_stint_laps):
                 return None
             nth = uses.get(code, 0)
             uses[code] = nth + 1
@@ -402,12 +514,12 @@ def enumerate_plans(
         return all(codes.count(c) <= len(set_wear.get(c) or []) for c in set(codes))
 
     plans: list[Plan] = []
-    if _rule_ok(used, []):
+    if _rule_ok(used, [], compound_rule=compound_rule):
         plans.extend(build([]))
-    last_stop = T - MIN_STINT_LAPS
+    last_stop = T - int(min_stint_laps)
     stop_laps = range(L + 1, last_stop + 1)
     if max_stops >= 1:
-        singles = [c1 for c1 in compounds if _rule_ok(used, [c1]) and sets_ok([c1])]
+        singles = [c1 for c1 in compounds if _rule_ok(used, [c1], compound_rule=compound_rule) and sets_ok([c1])]
         for p1 in stop_laps:
             for c1 in singles:
                 plans.extend(build([(p1, c1)]))
@@ -415,7 +527,7 @@ def enumerate_plans(
         pairs = [
             (c1, c2)
             for c1, c2 in itertools.product(compounds, repeat=2)
-            if _rule_ok(used, [c1, c2]) and sets_ok([c1, c2])
+            if _rule_ok(used, [c1, c2], compound_rule=compound_rule) and sets_ok([c1, c2])
         ]
         for p1, p2 in itertools.combinations(stop_laps, 2):
             if p2 - p1 < MIN_STINT_LAPS:
@@ -533,6 +645,10 @@ def simulate(
     previous_call: Optional[str] = None,
     cars: Optional[Sequence[Any]] = None,
     player_index: Optional[int] = None,
+    session_type: Optional[int] = None,
+    track_id: Optional[int] = None,
+    weather: Optional[int] = None,
+    compound_rule: Optional[str] = None,
 ) -> dict[str, Any]:
     """Best plan at the end of lap L. Future rows in ``history`` are ignored.
 
@@ -587,6 +703,20 @@ def simulate(
             state, prior, cands, observed_current_stint(seen, current), next_stint, fresh_pace,
             current_code=current.compound_at_start,
         )
+    rule = resolve_compound_rule(
+        total_laps=total_laps,
+        session_type=session_type,
+        track_id=track_id,
+        weather=weather,
+        current_compound=code,
+        override=compound_rule,
+    )
+    out.update(
+        compound_rule=rule["status"],
+        compound_rule_source=rule["source"],
+        min_stint_laps=rule["min_stint_laps"],
+        min_stint_role=rule["min_stint_role"],
+    )
     plans = enumerate_plans(
         state,
         prior,
@@ -601,6 +731,8 @@ def simulate(
         set_life=tyres["set_life"],
         stint_models=stint_models,
         pit_loss_for_lap=pit_loss_for_lap,
+        compound_rule=rule["status"],
+        min_stint_laps=int(rule["min_stint_laps"]),
     )
     inputs = {
         "compounds": tyres["source"],
@@ -632,7 +764,11 @@ def simulate(
     )
     lis = current.lap_in_stint
     too_early = lis is not None and int(lis) < EARLY_STINT_LAPS
-    if window.get("call") == "BOX" and too_early and window.get("reason") != "mandatory":
+    # A five-lap race never reaches the early-stint age before the last legal
+    # pit entry, so the guard would ban every optional repair. Longer races
+    # keep it, including a mandatory compound stop which is already exempt.
+    short_race = int(total_laps) <= STANDARD_SHORT_RACE_LAPS
+    if window.get("call") == "BOX" and too_early and window.get("reason") != "mandatory" and not short_race:
         window = {**window, "call": "STAY_OUT", "reason": "early_stint"}
     inputs["box_threshold"] = LEARNED if window["calibrated"] else ASSUMPTION
     rejoin = None
@@ -753,6 +889,10 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
         "alternative": plan_text(alt),
         "alternative_loss_s": None if margin is None else round(margin / 1000.0, 1),
         "box_now_vs_stay_s": None if box_vs is None else round(box_vs / 1000.0, 1),
+        "compound_rule": sim.get("compound_rule"),
+        "compound_rule_source": sim.get("compound_rule_source"),
+        "min_stint_laps": sim.get("min_stint_laps"),
+        "min_stint_role": sim.get("min_stint_role"),
         "if_box_now": plan_text(sim.get("best_if_box_now")),
         "front_wing_pct": (sim.get("damage") or {}).get("front_wing_pct"),
         "pit_loss": sim.get("pit_loss"),

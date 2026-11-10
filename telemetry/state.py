@@ -223,6 +223,28 @@ class TelemetryState:
                 self._setup_flags.clear()
                 self._setup_session = incoming_uid
 
+            if uid_changed or flashback:
+                # A new session or a flashback must not keep the previous grid.
+                # The next lap-data packet fills it again, with its own clock.
+                for key in (
+                    "cars_progress",
+                    "cars_compounds",
+                    "cars_telemetry",
+                    "cars_damage",
+                    "cars_telemetry_2",
+                    "participants",
+                ):
+                    if key not in data:
+                        self._latest[key] = []
+                for key, packet_key in (
+                    ("cars_progress_session_time", "cars_progress"),
+                    ("cars_compounds_session_time", "cars_compounds"),
+                    ("cars_telemetry_session_time", "cars_telemetry"),
+                    ("cars_damage_session_time", "cars_damage"),
+                    ("participants_session_time", "participants"),
+                ):
+                    if packet_key not in data:
+                        self._latest.pop(key, None)
             self._latest.update(data)
             self._record_setup_frame(data)
             position = data.get("position")

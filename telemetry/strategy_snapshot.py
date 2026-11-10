@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
 from telemetry.opponent_field import snapshot_from_telemetry
+from telemetry.parser import session_uid_to_pg
 
 SCHEMA_VERSION = "strategy_snapshot_v1"
 
@@ -70,6 +71,11 @@ def build_snapshot(
     """Snapshot of what is knowable at ``completed_lap``. Ignores future keys."""
     field = snapshot_from_telemetry(observation)
     player = dict(observation.get("player") or {})
+    raw_uid = observation.get("session_uid")
+    try:
+        stored_uid = session_uid_to_pg(int(raw_uid)) if raw_uid not in (None, "") else None
+    except (TypeError, ValueError):
+        stored_uid = None
     session = observation.get("session") if isinstance(observation.get("session"), Mapping) else {}
     provenance = str(observation.get("provenance") or field.get("provenance") or "live")
     opponents: List[Dict[str, Any]] = []
@@ -110,7 +116,7 @@ def build_snapshot(
     doc = {
         "schema_version": SCHEMA_VERSION,
         "provenance": provenance,
-        "session_uid": observation.get("session_uid"),
+        "session_uid": stored_uid,
         "completed_lap": int(completed_lap),
         "session_time": observation.get("session_time"),
         "track_id": session.get("track_id") if session else None,

@@ -76,11 +76,12 @@ from telemetry.fresh_pace import load_excluding as load_fresh_pace_excluding
 from telemetry.next_stint import load_excluding as load_next_stint_excluding
 from telemetry.pit_window import load_for_model as load_pit_window
 from telemetry.setup_advisor import SetupAdvisor
+from telemetry.snapshot_recorder import SnapshotRecorder, capture_decision_snapshot
 from telemetry.race_engineer_message import (
     PRED_UNAVAILABLE,
     format_inlap_race_engineer_message,
     format_race_engineer_message,
-    observed_repair_reasons,
+    repair_box_reasons,
 )
 from telemetry.race_state import (
     LapSnapshot,
@@ -311,6 +312,30 @@ class DbLapSource:
         self.vehicle_idx = int(vehicle_idx)
         self._gaps: dict[tuple[int, int, int], GapContext] = {}
         self._total_laps: Optional[int] = None
+        self._rule_inputs: Optional[dict[str, Optional[int]]] = None
+
+    def session_rule_inputs(self) -> dict[str, Optional[int]]:
+        """Session type and track. Weather comes from the live session packet."""
+        if self._rule_inputs is None:
+            from telemetry.lap_builder import connect
+
+            kind: Optional[int] = None
+            track: Optional[int] = None
+            conn = connect()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT session_type, track_id FROM session WHERE session_uid = %s",
+                        (self.session_uid,),
+                    )
+                    row = cur.fetchone()
+                if row:
+                    kind = int(row[0]) if row[0] is not None else None
+                    track = int(row[1]) if row[1] is not None else None
+            finally:
+                conn.close()
+            self._rule_inputs = {"session_type": kind, "track_id": track}
+        return self._rule_inputs
 
     def total_laps(self) -> Optional[int]:
         if self._total_laps is None:
@@ -746,6 +771,7 @@ class InLapPulser:
     fetch: Callable[[], Optional[dict[str, Any]]] = fetch_live_telemetry
     clock: Callable[[], float] = time.monotonic
     last_decision: Optional[dict[str, Any]] = None
+    pit_loss_s: Optional[float] = None
     _last_emit_at: Optional[float] = None
 
     def maybe_emit(self, *, emit: bool = True) -> Optional[ProcessResult]:
@@ -766,15 +792,30 @@ class InLapPulser:
             return None
         self._last_emit_at = now
         cd = telemetry.get("car_damage") if isinstance(telemetry.get("car_damage"), dict) else {}
-        repairs = observed_repair_reasons(cd)
+        session = telemetry.get("session") if isinstance(telemetry.get("session"), dict) else {}
+        raw_total = session.get("total_laps")
+        try:
+            total_laps = int(raw_total) if raw_total not in (None, "") else None
+        except (TypeError, ValueError):
+            total_laps = None
+        repairs = repair_box_reasons(
+            cd,
+            total_laps=total_laps,
+            live_lap=live_lap,
+            pit_loss_s=self.pit_loss_s,
+        )
         if repairs:
             action = "BOX"
         else:
             raw = (self.last_decision or {}).get("action")
             action = str(raw) if raw else None
+        shown = telemetry
+        if self.pit_loss_s is not None and telemetry.get("pit_loss_s") is None:
+            shown = dict(telemetry)
+            shown["pit_loss_s"] = self.pit_loss_s
         message = format_inlap_race_engineer_message(
             live_lap=live_lap,
-            telemetry=telemetry,
+            telemetry=shown,
             last_decision=self.last_decision,
         )
         result = ProcessResult(
@@ -820,6 +861,8 @@ class LiveOrchestrator:
     diag_log: Optional[JsonlLog] = None
     # Set when a tick found a flashback; the caller drops what it kept from the undone laps.
     rewound_to: Optional[int] = None
+    # Off unless the live process enables it. Does not change the decision or the radio.
+    snapshot_recorder: SnapshotRecorder = field(default_factory=SnapshotRecorder)
 
     def update_field(self, telemetry: Optional[dict[str, Any]]) -> None:
         """Keep the gaps, last laps and tyres of every car from one live poll. Never raises."""
@@ -948,6 +991,22 @@ class LiveOrchestrator:
         if "evaluation" in decision:
             raise AssertionError("live path must not attach post-hoc evaluation")
         self._write_diag(current, decision, strategy, predictions, fc, setup_rec)
+        try:
+            status = capture_decision_snapshot(
+                self.snapshot_recorder,
+                telemetry=self.last_telemetry,
+                session_uid=getattr(self.source, "session_uid", None),
+                completed_lap=lap_number,
+                player_lap_time_ms=current.lap_time_ms,
+                forecast_brief=fc,
+                pit_loss=self.pit_loss if isinstance(self.pit_loss, dict) else None,
+                decision_action=decision.get("action") if isinstance(decision, dict) else None,
+                total_laps=total,
+            )
+            if self.snapshot_recorder.enabled:
+                logger.info("decision snapshot lap %s: %s", lap_number, status)
+        except Exception:
+            logger.exception("decision snapshot failed for lap %s", lap_number)
         message = format_race_engineer_message(
             processed_lap=lap_number,
             state=state,
@@ -989,6 +1048,9 @@ class LiveOrchestrator:
                 except Exception:
                     logger.exception("pit context unavailable for lap %s; simulator uses its assumptions",
                                      current.lap_number)
+            live_session = (self.last_telemetry or {}).get("session")
+            live_session = live_session if isinstance(live_session, dict) else {}
+            stored = self.source.session_rule_inputs() if hasattr(self.source, "session_rule_inputs") else {}
             sim = simulate(
                 current,
                 snaps,
@@ -1006,6 +1068,9 @@ class LiveOrchestrator:
                 previous_call=self.last_window_call,
                 cars=self.field_cars,
                 player_index=self.field_player,
+                session_type=live_session.get("session_type") or stored.get("session_type"),
+                track_id=live_session.get("track_id") if live_session.get("track_id") not in (None, -1) else stored.get("track_id"),
+                weather=live_session.get("weather", getattr(current, "weather", None)),
             )
             brief = brief_strategy(sim)
             self.last_strategy_state = sim.get("state") if isinstance(sim, dict) else None
@@ -1319,6 +1384,9 @@ def run_loop(
             orch = LiveOrchestrator(
                 source=src, progress=progress, bundle=bundle, strategy_prior=prior, damage_cost=cost
             )
+            from telemetry.lap_builder import connect as pg_connect
+
+            orch.snapshot_recorder = SnapshotRecorder(connect=pg_connect, enabled=True)
             if from_lap is not None and orch.last_processed_lap is None:
                 orch.progress.set(uid, vid, from_lap)
                 logger.info("from-lap: last_processed_lap=%s", from_lap)
@@ -1399,6 +1467,12 @@ def run_loop(
         orch.next_stint = ns
         orch.fresh_pace = fp
         # Safety car / VSC / red flag: every poll, ahead of the lap work so it is heard in seconds.
+        pit_now = orch.pit_loss if isinstance(orch.pit_loss, dict) else None
+        if pit_now and pit_now.get("pit_loss_ms") is not None:
+            pulser.pit_loss_s = float(pit_now["pit_loss_ms"]) / 1000.0
+        if replaced:
+            pulser.last_decision = None
+            pulser._last_emit_at = None
         orch.update_field(live)
         react_to_track_events(watcher, live, decider=orch.track_decision, red_decider=orch.red_flag_decision)
         completed = orch.tick()
