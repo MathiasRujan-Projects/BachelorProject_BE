@@ -1,0 +1,611 @@
+{
+  "summary": {
+    "evaluated": 58,
+    "excluded_counterfactuals": 0,
+    "box_shadow": 16,
+    "stay_out_shadow": 0,
+    "near_tie": 42,
+    "insufficient_evidence": 0,
+    "decision_coverage": 0.27586206896551724,
+    "confusion_among_non_tie_truth_only": {
+      "box_shadow_and_box_faster": 16,
+      "box_shadow_and_stay_faster": 0,
+      "stay_out_shadow_and_stay_faster": 0,
+      "stay_out_shadow_and_box_faster": 0
+    },
+    "false_positive_rate_among_box_calls": 0.0,
+    "false_negative_rate_among_stay_calls": null,
+    "false_negative_rate_note": "Undefined when there are no stay_out_shadow calls. Near-ties are not false negatives.",
+    "near_tie_where_box_was_faster": 0,
+    "near_tie_where_stay_was_faster": 0,
+    "mean_time_delta_box_minus_stay_ms": -329.9310344827586,
+    "median_time_delta_box_minus_stay_ms": -313,
+    "mean_call_regret_ms": 0.0,
+    "opponent_undercut_feasible_in_horizon": 0,
+    "mean_rejoin_position_error": 0.43103448275862066,
+    "rejoin_error_definition": "predicted rank after the pit lap minus the lap-synchronous rank. Not pit-exit position.",
+    "note": "Calls are early-pit versus a stop two laps later. Agreement with the faster branch is not overall strategy accuracy and is not an undercut result. This is the simulator, not an F1 26 race."
+  },
+  "rows": [
+    {
+      "completed_lap": 2,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 412557,
+      "stay_elapsed_ms": 412394,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 3,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 510400,
+      "stay_elapsed_ms": 510274,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 4,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 608312,
+      "stay_elapsed_ms": 608223,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 5,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 705565,
+      "stay_elapsed_ms": 705514,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 6,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 802438,
+      "stay_elapsed_ms": 802425,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 7,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 899673,
+      "stay_elapsed_ms": 899697,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 8,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 996853,
+      "stay_elapsed_ms": 996914,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 9,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 1094738,
+      "stay_elapsed_ms": 1094837,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 10,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 1192425,
+      "stay_elapsed_ms": 1192562,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 11,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 1289995,
+      "stay_elapsed_ms": 1290169,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 12,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 1387441,
+      "stay_elapsed_ms": 1387652,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 13,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 1485125,
+      "stay_elapsed_ms": 1485374,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 14,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 1582571,
+      "stay_elapsed_ms": 1582857,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 15,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 1679697,
+      "stay_elapsed_ms": 1680021,
+      "rejoin_error": 4,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 16,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 1777009,
+      "stay_elapsed_ms": 1777371,
+      "rejoin_error": 4,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 17,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 1874288,
+      "stay_elapsed_ms": 1874687,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 18,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 1972126,
+      "stay_elapsed_ms": 1972562,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 19,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 2089979,
+      "stay_elapsed_ms": 2089741,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 20,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 2187492,
+      "stay_elapsed_ms": 2187291,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 21,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 2284674,
+      "stay_elapsed_ms": 2284510,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 22,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 2381560,
+      "stay_elapsed_ms": 2381434,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 23,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 2478066,
+      "stay_elapsed_ms": 2477978,
+      "rejoin_error": 1,
+      "opponent_pitted_inside_horizon": true,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 24,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 2574963,
+      "stay_elapsed_ms": 2574912,
+      "rejoin_error": 1,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 25,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 2671660,
+      "stay_elapsed_ms": 2671646,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 26,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 2768470,
+      "stay_elapsed_ms": 2768494,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 27,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 2865253,
+      "stay_elapsed_ms": 2865314,
+      "rejoin_error": 1,
+      "opponent_pitted_inside_horizon": true,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 28,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 2962092,
+      "stay_elapsed_ms": 2962191,
+      "rejoin_error": 1,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 29,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 3059105,
+      "stay_elapsed_ms": 3059241,
+      "rejoin_error": 1,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 30,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 3155916,
+      "stay_elapsed_ms": 3156090,
+      "rejoin_error": 1,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 31,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 3252920,
+      "stay_elapsed_ms": 3253132,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 32,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 3349560,
+      "stay_elapsed_ms": 3349809,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 33,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 3446490,
+      "stay_elapsed_ms": 3446777,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 34,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 3543944,
+      "stay_elapsed_ms": 3544268,
+      "rejoin_error": 1,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 35,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 3640999,
+      "stay_elapsed_ms": 3641361,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 36,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 3737452,
+      "stay_elapsed_ms": 3737851,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 37,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 3834284,
+      "stay_elapsed_ms": 3834720,
+      "rejoin_error": 2,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 38,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 3931205,
+      "stay_elapsed_ms": 3931679,
+      "rejoin_error": 1,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 39,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 4048299,
+      "stay_elapsed_ms": 4048612,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 40,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 4144574,
+      "stay_elapsed_ms": 4144925,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 41,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 4240396,
+      "stay_elapsed_ms": 4240784,
+      "rejoin_error": 2,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 42,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 4336530,
+      "stay_elapsed_ms": 4336956,
+      "rejoin_error": 1,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 43,
+      "recommendation": "near_tie",
+      "truth": "tie",
+      "box_elapsed_ms": 4432595,
+      "stay_elapsed_ms": 4433059,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 44,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 4529120,
+      "stay_elapsed_ms": 4529621,
+      "rejoin_error": 1,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 45,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 4625317,
+      "stay_elapsed_ms": 4625856,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 46,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 4721676,
+      "stay_elapsed_ms": 4722252,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 47,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 4818012,
+      "stay_elapsed_ms": 4818626,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 48,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 4914289,
+      "stay_elapsed_ms": 4914940,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 49,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 5010463,
+      "stay_elapsed_ms": 5011152,
+      "rejoin_error": 1,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 50,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 5106458,
+      "stay_elapsed_ms": 5107184,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 51,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 5202129,
+      "stay_elapsed_ms": 5202893,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 52,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 5298571,
+      "stay_elapsed_ms": 5299372,
+      "rejoin_error": 1,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 53,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 5395027,
+      "stay_elapsed_ms": 5395866,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 54,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 5490985,
+      "stay_elapsed_ms": 5491861,
+      "rejoin_error": 1,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 55,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 5587193,
+      "stay_elapsed_ms": 5588107,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 56,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 5682991,
+      "stay_elapsed_ms": 5683942,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 57,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 5778778,
+      "stay_elapsed_ms": 5779767,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 58,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 5874684,
+      "stay_elapsed_ms": 5875710,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    },
+    {
+      "completed_lap": 59,
+      "recommendation": "box_shadow",
+      "truth": "box",
+      "box_elapsed_ms": 5970567,
+      "stay_elapsed_ms": 5971630,
+      "rejoin_error": 0,
+      "opponent_pitted_inside_horizon": false,
+      "opponents_share_pit_plan": true
+    }
+  ]
+}
