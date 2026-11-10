@@ -1,0 +1,1079 @@
+{
+  "variants": {
+    "A": {
+      "key": "base",
+      "engineer_model": "phase5_v2",
+      "label": "phase5_v2"
+    },
+    "B": {
+      "key": "base_fpr",
+      "engineer_model": "phase5_v2+fp1",
+      "label": "phase5_v2 + fp1 OLS reference"
+    },
+    "C": {
+      "key": "base_ns1",
+      "engineer_model": "ns1",
+      "label": "ns1 slope"
+    },
+    "D": {
+      "key": "base_ns1_fpr",
+      "engineer_model": "ns1+fp1",
+      "label": "ns1 + fp1 OLS reference"
+    }
+  },
+  "dataset": {
+    "replay_races": 10,
+    "replay_stints": 16,
+    "replay_decision_laps": 299,
+    "replay_tracks": [
+      "Hungaroring",
+      "Jeddah",
+      "Miami",
+      "Monaco",
+      "Montreal",
+      "Monza",
+      "Sakhir (Bahrain)",
+      "Shanghai",
+      "Suzuka",
+      "Zandvoort"
+    ],
+    "replay_session_uids": [
+      "-4697599036954504297",
+      "2370231410238204587",
+      "6954570820955283546",
+      "-1614456595997852986",
+      "7953282041055238750",
+      "6150552979700733157",
+      "-4673527392356552328",
+      "104959715054854725",
+      "-6556677989076561486",
+      "6911927446674222524"
+    ],
+    "compound_codes_in_replay_stops": {
+      "17": 17,
+      "18": 6,
+      "19": 3,
+      "16": 6
+    },
+    "next_stint_transitions": 24,
+    "next_stint_sessions": 13,
+    "next_stint_tracks": [
+      "Austria",
+      "Catalunya",
+      "Hungaroring",
+      "Jeddah",
+      "Miami",
+      "Monaco",
+      "Montreal",
+      "Monza",
+      "Sakhir (Bahrain)",
+      "Shanghai",
+      "Silverstone",
+      "Suzuka",
+      "Zandvoort"
+    ],
+    "note": "Replay stints are measured dry stops with pit_loss status ok and a fitted next stint (early_stop / pit_window_study). That is a subset of next_stint dataset transitions."
+  },
+  "judge": {
+    "name": "judge",
+    "equals": "early_stop_study oracle_all (observed tyre OLS, other compounds via phase5_v2 step)",
+    "limitations": "The OLS judge prices alternative first-stop laps with the tyre behaviour the race then showed. It is not a counterfactual race: traffic, opponents, safety-car timing, driver response on a different stint, and unobserved spare-set performance are not reproduced. Judge-priced regret is a simulation metric, not measured real-world race-time improvement. The driver's actual in-lap is never used as the correct strategy label."
+  },
+  "uncalibrated": {
+    "A": {
+      "n_stints": 16,
+      "n_decision_laps": 299,
+      "box_calls": 90,
+      "stay_out_calls": 209,
+      "never_called_before_actual": 3,
+      "first_call_minus_actual_median": -8.0,
+      "first_call_early_by_3plus": 9,
+      "regret_median_s": 2.28,
+      "regret_mean_s": 7.08,
+      "regret_p90_s": 16.96,
+      "regret_total_s": 113.32,
+      "unnecessary_box_calls": 47,
+      "unnecessary_box_cost_s": 233.23,
+      "missed_necessary_laps": 36,
+      "missed_necessary_cost_s": 20.34,
+      "flicker_flips_total": 23,
+      "stints_with_oscillation": 4,
+      "invalid_plans": 0,
+      "median_window_width_laps": 1.0,
+      "predicted_remaining_best_ms_median": 3089196.0,
+      "engineer_model": "phase5_v2",
+      "policy": "uncalibrated_cheapest_now",
+      "n_races_in_matched_set": null,
+      "paired_vs_A": null
+    },
+    "B": {
+      "n_stints": 16,
+      "n_decision_laps": 299,
+      "box_calls": 96,
+      "stay_out_calls": 203,
+      "never_called_before_actual": 4,
+      "first_call_minus_actual_median": -9.0,
+      "first_call_early_by_3plus": 10,
+      "regret_median_s": 2.55,
+      "regret_mean_s": 8.6,
+      "regret_p90_s": 28.59,
+      "regret_total_s": 137.63,
+      "unnecessary_box_calls": 46,
+      "unnecessary_box_cost_s": 206.51,
+      "missed_necessary_laps": 29,
+      "missed_necessary_cost_s": 14.22,
+      "flicker_flips_total": 34,
+      "stints_with_oscillation": 8,
+      "invalid_plans": 0,
+      "median_window_width_laps": 1.0,
+      "predicted_remaining_best_ms_median": 3090232.0,
+      "engineer_model": "phase5_v2+fp1",
+      "policy": "uncalibrated_cheapest_now",
+      "n_races_in_matched_set": null,
+      "paired_vs_A": {
+        "n_stints": 16,
+        "n_races": 10,
+        "total_diff_s": 24.31,
+        "total_diff_90pct_race_bootstrap_s": [
+          -11.98,
+          64.82
+        ],
+        "total_diff_leave_one_race_out_range_s": [
+          5.02,
+          33.58
+        ],
+        "races_better": 4,
+        "races_worse": 4,
+        "stints_better": 4,
+        "stints_worse": 5,
+        "largest_regressions": [
+          {
+            "track": "Sakhir (Bahrain)",
+            "in_lap": 18,
+            "diff_s": 18.56
+          },
+          {
+            "track": "Jeddah",
+            "in_lap": 34,
+            "diff_s": 8.84
+          },
+          {
+            "track": "Hungaroring",
+            "in_lap": 44,
+            "diff_s": 7.39
+          }
+        ],
+        "mean_diff_s": 1.52,
+        "median_diff_s": 0.0,
+        "sd_diff_s": 5.96,
+        "direction": "a_better",
+        "note": "Differences are per stint; bootstrap resamples races because laps in a race are not independent."
+      }
+    },
+    "C": {
+      "n_stints": 16,
+      "n_decision_laps": 299,
+      "box_calls": 73,
+      "stay_out_calls": 226,
+      "never_called_before_actual": 6,
+      "first_call_minus_actual_median": -7.0,
+      "first_call_early_by_3plus": 8,
+      "regret_median_s": 4.66,
+      "regret_mean_s": 6.63,
+      "regret_p90_s": 10.57,
+      "regret_total_s": 106.03,
+      "unnecessary_box_calls": 32,
+      "unnecessary_box_cost_s": 193.11,
+      "missed_necessary_laps": 38,
+      "missed_necessary_cost_s": 20.63,
+      "flicker_flips_total": 22,
+      "stints_with_oscillation": 4,
+      "invalid_plans": 0,
+      "median_window_width_laps": 1.0,
+      "predicted_remaining_best_ms_median": 3086068.0,
+      "engineer_model": "ns1",
+      "policy": "uncalibrated_cheapest_now",
+      "n_races_in_matched_set": null,
+      "paired_vs_A": {
+        "n_stints": 16,
+        "n_races": 10,
+        "total_diff_s": -7.29,
+        "total_diff_90pct_race_bootstrap_s": [
+          -115.22,
+          74.98
+        ],
+        "total_diff_leave_one_race_out_range_s": [
+          -20.95,
+          47.5
+        ],
+        "races_better": 4,
+        "races_worse": 5,
+        "stints_better": 6,
+        "stints_worse": 9,
+        "largest_regressions": [
+          {
+            "track": "Jeddah",
+            "in_lap": 34,
+            "diff_s": 12.37
+          },
+          {
+            "track": "Hungaroring",
+            "in_lap": 44,
+            "diff_s": 9.15
+          },
+          {
+            "track": "Sakhir (Bahrain)",
+            "in_lap": 37,
+            "diff_s": 8.18
+          }
+        ],
+        "mean_diff_s": -0.46,
+        "median_diff_s": 1.77,
+        "sd_diff_s": 15.09,
+        "direction": "b_better",
+        "note": "Differences are per stint; bootstrap resamples races because laps in a race are not independent."
+      }
+    },
+    "D": {
+      "n_stints": 16,
+      "n_decision_laps": 299,
+      "box_calls": 88,
+      "stay_out_calls": 211,
+      "never_called_before_actual": 2,
+      "first_call_minus_actual_median": -7.5,
+      "first_call_early_by_3plus": 11,
+      "regret_median_s": 4.27,
+      "regret_mean_s": 6.58,
+      "regret_p90_s": 15.82,
+      "regret_total_s": 105.35,
+      "unnecessary_box_calls": 37,
+      "unnecessary_box_cost_s": 241.35,
+      "missed_necessary_laps": 28,
+      "missed_necessary_cost_s": 15.52,
+      "flicker_flips_total": 50,
+      "stints_with_oscillation": 8,
+      "invalid_plans": 0,
+      "median_window_width_laps": 1.0,
+      "predicted_remaining_best_ms_median": 3086184.0,
+      "engineer_model": "ns1+fp1",
+      "policy": "uncalibrated_cheapest_now",
+      "n_races_in_matched_set": null,
+      "paired_vs_A": {
+        "n_stints": 16,
+        "n_races": 10,
+        "total_diff_s": -7.97,
+        "total_diff_90pct_race_bootstrap_s": [
+          -116.22,
+          80.91
+        ],
+        "total_diff_leave_one_race_out_range_s": [
+          -26.56,
+          46.82
+        ],
+        "races_better": 3,
+        "races_worse": 7,
+        "stints_better": 6,
+        "stints_worse": 9,
+        "largest_regressions": [
+          {
+            "track": "Monaco",
+            "in_lap": 64,
+            "diff_s": 18.85
+          },
+          {
+            "track": "Jeddah",
+            "in_lap": 34,
+            "diff_s": 12.37
+          },
+          {
+            "track": "Hungaroring",
+            "in_lap": 44,
+            "diff_s": 9.15
+          }
+        ],
+        "mean_diff_s": -0.5,
+        "median_diff_s": 1.29,
+        "sd_diff_s": 15.91,
+        "direction": "b_better",
+        "note": "Differences are per stint; bootstrap resamples races because laps in a race are not independent."
+      }
+    }
+  },
+  "calibrated_matched": {
+    "available": true,
+    "reason": null,
+    "coverage": {
+      "unavailable": [
+        {
+          "session_uid": "-4697599036954504297",
+          "race_index": 1,
+          "track": "Shanghai",
+          "missing_keys": [
+            "base",
+            "base_fpr",
+            "base_ns1",
+            "base_ns1_fpr"
+          ]
+        },
+        {
+          "session_uid": "2370231410238204587",
+          "race_index": 2,
+          "track": "Suzuka",
+          "missing_keys": [
+            "base",
+            "base_fpr",
+            "base_ns1",
+            "base_ns1_fpr"
+          ]
+        },
+        {
+          "session_uid": "6954570820955283546",
+          "race_index": 3,
+          "track": "Sakhir (Bahrain)",
+          "missing_keys": [
+            "base",
+            "base_fpr",
+            "base_ns1",
+            "base_ns1_fpr"
+          ]
+        },
+        {
+          "session_uid": "-1614456595997852986",
+          "race_index": 4,
+          "track": "Jeddah",
+          "missing_keys": [
+            "base_ns1",
+            "base_ns1_fpr"
+          ]
+        },
+        {
+          "session_uid": "7953282041055238750",
+          "race_index": 5,
+          "track": "Miami",
+          "missing_keys": [
+            "base_ns1"
+          ]
+        }
+      ],
+      "n_eligible": 5,
+      "n_unavailable": 5,
+      "eligible_uids": [
+        "6150552979700733157",
+        "-4673527392356552328",
+        "104959715054854725",
+        "-6556677989076561486",
+        "6911927446674222524"
+      ],
+      "per_key_calibrated_uids": {
+        "base": [
+          "-1614456595997852986",
+          "7953282041055238750",
+          "6150552979700733157",
+          "-4673527392356552328",
+          "104959715054854725",
+          "-6556677989076561486",
+          "6911927446674222524"
+        ],
+        "base_fpr": [
+          "-1614456595997852986",
+          "7953282041055238750",
+          "6150552979700733157",
+          "-4673527392356552328",
+          "104959715054854725",
+          "-6556677989076561486",
+          "6911927446674222524"
+        ],
+        "base_ns1": [
+          "6150552979700733157",
+          "-4673527392356552328",
+          "104959715054854725",
+          "-6556677989076561486",
+          "6911927446674222524"
+        ],
+        "base_ns1_fpr": [
+          "7953282041055238750",
+          "6150552979700733157",
+          "-4673527392356552328",
+          "104959715054854725",
+          "-6556677989076561486",
+          "6911927446674222524"
+        ]
+      }
+    },
+    "thresholds_s": {
+      "A": [
+        1.17,
+        1.17,
+        1.31,
+        1.31,
+        1.31
+      ],
+      "B": [
+        2.31,
+        2.31,
+        1.87,
+        1.87,
+        1.87
+      ],
+      "C": [
+        1.25,
+        1.25,
+        1.25,
+        1.25,
+        1.25
+      ],
+      "D": [
+        1.58,
+        1.58,
+        1.58,
+        1.63,
+        1.63
+      ]
+    },
+    "note": "Each calibration is fitted on strictly earlier replay races for that engineer key. Races whose earlier set cannot produce a box threshold are excluded rather than falling back to cheapest-now or the live v1 file.",
+    "policies": {
+      "A": {
+        "n_stints": 10,
+        "n_decision_laps": 193,
+        "box_calls": 2,
+        "stay_out_calls": 191,
+        "never_called_before_actual": 9,
+        "first_call_minus_actual_median": -8.0,
+        "first_call_early_by_3plus": 1,
+        "regret_median_s": 5.04,
+        "regret_mean_s": 6.63,
+        "regret_p90_s": 13.41,
+        "regret_total_s": 66.31,
+        "unnecessary_box_calls": 1,
+        "unnecessary_box_cost_s": 1.66,
+        "missed_necessary_laps": 49,
+        "missed_necessary_cost_s": 31.07,
+        "flicker_flips_total": 1,
+        "stints_with_oscillation": 0,
+        "invalid_plans": 0,
+        "median_window_width_laps": 23.5,
+        "predicted_remaining_best_ms_median": 3228075.0,
+        "engineer_model": "phase5_v2",
+        "policy": "calibrated_chrono_matched",
+        "n_races_in_matched_set": 5,
+        "paired_vs_A": null
+      },
+      "B": {
+        "n_stints": 10,
+        "n_decision_laps": 193,
+        "box_calls": 0,
+        "stay_out_calls": 193,
+        "never_called_before_actual": 10,
+        "first_call_minus_actual_median": null,
+        "first_call_early_by_3plus": 0,
+        "regret_median_s": 11.68,
+        "regret_mean_s": 12.77,
+        "regret_p90_s": 27.04,
+        "regret_total_s": 127.68,
+        "unnecessary_box_calls": 0,
+        "unnecessary_box_cost_s": 0.0,
+        "missed_necessary_laps": 50,
+        "missed_necessary_cost_s": 31.81,
+        "flicker_flips_total": 0,
+        "stints_with_oscillation": 0,
+        "invalid_plans": 0,
+        "median_window_width_laps": 20.2,
+        "predicted_remaining_best_ms_median": 3231098.0,
+        "engineer_model": "phase5_v2+fp1",
+        "policy": "calibrated_chrono_matched",
+        "n_races_in_matched_set": 5,
+        "paired_vs_A": {
+          "n_stints": 10,
+          "n_races": 5,
+          "total_diff_s": 61.37,
+          "total_diff_90pct_race_bootstrap_s": [
+            25.56,
+            96.48
+          ],
+          "total_diff_leave_one_race_out_range_s": [
+            39.35,
+            61.37
+          ],
+          "races_better": 0,
+          "races_worse": 4,
+          "stints_better": 0,
+          "stints_worse": 8,
+          "largest_regressions": [
+            {
+              "track": "Monaco",
+              "in_lap": 38,
+              "diff_s": 16.61
+            },
+            {
+              "track": "Montreal",
+              "in_lap": 16,
+              "diff_s": 10.31
+            },
+            {
+              "track": "Zandvoort",
+              "in_lap": 43,
+              "diff_s": 8.76
+            }
+          ],
+          "mean_diff_s": 6.14,
+          "median_diff_s": 5.89,
+          "sd_diff_s": 5.07,
+          "direction": "a_better",
+          "note": "Differences are per stint; bootstrap resamples races because laps in a race are not independent."
+        }
+      },
+      "C": {
+        "n_stints": 10,
+        "n_decision_laps": 193,
+        "box_calls": 1,
+        "stay_out_calls": 192,
+        "never_called_before_actual": 9,
+        "first_call_minus_actual_median": 0.0,
+        "first_call_early_by_3plus": 0,
+        "regret_median_s": 1.96,
+        "regret_mean_s": 4.81,
+        "regret_p90_s": 11.89,
+        "regret_total_s": 48.12,
+        "unnecessary_box_calls": 0,
+        "unnecessary_box_cost_s": 0.0,
+        "missed_necessary_laps": 49,
+        "missed_necessary_cost_s": 31.23,
+        "flicker_flips_total": 1,
+        "stints_with_oscillation": 0,
+        "invalid_plans": 0,
+        "median_window_width_laps": 22.2,
+        "predicted_remaining_best_ms_median": 3224332.0,
+        "engineer_model": "ns1",
+        "policy": "calibrated_chrono_matched",
+        "n_races_in_matched_set": 5,
+        "paired_vs_A": {
+          "n_stints": 10,
+          "n_races": 5,
+          "total_diff_s": -18.19,
+          "total_diff_90pct_race_bootstrap_s": [
+            -24.83,
+            -10.23
+          ],
+          "total_diff_leave_one_race_out_range_s": [
+            -18.19,
+            -12.42
+          ],
+          "races_better": 4,
+          "races_worse": 0,
+          "stints_better": 7,
+          "stints_worse": 2,
+          "largest_regressions": [
+            {
+              "track": "Zandvoort",
+              "in_lap": 43,
+              "diff_s": 0.7
+            },
+            {
+              "track": "Montreal",
+              "in_lap": 52,
+              "diff_s": 0.69
+            }
+          ],
+          "mean_diff_s": -1.82,
+          "median_diff_s": -1.47,
+          "sd_diff_s": 2.2,
+          "direction": "b_better",
+          "note": "Differences are per stint; bootstrap resamples races because laps in a race are not independent."
+        }
+      },
+      "D": {
+        "n_stints": 10,
+        "n_decision_laps": 193,
+        "box_calls": 1,
+        "stay_out_calls": 192,
+        "never_called_before_actual": 9,
+        "first_call_minus_actual_median": 0.0,
+        "first_call_early_by_3plus": 0,
+        "regret_median_s": 6.96,
+        "regret_mean_s": 7.81,
+        "regret_p90_s": 14.7,
+        "regret_total_s": 78.13,
+        "unnecessary_box_calls": 0,
+        "unnecessary_box_cost_s": 0.0,
+        "missed_necessary_laps": 49,
+        "missed_necessary_cost_s": 31.23,
+        "flicker_flips_total": 1,
+        "stints_with_oscillation": 0,
+        "invalid_plans": 0,
+        "median_window_width_laps": 21.2,
+        "predicted_remaining_best_ms_median": 3226394.0,
+        "engineer_model": "ns1+fp1",
+        "policy": "calibrated_chrono_matched",
+        "n_races_in_matched_set": 5,
+        "paired_vs_A": {
+          "n_stints": 10,
+          "n_races": 5,
+          "total_diff_s": 11.82,
+          "total_diff_90pct_race_bootstrap_s": [
+            -1.0,
+            31.45
+          ],
+          "total_diff_leave_one_race_out_range_s": [
+            1.08,
+            12.39
+          ],
+          "races_better": 2,
+          "races_worse": 3,
+          "stints_better": 3,
+          "stints_worse": 5,
+          "largest_regressions": [
+            {
+              "track": "Zandvoort",
+              "in_lap": 43,
+              "diff_s": 10.74
+            },
+            {
+              "track": "Montreal",
+              "in_lap": 52,
+              "diff_s": 4.71
+            },
+            {
+              "track": "Montreal",
+              "in_lap": 32,
+              "diff_s": 1.85
+            }
+          ],
+          "mean_diff_s": 1.18,
+          "median_diff_s": 0.07,
+          "sd_diff_s": 4.17,
+          "direction": "a_better",
+          "note": "Differences are per stint; bootstrap resamples races because laps in a race are not independent."
+        }
+      }
+    }
+  },
+  "production_v1_leaky_A": {
+    "n_stints": 16,
+    "n_decision_laps": 299,
+    "box_calls": 7,
+    "stay_out_calls": 292,
+    "never_called_before_actual": 13,
+    "first_call_minus_actual_median": -4.0,
+    "first_call_early_by_3plus": 2,
+    "regret_median_s": 6.72,
+    "regret_mean_s": 9.24,
+    "regret_p90_s": 20.56,
+    "regret_total_s": 147.88,
+    "unnecessary_box_calls": 1,
+    "unnecessary_box_cost_s": 0.35,
+    "missed_necessary_laps": 73,
+    "missed_necessary_cost_s": 47.13,
+    "flicker_flips_total": 3,
+    "stints_with_oscillation": 0,
+    "invalid_plans": 0,
+    "median_window_width_laps": 15.0,
+    "predicted_remaining_best_ms_median": 3089196.0,
+    "engineer_model": "phase5_v2",
+    "policy": "production_v1_leaky",
+    "n_races_in_matched_set": null
+  },
+  "prediction_errors": {
+    "slope": {
+      "phase5_v2": {
+        "n_stints": 16,
+        "stint_mae_ms": 81.0,
+        "stint_median_abs_ms": 73.6,
+        "stint_bias_ms": -54.9,
+        "lap_mae_ms": 80.9,
+        "per_stint_ms": [
+          -33.2,
+          -109.8,
+          -167.6,
+          -110.9,
+          -151.5,
+          23.6,
+          1.5,
+          67.1,
+          16.2,
+          41.6,
+          -142.2,
+          -80.0,
+          -162.7,
+          55.1,
+          3.9,
+          -129.3
+        ]
+      },
+      "ns1": {
+        "n_stints": 16,
+        "stint_mae_ms": 57.3,
+        "stint_median_abs_ms": 35.6,
+        "stint_bias_ms": -42.8,
+        "lap_mae_ms": 60.3,
+        "per_stint_ms": [
+          -33.2,
+          -38.0,
+          -64.5,
+          -4.8,
+          -193.5,
+          -4.8,
+          -27.6,
+          43.8,
+          20.2,
+          31.2,
+          -174.1,
+          -65.9,
+          -146.6,
+          20.2,
+          -4.2,
+          -43.6
+        ]
+      }
+    },
+    "fresh": {
+      "phase5_v2": {
+        "n_stints": 16,
+        "stint_mae_ms": 644.2,
+        "stint_median_abs_ms": 510.8,
+        "stint_bias_ms": 392.8,
+        "lap_mae_ms": 632.2,
+        "per_stint_ms": [
+          684.3,
+          843.4,
+          1979.9,
+          1263.5,
+          -330.3,
+          120.3,
+          116.9,
+          -392.5,
+          -331.2,
+          -655.4,
+          467.1,
+          1285.6,
+          554.6,
+          -301.5,
+          250.3,
+          730.2
+        ]
+      },
+      "fp1": {
+        "n_stints": 16,
+        "stint_mae_ms": 540.3,
+        "stint_median_abs_ms": 468.6,
+        "stint_bias_ms": 215.7,
+        "lap_mae_ms": 587.8,
+        "per_stint_ms": [
+          48.1,
+          1034.9,
+          530.1,
+          -450.4,
+          -414.4,
+          153.0,
+          -22.1,
+          -435.0,
+          -130.2,
+          -657.7,
+          515.1,
+          1439.5,
+          530.2,
+          -486.9,
+          288.7,
+          1508.6
+        ]
+      },
+      "fp1_learned": {
+        "n_stints": 16,
+        "stint_mae_ms": 509.3,
+        "stint_median_abs_ms": 327.3,
+        "stint_bias_ms": 58.0,
+        "lap_mae_ms": 628.8,
+        "per_stint_ms": [
+          48.1,
+          1034.9,
+          530.1,
+          -450.4,
+          -677.4,
+          25.3,
+          -96.2,
+          -182.1,
+          -204.3,
+          -1252.4,
+          111.5,
+          1328.2,
+          67.8,
+          -628.5,
+          -119.2,
+          1392.0
+        ]
+      }
+    }
+  },
+  "recommendation": {
+    "choice": "C",
+    "label": "Proceed toward ns1 validation",
+    "why": "ns1 slope improves judge-priced regret vs A more cleanly than fresh-pace alone.",
+    "evidence_source": "calibrated_matched",
+    "promote": false,
+    "next_implementation": "Do not promote. Next: chronological ns1 with a matching pit-window calibration on a frozen split; never reuse v1."
+  },
+  "paired_uncalibrated_vs_A": {
+    "B": {
+      "n_stints": 16,
+      "n_races": 10,
+      "total_diff_s": 24.31,
+      "total_diff_90pct_race_bootstrap_s": [
+        -11.98,
+        64.82
+      ],
+      "total_diff_leave_one_race_out_range_s": [
+        5.02,
+        33.58
+      ],
+      "races_better": 4,
+      "races_worse": 4,
+      "stints_better": 4,
+      "stints_worse": 5,
+      "largest_regressions": [
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "diff_s": 18.56
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "diff_s": 8.84
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "diff_s": 7.39
+        }
+      ],
+      "mean_diff_s": 1.52,
+      "median_diff_s": 0.0,
+      "sd_diff_s": 5.96,
+      "direction": "a_better",
+      "note": "Differences are per stint; bootstrap resamples races because laps in a race are not independent."
+    },
+    "C": {
+      "n_stints": 16,
+      "n_races": 10,
+      "total_diff_s": -7.29,
+      "total_diff_90pct_race_bootstrap_s": [
+        -115.22,
+        74.98
+      ],
+      "total_diff_leave_one_race_out_range_s": [
+        -20.95,
+        47.5
+      ],
+      "races_better": 4,
+      "races_worse": 5,
+      "stints_better": 6,
+      "stints_worse": 9,
+      "largest_regressions": [
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "diff_s": 12.37
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "diff_s": 9.15
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "diff_s": 8.18
+        }
+      ],
+      "mean_diff_s": -0.46,
+      "median_diff_s": 1.77,
+      "sd_diff_s": 15.09,
+      "direction": "b_better",
+      "note": "Differences are per stint; bootstrap resamples races because laps in a race are not independent."
+    },
+    "D": {
+      "n_stints": 16,
+      "n_races": 10,
+      "total_diff_s": -7.97,
+      "total_diff_90pct_race_bootstrap_s": [
+        -116.22,
+        80.91
+      ],
+      "total_diff_leave_one_race_out_range_s": [
+        -26.56,
+        46.82
+      ],
+      "races_better": 3,
+      "races_worse": 7,
+      "stints_better": 6,
+      "stints_worse": 9,
+      "largest_regressions": [
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "diff_s": 18.85
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "diff_s": 12.37
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "diff_s": 9.15
+        }
+      ],
+      "mean_diff_s": -0.5,
+      "median_diff_s": 1.29,
+      "sd_diff_s": 15.91,
+      "direction": "b_better",
+      "note": "Differences are per stint; bootstrap resamples races because laps in a race are not independent."
+    }
+  },
+  "paired_calibrated_matched_vs_A": {
+    "B": {
+      "n_stints": 10,
+      "n_races": 5,
+      "total_diff_s": 61.37,
+      "total_diff_90pct_race_bootstrap_s": [
+        25.56,
+        96.48
+      ],
+      "total_diff_leave_one_race_out_range_s": [
+        39.35,
+        61.37
+      ],
+      "races_better": 0,
+      "races_worse": 4,
+      "stints_better": 0,
+      "stints_worse": 8,
+      "largest_regressions": [
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "diff_s": 16.61
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "diff_s": 10.31
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "diff_s": 8.76
+        }
+      ],
+      "mean_diff_s": 6.14,
+      "median_diff_s": 5.89,
+      "sd_diff_s": 5.07,
+      "direction": "a_better",
+      "note": "Differences are per stint; bootstrap resamples races because laps in a race are not independent."
+    },
+    "C": {
+      "n_stints": 10,
+      "n_races": 5,
+      "total_diff_s": -18.19,
+      "total_diff_90pct_race_bootstrap_s": [
+        -24.83,
+        -10.23
+      ],
+      "total_diff_leave_one_race_out_range_s": [
+        -18.19,
+        -12.42
+      ],
+      "races_better": 4,
+      "races_worse": 0,
+      "stints_better": 7,
+      "stints_worse": 2,
+      "largest_regressions": [
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "diff_s": 0.7
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "diff_s": 0.69
+        }
+      ],
+      "mean_diff_s": -1.82,
+      "median_diff_s": -1.47,
+      "sd_diff_s": 2.2,
+      "direction": "b_better",
+      "note": "Differences are per stint; bootstrap resamples races because laps in a race are not independent."
+    },
+    "D": {
+      "n_stints": 10,
+      "n_races": 5,
+      "total_diff_s": 11.82,
+      "total_diff_90pct_race_bootstrap_s": [
+        -1.0,
+        31.45
+      ],
+      "total_diff_leave_one_race_out_range_s": [
+        1.08,
+        12.39
+      ],
+      "races_better": 2,
+      "races_worse": 3,
+      "stints_better": 3,
+      "stints_worse": 5,
+      "largest_regressions": [
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "diff_s": 10.74
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "diff_s": 4.71
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "diff_s": 1.85
+        }
+      ],
+      "mean_diff_s": 1.18,
+      "median_diff_s": 0.07,
+      "sd_diff_s": 4.17,
+      "direction": "a_better",
+      "note": "Differences are per stint; bootstrap resamples races because laps in a race are not independent."
+    }
+  },
+  "anomaly_and_flicker": {
+    "uncalibrated_A_stints_with_oscillation": 4,
+    "stints_with_large_in_sample_residuals": 38,
+    "note": "Oscillation is counted on replay decision laps (hysteresis on). Large residuals are in-sample OLS outliers and are not labelled driver mistakes. The two series do not share a stint_id key in the stored replay, so they are not joined lap-by-lap.",
+    "oscillated_stints": [
+      {
+        "track": "Suzuka",
+        "in_lap": 20,
+        "flicker_flips": 3
+      },
+      {
+        "track": "Jeddah",
+        "in_lap": 34,
+        "flicker_flips": 5
+      },
+      {
+        "track": "Hungaroring",
+        "in_lap": 44,
+        "flicker_flips": 3
+      },
+      {
+        "track": "Zandvoort",
+        "in_lap": 43,
+        "flicker_flips": 3
+      }
+    ]
+  },
+  "model_versions": {
+    "phase5": "phase5_v2",
+    "pit_loss_replay": "v1",
+    "fp1_learned_step": false
+  }
+}
