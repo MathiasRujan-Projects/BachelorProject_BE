@@ -35,14 +35,19 @@ EVIDENCE_MISSING = "missing"
 EVIDENCE_INVALID = "invalid"
 EVIDENCE_STALE = "stale"
 EVIDENCE_UNAVAILABLE = "unavailable"
+EVIDENCE_SIMULATED = "simulated"
 
 # Gap / position provenance. Estimates must not be passed to an undercut as a measured gap.
+# simulated_observed is a race-sim value, never a claim that a UDP packet was captured.
 GAP_OBSERVED = "observed_udp"
+GAP_SIMULATED = "simulated_observed"
 GAP_ESTIMATED = "estimated_from_distance"
 GAP_UNAVAILABLE = "unavailable"
+_USABLE_GAPS = frozenset({GAP_OBSERVED, GAP_SIMULATED})
 _SOURCE_ALIAS = {
     "observed_udp": GAP_OBSERVED,
     "udp": GAP_OBSERVED,
+    "simulated_observed": GAP_SIMULATED,
     "estimated_from_distance": GAP_ESTIMATED,
     "distance_rank": GAP_ESTIMATED,
     "unavailable": GAP_UNAVAILABLE,
@@ -195,6 +200,7 @@ def snapshot_from_telemetry(telemetry: Optional[Mapping[str, Any]]) -> Dict[str,
     inputs_t = tel.get("cars_telemetry_session_time")
     damage_t = tel.get("cars_damage_session_time")
 
+    provenance = str(tel.get("provenance") or "live")
     sc = _int(session.get("safety_car_status")) if session else None
     sc_name = {0: "none", 1: "safety_car", 2: "vsc", 3: "formation"}.get(sc) if sc is not None else None
 
@@ -229,6 +235,10 @@ def snapshot_from_telemetry(telemetry: Optional[Mapping[str, Any]]) -> Dict[str,
         stale_progress = _stale(progress_t, now, "lap_data", "cars_progress")
         if stale_progress:
             evidence["progress"] = stale_progress
+        elif row and provenance == "synthetic":
+            evidence["progress"] = _evidence(
+                EVIDENCE_SIMULATED, "synthetic lap state, not a captured UDP packet", "race_sim", progress_t
+            )
         elif row:
             evidence["progress"] = _evidence(EVIDENCE_OBSERVED, "lap data row", "lap_data", progress_t)
         else:
@@ -240,6 +250,10 @@ def snapshot_from_telemetry(telemetry: Optional[Mapping[str, Any]]) -> Dict[str,
                 "UDP position was 0; ranked by total_distance_m",
                 "lap_data",
                 progress_t,
+            )
+        elif pos_src == GAP_SIMULATED and _int(row.get("position")):
+            evidence["position"] = _evidence(
+                EVIDENCE_SIMULATED, "synthetic rank by cumulative time, not m_carPosition", "race_sim", progress_t
             )
         elif pos_src == GAP_OBSERVED and _int(row.get("position")):
             evidence["position"] = _evidence(EVIDENCE_OBSERVED, "m_carPosition", "lap_data", progress_t)
@@ -255,6 +269,13 @@ def snapshot_from_telemetry(telemetry: Optional[Mapping[str, Any]]) -> Dict[str,
                 "lap_data",
                 progress_t,
             )
+        elif delta_src == GAP_SIMULATED and row:
+            evidence["gap"] = _evidence(
+                EVIDENCE_SIMULATED,
+                "synthetic elapsed-time gap, not a UDP delta",
+                "race_sim",
+                progress_t,
+            )
         elif delta_src == GAP_OBSERVED and row:
             evidence["gap"] = _evidence(EVIDENCE_OBSERVED, "m_deltaToRaceLeader / car in front", "lap_data", progress_t)
         else:
@@ -268,6 +289,8 @@ def snapshot_from_telemetry(telemetry: Optional[Mapping[str, Any]]) -> Dict[str,
         # Tyre age 0 is a valid fresh set. Only missing when the status row is absent.
         if not tyres:
             evidence["tyre_age"] = _evidence(EVIDENCE_MISSING, "no car status row", "car_status", compounds_t)
+        elif provenance == "synthetic":
+            evidence["tyre_age"] = _evidence(EVIDENCE_SIMULATED, "synthetic tyre age, not m_tyresAgeLaps", "race_sim", compounds_t)
         else:
             evidence["tyre_age"] = _evidence(EVIDENCE_OBSERVED, "m_tyresAgeLaps", "car_status", compounds_t)
 
@@ -280,6 +303,8 @@ def snapshot_from_telemetry(telemetry: Optional[Mapping[str, Any]]) -> Dict[str,
             field="fuel",
             restricted_zeros=True,
         )
+        if provenance == "synthetic" and evidence["fuel"]["category"] == EVIDENCE_OBSERVED:
+            evidence["fuel"] = _evidence(EVIDENCE_SIMULATED, "synthetic fuel load, not a UDP sample", "race_sim", compounds_t)
         wear = dmg.get("tyre_wear") if dmg else None
         wear_present = isinstance(wear, list) and len(wear) == 4
         evidence["tyre_wear"] = _restricted_or_observed(
@@ -318,8 +343,8 @@ def snapshot_from_telemetry(telemetry: Optional[Mapping[str, Any]]) -> Dict[str,
         raw_leader = _int(row.get("delta_to_leader_ms"))
         raw_front = _int(row.get("delta_to_car_in_front_ms"))
         gap_usable = (
-            delta_src == GAP_OBSERVED
-            and evidence["progress"]["category"] == EVIDENCE_OBSERVED
+            delta_src in _USABLE_GAPS
+            and evidence["progress"]["category"] in (EVIDENCE_OBSERVED, EVIDENCE_SIMULATED)
             and raw_leader is not None
         )
         cars.append(
@@ -335,7 +360,7 @@ def snapshot_from_telemetry(telemetry: Optional[Mapping[str, Any]]) -> Dict[str,
                 "gap_usable": gap_usable,
                 "delta_to_leader_ms": raw_leader,
                 "delta_to_car_in_front_ms": raw_front,
-                # Only a fresh measured UDP gap. Distance estimates and stale rows stay null.
+                # Fresh UDP gap, or a synthetic elapsed-time gap. Estimates and stale rows stay null.
                 "strategy_gap_to_leader_ms": raw_leader if gap_usable else None,
                 "strategy_gap_to_car_in_front_ms": raw_front if gap_usable else None,
                 "current_lap_num": _int(row.get("current_lap_num")),
@@ -347,7 +372,7 @@ def snapshot_from_telemetry(telemetry: Optional[Mapping[str, Any]]) -> Dict[str,
                 "compound_actual": actual if actual in KNOWN_COMPOUNDS else None,
                 "compound_visual": visual if visual in KNOWN_COMPOUNDS else None,
                 "tyre_age_laps": age,
-                "fuel_in_tank": fuel if evidence["fuel"]["category"] == EVIDENCE_OBSERVED else None,
+                "fuel_in_tank": fuel if evidence["fuel"]["category"] in (EVIDENCE_OBSERVED, EVIDENCE_SIMULATED) else None,
                 "speed": speed,
                 "tyre_wear": wear if wear_present else None,
                 "overtake_active": t2.get("overtake_active") if t2 else None,
@@ -360,6 +385,7 @@ def snapshot_from_telemetry(telemetry: Optional[Mapping[str, Any]]) -> Dict[str,
         )
 
     return {
+        "provenance": provenance,
         "session_uid": uid,
         "session_time": now,
         "player_car_index": player,
