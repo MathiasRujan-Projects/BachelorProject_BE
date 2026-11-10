@@ -1,0 +1,93 @@
+{
+  "generator_version": "synthetic_race_v1",
+  "engine_version": "phase4_de_v4",
+  "git": {
+    "branch": "feature/synthetic-race-validation",
+    "commit": "9333cc5874a504902c8a65b00aee3780743c8b89"
+  },
+  "track": "Catalunya",
+  "total_laps": 66,
+  "source_session_uid": "-2501946464933704248",
+  "train_session_uids": [
+    "-6556677989076561486",
+    "-4715357987510556745",
+    "-4697599036954504297",
+    "-4673527392356552328",
+    "-4194572955582415123",
+    "-2501946464933704248",
+    "-1614456595997852986",
+    "-401192628050706849",
+    "2700679692537707",
+    "104959715054854725",
+    "1188892817753959727",
+    "2310468762733347611",
+    "2370231410238204587",
+    "2765523246234102676",
+    "5640539975200582069",
+    "6150552979700733157",
+    "6911927446674222524",
+    "6954570820955283546",
+    "7796124525553599275",
+    "7953282041055238750"
+  ],
+  "synthetic_uids_in_train": [],
+  "pit_window_active": "v1",
+  "pit_loss_active": "v1",
+  "pit_loss": {
+    "pit_loss_ms": 20854.961072094957,
+    "source": "pit_loss_v1",
+    "reliability": "fallback",
+    "n_stops": 0,
+    "posterior_sd_ms": 2107.393847760216,
+    "track": "Catalunya"
+  },
+  "config_hash": "0c35360a6f66c7b71b7b8361b4a34b69d73597cced6b7e3e83da4f4416ca6a97",
+  "ns1_promoted": false,
+  "fp1_promoted": false,
+  "adapter_limits": [
+    "No UDP, no live tyre_set packets (synthetic PitContext), no ElevenLabs voice.",
+    "Radio uses plan_radio in memory; does not write models/phase4/race_brief.json.",
+    "Damage cost is assumed_damage_cost(), not a per-session wing fit.",
+    "Closed-loop driver always executes a valid BOX at end of L+1; no driver refusal.",
+    "SC handling calls decide_under_track_status (production SC module) at SC onset.",
+    "Synthetic PitContext does not deplete tyre sets after a stop (adapter limit).",
+    "previous_call hysteresis is passed into simulate, matching live_race_engineer."
+  ],
+  "scenario_seeds": {
+    "A_normal": 11026,
+    "B_aggressive": 21026,
+    "C_smooth": 31026,
+    "D_unpredictable": 41026
+  },
+  "scenario_uids": {
+    "A_normal": "-7110261100000000001",
+    "B_aggressive": "-7110261100000000002",
+    "C_smooth": "-7110261100000000003",
+    "D_unpredictable": "-7110261100000000004"
+  },
+  "output_dir": "C:\\Users\\mathi\\Desktop\\BachelorProject\\Backend\\models\\phase6\\synthetic_race_barcelona",
+  "output_sha256": {
+    "closed_loop/decisions_A.jsonl": "58b6387d7d645fa7b86704c4e0632ceade5b9ced970ce69865250a9e516c30de",
+    "closed_loop/decisions_A_fixed_laps.jsonl": "e9ad890944d35c51e6e858115246d2ce78aabc4e4fee8c79db918ac0839aa076",
+    "closed_loop/decisions_A_ns1.jsonl": "c91e02f4b0c9c8488b63b01e14ece74977cdfc478232e9f9cdda93c2ebc787a7",
+    "closed_loop/decisions_A_wear_heuristic.jsonl": "ddb7b98f817a45a0f0a3f5cbed3f4ea19ddc51273da3e3cb3a682723ff5c5723",
+    "closed_loop/decisions_B.jsonl": "d0dcbb2c5fb96c80222fd1b52ecdfe09fed800185089b1c64ea9b6c5a6a00385",
+    "closed_loop/decisions_C.jsonl": "a2ef51bfb2d7165c2be3f6b55f57f58fd4a11ef27d6c6f19f2760ff85b943dfc",
+    "closed_loop/decisions_D.jsonl": "e61e97355728f1dbe8ee0d34a8783f4c434a72d9b1b0bafb7eb723d1c07e94ce",
+    "closed_loop/scenario_A_normal.jsonl": "30b3375617e9256f6778928578f0953147ff9626cdbf3505c577e7ce3d5aca85",
+    "closed_loop/scenario_B_aggressive.jsonl": "739fa83632207f13b13f8cd948f8b9ef0e43cc1751095d07090bd1f2467630d2",
+    "closed_loop/scenario_C_smooth.jsonl": "dd2cac5c45b0c7a1a77dd58aa0d06de9ed01c420dce28cce0cf7fe2ee03d5181",
+    "closed_loop/scenario_D_unpredictable.jsonl": "b9f4dc321a3cefd00ce610a3b77abd5ce66be48a365467901da5ddd4b67c0891",
+    "comparison.json": "6004102a9fe70f8a914b51e336fa1f00c77ed89cbc010836367855364e70f0be",
+    "decisions_A.jsonl": "fa3d59889618994034747f9ee3655c6e96823cc7c0e6d741df9659d1c911f04e",
+    "decisions_B.jsonl": "f82dc5896236ec8778f3cad0c89fecaf75e383a0401492206e74ae375dcaa3e0",
+    "decisions_C.jsonl": "b357c2313b04232cd66c870be5f6056b5df45334734bcf05695976dd8aa69ca3",
+    "decisions_D.jsonl": "71b519f94fc98cb8b8ef5e928d5dcf29299a31ad438d495b1a14a3ca5cdb4e41",
+    "historical_calibration.json": "5a1c55f6f68ef9ad3f01aba454657c9495d17f4a93c3f704359d95feb308e1b3",
+    "scenario_A_normal.jsonl": "b6f9b09d5eac6be26fdf3a4dd5b769027ca6ff1342a7d8bff30b70cdfe82e229",
+    "scenario_B_aggressive.jsonl": "462adb5dfca8e0be734e37410a8108c6f02003ecc504fcd3eae118bceb98d840",
+    "scenario_C_smooth.jsonl": "a32faed824c4ec41a38dc81f4985d20022819a6dd9a184b52a02ce4ae8b0e73b",
+    "scenario_D_unpredictable.jsonl": "e44e04a2d7b7c3e4199c79b9f3b33d8ea558b499ec47ec0b4fe572a538674d8e",
+    "SUMMARY.md": "9b84072ea386d8624231271a35f9a40ddb158d36b993cbb7c296fb20023a3432"
+  }
+}

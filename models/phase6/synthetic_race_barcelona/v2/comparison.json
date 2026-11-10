@@ -1,0 +1,1421 @@
+{
+  "fixed": {
+    "A_normal": {
+      "forecast": {
+        "next_lap_mae_ms": 1112.516129032258,
+        "next_lap_bias_ms": -66.03225806451613,
+        "n_lap": 62,
+        "wear_mae": 0.10406930822734325,
+        "wear_bias": 0.0015884422633817034,
+        "n_wear": 62,
+        "fuel_mae_kg": 0.023563234669700735,
+        "fuel_bias_kg": 0.0002588559470265956,
+        "n_fuel": 62
+      },
+      "decisions": {
+        "n_laps": 66,
+        "actions": {
+          "ATTACK": 7,
+          "STAY_OUT": 20,
+          "MANAGE_TYRES": 4,
+          "DEFEND": 18,
+          "BOX": 13,
+          "NOT_AVAILABLE": 2,
+          "PUSH": 2
+        },
+        "box_sources": {
+          "phase5_strategy_sim": 60,
+          "phase4_degraded_no_optional": 6
+        },
+        "box_recommend_entry_laps": [
+          28,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60
+        ],
+        "mean_quality": 0.8126366767163462,
+        "n_degraded_mode": 6,
+        "box_to_nonbox_transitions": 2,
+        "radio_messages": 62,
+        "radio_codes": {
+          "attack": 4,
+          "pace_drop": 3,
+          "quiet": 4,
+          "ahead_close": 6,
+          "manage_tyres": 2,
+          "pace_hold": 4,
+          "behind_close": 9,
+          "tyres_limit": 14,
+          "box": 1,
+          "pit_window:open": 2,
+          "pit_window:strategy_update": 5,
+          "pit_window:target": 2,
+          "pit_window:staying_out": 1,
+          "defend": 3,
+          "manage_watch": 1,
+          "position_lead": 3,
+          "push": 1,
+          "pit_window:expired": 1
+        },
+        "sc_radio_codes": {},
+        "illegality_flags": [],
+        "n_sc_box": 0,
+        "n_sc_radio": 0,
+        "n_fuel_exhausted": 0,
+        "predicted_remaining_ms_last": 81908.40845520978,
+        "n_mandatory_flag": 28
+      },
+      "scripted_pits": [
+        28
+      ],
+      "compounds": [
+        {
+          "stint_id": 1,
+          "compound": 17,
+          "name": "C4"
+        },
+        {
+          "stint_id": 2,
+          "compound": 18,
+          "name": "C3"
+        }
+      ],
+      "sc_laps": [],
+      "n_laps": 66,
+      "session_uid": "-7110261100000000001",
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 2.9561795874225885,
+        "n_fuel_exhausted": 0,
+        "fuel_deficit_kg": 0.0,
+        "first_stint_laps": 28,
+        "first_stint_wear_end": 67.54828811253121,
+        "wear_at_lap_20": 50.656273396841875,
+        "n_laps": 66,
+        "executed_pits": [
+          28
+        ],
+        "compounds_used": [
+          17,
+          18
+        ]
+      }
+    },
+    "B_aggressive": {
+      "forecast": {
+        "next_lap_mae_ms": 1653.9661016949153,
+        "next_lap_bias_ms": -62.13559322033898,
+        "n_lap": 59,
+        "wear_mae": 0.08808912114843112,
+        "wear_bias": 0.0001961430633963445,
+        "n_wear": 59,
+        "fuel_mae_kg": 0.03250544923544326,
+        "fuel_bias_kg": 0.005227450975486287,
+        "n_fuel": 59
+      },
+      "decisions": {
+        "n_laps": 66,
+        "actions": {
+          "STAY_OUT": 9,
+          "MANAGE_FUEL": 46,
+          "MANAGE_TYRES": 3,
+          "PUSH": 4,
+          "NOT_AVAILABLE": 4
+        },
+        "box_sources": {
+          "phase5_strategy_sim": 58,
+          "phase4_degraded_no_optional": 8
+        },
+        "box_recommend_entry_laps": [],
+        "mean_quality": 0.8561838805979234,
+        "n_degraded_mode": 8,
+        "box_to_nonbox_transitions": 0,
+        "radio_messages": 64,
+        "radio_codes": {
+          "quiet": 2,
+          "fuel_critical": 35,
+          "manage_tyres": 1,
+          "tyres_limit": 18,
+          "ahead_close": 2,
+          "manage_fuel": 2,
+          "pit_window:approaching": 1,
+          "pit_window:open": 1,
+          "pit_window:strategy_update": 1,
+          "push": 1,
+          "behind_close": 1,
+          "pit_window:target": 1
+        },
+        "sc_radio_codes": {},
+        "illegality_flags": [],
+        "n_sc_box": 0,
+        "n_sc_radio": 0,
+        "n_fuel_exhausted": 1,
+        "predicted_remaining_ms_last": 79774.11197370203,
+        "n_mandatory_flag": 18
+      },
+      "scripted_pits": [
+        18,
+        41
+      ],
+      "compounds": [
+        {
+          "stint_id": 1,
+          "compound": 17,
+          "name": "C4"
+        },
+        {
+          "stint_id": 2,
+          "compound": 19,
+          "name": "C2"
+        },
+        {
+          "stint_id": 3,
+          "compound": 18,
+          "name": "C3"
+        }
+      ],
+      "sc_laps": [],
+      "n_laps": 66,
+      "session_uid": "-7110261100000000002",
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 0.0,
+        "n_fuel_exhausted": 1,
+        "fuel_deficit_kg": 0.22301721422229193,
+        "first_stint_laps": 18,
+        "first_stint_wear_end": 54.656941442605756,
+        "wear_at_lap_20": 5.7486295543395585,
+        "n_laps": 66,
+        "executed_pits": [
+          18,
+          41
+        ],
+        "compounds_used": [
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    "C_smooth": {
+      "forecast": {
+        "next_lap_mae_ms": 490.85483870967744,
+        "next_lap_bias_ms": -106.98387096774194,
+        "n_lap": 62,
+        "wear_mae": 0.08166453899674185,
+        "wear_bias": 0.0008355003949576255,
+        "n_wear": 62,
+        "fuel_mae_kg": 0.02892171254135587,
+        "fuel_bias_kg": 0.0006520314656294499,
+        "n_fuel": 62
+      },
+      "decisions": {
+        "n_laps": 66,
+        "actions": {
+          "STAY_OUT": 26,
+          "DEFEND": 11,
+          "PUSH": 3,
+          "ATTACK": 9,
+          "BOX": 15,
+          "NOT_AVAILABLE": 2
+        },
+        "box_sources": {
+          "phase5_strategy_sim": 60,
+          "phase4_degraded_no_optional": 6
+        },
+        "box_recommend_entry_laps": [
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36
+        ],
+        "mean_quality": 0.7986820195379458,
+        "n_degraded_mode": 6,
+        "box_to_nonbox_transitions": 1,
+        "radio_messages": 61,
+        "radio_codes": {
+          "quiet": 5,
+          "defend": 5,
+          "pace_drop": 2,
+          "ahead_close": 7,
+          "push": 2,
+          "behind_close": 7,
+          "attack": 5,
+          "manage_watch": 2,
+          "pace_hold": 3,
+          "box": 15,
+          "pit_window:open": 2,
+          "pit_window:strategy_update": 6,
+          "pit_window:approaching": 1,
+          "pit_window:target": 2,
+          "pit_window:staying_out": 1,
+          "pit_window:expired": 1
+        },
+        "sc_radio_codes": {},
+        "illegality_flags": [],
+        "n_sc_box": 0,
+        "n_sc_radio": 0,
+        "n_fuel_exhausted": 0,
+        "predicted_remaining_ms_last": 80828.03421625927,
+        "n_mandatory_flag": 36
+      },
+      "scripted_pits": [
+        36
+      ],
+      "compounds": [
+        {
+          "stint_id": 1,
+          "compound": 17,
+          "name": "C4"
+        },
+        {
+          "stint_id": 2,
+          "compound": 18,
+          "name": "C3"
+        }
+      ],
+      "sc_laps": [],
+      "n_laps": 66,
+      "session_uid": "-7110261100000000003",
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 5.383070061660241,
+        "n_fuel_exhausted": 0,
+        "fuel_deficit_kg": 0.0,
+        "first_stint_laps": 36,
+        "first_stint_wear_end": 67.85966850606587,
+        "wear_at_lap_20": 39.67763741985186,
+        "n_laps": 66,
+        "executed_pits": [
+          36
+        ],
+        "compounds_used": [
+          17,
+          18
+        ]
+      }
+    },
+    "D_unpredictable": {
+      "forecast": {
+        "next_lap_mae_ms": 1813.7413793103449,
+        "next_lap_bias_ms": -270.2241379310345,
+        "n_lap": 58,
+        "wear_mae": 0.08537020965593177,
+        "wear_bias": -0.0036577117081862684,
+        "n_wear": 58,
+        "fuel_mae_kg": 0.05737733499720313,
+        "fuel_bias_kg": 0.03282521366934563,
+        "n_fuel": 58
+      },
+      "decisions": {
+        "n_laps": 66,
+        "actions": {
+          "MANAGE_FUEL": 40,
+          "NOT_AVAILABLE": 5,
+          "BOX": 20,
+          "PUSH": 1
+        },
+        "box_sources": {
+          "phase5_strategy_sim": 57,
+          "phase4_degraded_no_optional": 5,
+          "phase4_critical_tyre": 4
+        },
+        "box_recommend_entry_laps": [
+          22,
+          23,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          64,
+          65
+        ],
+        "mean_quality": 0.9226144188319905,
+        "n_degraded_mode": 9,
+        "box_to_nonbox_transitions": 3,
+        "radio_messages": 65,
+        "radio_codes": {
+          "fuel_critical": 55,
+          "tyres_limit": 6,
+          "box": 2,
+          "quiet": 1,
+          "ahead_close": 1,
+          "manage_fuel": 1
+        },
+        "sc_radio_codes": {
+          "track:decision:BOX": 1
+        },
+        "illegality_flags": [],
+        "n_sc_box": 1,
+        "n_sc_radio": 1,
+        "n_fuel_exhausted": 2,
+        "predicted_remaining_ms_last": 83625.97030328836,
+        "n_mandatory_flag": 24
+      },
+      "scripted_pits": [
+        24
+      ],
+      "compounds": [
+        {
+          "stint_id": 1,
+          "compound": 17,
+          "name": "C4"
+        },
+        {
+          "stint_id": 2,
+          "compound": 18,
+          "name": "C3"
+        }
+      ],
+      "sc_laps": [
+        18,
+        19,
+        20
+      ],
+      "n_laps": 66,
+      "session_uid": "-7110261100000000004",
+      "physics": {
+        "fuel_start_kg": 72.956,
+        "fuel_finish_kg": 0.0,
+        "n_fuel_exhausted": 2,
+        "fuel_deficit_kg": 1.1418385346236435,
+        "first_stint_laps": 24,
+        "first_stint_wear_end": 57.456802136300695,
+        "wear_at_lap_20": 49.36255986397672,
+        "n_laps": 66,
+        "executed_pits": [
+          24
+        ],
+        "compounds_used": [
+          17,
+          18
+        ]
+      }
+    }
+  },
+  "closed_loop": {
+    "A_normal": {
+      "policy": "phase5_v2",
+      "executed_pits": [
+        28
+      ],
+      "final_time_ms": 5278479,
+      "compounds_used": [
+        17,
+        19
+      ],
+      "decisions": {
+        "n_laps": 66,
+        "actions": {
+          "ATTACK": 10,
+          "STAY_OUT": 26,
+          "MANAGE_TYRES": 4,
+          "DEFEND": 19,
+          "BOX": 1,
+          "NOT_AVAILABLE": 2,
+          "PUSH": 4
+        },
+        "box_sources": {
+          "phase5_strategy_sim": 60,
+          "phase4_degraded_no_optional": 6
+        },
+        "box_recommend_entry_laps": [
+          28
+        ],
+        "mean_quality": 0.7836429943757549,
+        "n_degraded_mode": 6,
+        "box_to_nonbox_transitions": 1,
+        "radio_messages": 62,
+        "radio_codes": {
+          "attack": 6,
+          "pace_drop": 2,
+          "quiet": 4,
+          "ahead_close": 7,
+          "manage_tyres": 2,
+          "pace_hold": 4,
+          "behind_close": 7,
+          "tyres_limit": 14,
+          "box": 1,
+          "push": 3,
+          "position_lead": 4,
+          "defend": 3,
+          "pit_window:target": 2,
+          "pit_window:staying_out": 1,
+          "pit_window:open": 1,
+          "manage_watch": 1,
+          "pit_window:strategy_update": 3,
+          "pit_window:expired": 1
+        },
+        "sc_radio_codes": {},
+        "illegality_flags": [],
+        "n_sc_box": 0,
+        "n_sc_radio": 0,
+        "n_fuel_exhausted": 0,
+        "predicted_remaining_ms_last": 79904.91200679778,
+        "n_mandatory_flag": 28
+      },
+      "forecast": {
+        "next_lap_mae_ms": 1105.4354838709678,
+        "next_lap_bias_ms": -23.919354838709676,
+        "n_lap": 62,
+        "wear_mae": 0.10406930822734325,
+        "wear_bias": 0.0015884422633817034,
+        "n_wear": 62,
+        "fuel_mae_kg": 0.023563234669700735,
+        "fuel_bias_kg": 0.0002588559470265956,
+        "n_fuel": 62
+      },
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 2.9561795874225885,
+        "n_fuel_exhausted": 0,
+        "fuel_deficit_kg": 0.0,
+        "first_stint_laps": 28,
+        "first_stint_wear_end": 67.54828811253121,
+        "wear_at_lap_20": 50.656273396841875,
+        "n_laps": 66,
+        "executed_pits": [
+          28
+        ],
+        "compounds_used": [
+          17,
+          19
+        ]
+      }
+    },
+    "B_aggressive": {
+      "policy": "phase5_v2",
+      "executed_pits": [
+        21,
+        59
+      ],
+      "final_time_ms": 5308558,
+      "compounds_used": [
+        16,
+        17,
+        19
+      ],
+      "decisions": {
+        "n_laps": 66,
+        "actions": {
+          "STAY_OUT": 15,
+          "MANAGE_FUEL": 35,
+          "MANAGE_TYRES": 4,
+          "PUSH": 5,
+          "BOX": 2,
+          "NOT_AVAILABLE": 4,
+          "ATTACK": 1
+        },
+        "box_sources": {
+          "phase5_strategy_sim": 58,
+          "phase4_degraded_no_optional": 8
+        },
+        "box_recommend_entry_laps": [
+          21,
+          59
+        ],
+        "mean_quality": 0.8507171046187382,
+        "n_degraded_mode": 8,
+        "box_to_nonbox_transitions": 2,
+        "radio_messages": 61,
+        "radio_codes": {
+          "quiet": 5,
+          "fuel_critical": 37,
+          "manage_tyres": 1,
+          "tyres_limit": 7,
+          "box": 1,
+          "pit_window:approaching": 1,
+          "pit_window:open": 2,
+          "attack": 1,
+          "pace_hold": 2,
+          "pit_window:strategy_update": 1,
+          "pit_window:target": 2,
+          "pit_window:staying_out": 1,
+          "ahead_close": 2,
+          "manage_fuel": 2,
+          "pace_drop": 1
+        },
+        "sc_radio_codes": {},
+        "illegality_flags": [],
+        "n_sc_box": 0,
+        "n_sc_radio": 0,
+        "n_fuel_exhausted": 1,
+        "predicted_remaining_ms_last": 83945.8545835322,
+        "n_mandatory_flag": 21
+      },
+      "forecast": {
+        "next_lap_mae_ms": 1515.4915254237287,
+        "next_lap_bias_ms": -88.50847457627118,
+        "n_lap": 59,
+        "wear_mae": 0.08514604969945073,
+        "wear_bias": 0.0018386511100492164,
+        "n_wear": 59,
+        "fuel_mae_kg": 0.029985163151222377,
+        "fuel_bias_kg": 0.0013760927778842702,
+        "n_fuel": 59
+      },
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 0.0,
+        "n_fuel_exhausted": 1,
+        "fuel_deficit_kg": 0.08982277852509157,
+        "first_stint_laps": 21,
+        "first_stint_wear_end": 63.75321189698407,
+        "wear_at_lap_20": 63.35321189698407,
+        "n_laps": 66,
+        "executed_pits": [
+          21,
+          59
+        ],
+        "compounds_used": [
+          16,
+          17,
+          19
+        ]
+      }
+    },
+    "C_smooth": {
+      "policy": "phase5_v2",
+      "executed_pits": [
+        22
+      ],
+      "final_time_ms": 5282549,
+      "compounds_used": [
+        17,
+        19
+      ],
+      "decisions": {
+        "n_laps": 66,
+        "actions": {
+          "STAY_OUT": 36,
+          "DEFEND": 12,
+          "PUSH": 3,
+          "ATTACK": 12,
+          "BOX": 1,
+          "NOT_AVAILABLE": 2
+        },
+        "box_sources": {
+          "phase5_strategy_sim": 60,
+          "phase4_degraded_no_optional": 6
+        },
+        "box_recommend_entry_laps": [
+          22
+        ],
+        "mean_quality": 0.75433055869257,
+        "n_degraded_mode": 6,
+        "box_to_nonbox_transitions": 1,
+        "radio_messages": 60,
+        "radio_codes": {
+          "quiet": 6,
+          "defend": 8,
+          "pace_drop": 3,
+          "ahead_close": 12,
+          "push": 3,
+          "behind_close": 9,
+          "attack": 8,
+          "manage_watch": 4,
+          "pace_hold": 1,
+          "box": 1,
+          "pit_window:approaching": 1,
+          "pit_window:strategy_update": 3,
+          "pace_noise": 1,
+          "pit_window:target": 3,
+          "pit_window:staying_out": 1,
+          "pit_window:open": 1,
+          "pit_window:expired": 1
+        },
+        "sc_radio_codes": {},
+        "illegality_flags": [],
+        "n_sc_box": 0,
+        "n_sc_radio": 0,
+        "n_fuel_exhausted": 0,
+        "predicted_remaining_ms_last": 79542.90537851342,
+        "n_mandatory_flag": 22
+      },
+      "forecast": {
+        "next_lap_mae_ms": 548.9354838709677,
+        "next_lap_bias_ms": -35.67741935483871,
+        "n_lap": 62,
+        "wear_mae": 0.08195632423517153,
+        "wear_bias": -0.00409433019016349,
+        "n_wear": 62,
+        "fuel_mae_kg": 0.028735369521189096,
+        "fuel_bias_kg": -5.81726114031948e-05,
+        "n_fuel": 62
+      },
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 5.3546932523614,
+        "n_fuel_exhausted": 0,
+        "fuel_deficit_kg": 0.0,
+        "first_stint_laps": 22,
+        "first_stint_wear_end": 42.06664226564606,
+        "wear_at_lap_20": 39.67763741985186,
+        "n_laps": 66,
+        "executed_pits": [
+          22
+        ],
+        "compounds_used": [
+          17,
+          19
+        ]
+      }
+    },
+    "D_unpredictable": {
+      "policy": "phase5_v2",
+      "executed_pits": [
+        18,
+        39,
+        53
+      ],
+      "final_time_ms": 5455494,
+      "compounds_used": [
+        16,
+        17,
+        18,
+        19
+      ],
+      "decisions": {
+        "n_laps": 66,
+        "actions": {
+          "MANAGE_FUEL": 53,
+          "NOT_AVAILABLE": 7,
+          "PUSH": 4,
+          "BOX": 2
+        },
+        "box_sources": {
+          "phase5_strategy_sim": 55,
+          "phase4_degraded_no_optional": 11
+        },
+        "box_recommend_entry_laps": [
+          39,
+          53
+        ],
+        "mean_quality": 0.9318521975912671,
+        "n_degraded_mode": 11,
+        "box_to_nonbox_transitions": 2,
+        "radio_messages": 61,
+        "radio_codes": {
+          "fuel_critical": 53,
+          "tyres_limit": 5,
+          "quiet": 5,
+          "ahead_close": 1,
+          "behind_close": 1,
+          "manage_fuel": 1
+        },
+        "sc_radio_codes": {
+          "track:decision:BOX": 1
+        },
+        "illegality_flags": [],
+        "n_sc_box": 1,
+        "n_sc_radio": 1,
+        "n_fuel_exhausted": 2,
+        "predicted_remaining_ms_last": 77613.63259928222,
+        "n_mandatory_flag": 18
+      },
+      "forecast": {
+        "next_lap_mae_ms": 1529.5636363636363,
+        "next_lap_bias_ms": -262.8363636363636,
+        "n_lap": 55,
+        "wear_mae": 0.07845682862482807,
+        "wear_bias": -0.0027118119644480177,
+        "n_wear": 55,
+        "fuel_mae_kg": 0.05385430424532469,
+        "fuel_bias_kg": 0.02960675584012795,
+        "n_fuel": 55
+      },
+      "physics": {
+        "fuel_start_kg": 72.956,
+        "fuel_finish_kg": 0.0,
+        "n_fuel_exhausted": 2,
+        "fuel_deficit_kg": 1.125724087840925,
+        "first_stint_laps": 18,
+        "first_stint_wear_end": 46.303084067999485,
+        "wear_at_lap_20": 3.8554699734618394,
+        "n_laps": 66,
+        "executed_pits": [
+          18,
+          39,
+          53
+        ],
+        "compounds_used": [
+          16,
+          17,
+          18,
+          19
+        ]
+      }
+    }
+  },
+  "policies_A": {
+    "fixed_laps": {
+      "executed_pits": [
+        28
+      ],
+      "final_time_ms": 5327658,
+      "compounds_used": [
+        17,
+        18
+      ],
+      "decisions": {
+        "n_laps": 66,
+        "actions": {
+          "ATTACK": 7,
+          "STAY_OUT": 20,
+          "MANAGE_TYRES": 4,
+          "DEFEND": 18,
+          "BOX": 13,
+          "NOT_AVAILABLE": 2,
+          "PUSH": 2
+        },
+        "box_sources": {
+          "phase5_strategy_sim": 60,
+          "phase4_degraded_no_optional": 6
+        },
+        "box_recommend_entry_laps": [
+          28,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60
+        ],
+        "mean_quality": 0.8126366767163462,
+        "n_degraded_mode": 6,
+        "box_to_nonbox_transitions": 2,
+        "radio_messages": 62,
+        "radio_codes": {
+          "attack": 4,
+          "pace_drop": 3,
+          "quiet": 4,
+          "ahead_close": 6,
+          "manage_tyres": 2,
+          "pace_hold": 4,
+          "behind_close": 9,
+          "tyres_limit": 14,
+          "box": 1,
+          "pit_window:open": 2,
+          "pit_window:strategy_update": 5,
+          "pit_window:target": 2,
+          "pit_window:staying_out": 1,
+          "defend": 3,
+          "manage_watch": 1,
+          "position_lead": 3,
+          "push": 1,
+          "pit_window:expired": 1
+        },
+        "sc_radio_codes": {},
+        "illegality_flags": [],
+        "n_sc_box": 0,
+        "n_sc_radio": 0,
+        "n_fuel_exhausted": 0,
+        "predicted_remaining_ms_last": 81908.40845520978,
+        "n_mandatory_flag": 28
+      },
+      "engineer_model": "phase5_v2",
+      "note": null
+    },
+    "wear_heuristic": {
+      "executed_pits": [
+        17,
+        43
+      ],
+      "final_time_ms": 5281465,
+      "compounds_used": [
+        17,
+        18,
+        19
+      ],
+      "decisions": {
+        "n_laps": 66,
+        "actions": {
+          "ATTACK": 12,
+          "STAY_OUT": 33,
+          "MANAGE_TYRES": 3,
+          "DEFEND": 8,
+          "NOT_AVAILABLE": 4,
+          "PUSH": 6
+        },
+        "box_sources": {
+          "phase5_strategy_sim": 58,
+          "phase4_degraded_no_optional": 8
+        },
+        "box_recommend_entry_laps": [],
+        "mean_quality": 0.7654005175889933,
+        "n_degraded_mode": 8,
+        "box_to_nonbox_transitions": 0,
+        "radio_messages": 61,
+        "radio_codes": {
+          "attack": 4,
+          "pace_drop": 3,
+          "quiet": 5,
+          "ahead_close": 6,
+          "manage_tyres": 2,
+          "pace_hold": 4,
+          "behind_close": 6,
+          "tyres_limit": 4,
+          "push": 4,
+          "pit_window:open": 4,
+          "pit_window:approaching": 2,
+          "pit_window:target": 6,
+          "pit_window:staying_out": 2,
+          "pit_window:strategy_update": 7,
+          "defend": 2,
+          "manage_watch": 3,
+          "pit_window:expired": 2
+        },
+        "sc_radio_codes": {},
+        "illegality_flags": [],
+        "n_sc_box": 0,
+        "n_sc_radio": 0,
+        "n_fuel_exhausted": 0,
+        "predicted_remaining_ms_last": 80388.6667049994,
+        "n_mandatory_flag": 17
+      },
+      "engineer_model": "phase5_v2",
+      "note": null
+    },
+    "ns1": {
+      "executed_pits": [
+        28
+      ],
+      "final_time_ms": 5278479,
+      "compounds_used": [
+        17,
+        19
+      ],
+      "decisions": {
+        "n_laps": 66,
+        "actions": {
+          "ATTACK": 10,
+          "STAY_OUT": 26,
+          "MANAGE_TYRES": 4,
+          "DEFEND": 19,
+          "BOX": 1,
+          "NOT_AVAILABLE": 2,
+          "PUSH": 4
+        },
+        "box_sources": {
+          "phase5_strategy_sim": 60,
+          "phase4_degraded_no_optional": 6
+        },
+        "box_recommend_entry_laps": [
+          28
+        ],
+        "mean_quality": 0.7836429943757549,
+        "n_degraded_mode": 6,
+        "box_to_nonbox_transitions": 1,
+        "radio_messages": 62,
+        "radio_codes": {
+          "attack": 7,
+          "pace_drop": 3,
+          "quiet": 4,
+          "ahead_close": 6,
+          "manage_tyres": 2,
+          "pace_hold": 3,
+          "behind_close": 6,
+          "tyres_limit": 14,
+          "box": 1,
+          "pit_window:approaching": 1,
+          "pit_window:strategy_update": 4,
+          "position_lead": 3,
+          "defend": 4,
+          "pit_window:target": 2,
+          "pit_window:staying_out": 1,
+          "pit_window:open": 1,
+          "manage_watch": 2,
+          "push": 1,
+          "pit_window:expired": 1
+        },
+        "sc_radio_codes": {},
+        "illegality_flags": [],
+        "n_sc_box": 0,
+        "n_sc_radio": 0,
+        "n_fuel_exhausted": 0,
+        "predicted_remaining_ms_last": 79904.91200679778,
+        "n_mandatory_flag": 28
+      },
+      "engineer_model": "ns1",
+      "note": "ns1 uses frozen model.json + locked ns1 calibration, not pit-window v1"
+    },
+    "phase5_v2": {
+      "policy": "phase5_v2",
+      "executed_pits": [
+        28
+      ],
+      "final_time_ms": 5278479,
+      "compounds_used": [
+        17,
+        19
+      ],
+      "decisions": {
+        "n_laps": 66,
+        "actions": {
+          "ATTACK": 10,
+          "STAY_OUT": 26,
+          "MANAGE_TYRES": 4,
+          "DEFEND": 19,
+          "BOX": 1,
+          "NOT_AVAILABLE": 2,
+          "PUSH": 4
+        },
+        "box_sources": {
+          "phase5_strategy_sim": 60,
+          "phase4_degraded_no_optional": 6
+        },
+        "box_recommend_entry_laps": [
+          28
+        ],
+        "mean_quality": 0.7836429943757549,
+        "n_degraded_mode": 6,
+        "box_to_nonbox_transitions": 1,
+        "radio_messages": 62,
+        "radio_codes": {
+          "attack": 6,
+          "pace_drop": 2,
+          "quiet": 4,
+          "ahead_close": 7,
+          "manage_tyres": 2,
+          "pace_hold": 4,
+          "behind_close": 7,
+          "tyres_limit": 14,
+          "box": 1,
+          "push": 3,
+          "position_lead": 4,
+          "defend": 3,
+          "pit_window:target": 2,
+          "pit_window:staying_out": 1,
+          "pit_window:open": 1,
+          "manage_watch": 1,
+          "pit_window:strategy_update": 3,
+          "pit_window:expired": 1
+        },
+        "sc_radio_codes": {},
+        "illegality_flags": [],
+        "n_sc_box": 0,
+        "n_sc_radio": 0,
+        "n_fuel_exhausted": 0,
+        "predicted_remaining_ms_last": 79904.91200679778,
+        "n_mandatory_flag": 28
+      },
+      "forecast": {
+        "next_lap_mae_ms": 1105.4354838709678,
+        "next_lap_bias_ms": -23.919354838709676,
+        "n_lap": 62,
+        "wear_mae": 0.10406930822734325,
+        "wear_bias": 0.0015884422633817034,
+        "n_wear": 62,
+        "fuel_mae_kg": 0.023563234669700735,
+        "fuel_bias_kg": 0.0002588559470265956,
+        "n_fuel": 62
+      },
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 2.9561795874225885,
+        "n_fuel_exhausted": 0,
+        "fuel_deficit_kg": 0.0,
+        "first_stint_laps": 28,
+        "first_stint_wear_end": 67.54828811253121,
+        "wear_at_lap_20": 50.656273396841875,
+        "n_laps": 66,
+        "executed_pits": [
+          28
+        ],
+        "compounds_used": [
+          17,
+          19
+        ]
+      }
+    }
+  },
+  "circularity": "The generator uses the same 30 ms/kg fuel effect and a linear age-slope as Phase 5. Winning inside this world is not evidence on real F1 26 races. Generator C4 slope is a synthetic-world prior (cross-race median or clean Barcelona stint), not a copy of the live Phase 5 blend.",
+  "sensitivity": {
+    "c4_slope_60": {
+      "case": {
+        "slope_c4": 60.0
+      },
+      "executed_pits": [
+        28
+      ],
+      "final_time_ms": 5255799,
+      "compounds_used": [
+        17,
+        19
+      ],
+      "box_recommend_entry_laps": [
+        28
+      ],
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 2.9561795874225885,
+        "n_fuel_exhausted": 0,
+        "fuel_deficit_kg": 0.0,
+        "first_stint_laps": 28,
+        "first_stint_wear_end": 67.54828811253121,
+        "wear_at_lap_20": 50.656273396841875,
+        "n_laps": 66,
+        "executed_pits": [
+          28
+        ],
+        "compounds_used": [
+          17,
+          19
+        ]
+      }
+    },
+    "c4_slope_120": {
+      "case": {
+        "slope_c4": 120.0
+      },
+      "executed_pits": [
+        28
+      ],
+      "final_time_ms": 5278479,
+      "compounds_used": [
+        17,
+        19
+      ],
+      "box_recommend_entry_laps": [
+        28
+      ],
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 2.9561795874225885,
+        "n_fuel_exhausted": 0,
+        "fuel_deficit_kg": 0.0,
+        "first_stint_laps": 28,
+        "first_stint_wear_end": 67.54828811253121,
+        "wear_at_lap_20": 50.656273396841875,
+        "n_laps": 66,
+        "executed_pits": [
+          28
+        ],
+        "compounds_used": [
+          17,
+          19
+        ]
+      }
+    },
+    "c4_slope_180": {
+      "case": {
+        "slope_c4": 180.0
+      },
+      "executed_pits": [
+        21,
+        45
+      ],
+      "final_time_ms": 5296168,
+      "compounds_used": [
+        17,
+        18,
+        19
+      ],
+      "box_recommend_entry_laps": [
+        21,
+        45
+      ],
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 2.845765509513086,
+        "n_fuel_exhausted": 0,
+        "fuel_deficit_kg": 0.0,
+        "first_stint_laps": 21,
+        "first_stint_wear_end": 51.056273396841874,
+        "wear_at_lap_20": 50.656273396841875,
+        "n_laps": 66,
+        "executed_pits": [
+          21,
+          45
+        ],
+        "compounds_used": [
+          17,
+          18,
+          19
+        ]
+      }
+    },
+    "fuel_burn_0p95": {
+      "case": {
+        "fuel_burn_scale": 0.95
+      },
+      "executed_pits": [
+        28
+      ],
+      "final_time_ms": 5282258,
+      "compounds_used": [
+        17,
+        19
+      ],
+      "box_recommend_entry_laps": [
+        28
+      ],
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 6.7676795874226245,
+        "n_fuel_exhausted": 0,
+        "fuel_deficit_kg": 0.0,
+        "first_stint_laps": 28,
+        "first_stint_wear_end": 67.54828811253121,
+        "wear_at_lap_20": 50.656273396841875,
+        "n_laps": 66,
+        "executed_pits": [
+          28
+        ],
+        "compounds_used": [
+          17,
+          19
+        ]
+      }
+    },
+    "fuel_burn_1p05": {
+      "case": {
+        "fuel_burn_scale": 1.05
+      },
+      "executed_pits": [
+        28
+      ],
+      "final_time_ms": 5274727,
+      "compounds_used": [
+        17,
+        19
+      ],
+      "box_recommend_entry_laps": [
+        28
+      ],
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 0.0,
+        "n_fuel_exhausted": 1,
+        "fuel_deficit_kg": 0.855320412577419,
+        "first_stint_laps": 28,
+        "first_stint_wear_end": 67.54828811253121,
+        "wear_at_lap_20": 50.656273396841875,
+        "n_laps": 66,
+        "executed_pits": [
+          28
+        ],
+        "compounds_used": [
+          17,
+          19
+        ]
+      }
+    },
+    "fresh_pace_m200": {
+      "case": {
+        "base_offset_ms": -200.0
+      },
+      "executed_pits": [
+        28
+      ],
+      "final_time_ms": 5265279,
+      "compounds_used": [
+        17,
+        19
+      ],
+      "box_recommend_entry_laps": [
+        28
+      ],
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 2.9561795874225885,
+        "n_fuel_exhausted": 0,
+        "fuel_deficit_kg": 0.0,
+        "first_stint_laps": 28,
+        "first_stint_wear_end": 67.54828811253121,
+        "wear_at_lap_20": 50.656273396841875,
+        "n_laps": 66,
+        "executed_pits": [
+          28
+        ],
+        "compounds_used": [
+          17,
+          19
+        ]
+      }
+    },
+    "fresh_pace_p200": {
+      "case": {
+        "base_offset_ms": 200.0
+      },
+      "executed_pits": [
+        28
+      ],
+      "final_time_ms": 5291679,
+      "compounds_used": [
+        17,
+        19
+      ],
+      "box_recommend_entry_laps": [
+        28
+      ],
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 2.9561795874225885,
+        "n_fuel_exhausted": 0,
+        "fuel_deficit_kg": 0.0,
+        "first_stint_laps": 28,
+        "first_stint_wear_end": 67.54828811253121,
+        "wear_at_lap_20": 50.656273396841875,
+        "n_laps": 66,
+        "executed_pits": [
+          28
+        ],
+        "compounds_used": [
+          17,
+          19
+        ]
+      }
+    },
+    "pit_loss_0p85": {
+      "case": {
+        "pit_loss_scale": 0.85
+      },
+      "executed_pits": [
+        21,
+        38,
+        57
+      ],
+      "final_time_ms": 5405160,
+      "compounds_used": [
+        16,
+        17,
+        18
+      ],
+      "box_recommend_entry_laps": [
+        21,
+        38,
+        57
+      ],
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 2.8986848498275313,
+        "n_fuel_exhausted": 0,
+        "fuel_deficit_kg": 0.0,
+        "first_stint_laps": 21,
+        "first_stint_wear_end": 51.056273396841874,
+        "wear_at_lap_20": 50.656273396841875,
+        "n_laps": 66,
+        "executed_pits": [
+          21,
+          38,
+          57
+        ],
+        "compounds_used": [
+          16,
+          17,
+          18
+        ]
+      }
+    },
+    "pit_loss_1p15": {
+      "case": {
+        "pit_loss_scale": 1.15
+      },
+      "executed_pits": [
+        28
+      ],
+      "final_time_ms": 5278479,
+      "compounds_used": [
+        17,
+        19
+      ],
+      "box_recommend_entry_laps": [
+        28
+      ],
+      "physics": {
+        "fuel_start_kg": 79.3,
+        "fuel_finish_kg": 2.9561795874225885,
+        "n_fuel_exhausted": 0,
+        "fuel_deficit_kg": 0.0,
+        "first_stint_laps": 28,
+        "first_stint_wear_end": 67.54828811253121,
+        "wear_at_lap_20": 50.656273396841875,
+        "n_laps": 66,
+        "executed_pits": [
+          28
+        ],
+        "compounds_used": [
+          17,
+          19
+        ]
+      }
+    }
+  },
+  "calibration_vs_v1": {
+    "v1_slope_ms_by_compound": {
+      "16": 45.0,
+      "17": 444.45908333333284,
+      "18": 173.3125789473684,
+      "19": 53.12167630700773
+    },
+    "v2_slope_ms_by_compound": {
+      "16": 334.5361863136859,
+      "17": 120.00198475437588,
+      "18": 125.65506499202554,
+      "19": 53.12167630700773
+    },
+    "v2_slope_source_by_compound": {
+      "16": "cross_race_median",
+      "17": "cross_race_median",
+      "18": "cross_race_median",
+      "19": "barcelona_clean_undamaged"
+    },
+    "v2_slope_p25": {
+      "16": 302.61566666666596,
+      "17": 83.80824999999871,
+      "18": 46.78457142857114,
+      "19": 62.6768461538461
+    },
+    "v2_slope_p75": {
+      "16": 365.5108928571426,
+      "17": 166.17690350877209,
+      "18": 151.83849122807018,
+      "19": 109.79314950980395
+    },
+    "v1_fuel_start_kg": 79.3,
+    "v2_fuel_start_kg": 79.3,
+    "v1_fuel_burn_kg": 1.1559999999999988,
+    "v2_fuel_burn_kg": 1.1550000000000011,
+    "v1_c4_slope_ms": 444.45908333333284,
+    "note": "v1 C4 slope 444 ms/lap was naive OLS on a wing-damaged 8-clean-lap stint; v2 does not use that stint as circuit ground truth."
+  }
+}

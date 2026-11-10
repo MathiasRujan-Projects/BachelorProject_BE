@@ -10,7 +10,14 @@ BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
-from telemetry.race_brief import append_note, plan_radio, read_brief, rewind_brief, write_brief  # noqa: E402
+from telemetry.race_brief import (  # noqa: E402
+    append_note,
+    plan_radio,
+    plan_track_decision,
+    read_brief,
+    rewind_brief,
+    write_brief,
+)
 from telemetry.test_race import build_test_race, commit_test_lap, public_test_race  # noqa: E402
 from telemetry.radio_importance import (  # noqa: E402
     gap_behind_ms,
@@ -176,6 +183,85 @@ class ImportanceTests(unittest.TestCase):
         for lap, behind in ((1, 7400), (2, 7200), (3, 7000)):
             history = push_gap_sample(history, lap, None, behind)
         self.assertEqual(gap_closed_ms(history, "behind_ms"), 400)
+
+    def test_urgent_box_outranks_fuel_critical(self) -> None:
+        hit = score_importance(action="BOX", fuel_margin_laps=-2.5)
+        self.assertEqual(hit["code"], "box")
+        self.assertEqual(hit["score"], 5)
+        self.assertTrue(any(r.get("code") == "fuel_critical" for r in hit["reasons"]))
+
+    def test_two_compound_window_closing_still_speaks_box(self) -> None:
+        strategy = {
+            "available": True,
+            "box_this_lap": True,
+            "call": "BOX",
+            "call_reason": "window_closing",
+            "mandatory_stop": True,
+        }
+        brief = plan_radio(
+            {},
+            lap=21,
+            live_lap=22,
+            action="BOX",
+            strategy=strategy,
+            forecast={"available": True, "fuel_margin_laps": 4.0},
+        )
+        self.assertEqual(brief["radio_code"], "box")
+        self.assertIn("Box, box", brief["radio_line"])
+
+    def test_optional_window_box_is_not_spoken_as_box_this_lap(self) -> None:
+        strategy = {
+            "available": True,
+            "box_this_lap": True,
+            "call": "BOX",
+            "call_reason": "window_closing",
+            "mandatory_stop": False,
+        }
+        brief = plan_radio(
+            {},
+            lap=22,
+            live_lap=23,
+            action="BOX",
+            strategy=strategy,
+            forecast={"available": True, "fuel_margin_laps": 4.0},
+        )
+        self.assertNotEqual(brief["radio_code"], "box")
+
+    def test_cliff_box_without_usable_strategy_speaks_box_over_fuel(self) -> None:
+        brief = plan_radio(
+            {},
+            lap=63,
+            live_lap=64,
+            action="BOX",
+            strategy={"available": False, "reason": "no clean lap"},
+            forecast={"available": True, "fuel_margin_laps": -2.0},
+        )
+        self.assertEqual(brief["radio_code"], "box")
+        self.assertIn("Box, box", brief["radio_line"])
+        self.assertTrue(brief["speak"])
+
+    def test_sc_box_radio_is_not_a_green_flag_window_call(self) -> None:
+        sc = {
+            "available": True,
+            "action": "BOX",
+            "period": "sc",
+            "reason": "sc_gain",
+            "compound": "C3",
+        }
+        brief = plan_track_decision({}, sc)
+        self.assertEqual(brief["radio_code"], "track:decision:BOX")
+        self.assertEqual(brief["importance"], 5)
+        self.assertTrue(brief["speak"])
+        self.assertIn("Box, box", brief["radio_line"])
+        nxt = plan_radio(
+            brief,
+            lap=17,
+            live_lap=18,
+            action="MANAGE_FUEL",
+            forecast={"available": True, "fuel_margin_laps": -2.8},
+        )
+        self.assertNotEqual(nxt["radio_code"], "track:decision:BOX")
+        self.assertIn(nxt["radio_code"], ("fuel_critical", "manage_fuel"))
 
 
 class BriefTests(unittest.TestCase):

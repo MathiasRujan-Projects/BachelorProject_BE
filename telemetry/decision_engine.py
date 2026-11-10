@@ -671,6 +671,24 @@ def completeness_ratio(state: dict[str, Any]) -> float:
     return 0.0
 
 
+def pit_entry_before_finish(current: LapSnapshot, total_laps: Optional[int]) -> bool:
+    """True when a BOX after completed lap L can still pit at the end of L+1 before the flag.
+
+    Stop convention: pit entry at the end of L+1, new tyres from L+2. A call whose
+    entry lap is the last racing lap or later cannot occur before the finish.
+    Unknown ``total_laps`` does not invent a suppression.
+    """
+    if total_laps is None:
+        return True
+    try:
+        t = int(total_laps)
+    except (TypeError, ValueError):
+        return True
+    if t <= 0:
+        return True
+    return int(current.lap_number) + 1 < t
+
+
 def applicable_actions(
     current: LapSnapshot,
     pred: Predictions,
@@ -688,10 +706,11 @@ def applicable_actions(
     age = current.tyre_age_at_start
     lis = current.lap_in_stint
     early_ok = lis is not None and int(lis) >= cfg.early_stint_laps
-    if critical_tyre_condition(current, cfg):
+    if pit_entry_before_finish(current, total_laps) and critical_tyre_condition(current, cfg):
         out.append("BOX")
     elif (
-        _box_fallback(cfg) == BOX_FALLBACK_RIDGE
+        pit_entry_before_finish(current, total_laps)
+        and _box_fallback(cfg) == BOX_FALLBACK_RIDGE
         and age is not None
         and early_ok
         and pred.next_wear_delta is not None
@@ -1071,8 +1090,11 @@ def decide(
     # Optional Phase 5 BOX must not bypass the early-stint guard (start-compound
     # dumps). Mandatory / repair / cliff BOX may, because those are safety paths.
     stint_ok = current.lap_in_stint is not None and int(current.lap_in_stint) >= cfg.early_stint_laps
-    if use_strategy and "BOX" not in applicable and (stint_ok or safety_box):
+    can_box = pit_entry_before_finish(current, total_laps)
+    if use_strategy and can_box and "BOX" not in applicable and (stint_ok or safety_box):
         applicable = [a for a in ACTIONS if a in set(applicable) | {"BOX"}]
+    if not can_box:
+        applicable = [a for a in applicable if a != "BOX"]
     scores = score_actions(
         current, predictions, gaps, cfg, applicable, features, forecast, total_laps, hist
     )
