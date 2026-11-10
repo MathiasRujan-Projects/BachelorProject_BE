@@ -1,0 +1,75 @@
+{
+  "synthetic_singapore": {
+    "seed": 810,
+    "laps": 62,
+    "completed_lap": 20,
+    "note": "The simulator rank is the order at a shared lap boundary, not the moment the car leaves the pit lane. It is not used as pit-exit truth.",
+    "fresh_pace_assumption": "fresh pace set equal to the player's last lap; no invented undercut pace",
+    "player_position_at_lap_boundary": 12,
+    "rejoin_status": "ok",
+    "predicted_rejoin_position": 18,
+    "rejoin_position_range": [
+      18,
+      20
+    ],
+    "traffic_risk": "clean_air",
+    "evidence_quality": "measured_gaps",
+    "strategy_recommendation": "hold_strategy",
+    "outcome_kind": "no_positional_pass",
+    "target_role": "car_ahead"
+  },
+  "mexico_five_lap": {
+    "session_uid": "8855599828151813276",
+    "laps": [
+      {
+        "lap": 1,
+        "observed_udp_usable": 21,
+        "rejoin_status": "ok",
+        "rejoin_position": 22,
+        "rejoin_range": [
+          22,
+          22
+        ],
+        "traffic_risk": "clean_air",
+        "strategy": "not_eligible",
+        "player_position": 8
+      },
+      {
+        "lap": 2,
+        "observed_udp_usable": 21,
+        "rejoin_status": "ok",
+        "rejoin_position": 21,
+        "rejoin_range": [
+          17,
+          21
+        ],
+        "traffic_risk": "pit_train",
+        "strategy": "not_eligible",
+        "player_position": 7
+      },
+      {
+        "lap": 3,
+        "observed_udp_usable": 21,
+        "rejoin_status": "ok",
+        "rejoin_position": 21,
+        "rejoin_range": [
+          21,
+          21
+        ],
+        "traffic_risk": "clean_air",
+        "strategy": "not_eligible",
+        "player_position": 6
+      },
+      {
+        "lap": 4,
+        "observed_udp_usable": 21,
+        "rejoin_status": "not_eligible",
+        "rejoin_position": null,
+        "rejoin_range": null,
+        "traffic_risk": null,
+        "strategy": "not_eligible",
+        "player_position": 6
+      }
+    ]
+  }
+}
