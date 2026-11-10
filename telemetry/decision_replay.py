@@ -16,10 +16,15 @@ import argparse
 import json
 import logging
 import sys
+from collections import Counter
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Optional, Sequence
 
 from telemetry.decision_engine import (
+    ENGINE_VERSION,
+    MODE_SOURCE_NAIVE,
+    MODE_SOURCE_RIDGE,
     EngineConfig,
     GapContext,
     Predictions,
@@ -121,6 +126,7 @@ def replay_car(
             raise AssertionError("decision payload must not contain evaluation")
         row = attach_evaluation(decision, current, ordered)
         row["track"] = current.track
+        row["vehicle_idx"] = current.vehicle_idx
         row["baseline_always_stay_out"] = always_stay_out(current)
         rows.append(row)
     return rows
@@ -144,6 +150,75 @@ def replay_all(
             continue
         rows.extend(replay_car(grouped[(uid, vid)], fold.bundle, gap_map, config))
     return rows
+
+
+def _action_counts(rows: Sequence[dict[str, Any]]) -> dict[str, int]:
+    return dict(Counter(str(r.get("action")) for r in rows))
+
+
+def _row_key(row: dict[str, Any]) -> tuple[str, Any, Any]:
+    return (str(row.get("session_uid")), row.get("lap_number"), row.get("vehicle_idx"))
+
+
+def compare_mode_scoring(
+    snapshots: Sequence[LapSnapshot],
+    folds_by_session: dict[int, Any],
+    gap_map: dict[tuple[int, int, int], GapContext],
+    only_session: Optional[int] = None,
+) -> dict[str, Any]:
+    """Replay twice: Ridge-scored modes (previous live path) vs naive-scored modes.
+
+    Does not write Phase 4 metrics or PHASE_4_VALIDATION.md. BOX remains the
+    Phase 4 heuristic because this replay does not pass a Phase 5 strategy.
+    """
+    ridge_cfg = EngineConfig(mode_prediction_source=MODE_SOURCE_RIDGE, version="phase4_de_v1")
+    naive_cfg = EngineConfig(mode_prediction_source=MODE_SOURCE_NAIVE, version=ENGINE_VERSION)
+    ridge_rows = replay_all(snapshots, folds_by_session, gap_map, ridge_cfg, only_session)
+    naive_rows = replay_all(snapshots, folds_by_session, gap_map, naive_cfg, only_session)
+    ridge_by = {_row_key(r): r for r in ridge_rows}
+    naive_by = {_row_key(r): r for r in naive_rows}
+    keys = sorted(set(ridge_by) & set(naive_by))
+    changed: list[dict[str, Any]] = []
+    transition: Counter[tuple[str, str]] = Counter()
+    for k in keys:
+        a = ridge_by[k]
+        b = naive_by[k]
+        ra = str(a.get("action"))
+        na = str(b.get("action"))
+        if ra != na:
+            transition[(ra, na)] += 1
+            changed.append(
+                {
+                    "session_uid": k[0],
+                    "vehicle_idx": k[2],
+                    "lap_number": k[1],
+                    "track": b.get("track"),
+                    "ridge_action": ra,
+                    "naive_action": na,
+                }
+            )
+    ridge_counts = _action_counts(ridge_rows)
+    naive_counts = _action_counts(naive_rows)
+    return {
+        "n_evaluated_laps": len(keys),
+        "n_ridge_rows": len(ridge_rows),
+        "n_naive_rows": len(naive_rows),
+        "ridge_engine_version": ridge_cfg.version,
+        "naive_engine_version": naive_cfg.version,
+        "ridge_action_counts": ridge_counts,
+        "naive_action_counts": naive_counts,
+        "n_changed_decisions": len(changed),
+        "action_transitions": {f"{a}->{b}": n for (a, b), n in sorted(transition.items())},
+        "changed_sample": changed[:50],
+        "box_count_delta": int(naive_counts.get("BOX", 0)) - int(ridge_counts.get("BOX", 0)),
+        "notes": [
+            "Replay uses only information available at each lap L (LORO bundle excluding that session).",
+            "Phase 5 strategy is not passed here, so BOX/STAY_OUT is the Phase 4 heuristic (still Ridge wear).",
+            "No remaining-race-time counterfactual is computed; action-frequency change is not a strategy improvement.",
+            "Naive previous lap time equals current lap_time_ms, so ATTACK pace vs current is typically 0.",
+            "Naive rolling fuel typically equals recent_fuel_mean_kg, so MANAGE_FUEL ratio is typically ~1.",
+        ],
+    }
 
 
 def _fmt(x: Any, nd: int = 3) -> str:
@@ -560,6 +635,17 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     g.add_argument("--all-races", action="store_true")
     p.add_argument("--write-report", action="store_true", help="Write Backend/PHASE_4_VALIDATION.md")
     p.add_argument("--write-artifacts", action="store_true", help="Write models/phase4/*.json")
+    p.add_argument(
+        "--compare-scoring",
+        action="store_true",
+        help="Replay Ridge-scored vs naive-scored modes; does not overwrite Phase 4 artifacts.",
+    )
+    p.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="With --compare-scoring, write replay_naive_vs_ridge.json here.",
+    )
     p.add_argument("-v", "--verbose", action="store_true")
     return p.parse_args(argv)
 
@@ -584,6 +670,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     finally:
         conn.close()
     only = None if args.all_races else args.session_uid
+    if args.compare_scoring:
+        if args.write_report or args.write_artifacts:
+            logger.error("--compare-scoring refuses --write-report/--write-artifacts")
+            return 2
+        comparison = compare_mode_scoring(snaps, folds_by_session, gap_map, only_session=only)
+        print(json.dumps(to_jsonable(comparison), indent=2))
+        if args.output_dir is not None:
+            out_dir = Path(args.output_dir)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            path = out_dir / "replay_naive_vs_ridge.json"
+            path.write_text(json.dumps(to_jsonable(comparison), indent=2), encoding="utf-8")
+            logger.info("wrote %s", path)
+        return 0
     rows = replay_all(snaps, folds_by_session, gap_map, only_session=only)
     summary = summarise_replay(rows)
     replay_ml = ml_error_on_evaluated(rows)

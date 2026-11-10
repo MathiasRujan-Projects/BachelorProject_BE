@@ -1,0 +1,288 @@
+{
+  "n_snapshots": 1167,
+  "n_sessions": 20,
+  "n_green": 1004,
+  "n_not_green": 163,
+  "exclusion_flags": {
+    "untimed": 22,
+    "outlap": 46,
+    "inlap": 90,
+    "pit_this_lap": 88,
+    "had_safety_car": 38,
+    "note": "Flags are not mutually exclusive. A lap may match several."
+  },
+  "n_stints": 108,
+  "n_samples": 1167,
+  "n_without_next": 22,
+  "sessions": [
+    {
+      "session_uid": "-6556677989076561486",
+      "track": "Zandvoort",
+      "n_laps": 72,
+      "n_green": 65,
+      "n_not_green": 7,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 72,
+      "n_stints": 5
+    },
+    {
+      "session_uid": "-4715357987510556745",
+      "track": "Melbourne",
+      "n_laps": 58,
+      "n_green": 55,
+      "n_not_green": 3,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 58,
+      "n_stints": 3
+    },
+    {
+      "session_uid": "-4697599036954504297",
+      "track": "Shanghai",
+      "n_laps": 56,
+      "n_green": 45,
+      "n_not_green": 11,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 56,
+      "n_stints": 7
+    },
+    {
+      "session_uid": "-4673527392356552328",
+      "track": "Monaco",
+      "n_laps": 78,
+      "n_green": 73,
+      "n_not_green": 5,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 78,
+      "n_stints": 5
+    },
+    {
+      "session_uid": "-4194572955582415123",
+      "track": "Singapore",
+      "n_laps": 62,
+      "n_green": 52,
+      "n_not_green": 10,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 62,
+      "n_stints": 7
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "track": "Catalunya",
+      "n_laps": 66,
+      "n_green": 59,
+      "n_not_green": 7,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 66,
+      "n_stints": 5
+    },
+    {
+      "session_uid": "-1614456595997852986",
+      "track": "Jeddah",
+      "n_laps": 50,
+      "n_green": 40,
+      "n_not_green": 10,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 50,
+      "n_stints": 7
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "track": "Madrid",
+      "n_laps": 57,
+      "n_green": 46,
+      "n_not_green": 11,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 57,
+      "n_stints": 5
+    },
+    {
+      "session_uid": "2700679692537707",
+      "track": "Austria",
+      "n_laps": 35,
+      "n_green": 25,
+      "n_not_green": 10,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 36,
+      "n_stints": 6
+    },
+    {
+      "session_uid": "104959715054854725",
+      "track": "Hungaroring",
+      "n_laps": 70,
+      "n_green": 57,
+      "n_not_green": 13,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 70,
+      "n_stints": 9
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "track": "Spa",
+      "n_laps": 43,
+      "n_green": 40,
+      "n_not_green": 3,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 44,
+      "n_stints": 2
+    },
+    {
+      "session_uid": "2310468762733347611",
+      "track": "Baku (Azerbaijan)",
+      "n_laps": 51,
+      "n_green": 40,
+      "n_not_green": 11,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 51,
+      "n_stints": 7
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "track": "Suzuka",
+      "n_laps": 53,
+      "n_green": 46,
+      "n_not_green": 7,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 53,
+      "n_stints": 5
+    },
+    {
+      "session_uid": "2765523246234102676",
+      "track": "Austria",
+      "n_laps": 71,
+      "n_green": 59,
+      "n_not_green": 12,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 71,
+      "n_stints": 7
+    },
+    {
+      "session_uid": "5640539975200582069",
+      "track": "Silverstone",
+      "n_laps": 52,
+      "n_green": 48,
+      "n_not_green": 4,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 52,
+      "n_stints": 3
+    },
+    {
+      "session_uid": "6150552979700733157",
+      "track": "Montreal",
+      "n_laps": 70,
+      "n_green": 63,
+      "n_not_green": 7,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 70,
+      "n_stints": 7
+    },
+    {
+      "session_uid": "6911927446674222524",
+      "track": "Monza",
+      "n_laps": 53,
+      "n_green": 42,
+      "n_not_green": 11,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 53,
+      "n_stints": 5
+    },
+    {
+      "session_uid": "6954570820955283546",
+      "track": "Sakhir (Bahrain)",
+      "n_laps": 57,
+      "n_green": 50,
+      "n_not_green": 7,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 57,
+      "n_stints": 5
+    },
+    {
+      "session_uid": "7796124525553599275",
+      "track": "Texas",
+      "n_laps": 56,
+      "n_green": 49,
+      "n_not_green": 7,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 56,
+      "n_stints": 5
+    },
+    {
+      "session_uid": "7953282041055238750",
+      "track": "Miami",
+      "n_laps": 57,
+      "n_green": 50,
+      "n_not_green": 7,
+      "vehicle_idx": [
+        21
+      ],
+      "max_lap": 57,
+      "n_stints": 3
+    }
+  ],
+  "races_per_track": {
+    "Austria": 2,
+    "Baku (Azerbaijan)": 1,
+    "Catalunya": 1,
+    "Hungaroring": 1,
+    "Jeddah": 1,
+    "Madrid": 1,
+    "Melbourne": 1,
+    "Miami": 1,
+    "Monaco": 1,
+    "Montreal": 1,
+    "Monza": 1,
+    "Sakhir (Bahrain)": 1,
+    "Shanghai": 1,
+    "Silverstone": 1,
+    "Singapore": 1,
+    "Spa": 1,
+    "Suzuka": 1,
+    "Texas": 1,
+    "Zandvoort": 1
+  },
+  "valid_lap_time_by_compound": {
+    "16": 88,
+    "17": 391,
+    "18": 282,
+    "19": 114,
+    "20": 39,
+    "7": 24
+  }
+}

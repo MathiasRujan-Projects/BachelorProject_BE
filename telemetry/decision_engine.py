@@ -4,6 +4,10 @@ PHASE 4 — Decision Engine.
 Consumes Race State + numeric ML predictions. Emits one action.
 Never trains a model. Never reads L+1.
 
+Live driving-mode scores (PUSH, ATTACK, MANAGE_TYRES, MANAGE_FUEL) use the
+LORO-best naive baselines, not Ridge. Ridge fields stay on the payload for
+diagnostics and for the Phase 4 heuristic BOX path (unchanged).
+
 CLI is on ``telemetry.decision_replay``. This module is pure decision logic.
 """
 from __future__ import annotations
@@ -15,7 +19,11 @@ from typing import Any, Optional, Sequence
 from telemetry.ml_models import ENGINE_MODEL, FEATURE_COLUMNS
 from telemetry.race_state import LapSnapshot, is_green_lap
 
-ENGINE_VERSION = "phase4_de_v1"
+ENGINE_VERSION = "phase4_de_v2"
+
+# Live default. "ridge" is offline comparison only (decision_replay --compare-scoring).
+MODE_SOURCE_NAIVE = "naive"
+MODE_SOURCE_RIDGE = "ridge"
 
 ACTIONS: tuple[str, ...] = (
     "STAY_OUT",
@@ -72,6 +80,7 @@ class EngineConfig:
     attack_gap_ms: float = ATTACK_GAP_MS
     tie_margin: float = TIE_MARGIN
     min_mode_score: float = MIN_MODE_SCORE
+    mode_prediction_source: str = MODE_SOURCE_NAIVE
     version: str = ENGINE_VERSION
 
 
@@ -83,6 +92,7 @@ class Predictions:
     naive_next_lap_time_ms: Optional[float] = None
     naive_next_wear_delta: Optional[float] = None
     naive_next_fuel_kg: Optional[float] = None
+    naive_rolling_next_fuel_kg: Optional[float] = None
     model_name: str = ENGINE_MODEL
     train_mae: dict[str, Optional[float]] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict)
@@ -96,6 +106,7 @@ class Predictions:
             naive_next_lap_time_ms=_f(payload.get("next_lap_time_ms__naive_previous")),
             naive_next_wear_delta=_f(payload.get("next_wear_delta__naive_previous")),
             naive_next_fuel_kg=_f(payload.get("next_fuel_kg__naive_previous")),
+            naive_rolling_next_fuel_kg=_f(payload.get("next_fuel_kg__naive_rolling")),
             model_name=str(payload.get("model_name") or ENGINE_MODEL),
             train_mae={
                 "next_lap_time_ms": _f(payload.get("next_lap_time_ms__train_mae")),
@@ -126,6 +137,97 @@ def _f(v: Any) -> Optional[float]:
 
 def _finite(v: Optional[float]) -> bool:
     return v is not None and not math.isnan(v) and not math.isinf(v)
+
+
+def _mode_source(cfg: EngineConfig) -> str:
+    src = (cfg.mode_prediction_source or MODE_SOURCE_NAIVE).strip().lower()
+    if src not in (MODE_SOURCE_NAIVE, MODE_SOURCE_RIDGE):
+        raise ValueError(f"unknown mode_prediction_source: {cfg.mode_prediction_source!r}")
+    return src
+
+
+def _mode_pace_ms(
+    current: LapSnapshot, pred: Predictions, cfg: EngineConfig
+) -> tuple[Optional[float], str]:
+    """Pace input for PUSH/ATTACK. Live default is naive previous, never silent Ridge."""
+    if _mode_source(cfg) == MODE_SOURCE_RIDGE:
+        if _finite(pred.next_lap_time_ms):
+            return float(pred.next_lap_time_ms), "ridge"
+        return None, "unavailable"
+    if _finite(pred.naive_next_lap_time_ms):
+        return float(pred.naive_next_lap_time_ms), "naive_previous"
+    obs = _f(current.lap_time_ms)
+    if obs is not None:
+        return float(obs), "observed_lap_time"
+    return None, "unavailable"
+
+
+def _mode_wear_delta(
+    current: LapSnapshot,
+    pred: Predictions,
+    cfg: EngineConfig,
+    *,
+    allow_observed: bool = True,
+) -> tuple[Optional[float], str]:
+    """Wear input for MANAGE_TYRES / PUSH wear cost. Live default is naive previous."""
+    if _mode_source(cfg) == MODE_SOURCE_RIDGE:
+        if _finite(pred.next_wear_delta):
+            return float(pred.next_wear_delta), "ridge"
+        if allow_observed:
+            obs = _f(current.wear_delta_avg)
+            if obs is not None:
+                return float(obs), "observed_wear"
+        return None, "unavailable"
+    if _finite(pred.naive_next_wear_delta):
+        return float(pred.naive_next_wear_delta), "naive_previous"
+    if allow_observed:
+        obs = _f(current.wear_delta_avg)
+        if obs is not None:
+            return float(obs), "observed_wear"
+    return None, "unavailable"
+
+
+def _mode_fuel_kg(
+    current: LapSnapshot,
+    pred: Predictions,
+    cfg: EngineConfig,
+    features: Optional[dict[str, Optional[float]]] = None,
+) -> tuple[Optional[float], str]:
+    """Fuel input for MANAGE_FUEL. Live default is naive rolling, never silent Ridge."""
+    if _mode_source(cfg) == MODE_SOURCE_RIDGE:
+        if _finite(pred.next_fuel_kg):
+            return float(pred.next_fuel_kg), "ridge"
+        return None, "unavailable"
+    if _finite(pred.naive_rolling_next_fuel_kg):
+        return float(pred.naive_rolling_next_fuel_kg), "naive_rolling"
+    if features:
+        recent = _f(features.get("recent_fuel_mean_kg"))
+        if recent is not None:
+            return float(recent), "observed_recent_fuel_mean"
+    obs = _f(current.fuel_consumed_kg)
+    if obs is not None:
+        return float(obs), "observed_fuel"
+    return None, "unavailable"
+
+
+def mode_scoring_inputs(
+    current: LapSnapshot,
+    pred: Predictions,
+    cfg: EngineConfig,
+    features: Optional[dict[str, Optional[float]]] = None,
+) -> dict[str, Any]:
+    pace_ms, pace_source = _mode_pace_ms(current, pred, cfg)
+    wear, wear_source = _mode_wear_delta(current, pred, cfg)
+    fuel_kg, fuel_source = _mode_fuel_kg(current, pred, cfg, features)
+    return {
+        "mode_prediction_source": _mode_source(cfg),
+        "pace_ms": pace_ms,
+        "pace_source": pace_source,
+        "wear_delta": wear,
+        "wear_source": wear_source,
+        "fuel_kg": fuel_kg,
+        "fuel_source": fuel_source,
+    }
 
 
 def input_quality(features: dict[str, Optional[float]]) -> float:
@@ -180,7 +282,12 @@ def applicable_actions(
     ):
         out.append("BOX")
     out.extend(["PUSH", "MANAGE_TYRES"])
-    if current.fuel_consumed_kg is not None or pred.next_fuel_kg is not None:
+    if (
+        current.fuel_consumed_kg is not None
+        or pred.next_fuel_kg is not None
+        or pred.naive_rolling_next_fuel_kg is not None
+        or pred.naive_next_fuel_kg is not None
+    ):
         out.append("MANAGE_FUEL")
     pos = current.end_position
     if pos is not None and int(pos) > 1:
@@ -193,6 +300,12 @@ def applicable_actions(
 
 
 def _score_box(current: LapSnapshot, pred: Predictions, cfg: EngineConfig) -> dict[str, float]:
+    """Phase 4 heuristic BOX. Still uses Ridge ``next_wear_delta``.
+
+    Live BOX is Phase 5 when the simulator is usable. This path is the
+    no-strategy fallback. Wear is not switched to naive here: that would
+    change BOX vs STAY_OUT without a remaining-time evaluation of the swap.
+    """
     age = float(current.tyre_age_at_start or 0.0)
     wear = float(pred.next_wear_delta) if _finite(pred.next_wear_delta) else 0.0
     pos = int(current.end_position) if current.end_position is not None else 99
@@ -237,10 +350,10 @@ def _score_stay(cfg: EngineConfig) -> dict[str, float]:
     }
 
 
-def _score_push(current: LapSnapshot, pred: Predictions, cfg: EngineConfig) -> dict[str, float]:
+def _score_push(current: LapSnapshot, pred: Predictions, cfg: EngineConfig) -> dict[str, Any]:
     current_t = _f(current.lap_time_ms)
     roll = _f(current.rolling_mean_3_lap_ms)
-    pred_t = pred.next_lap_time_ms
+    pred_t, pace_source = _mode_pace_ms(current, pred, cfg)
     ref = roll if roll is not None else current_t
     pace_margin = 0.0
     if ref is not None and pred_t is not None:
@@ -248,30 +361,38 @@ def _score_push(current: LapSnapshot, pred: Predictions, cfg: EngineConfig) -> d
     # Positive when predicted faster than recent pace by more than the margin.
     adjusted = pace_margin - (cfg.push_margin_ms / 1000.0)
     total = cfg.weights["push_pace"] * adjusted
+    # Live PUSH must not take a Ridge wear penalty. Ridge-compare keeps Ridge-only wear.
+    allow_obs = _mode_source(cfg) == MODE_SOURCE_NAIVE
+    wear, wear_source = _mode_wear_delta(current, pred, cfg, allow_observed=allow_obs)
     wear_cost = 0.0
-    if _finite(pred.next_wear_delta) and pred.next_wear_delta > cfg.wear_manage_threshold:
-        wear_cost = -0.5 * (pred.next_wear_delta - cfg.wear_manage_threshold)
+    if _finite(wear) and wear > cfg.wear_manage_threshold:
+        wear_cost = -0.5 * (float(wear) - cfg.wear_manage_threshold)
         total += wear_cost
     return {
         "expected_pace_benefit_s": pace_margin,
         "wear_cost": wear_cost,
+        "pace_source": pace_source,
+        "wear_source": wear_source,
         "total": total,
     }
 
 
-def _score_manage_tyres(current: LapSnapshot, pred: Predictions, cfg: EngineConfig) -> dict[str, float]:
-    wear = pred.next_wear_delta
+def _score_manage_tyres(current: LapSnapshot, pred: Predictions, cfg: EngineConfig) -> dict[str, Any]:
+    wear, wear_source = _mode_wear_delta(current, pred, cfg, allow_observed=True)
     cur = _f(current.wear_delta_avg)
     age = float(current.tyre_age_at_start or 0.0)
     signal = 0.0
     if _finite(wear):
         signal = float(wear) - cfg.wear_manage_threshold
-    elif _finite(cur):
-        signal = float(cur) - cfg.wear_manage_threshold
     if age >= 15:
         signal += 0.3
     total = cfg.weights["manage_tyre"] * signal
-    return {"recent_degradation": cur, "predicted_degradation": wear, "total": total}
+    return {
+        "recent_degradation": cur,
+        "predicted_degradation": wear,
+        "wear_source": wear_source,
+        "total": total,
+    }
 
 
 def _score_manage_fuel(
@@ -279,13 +400,13 @@ def _score_manage_fuel(
     pred: Predictions,
     cfg: EngineConfig,
     features: Optional[dict[str, Optional[float]]] = None,
-) -> dict[str, float]:
+) -> dict[str, Any]:
     recent = None
     if features:
         recent = _f(features.get("recent_fuel_mean_kg"))
     if recent is None:
         recent = _f(current.fuel_consumed_kg)
-    pred_f = pred.next_fuel_kg
+    pred_f, fuel_source = _mode_fuel_kg(current, pred, cfg, features)
     ratio = None
     if _finite(pred_f) and _finite(recent) and recent and recent > 0:
         ratio = float(pred_f) / float(recent)
@@ -293,10 +414,14 @@ def _score_manage_fuel(
     if ratio is not None:
         signal = ratio - cfg.fuel_spike_ratio
     total = cfg.weights["manage_fuel"] * signal
-    return {"predicted_over_current_ratio": ratio, "total": total}
+    return {
+        "predicted_over_current_ratio": ratio,
+        "fuel_source": fuel_source,
+        "total": total,
+    }
 
 
-def _score_attack(current: LapSnapshot, pred: Predictions, gaps: GapContext, cfg: EngineConfig) -> dict[str, float]:
+def _score_attack(current: LapSnapshot, pred: Predictions, gaps: GapContext, cfg: EngineConfig) -> dict[str, Any]:
     pos = int(current.end_position) if current.end_position is not None else 99
     gap = gaps.avg_delta_to_front_ms
     close = 0.0
@@ -304,8 +429,9 @@ def _score_attack(current: LapSnapshot, pred: Predictions, gaps: GapContext, cfg
         close = max(0.0, (cfg.attack_gap_ms - float(gap)) / cfg.attack_gap_ms)
     pace = 0.0
     cur_t = _f(current.lap_time_ms)
-    if cur_t is not None and pred.next_lap_time_ms is not None:
-        pace = max(0.0, (cur_t - pred.next_lap_time_ms) / 1000.0)
+    pred_t, pace_source = _mode_pace_ms(current, pred, cfg)
+    if cur_t is not None and pred_t is not None:
+        pace = max(0.0, (cur_t - pred_t) / 1000.0)
     total = cfg.weights["attack_close"] * close + cfg.weights["attack_pace"] * pace
     if pos <= 1:
         total = -1.0
@@ -313,6 +439,7 @@ def _score_attack(current: LapSnapshot, pred: Predictions, gaps: GapContext, cfg
         "gap_to_front_ms": gap,
         "close_component": close,
         "pace_component": pace,
+        "pace_source": pace_source,
         "total": total,
     }
 
@@ -346,8 +473,8 @@ def score_actions(
     cfg: EngineConfig,
     applicable: Sequence[str],
     features: Optional[dict[str, Optional[float]]] = None,
-) -> dict[str, dict[str, float]]:
-    scores: dict[str, dict[str, float]] = {}
+) -> dict[str, dict[str, Any]]:
+    scores: dict[str, dict[str, Any]] = {}
     for action in applicable:
         if action == "BOX":
             scores[action] = _score_box(current, pred, cfg)
@@ -370,7 +497,7 @@ def score_actions(
     return scores
 
 
-def _pick_action(scores: dict[str, dict[str, float]], cfg: EngineConfig) -> tuple[str, str]:
+def _pick_action(scores: dict[str, dict[str, Any]], cfg: EngineConfig) -> tuple[str, str]:
     if "NOT_AVAILABLE" in scores and len(scores) == 1:
         return "NOT_AVAILABLE", "lap is not green; race-pace actions are not applicable"
 
@@ -401,7 +528,7 @@ def _confidence(
     state: dict[str, Any],
     features: dict[str, Optional[float]],
     pred: Predictions,
-    scores: dict[str, dict[str, float]],
+    scores: dict[str, dict[str, Any]],
     action: str,
 ) -> tuple[float, dict[str, float]]:
     state_q = completeness_ratio(state)
@@ -443,8 +570,10 @@ def decide(
     PHASE 4 age/wear heuristic. Without it the PHASE 4 behaviour is unchanged.
     """
     cfg = config or EngineConfig()
+    _mode_source(cfg)
     gaps = gaps or GapContext()
     applicable = applicable_actions(current, predictions, gaps, cfg)
+    scoring_inputs = mode_scoring_inputs(current, predictions, cfg, features)
     use_strategy = strategy_usable(strategy) and is_green_lap(current)
     # Strategy must not bypass the early-stint guard. Dumping the start compound
     # on lap 3 is what produced first-BOX calls four laps before a real stop.
@@ -489,7 +618,10 @@ def decide(
             "naive_next_lap_time_ms": predictions.naive_next_lap_time_ms,
             "naive_next_wear_delta": predictions.naive_next_wear_delta,
             "naive_next_fuel_kg": predictions.naive_next_fuel_kg,
+            "naive_rolling_next_fuel_kg": predictions.naive_rolling_next_fuel_kg,
             "train_mae": predictions.train_mae,
+            "mode_prediction_source": scoring_inputs["mode_prediction_source"],
+            "scoring_inputs": scoring_inputs,
         },
         "weights": dict(cfg.weights),
         "pit_loss_ms": cfg.pit_loss_ms,

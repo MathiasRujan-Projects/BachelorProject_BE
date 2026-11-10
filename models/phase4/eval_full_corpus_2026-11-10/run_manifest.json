@@ -1,0 +1,26 @@
+{
+  "generated_utc": "2026-11-10 02:34 UTC",
+  "model_version": "phase4_v1",
+  "engine_model": "ridge",
+  "output_dir": "models\\phase4\\eval_full_corpus_2026-11-10",
+  "preserved_original_metrics": "C:\\Users\\mathi\\Desktop\\BachelorProject\\Backend\\models\\phase4\\metrics.json",
+  "protocol": {
+    "primary": "leave_one_race_out",
+    "holdout": "a priori 7-track 2025 calendar split (train Melbourne..Jeddah, val Miami, test Montreal). Sessions on other circuits are excluded from holdout groups.",
+    "methodology_additions": [
+      "bias = mean(prediction - truth) on the same rows as MAE/RMSE",
+      "win_counts = number of LORO folds where a model's MAE is strictly below the named baseline"
+    ],
+    "unchanged": [
+      "feature schema",
+      "target construction",
+      "green-lap / wear-reset filters",
+      "Ridge alpha=1, RF, HGB hyperparameters",
+      "naive_previous / naive_rolling / naive_compound",
+      "no row-level random split"
+    ]
+  },
+  "n_snapshots": 1167,
+  "n_samples": 1167,
+  "loro_n_folds": 20
+}
