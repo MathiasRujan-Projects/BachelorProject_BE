@@ -5,6 +5,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -14,6 +15,7 @@ if str(BACKEND) not in sys.path:
 
 from telemetry.ml_models import (  # noqa: E402
     CALENDAR_TRACK_ORDER,
+    ENGINE_MODEL,
     FEATURE_COLUMNS,
     FORBIDDEN_FEATURE_TOKENS,
     MLSample,
@@ -24,6 +26,7 @@ from telemetry.ml_models import (  # noqa: E402
     extract_features,
     filter_valid,
     fit_bundle,
+    fit_learned,
     holdout_session_groups,
     mae_rmse,
     models_dir,
@@ -280,6 +283,38 @@ class ModelTests(unittest.TestCase):
         self.assertNotIn(22, a.train_session_uids)
         self.assertIsInstance(pa["next_lap_time_ms"], float)
         self.assertEqual(pa["session_uid"], "22")
+
+    def test_hgb_constant_feature_does_not_block_ridge(self) -> None:
+        """sklearn 1.9 + NumPy 2 cannot bin a constant column; Ridge must still fit."""
+        rng = np.random.default_rng(0)
+        X = np.column_stack(
+            [
+                rng.normal(90_000, 400, size=40),
+                np.zeros(40),
+                np.ones(40),
+            ]
+        )
+        y = X[:, 0] + rng.normal(0, 50, size=40)
+        fitted = fit_learned(X, y)
+        self.assertEqual(ENGINE_MODEL, "ridge")
+        ridge_hat = fitted["ridge"].predict(X[:5])
+        self.assertEqual(len(ridge_hat), 5)
+        hgb_hat = fitted["hist_gradient_boosting"].predict(X[:5])
+        self.assertEqual(len(hgb_hat), 5)
+        self.assertTrue(
+            hasattr(fitted["hist_gradient_boosting"], "predict")
+        )
+
+    def test_hgb_unrelated_value_error_is_reraised(self) -> None:
+        rng = np.random.default_rng(1)
+        X = rng.normal(size=(40, 3))
+        y = X[:, 0] + rng.normal(0, 0.1, size=40)
+        with patch(
+            "telemetry.ml_models.HistGradientBoostingRegressor.fit",
+            side_effect=ValueError("some other error"),
+        ):
+            with self.assertRaisesRegex(ValueError, "some other error"):
+                fit_learned(X, y)
 
 
 if __name__ == "__main__":

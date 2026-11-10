@@ -1,0 +1,63 @@
+{
+  "n_profile_folds": 15,
+  "aggressiveness": {
+    "n": 15,
+    "mean": 55.89999999999999,
+    "std": 2.0921622444597507,
+    "min": 53.5,
+    "max": 60.7,
+    "range": 7.200000000000003,
+    "identifiable": true,
+    "note": "Variation is sliding-window composition for one driver, not multi-driver contrast."
+  },
+  "smoothness": {
+    "n": 15,
+    "mean": 74.77333333333334,
+    "std": 3.1644152397439584,
+    "min": 69.2,
+    "max": 79.7,
+    "range": 10.5,
+    "identifiable": true,
+    "note": "Variation is sliding-window composition for one driver, not multi-driver contrast."
+  },
+  "consistency": {
+    "n": 15,
+    "mean": 66.82666666666667,
+    "std": 9.797409764587682,
+    "min": 50.6,
+    "max": 79.0,
+    "range": 28.4,
+    "identifiable": true,
+    "note": "Variation is sliding-window composition for one driver, not multi-driver contrast."
+  },
+  "tyre_management": {
+    "n": 15,
+    "mean": 37.940000000000005,
+    "std": 16.368296883217354,
+    "min": 16.4,
+    "max": 63.7,
+    "range": 47.300000000000004,
+    "identifiable": true,
+    "note": "Variation is sliding-window composition for one driver, not multi-driver contrast."
+  },
+  "racecraft": {
+    "n": 15,
+    "mean": 48.47333333333334,
+    "std": 5.6373076991803535,
+    "min": 39.7,
+    "max": 55.7,
+    "range": 16.0,
+    "identifiable": true,
+    "note": "Variation is sliding-window composition for one driver, not multi-driver contrast."
+  },
+  "adaptability": {
+    "n": 15,
+    "mean": 50.98000000000001,
+    "std": 2.4299323917696616,
+    "min": 45.1,
+    "max": 53.2,
+    "range": 8.100000000000001,
+    "identifiable": true,
+    "note": "Variation is sliding-window composition for one driver, not multi-driver contrast."
+  }
+}

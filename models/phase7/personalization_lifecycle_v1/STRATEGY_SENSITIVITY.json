@@ -1,0 +1,52 @@
+{
+  "status": "ok",
+  "policy": "phase5_v2",
+  "use_ns1": false,
+  "cost_function": "simulate() remaining-race time with Phase 5 pit-loss and tyre sets; driver_compliance=1",
+  "equivalent_initial_conditions": true,
+  "same_scenario": "A_normal",
+  "same_seed_and_disturbances": true,
+  "standard_phase5_prior": {
+    "n_decisions": 66,
+    "n_box_calls": 1,
+    "executed_pits": [
+      28
+    ],
+    "final_time_ms": 5278479,
+    "n_laps": 66,
+    "compounds_used": [
+      17,
+      19
+    ]
+  },
+  "matched_normal_profile": {
+    "n_decisions": 66,
+    "n_box_calls": 2,
+    "executed_pits": [
+      28,
+      44
+    ],
+    "final_time_ms": 5400416,
+    "n_laps": 66,
+    "compounds_used": [
+      16,
+      17
+    ]
+  },
+  "mismatched_aggressive_profile": {
+    "n_decisions": 66,
+    "n_box_calls": 2,
+    "executed_pits": [
+      16,
+      58
+    ],
+    "final_time_ms": 5320670,
+    "n_laps": 66,
+    "compounds_used": [
+      16,
+      17,
+      19
+    ]
+  },
+  "note": "Simulator-only. Not evidence of improved real-player strategy. Each replay uses initial_world(cal, A_normal) and the same exogenous/tyre RNGs; only ctx.prior is replaced. A slower matched run is a different BOX schedule, not a cost bug."
+}

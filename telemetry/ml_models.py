@@ -579,6 +579,46 @@ class FittedTarget:
     ridge_coef: Optional[dict[str, float]] = None
 
 
+class _MeanRegressor:
+    """Constant predictor used only when HGB binning cannot run.
+
+    Live Decision Engine uses Ridge (``ENGINE_MODEL``), not this fallback.
+    """
+
+    def __init__(self, mean: float) -> None:
+        self.mean_ = float(mean)
+
+    def predict(self, X: Any) -> np.ndarray:
+        arr = np.asarray(X)
+        n = int(arr.shape[0]) if arr.ndim >= 2 else 1
+        return np.full(n, self.mean_, dtype=float)
+
+
+def _fit_hist_gradient_boosting(X: np.ndarray, y: np.ndarray) -> Any:
+    """Fit HGB; fall back if sklearn/numpy cannot bin a constant column.
+
+    sklearn 1.7+ with NumPy 2 calls ``sliding_window_view(distinct_values, 2)``
+    per feature. A one-hot that is all zeros (or any other constant column)
+    raises ``ValueError: window shape cannot be larger than input array shape``.
+    That shows up on tiny synthetic fixtures, not on the real telemetry HGB
+    path. Ridge and RandomForest are fitted separately and are unchanged.
+    """
+    hgb = _hgb()
+    try:
+        hgb.fit(X, y)
+        return hgb
+    except ValueError as exc:
+        if "window shape cannot be larger than input array shape" not in str(exc):
+            raise
+        logger.warning(
+            "HistGradientBoostingRegressor skipped (%s). "
+            "Ridge/RandomForest unchanged; live engine model remains %s.",
+            exc,
+            ENGINE_MODEL,
+        )
+        return _MeanRegressor(float(np.mean(y)) if y.size else 0.0)
+
+
 def fit_learned(X: np.ndarray, y: np.ndarray) -> dict[str, Any]:
     fitted: dict[str, Any] = {}
     ridge = _ridge()
@@ -587,9 +627,7 @@ def fit_learned(X: np.ndarray, y: np.ndarray) -> dict[str, Any]:
     forest = _forest()
     forest.fit(X, y)
     fitted["random_forest"] = forest
-    hgb = _hgb()
-    hgb.fit(X, y)
-    fitted["hist_gradient_boosting"] = hgb
+    fitted["hist_gradient_boosting"] = _fit_hist_gradient_boosting(X, y)
     return fitted
 
 

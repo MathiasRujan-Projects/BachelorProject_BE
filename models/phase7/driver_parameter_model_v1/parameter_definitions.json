@@ -1,0 +1,64 @@
+{
+  "schema_version": "driver_parameter_model_v1",
+  "parameters": {
+    "slope_global_ms": {
+      "unit": "ms/lap",
+      "meaning": "Lap-weighted mean of per-stint OLS slopes on fuel-corrected time vs tyre age."
+    },
+    "slope_by_softness": {
+      "unit": "ms/lap",
+      "meaning": "Partial pooling of compound-softness slopes toward the global mean (n0=2)."
+    },
+    "wear_global_pct": {
+      "unit": "%/lap",
+      "meaning": "Median usable per-lap tyre wear."
+    },
+    "fuel_kg": {
+      "unit": "kg/lap",
+      "meaning": "Median green-lap fuel consumption."
+    },
+    "residual_mad_ms": {
+      "unit": "ms",
+      "meaning": "MAD of fuel-and-age detrended green-lap residuals. Used for intervals, not the point forecast."
+    },
+    "fresh_tyre_offset_ms": {
+      "unit": "ms",
+      "meaning": "First green laps after a stop minus later-stint projection. Race starts excluded. Applied only if identifiable."
+    },
+    "intensity_wear_corr": {
+      "unit": "pearson_r",
+      "meaning": "Uncontrolled correlation. Never used as a wear multiplier without circuit/compound residualization."
+    }
+  },
+  "adaptation": {
+    "when": "after a completed stint of \u22655 clean laps",
+    "update": "one-observation shrinkage into compound and global slope/wear/fuel",
+    "anomaly": "stint slope farther than 3\u00d7 robust scale from historical global is ignored",
+    "reset": "stint-local tracking resets on pit; persistent driver means are kept",
+    "vs_phase5": "Phase 5 already blends live slope inside a stint. D only updates the prior between stints."
+  },
+  "phase5_assessment": {
+    "already_driver_specific": {
+      "historical_slope_prior": "fit_prior Ridge(softness, track_temperature) on this driver's earlier stints. With one human in the corpus this IS historical personalization.",
+      "historical_wear_prior": "Wear Ridge exists but Phase 5 v2 only uses it when the current stint has no usable wear lap. Live wear dominates.",
+      "historical_fuel_prior": "Mean green-lap burn from earlier races; live recent mean overrides it.",
+      "online_pace_anchor": "Last \u22643 clean laps of the current stint (fuel-corrected).",
+      "online_slope_blend": "Prior weight 8 laps vs observed OLS on current-stint clean laps.",
+      "online_wear": "Recency-weighted current-stint wear; prior is fallback only.",
+      "online_fuel": "Recent green mean; historical mean only if none."
+    },
+    "fixed_assumptions": {
+      "fuel_effect_ms_per_kg": 30.0,
+      "blend_weights": "a priori, not fitted on LORO",
+      "clean_lap_margin_ms": 2500.0
+    },
+    "not_in_phase5": [
+      "compound-specific hierarchical slope (partial pooling)",
+      "explicit residual MAD / forecast intervals",
+      "fresh-tyre offset after a stop",
+      "cross-stint adaptation inside the current race",
+      "intensity-conditioned wear or fuel"
+    ],
+    "one_driver": "Historical priors cannot be separated into 'this driver' vs 'F1 26 cars'. Variant B therefore uses Phase 5's empty-corpus fallbacks (slope 0, wear 0, no fuel prior), not a multi-driver population model."
+  }
+}

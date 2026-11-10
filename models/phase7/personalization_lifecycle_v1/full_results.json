@@ -1,0 +1,1178 @@
+{
+  "real": {
+    "track": "real_human",
+    "n_eligible": 20,
+    "independent_confirmation": false,
+    "exploratory": true,
+    "status": "ok",
+    "target": {
+      "session_uid": "2700679692537707",
+      "track": "Austria"
+    },
+    "subset_a": [
+      "13731386086198994871",
+      "13749145036755047319",
+      "2370231410238204587",
+      "6954570820955283546",
+      "16832287477711698630"
+    ],
+    "subset_b": [
+      "6911927446674222524",
+      "18045551445658844767",
+      "2310468762733347611",
+      "14252171118127136493",
+      "7796124525553599275"
+    ],
+    "subset_a_tracks": [
+      "Melbourne",
+      "Shanghai",
+      "Suzuka",
+      "Sakhir (Bahrain)",
+      "Jeddah"
+    ],
+    "subset_b_tracks": [
+      "Monza",
+      "Madrid",
+      "Baku (Azerbaijan)",
+      "Singapore",
+      "Texas"
+    ],
+    "model_a": "pdm_5f73fc13ff5044d1",
+    "model_b": "pdm_f24e4a19787a48a0",
+    "parameters_a": {
+      "slope_fallback_ms": 119.73248747797433,
+      "slope_model_fitted": true,
+      "slope_identifiable": true,
+      "slope_n_stints": 14,
+      "slope_unit": "ms/lap",
+      "wear_fallback_pct": 1.8482831196581195,
+      "wear_model_fitted": true,
+      "wear_identifiable": true,
+      "wear_n_laps": 234,
+      "wear_unit": "%/lap",
+      "fuel_rate_kg": 1.3480084745762713,
+      "fuel_identifiable": true,
+      "fuel_n_laps": 236,
+      "fuel_unit": "kg/lap",
+      "residual_mad_ms": 458.23336020759234,
+      "residual_mad_identifiable": true,
+      "residual_mad_unit": "ms",
+      "residual_mad_role": "diagnostic_uncertainty_not_a_point_forecast",
+      "compound_grid": {
+        "C6": {
+          "softness": 6.0,
+          "slope_ms_temp25": 171.4989806344334,
+          "slope_ms_temp35": 179.2531250217948,
+          "wear_pct_age8_temp35": 2.9320189960964926
+        },
+        "C5": {
+          "softness": 5.0,
+          "slope_ms_temp25": 151.7031926993597,
+          "slope_ms_temp35": 159.4573370867211,
+          "wear_pct_age8_temp35": 2.63329766168733
+        },
+        "C4": {
+          "softness": 4.0,
+          "slope_ms_temp25": 131.90740476428604,
+          "slope_ms_temp35": 139.66154915164742,
+          "wear_pct_age8_temp35": 2.334576327278167
+        },
+        "C3": {
+          "softness": 3.0,
+          "slope_ms_temp25": 112.11161682921234,
+          "slope_ms_temp35": 119.86576121657373,
+          "wear_pct_age8_temp35": 2.035854992869004
+        },
+        "C2": {
+          "softness": 2.0,
+          "slope_ms_temp25": 92.31582889413866,
+          "slope_ms_temp35": 100.06997328150004,
+          "wear_pct_age8_temp35": 1.7371336584598411
+        },
+        "C1": {
+          "softness": 1.0,
+          "slope_ms_temp25": 72.52004095906497,
+          "slope_ms_temp35": 80.27418534642636,
+          "wear_pct_age8_temp35": 1.438412324050678
+        }
+      },
+      "coverage": {
+        "compounds": [
+          "C2",
+          "C3",
+          "C4",
+          "C5",
+          "Intermediate"
+        ],
+        "green_laps_by_compound": {
+          "C4": 73,
+          "C5": 10,
+          "C3": 117,
+          "C2": 34,
+          "Intermediate": 2
+        }
+      },
+      "train_tracks": [
+        "Jeddah",
+        "Melbourne",
+        "Sakhir (Bahrain)",
+        "Shanghai",
+        "Suzuka"
+      ],
+      "n_green": 236,
+      "n_stint_rows": 14,
+      "n_wear_rows": 234,
+      "phase5_estimator": "phase5_v2",
+      "blend": {
+        "slope_prior_weight_laps": 8.0,
+        "wear_half_life_laps": 3.0,
+        "anchor_laps": 3,
+        "note": "Unmodified Phase 5 v2 blending weights."
+      }
+    },
+    "parameters_b": {
+      "slope_fallback_ms": 140.2236205820107,
+      "slope_model_fitted": true,
+      "slope_identifiable": true,
+      "slope_n_stints": 16,
+      "slope_unit": "ms/lap",
+      "wear_fallback_pct": 1.7688744541484713,
+      "wear_model_fitted": true,
+      "wear_identifiable": true,
+      "wear_n_laps": 229,
+      "wear_unit": "%/lap",
+      "fuel_rate_kg": 1.3443668122270742,
+      "fuel_identifiable": true,
+      "fuel_n_laps": 229,
+      "fuel_unit": "kg/lap",
+      "residual_mad_ms": 295.9962434210538,
+      "residual_mad_identifiable": true,
+      "residual_mad_unit": "ms",
+      "residual_mad_role": "diagnostic_uncertainty_not_a_point_forecast",
+      "compound_grid": {
+        "C6": {
+          "softness": 6.0,
+          "slope_ms_temp25": 702.2180493426547,
+          "slope_ms_temp35": 371.7852316509726,
+          "wear_pct_age8_temp35": 2.214351213338631
+        },
+        "C5": {
+          "softness": 5.0,
+          "slope_ms_temp25": 528.9914333831425,
+          "slope_ms_temp35": 198.55861569146035,
+          "wear_pct_age8_temp35": 1.7948244350205456
+        },
+        "C4": {
+          "softness": 4.0,
+          "slope_ms_temp25": 355.7648174236303,
+          "slope_ms_temp35": 25.331999731948144,
+          "wear_pct_age8_temp35": 1.3752976567024606
+        },
+        "C3": {
+          "softness": 3.0,
+          "slope_ms_temp25": 182.5382014641181,
+          "slope_ms_temp35": -147.8946162275641,
+          "wear_pct_age8_temp35": 0.9557708783843755
+        },
+        "C2": {
+          "softness": 2.0,
+          "slope_ms_temp25": 9.311585504605858,
+          "slope_ms_temp35": -321.12123218707626,
+          "wear_pct_age8_temp35": 0.5362441000662903
+        },
+        "C1": {
+          "softness": 1.0,
+          "slope_ms_temp25": -163.91503045490634,
+          "slope_ms_temp35": -494.34784814658855,
+          "wear_pct_age8_temp35": 0.11671732174820515
+        }
+      },
+      "coverage": {
+        "compounds": [
+          "C3",
+          "C4",
+          "C5"
+        ],
+        "green_laps_by_compound": {
+          "C4": 132,
+          "C5": 27,
+          "C3": 70
+        }
+      },
+      "train_tracks": [
+        "Baku (Azerbaijan)",
+        "Madrid",
+        "Monza",
+        "Singapore",
+        "Texas"
+      ],
+      "n_green": 229,
+      "n_stint_rows": 16,
+      "n_wear_rows": 229,
+      "phase5_estimator": "phase5_v2",
+      "blend": {
+        "slope_prior_weight_laps": 8.0,
+        "wear_half_life_laps": 3.0,
+        "anchor_laps": 3,
+        "note": "Unmodified Phase 5 v2 blending weights."
+      }
+    },
+    "quality_a": {
+      "overall": "high",
+      "missing_or_unidentifiable": [],
+      "n_races": 5,
+      "validation_status": "calibrated_not_production_ready",
+      "production_ready": false,
+      "independent_confirmation": false
+    },
+    "quality_b": {
+      "overall": "high",
+      "missing_or_unidentifiable": [],
+      "n_races": 5,
+      "validation_status": "calibrated_not_production_ready",
+      "production_ready": false,
+      "independent_confirmation": false
+    },
+    "slope_fallback_delta_ms": 20.49113310403638,
+    "subsets_distinguishable": true,
+    "forecast_target_h1": {
+      "phase5_all_earlier": {
+        "n": 21,
+        "mae_ms": 436.31692482148424
+      },
+      "model_a": {
+        "n": 21,
+        "mae_ms": 442.5973582944848
+      },
+      "model_b": {
+        "n": 21,
+        "mae_ms": 508.71414417866754
+      },
+      "inactive_equals_phase5": {
+        "n": 21,
+        "mae_ms": 436.31692482148424
+      }
+    },
+    "comparison": {
+      "model_ids": [
+        "pdm_5f73fc13ff5044d1",
+        "pdm_f24e4a19787a48a0"
+      ],
+      "parameters": {
+        "slope_fallback_ms": {
+          "pdm_5f73fc13ff5044d1": 119.73248747797433,
+          "pdm_f24e4a19787a48a0": 140.2236205820107
+        },
+        "wear_fallback_pct": {
+          "pdm_5f73fc13ff5044d1": 1.8482831196581195,
+          "pdm_f24e4a19787a48a0": 1.7688744541484713
+        },
+        "fuel_rate_kg": {
+          "pdm_5f73fc13ff5044d1": 1.3480084745762713,
+          "pdm_f24e4a19787a48a0": 1.3443668122270742
+        },
+        "residual_mad_ms": {
+          "pdm_5f73fc13ff5044d1": 458.23336020759234,
+          "pdm_f24e4a19787a48a0": 295.9962434210538
+        },
+        "slope_n_stints": {
+          "pdm_5f73fc13ff5044d1": 14,
+          "pdm_f24e4a19787a48a0": 16
+        },
+        "wear_n_laps": {
+          "pdm_5f73fc13ff5044d1": 234,
+          "pdm_f24e4a19787a48a0": 229
+        },
+        "fuel_n_laps": {
+          "pdm_5f73fc13ff5044d1": 236,
+          "pdm_f24e4a19787a48a0": 229
+        }
+      },
+      "fingerprints": {
+        "pdm_5f73fc13ff5044d1": "b2059e1ab2a3a0ad8e2a8e25d52b0cca83035c324ab7c4d6a9fb8098d6c784fd",
+        "pdm_f24e4a19787a48a0": "8571f768b6d119ff304b5d7f9ae4327f3312c888154d612fee61db39ec4ddc40"
+      },
+      "races": {
+        "pdm_5f73fc13ff5044d1": [
+          "13731386086198994871",
+          "13749145036755047319",
+          "2370231410238204587",
+          "6954570820955283546",
+          "16832287477711698630"
+        ],
+        "pdm_f24e4a19787a48a0": [
+          "6911927446674222524",
+          "18045551445658844767",
+          "2310468762733347611",
+          "14252171118127136493",
+          "7796124525553599275"
+        ]
+      },
+      "quality": {
+        "pdm_5f73fc13ff5044d1": {
+          "overall": "high",
+          "missing_or_unidentifiable": [],
+          "n_races": 5,
+          "validation_status": "calibrated_not_production_ready",
+          "production_ready": false,
+          "independent_confirmation": false
+        },
+        "pdm_f24e4a19787a48a0": {
+          "overall": "high",
+          "missing_or_unidentifiable": [],
+          "n_races": 5,
+          "validation_status": "calibrated_not_production_ready",
+          "production_ready": false,
+          "independent_confirmation": false
+        }
+      },
+      "note": "Parameter differences are functional personalization, not claimed accuracy gains."
+    },
+    "n_traces": 7,
+    "mean_live_slope_weight_share": 0.21129663986806846,
+    "sample_traces": [
+      {
+        "available": true,
+        "model_id": "pdm_f24e4a19787a48a0",
+        "prior_source": "personalized_driver_model",
+        "fallback_reason": null,
+        "phase5_version": "phase5_v2",
+        "session_uid": "2700679692537707",
+        "lap_number": 5,
+        "stint_id": 1,
+        "compound": "C3",
+        "historical_slope_ms": -147.8946162275641,
+        "current_stint_slope_ms": 669.2265000000028,
+        "effective_blended_slope_ms": 15.529607017949298,
+        "slope_prior_weight_laps": 8.0,
+        "slope_live_weight_laps": 2.0,
+        "usable_stint_laps": 4,
+        "wear_rate_pct": 2.97367349982473,
+        "wear_prior_pct": 1.0770714404663115,
+        "wear_source": "current_stint_live",
+        "n_wear_laps": 4,
+        "fuel_rate_kg": 1.0220000000000031,
+        "fuel_source": "current_stint_live",
+        "forecast_h1_cum_ms": 70529.24588070255,
+        "forecast_h1_wear_end_pct": 17.88742349982473,
+        "forecast_h1_fuel_end_kg": 32.21999999999999,
+        "diagnostic_only": {
+          "residual_mad_ms": "not used in the Phase 5 point forecast",
+          "driver_dna_scores": "not used"
+        }
+      },
+      {
+        "available": true,
+        "model_id": "pdm_f24e4a19787a48a0",
+        "prior_source": "personalized_driver_model",
+        "fallback_reason": null,
+        "phase5_version": "phase5_v2",
+        "session_uid": "2700679692537707",
+        "lap_number": 10,
+        "stint_id": 1,
+        "compound": "C3",
+        "historical_slope_ms": -147.8946162275641,
+        "current_stint_slope_ms": 216.18500000000034,
+        "effective_blended_slope_ms": 22.009204678632646,
+        "slope_prior_weight_laps": 8.0,
+        "slope_live_weight_laps": 7.0,
+        "usable_stint_laps": 9,
+        "wear_rate_pct": 3.069024998224654,
+        "wear_prior_pct": 0.9254457378638915,
+        "wear_source": "current_stint_live",
+        "n_wear_laps": 9,
+        "fuel_rate_kg": 1.0213333333333345,
+        "fuel_source": "current_stint_live",
+        "forecast_h1_cum_ms": 70723.80174269059,
+        "forecast_h1_wear_end_pct": 33.60202499822466,
+        "forecast_h1_fuel_end_kg": 27.137666666666664,
+        "diagnostic_only": {
+          "residual_mad_ms": "not used in the Phase 5 point forecast",
+          "driver_dna_scores": "not used"
+        }
+      },
+      {
+        "available": true,
+        "model_id": "pdm_f24e4a19787a48a0",
+        "prior_source": "personalized_driver_model",
+        "fallback_reason": null,
+        "phase5_version": "phase5_v2",
+        "session_uid": "2700679692537707",
+        "lap_number": 15,
+        "stint_id": 3,
+        "compound": "C4",
+        "historical_slope_ms": 25.331999731948144,
+        "current_stint_slope_ms": null,
+        "effective_blended_slope_ms": 25.331999731948144,
+        "slope_prior_weight_laps": 8.0,
+        "slope_live_weight_laps": 0.0,
+        "usable_stint_laps": 2,
+        "wear_rate_pct": 3.564328813197186,
+        "wear_prior_pct": 1.5269233593048805,
+        "wear_source": "current_stint_live",
+        "n_wear_laps": 2,
+        "fuel_rate_kg": 1.0213333333333334,
+        "fuel_source": "current_stint_live",
+        "forecast_h1_cum_ms": 69615.72799959793,
+        "forecast_h1_wear_end_pct": 19.030578813197188,
+        "forecast_h1_fuel_end_kg": 22.091666666666665,
+        "diagnostic_only": {
+          "residual_mad_ms": "not used in the Phase 5 point forecast",
+          "driver_dna_scores": "not used"
+        }
+      },
+      {
+        "available": true,
+        "model_id": "pdm_f24e4a19787a48a0",
+        "prior_source": "personalized_driver_model",
+        "fallback_reason": null,
+        "phase5_version": "phase5_v2",
+        "session_uid": "2700679692537707",
+        "lap_number": 20,
+        "stint_id": 4,
+        "compound": "C5",
+        "historical_slope_ms": 198.55861569146035,
+        "current_stint_slope_ms": null,
+        "effective_blended_slope_ms": 198.55861569146035,
+        "slope_prior_weight_laps": 8.0,
+        "slope_live_weight_laps": 0.0,
+        "usable_stint_laps": 1,
+        "wear_rate_pct": 6.0174999999999965,
+        "wear_prior_pct": 1.7948244350205456,
+        "wear_source": "current_stint_live",
+        "n_wear_laps": 1,
+        "fuel_rate_kg": 1.0286666666666662,
+        "fuel_source": "current_stint_live",
+        "forecast_h1_cum_ms": 69601.46861569147,
+        "forecast_h1_wear_end_pct": 18.583999999999996,
+        "forecast_h1_fuel_end_kg": 17.047333333333334,
+        "diagnostic_only": {
+          "residual_mad_ms": "not used in the Phase 5 point forecast",
+          "driver_dna_scores": "not used"
+        }
+      },
+      {
+        "available": true,
+        "model_id": "pdm_f24e4a19787a48a0",
+        "prior_source": "personalized_driver_model",
+        "fallback_reason": null,
+        "phase5_version": "phase5_v2",
+        "session_uid": "2700679692537707",
+        "lap_number": 25,
+        "stint_id": 4,
+        "compound": "C5",
+        "historical_slope_ms": 198.55861569146035,
+        "current_stint_slope_ms": 456.1759999999995,
+        "effective_blended_slope_ms": 268.8179023210619,
+        "slope_prior_weight_laps": 8.0,
+        "slope_live_weight_laps": 3.0,
+        "usable_stint_laps": 5,
+        "wear_rate_pct": 5.9570508075318465,
+        "wear_prior_pct": 1.6431987324181254,
+        "wear_source": "current_stint_live",
+        "n_wear_laps": 5,
+        "fuel_rate_kg": 1.0243333333333329,
+        "fuel_source": "current_stint_live",
+        "forecast_h1_cum_ms": 71328.4437069632,
+        "forecast_h1_wear_end_pct": 47.72655080753184,
+        "forecast_h1_fuel_end_kg": 11.957666666666666,
+        "diagnostic_only": {
+          "residual_mad_ms": "not used in the Phase 5 point forecast",
+          "driver_dna_scores": "not used"
+        }
+      },
+      {
+        "available": true,
+        "model_id": "pdm_f24e4a19787a48a0",
+        "prior_source": "personalized_driver_model",
+        "fallback_reason": null,
+        "phase5_version": "phase5_v2",
+        "session_uid": "2700679692537707",
+        "lap_number": 30,
+        "stint_id": 6,
+        "compound": "C4",
+        "historical_slope_ms": 25.331999731948144,
+        "current_stint_slope_ms": 185.5625,
+        "effective_blended_slope_ms": 43.13538865062057,
+        "slope_prior_weight_laps": 8.0,
+        "slope_live_weight_laps": 1.0,
+        "usable_stint_laps": 3,
+        "wear_rate_pct": 3.83831346198122,
+        "wear_prior_pct": 1.4965982187843965,
+        "wear_source": "current_stint_live",
+        "n_wear_laps": 3,
+        "fuel_rate_kg": 1.0166666666666668,
+        "fuel_source": "current_stint_live",
+        "forecast_h1_cum_ms": 69681.9574439679,
+        "forecast_h1_wear_end_pct": 22.94206346198122,
+        "forecast_h1_fuel_end_kg": 6.897333333333333,
+        "diagnostic_only": {
+          "residual_mad_ms": "not used in the Phase 5 point forecast",
+          "driver_dna_scores": "not used"
+        }
+      },
+      {
+        "available": true,
+        "model_id": "pdm_f24e4a19787a48a0",
+        "prior_source": "personalized_driver_model",
+        "fallback_reason": null,
+        "phase5_version": "phase5_v2",
+        "session_uid": "2700679692537707",
+        "lap_number": 35,
+        "stint_id": 6,
+        "compound": "C4",
+        "historical_slope_ms": 25.331999731948144,
+        "current_stint_slope_ms": 215.23898809523823,
+        "effective_blended_slope_ms": 106.72070903050103,
+        "slope_prior_weight_laps": 8.0,
+        "slope_live_weight_laps": 6.0,
+        "usable_stint_laps": 8,
+        "wear_rate_pct": 3.8740144120108115,
+        "wear_prior_pct": 1.3449725161819766,
+        "wear_source": "current_stint_live",
+        "n_wear_laps": 8,
+        "fuel_rate_kg": 1.0246666666666664,
+        "fuel_source": "current_stint_live",
+        "forecast_h1_cum_ms": 70728.041418061,
+        "forecast_h1_wear_end_pct": 42.33701441201081,
+        "forecast_h1_fuel_end_kg": 1.7723333333333338,
+        "diagnostic_only": {
+          "residual_mad_ms": "not used in the Phase 5 point forecast",
+          "driver_dna_scores": "not used"
+        }
+      }
+    ],
+    "note": "Held-out last eligible race. Subset A = earliest five earlier races; subset B = latest five. Phase 5 baseline uses all earlier races. Exploratory."
+  },
+  "synthetic": {
+    "track": "synthetic_barcelona",
+    "independent_humans": false,
+    "same_track": true,
+    "status": "ok",
+    "source_track": "Catalunya",
+    "source_uid": "-2501946464933704248",
+    "total_laps": 66,
+    "encoded_style_params": {
+      "A_normal": {
+        "wear_scale": 1.0,
+        "pace_offset_ms": 0.0,
+        "noise_scale": 1.0
+      },
+      "B_aggressive": {
+        "wear_scale": 1.28,
+        "pace_offset_ms": -280.0,
+        "noise_scale": 1.65
+      },
+      "C_smooth": {
+        "wear_scale": 0.78,
+        "pace_offset_ms": 140.0,
+        "noise_scale": 0.52
+      },
+      "D_unpredictable": {
+        "wear_scale": 1.08,
+        "pace_offset_ms": 40.0,
+        "noise_scale": 1.4
+      }
+    },
+    "canonical_differentiation": {
+      "A_normal": {
+        "n_laps": 66,
+        "n_green": 64,
+        "lap_time_mean_ms": 80406.328125,
+        "lap_time_sd_ms": 1253.3309404066251,
+        "wear_mean_pct": 1.999127404166369,
+        "fuel_mean_kg": 1.1564158096024724,
+        "pit_laps": [
+          28
+        ]
+      },
+      "B_aggressive": {
+        "n_laps": 66,
+        "n_green": 62,
+        "lap_time_mean_ms": 79538.37096774194,
+        "lap_time_sd_ms": 1625.8792146966682,
+        "wear_mean_pct": 2.269793699119242,
+        "fuel_mean_kg": 1.200994406032922,
+        "pit_laps": [
+          18,
+          41
+        ]
+      },
+      "C_smooth": {
+        "n_laps": 66,
+        "n_green": 64,
+        "lap_time_mean_ms": 80475.1875,
+        "lap_time_sd_ms": 1057.0384936151224,
+        "wear_mean_pct": 1.603294566876471,
+        "fuel_mean_kg": 1.1202300326242527,
+        "pit_laps": [
+          36
+        ]
+      },
+      "D_unpredictable": {
+        "n_laps": 66,
+        "n_green": 61,
+        "lap_time_mean_ms": 80405.55737704918,
+        "lap_time_sd_ms": 1934.0476254441974,
+        "wear_mean_pct": 2.0735099350102373,
+        "fuel_mean_kg": 1.1184249764293284,
+        "pit_laps": [
+          24
+        ]
+      }
+    },
+    "synthetic_models": {
+      "A_normal": {
+        "model_id": "pdm_106a6ba6ab764ecd",
+        "parameters": {
+          "slope_fallback_ms": 102.16267408652277,
+          "slope_model_fitted": true,
+          "slope_identifiable": true,
+          "slope_n_stints": 7,
+          "slope_unit": "ms/lap",
+          "wear_fallback_pct": 1.8838496797304887,
+          "wear_model_fitted": true,
+          "wear_identifiable": true,
+          "wear_n_laps": 190,
+          "wear_unit": "%/lap",
+          "fuel_rate_kg": 1.1512498711414991,
+          "fuel_identifiable": true,
+          "fuel_n_laps": 190,
+          "fuel_unit": "kg/lap",
+          "residual_mad_ms": 393.0311647864728,
+          "residual_mad_identifiable": true,
+          "residual_mad_unit": "ms",
+          "residual_mad_role": "diagnostic_uncertainty_not_a_point_forecast",
+          "compound_grid": {
+            "C6": {
+              "softness": 6.0,
+              "slope_ms_temp25": 175.12555082328555,
+              "slope_ms_temp35": 175.12555082328555,
+              "wear_pct_age8_temp35": 3.471948094772687
+            },
+            "C5": {
+              "softness": 5.0,
+              "slope_ms_temp25": 148.63395866125606,
+              "slope_ms_temp35": 148.63395866125606,
+              "wear_pct_age8_temp35": 2.9069113860564286
+            },
+            "C4": {
+              "softness": 4.0,
+              "slope_ms_temp25": 122.14236649922657,
+              "slope_ms_temp35": 122.14236649922657,
+              "wear_pct_age8_temp35": 2.3418746773401704
+            },
+            "C3": {
+              "softness": 3.0,
+              "slope_ms_temp25": 95.65077433719709,
+              "slope_ms_temp35": 95.65077433719709,
+              "wear_pct_age8_temp35": 1.7768379686239117
+            },
+            "C2": {
+              "softness": 2.0,
+              "slope_ms_temp25": 69.15918217516762,
+              "slope_ms_temp35": 69.15918217516762,
+              "wear_pct_age8_temp35": 1.2118012599076535
+            },
+            "C1": {
+              "softness": 1.0,
+              "slope_ms_temp25": 42.66759001313813,
+              "slope_ms_temp35": 42.66759001313813,
+              "wear_pct_age8_temp35": 0.6467645511913949
+            }
+          },
+          "coverage": {
+            "compounds": [
+              "C2",
+              "C3",
+              "C4"
+            ],
+            "green_laps_by_compound": {
+              "C4": 65,
+              "C3": 105,
+              "C2": 20
+            }
+          },
+          "train_tracks": [
+            "Catalunya"
+          ],
+          "n_green": 190,
+          "n_stint_rows": 7,
+          "n_wear_rows": 190,
+          "phase5_estimator": "phase5_v2",
+          "blend": {
+            "slope_prior_weight_laps": 8.0,
+            "wear_half_life_laps": 3.0,
+            "anchor_laps": 3,
+            "note": "Unmodified Phase 5 v2 blending weights."
+          }
+        },
+        "quality": {
+          "overall": "low",
+          "missing_or_unidentifiable": [],
+          "n_races": 3,
+          "validation_status": "calibrated_not_production_ready",
+          "production_ready": false,
+          "independent_confirmation": false
+        }
+      },
+      "B_aggressive": {
+        "model_id": "pdm_62ceb38ce8134787",
+        "parameters": {
+          "slope_fallback_ms": 126.76620597019065,
+          "slope_model_fitted": true,
+          "slope_identifiable": true,
+          "slope_n_stints": 7,
+          "slope_unit": "ms/lap",
+          "wear_fallback_pct": 2.423683143640619,
+          "wear_model_fitted": true,
+          "wear_identifiable": true,
+          "wear_n_laps": 190,
+          "wear_unit": "%/lap",
+          "fuel_rate_kg": 1.2011656497266228,
+          "fuel_identifiable": true,
+          "fuel_n_laps": 190,
+          "fuel_unit": "kg/lap",
+          "residual_mad_ms": 910.7334381378314,
+          "residual_mad_identifiable": true,
+          "residual_mad_unit": "ms",
+          "residual_mad_role": "diagnostic_uncertainty_not_a_point_forecast",
+          "compound_grid": {
+            "C6": {
+              "softness": 6.0,
+              "slope_ms_temp25": 301.0529667038419,
+              "slope_ms_temp35": 301.0529667038419,
+              "wear_pct_age8_temp35": 4.453385223048455
+            },
+            "C5": {
+              "softness": 5.0,
+              "slope_ms_temp25": 238.29538825036667,
+              "slope_ms_temp35": 238.29538825036667,
+              "wear_pct_age8_temp35": 3.7291253766369543
+            },
+            "C4": {
+              "softness": 4.0,
+              "slope_ms_temp25": 175.53780979689142,
+              "slope_ms_temp35": 175.53780979689142,
+              "wear_pct_age8_temp35": 3.004865530225454
+            },
+            "C3": {
+              "softness": 3.0,
+              "slope_ms_temp25": 112.78023134341618,
+              "slope_ms_temp35": 112.78023134341618,
+              "wear_pct_age8_temp35": 2.2806056838139535
+            },
+            "C2": {
+              "softness": 2.0,
+              "slope_ms_temp25": 50.02265288994094,
+              "slope_ms_temp35": 50.02265288994094,
+              "wear_pct_age8_temp35": 1.556345837402453
+            },
+            "C1": {
+              "softness": 1.0,
+              "slope_ms_temp25": -12.73492556353429,
+              "slope_ms_temp35": -12.73492556353429,
+              "wear_pct_age8_temp35": 0.8320859909909528
+            }
+          },
+          "coverage": {
+            "compounds": [
+              "C2",
+              "C3",
+              "C4"
+            ],
+            "green_laps_by_compound": {
+              "C4": 65,
+              "C3": 105,
+              "C2": 20
+            }
+          },
+          "train_tracks": [
+            "Catalunya"
+          ],
+          "n_green": 190,
+          "n_stint_rows": 7,
+          "n_wear_rows": 190,
+          "phase5_estimator": "phase5_v2",
+          "blend": {
+            "slope_prior_weight_laps": 8.0,
+            "wear_half_life_laps": 3.0,
+            "anchor_laps": 3,
+            "note": "Unmodified Phase 5 v2 blending weights."
+          }
+        },
+        "quality": {
+          "overall": "low",
+          "missing_or_unidentifiable": [],
+          "n_races": 3,
+          "validation_status": "calibrated_not_production_ready",
+          "production_ready": false,
+          "independent_confirmation": false
+        }
+      },
+      "C_smooth": {
+        "model_id": "pdm_e905979bfa724247",
+        "parameters": {
+          "slope_fallback_ms": 118.02786204935273,
+          "slope_model_fitted": true,
+          "slope_identifiable": true,
+          "slope_n_stints": 7,
+          "slope_unit": "ms/lap",
+          "wear_fallback_pct": 1.479497933834052,
+          "wear_model_fitted": true,
+          "wear_identifiable": true,
+          "wear_n_laps": 190,
+          "wear_unit": "%/lap",
+          "fuel_rate_kg": 1.119434887351299,
+          "fuel_identifiable": true,
+          "fuel_n_laps": 190,
+          "fuel_unit": "kg/lap",
+          "residual_mad_ms": 303.3525551869243,
+          "residual_mad_identifiable": true,
+          "residual_mad_unit": "ms",
+          "residual_mad_role": "diagnostic_uncertainty_not_a_point_forecast",
+          "compound_grid": {
+            "C6": {
+              "softness": 6.0,
+              "slope_ms_temp25": 187.42187095228712,
+              "slope_ms_temp35": 187.42187095228712,
+              "wear_pct_age8_temp35": 2.686500469473507
+            },
+            "C5": {
+              "softness": 5.0,
+              "slope_ms_temp25": 162.28492745758257,
+              "slope_ms_temp35": 162.28492745758257,
+              "wear_pct_age8_temp35": 2.254401642250487
+            },
+            "C4": {
+              "softness": 4.0,
+              "slope_ms_temp25": 137.14798396287802,
+              "slope_ms_temp35": 137.14798396287802,
+              "wear_pct_age8_temp35": 1.8223028150274676
+            },
+            "C3": {
+              "softness": 3.0,
+              "slope_ms_temp25": 112.01104046817346,
+              "slope_ms_temp35": 112.01104046817346,
+              "wear_pct_age8_temp35": 1.390203987804448
+            },
+            "C2": {
+              "softness": 2.0,
+              "slope_ms_temp25": 86.8740969734689,
+              "slope_ms_temp35": 86.8740969734689,
+              "wear_pct_age8_temp35": 0.9581051605814285
+            },
+            "C1": {
+              "softness": 1.0,
+              "slope_ms_temp25": 61.737153478764334,
+              "slope_ms_temp35": 61.737153478764334,
+              "wear_pct_age8_temp35": 0.5260063333584089
+            }
+          },
+          "coverage": {
+            "compounds": [
+              "C2",
+              "C3",
+              "C4"
+            ],
+            "green_laps_by_compound": {
+              "C4": 65,
+              "C3": 105,
+              "C2": 20
+            }
+          },
+          "train_tracks": [
+            "Catalunya"
+          ],
+          "n_green": 190,
+          "n_stint_rows": 7,
+          "n_wear_rows": 190,
+          "phase5_estimator": "phase5_v2",
+          "blend": {
+            "slope_prior_weight_laps": 8.0,
+            "wear_half_life_laps": 3.0,
+            "anchor_laps": 3,
+            "note": "Unmodified Phase 5 v2 blending weights."
+          }
+        },
+        "quality": {
+          "overall": "low",
+          "missing_or_unidentifiable": [],
+          "n_races": 3,
+          "validation_status": "calibrated_not_production_ready",
+          "production_ready": false,
+          "independent_confirmation": false
+        }
+      },
+      "D_unpredictable": {
+        "model_id": "pdm_9e30d5f7656a4f11",
+        "parameters": {
+          "slope_fallback_ms": 95.72598430789564,
+          "slope_model_fitted": true,
+          "slope_identifiable": true,
+          "slope_n_stints": 7,
+          "slope_unit": "ms/lap",
+          "wear_fallback_pct": 2.0435432307422494,
+          "wear_model_fitted": true,
+          "wear_identifiable": true,
+          "wear_n_laps": 190,
+          "wear_unit": "%/lap",
+          "fuel_rate_kg": 1.1031557384866175,
+          "fuel_identifiable": true,
+          "fuel_n_laps": 190,
+          "fuel_unit": "kg/lap",
+          "residual_mad_ms": 676.7726843337005,
+          "residual_mad_identifiable": true,
+          "residual_mad_unit": "ms",
+          "residual_mad_role": "diagnostic_uncertainty_not_a_point_forecast",
+          "compound_grid": {
+            "C6": {
+              "softness": 6.0,
+              "slope_ms_temp25": 182.62032614795567,
+              "slope_ms_temp35": 182.62032614795567,
+              "wear_pct_age8_temp35": 3.751149404353117
+            },
+            "C5": {
+              "softness": 5.0,
+              "slope_ms_temp25": 151.27830652097938,
+              "slope_ms_temp35": 151.27830652097938,
+              "wear_pct_age8_temp35": 3.141045323358096
+            },
+            "C4": {
+              "softness": 4.0,
+              "slope_ms_temp25": 119.93628689400308,
+              "slope_ms_temp35": 119.93628689400308,
+              "wear_pct_age8_temp35": 2.5309412423630757
+            },
+            "C3": {
+              "softness": 3.0,
+              "slope_ms_temp25": 88.59426726702678,
+              "slope_ms_temp35": 88.59426726702678,
+              "wear_pct_age8_temp35": 1.9208371613680546
+            },
+            "C2": {
+              "softness": 2.0,
+              "slope_ms_temp25": 57.252247640050484,
+              "slope_ms_temp35": 57.252247640050484,
+              "wear_pct_age8_temp35": 1.310733080373034
+            },
+            "C1": {
+              "softness": 1.0,
+              "slope_ms_temp25": 25.91022801307419,
+              "slope_ms_temp35": 25.91022801307419,
+              "wear_pct_age8_temp35": 0.700628999378013
+            }
+          },
+          "coverage": {
+            "compounds": [
+              "C2",
+              "C3",
+              "C4"
+            ],
+            "green_laps_by_compound": {
+              "C4": 65,
+              "C3": 105,
+              "C2": 20
+            }
+          },
+          "train_tracks": [
+            "Catalunya"
+          ],
+          "n_green": 190,
+          "n_stint_rows": 7,
+          "n_wear_rows": 190,
+          "phase5_estimator": "phase5_v2",
+          "blend": {
+            "slope_prior_weight_laps": 8.0,
+            "wear_half_life_laps": 3.0,
+            "anchor_laps": 3,
+            "note": "Unmodified Phase 5 v2 blending weights."
+          }
+        },
+        "quality": {
+          "overall": "low",
+          "missing_or_unidentifiable": [],
+          "n_races": 3,
+          "validation_status": "calibrated_not_production_ready",
+          "production_ready": false,
+          "independent_confirmation": false
+        }
+      }
+    },
+    "encoded_vs_inferred": {
+      "rows": {
+        "A_normal": {
+          "encoded_wear_scale": 1.0,
+          "inferred_wear_pct": 1.8838496797304887,
+          "inferred_slope_ms": 102.16267408652277,
+          "inferred_fuel_kg": 1.1512498711414991,
+          "inferred_mad_ms": 393.0311647864728
+        },
+        "B_aggressive": {
+          "encoded_wear_scale": 1.28,
+          "inferred_wear_pct": 2.423683143640619,
+          "inferred_slope_ms": 126.76620597019065,
+          "inferred_fuel_kg": 1.2011656497266228,
+          "inferred_mad_ms": 910.7334381378314
+        },
+        "C_smooth": {
+          "encoded_wear_scale": 0.78,
+          "inferred_wear_pct": 1.479497933834052,
+          "inferred_slope_ms": 118.02786204935273,
+          "inferred_fuel_kg": 1.119434887351299,
+          "inferred_mad_ms": 303.3525551869243
+        },
+        "D_unpredictable": {
+          "encoded_wear_scale": 1.08,
+          "inferred_wear_pct": 2.0435432307422494,
+          "inferred_slope_ms": 95.72598430789564,
+          "inferred_fuel_kg": 1.1031557384866175,
+          "inferred_mad_ms": 676.7726843337005
+        }
+      },
+      "note": "Wear/pace differences were programmed via StyleParams.wear_scale and pace_offset_ms. Recovering them is a detector test, not a discovery that aggression causes wear."
+    },
+    "forecast_matrix_h1": {
+      "A_normal": {
+        "A_normal": {
+          "n": 62,
+          "mae_ms": 940.2638524386831
+        },
+        "B_aggressive": {
+          "n": 62,
+          "mae_ms": 938.8571128221304
+        },
+        "C_smooth": {
+          "n": 62,
+          "mae_ms": 939.6850219813879
+        },
+        "D_unpredictable": {
+          "n": 62,
+          "mae_ms": 940.4228689712488
+        }
+      },
+      "B_aggressive": {
+        "A_normal": {
+          "n": 59,
+          "mae_ms": 1439.2657537821444
+        },
+        "B_aggressive": {
+          "n": 59,
+          "mae_ms": 1433.1874165332983
+        },
+        "C_smooth": {
+          "n": 59,
+          "mae_ms": 1437.7653418768507
+        },
+        "D_unpredictable": {
+          "n": 59,
+          "mae_ms": 1439.3859405386052
+        }
+      },
+      "C_smooth": {
+        "A_normal": {
+          "n": 62,
+          "mae_ms": 410.3287792627835
+        },
+        "B_aggressive": {
+          "n": 62,
+          "mae_ms": 405.818156371977
+        },
+        "C_smooth": {
+          "n": 62,
+          "mae_ms": 408.5134181701792
+        },
+        "D_unpredictable": {
+          "n": 62,
+          "mae_ms": 410.71582766500114
+        }
+      },
+      "D_unpredictable": {
+        "A_normal": {
+          "n": 58,
+          "mae_ms": 1421.7044666673505
+        },
+        "B_aggressive": {
+          "n": 58,
+          "mae_ms": 1414.014934338539
+        },
+        "C_smooth": {
+          "n": 58,
+          "mae_ms": 1417.1367766871738
+        },
+        "D_unpredictable": {
+          "n": 58,
+          "mae_ms": 1423.345498224713
+        }
+      }
+    },
+    "matched_not_worse_count": 1,
+    "matched_comparisons": 4,
+    "generalization": "in_sample_sensitivity_same_track",
+    "transition": {
+      "switch_lap": 28,
+      "mean_wear_before": 1.852014891423728,
+      "mean_wear_after": 2.2513541431976423,
+      "mean_live_weight_before": 12.0,
+      "mean_live_weight_after": 13.375,
+      "note": "Wear source becomes current-stint live after a few green laps; historical prior is not the detector of the style switch."
+    },
+    "strategy": {
+      "status": "ok",
+      "policy": "phase5_v2",
+      "use_ns1": false,
+      "cost_function": "simulate() remaining-race time with Phase 5 pit-loss and tyre sets; driver_compliance=1",
+      "standard_phase5_prior": {
+        "n_decisions": 66,
+        "n_box_calls": 1,
+        "executed_pits": [
+          28
+        ],
+        "final_time_ms": 5278479,
+        "n_laps": 66,
+        "compounds_used": [
+          17,
+          19
+        ]
+      },
+      "matched_normal_profile": {
+        "n_decisions": 66,
+        "n_box_calls": 2,
+        "executed_pits": [
+          28,
+          44
+        ],
+        "final_time_ms": 5400416,
+        "n_laps": 66,
+        "compounds_used": [
+          16,
+          17
+        ]
+      },
+      "mismatched_aggressive_profile": {
+        "n_decisions": 66,
+        "n_box_calls": 2,
+        "executed_pits": [
+          16,
+          58
+        ],
+        "final_time_ms": 5320670,
+        "n_laps": 66,
+        "compounds_used": [
+          16,
+          17,
+          19
+        ]
+      },
+      "note": "Simulator-only. Not evidence of improved real-player strategy."
+    },
+    "limitations": [
+      "All scenarios share one Catalunya HistoricalCalibration.",
+      "Wear and pace offsets are programmed StyleParams, not identified from throttle.",
+      "Calibration variants change seed and pit script only; they are not new circuits.",
+      "The four names are not four human drivers.",
+      "Matched-vs-mismatched is a sensitivity test, not a cross-driver generalization result."
+    ]
+  },
+  "created_utc": "2026-11-10T06:17:24Z"
+}

@@ -1,0 +1,41 @@
+{
+  "choice": 1,
+  "label": "Keep Phase 5 v2 unchanged",
+  "evidence": {
+    "B": {
+      "mae": 720.5532537342348,
+      "delta_vs_A": 83.87487206130993,
+      "ci95_mae_diff": [
+        20.145306812264216,
+        125.20736497147504
+      ],
+      "detectable": false,
+      "practical": false,
+      "fallback_rate": 0.0
+    },
+    "C": {
+      "mae": 701.7955861586439,
+      "delta_vs_A": 65.11720448571907,
+      "ci95_mae_diff": [
+        1.4105983604007832,
+        118.68231598026597
+      ],
+      "detectable": false,
+      "practical": false,
+      "fallback_rate": 0.06545961002785515
+    },
+    "D": {
+      "mae": 789.7338340711559,
+      "delta_vs_A": 153.05545239823107,
+      "ci95_mae_diff": [
+        72.90855125587544,
+        195.67381049086228
+      ],
+      "detectable": false,
+      "practical": false,
+      "fallback_rate": 0.06545961002785515
+    }
+  },
+  "independent_confirmation": false,
+  "rule": "Promote research only if matched h=1 MAE drops by at least 50 ms and the race-clustered 95% CI on the MAE difference excludes zero. Otherwise keep Phase 5 v2."
+}
