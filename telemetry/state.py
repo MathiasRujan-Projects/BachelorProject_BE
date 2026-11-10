@@ -6,6 +6,7 @@ from copy import deepcopy
 from threading import Lock
 from typing import Any, Dict, List
 
+from telemetry.parser import empty_lap_positions, merge_lap_positions
 from telemetry.setup_advisor import classify_frame, summarize
 
 
@@ -74,6 +75,9 @@ DEFAULT_TELEMETRY: Dict[str, Any] = {
     },
     "cars": [],
     "cars_progress": [],
+    "cars_telemetry": [],
+    "cars_telemetry_2": [],
+    "cars_damage": [],
     "player_car_index": 0,
     "track_map": {
         "points": [],
@@ -95,6 +99,9 @@ DEFAULT_TELEMETRY: Dict[str, Any] = {
     "cars_compounds": [],
     "car_setup": {},
     "wheel": {},
+    "session_history_by_car": {},
+    "lap_positions": {"session_uid": 0, "by_lap": {}, "segments": []},
+    "last_final_classification": None,
 }
 
 
@@ -103,7 +110,9 @@ EVENTS_RECENT_MAX = 32
 SETUP_SAMPLE_MAX = 400
 
 # Merged into tyre_data above, or recorder-only (one car per packet, whole-race history).
-_NOT_LIVE_STATE = frozenset({"tyre_status", "tyre_wear_partial", "session_history", "final_classification"})
+_NOT_LIVE_STATE = frozenset(
+    {"tyre_status", "tyre_wear_partial", "session_history", "final_classification", "lap_positions_segment"}
+)
 
 
 class TelemetryState:
@@ -138,7 +147,45 @@ class TelemetryState:
             if isinstance(tw, dict):
                 tyre_patch.update(tw)
 
+            incoming_uid = data.get("session_uid", self._latest.get("session_uid"))
+            uid_changed = incoming_uid != self._latest.get("session_uid")
+            event = data.get("events") if isinstance(data.get("events"), dict) else None
+            flashback = isinstance(event, dict) and event.get("event_type") == "FLBK"
+            # A flashback undoes laps already cached. Drop them until the game resends history
+            # and lap-position segments. Do not keep the undone range.
+            history_by_car = {} if uid_changed or flashback else dict(self._latest.get("session_history_by_car") or {})
+            sh = data.get("session_history")
+            if isinstance(sh, dict) and sh.get("car_idx") is not None:
+                history_by_car[int(sh["car_idx"])] = sh
+            lap_store = empty_lap_positions(int(incoming_uid or 0)) if uid_changed or flashback else (
+                self._latest.get("lap_positions") or empty_lap_positions(int(incoming_uid or 0))
+            )
+            seg = data.get("lap_positions_segment")
+            if isinstance(seg, dict):
+                lap_store = merge_lap_positions(lap_store, seg, int(incoming_uid or 0))
+            fc = data.get("final_classification")
+            last_fc = None if uid_changed else self._latest.get("last_final_classification")
+            if isinstance(fc, dict):
+                last_fc = fc
+
             data = {k: v for k, v in data.items() if k not in _NOT_LIVE_STATE}
+            data = {
+                **data,
+                "session_history_by_car": history_by_car,
+                "lap_positions": lap_store,
+                "last_final_classification": last_fc,
+            }
+            st = data.get("session_time")
+            if "cars_progress" in data:
+                data["cars_progress_session_time"] = st
+            if "cars_compounds" in data:
+                data["cars_compounds_session_time"] = st
+            if "cars_telemetry" in data:
+                data["cars_telemetry_session_time"] = st
+            if "cars_damage" in data:
+                data["cars_damage_session_time"] = st
+            if "participants" in data:
+                data["participants_session_time"] = st
             if tyre_patch:
                 merged = self._merge_tyre_data(self._latest.get("tyre_data") or {}, tyre_patch)
                 st = data.get("session_time")

@@ -24,9 +24,13 @@ PACKET_ID_CAR_DAMAGE = 10
 PACKET_ID_SESSION_HISTORY = 11
 PACKET_ID_TYRE_SETS = 12
 PACKET_ID_MOTION_EX = 13
+PACKET_ID_LAP_POSITIONS = 15
 PACKET_ID_CAR_TELEMETRY_2 = 16
 
 CAR_TELEMETRY_2_CAR_SIZE = 10
+# F1 26 PacketLapPositionsData: header, numLaps, lapStart, positionForVehicleIdx[50][24].
+LAP_POSITIONS_MAX_LAPS = 50
+LAP_POSITIONS_PACKET_SIZE = 1231
 # Packed CarSetupData (F1 25/26 spec): 50 bytes + float m_nextFrontWingValue after the array.
 CAR_SETUP_SIZE = 50
 MARSHAL_ZONES_MAX = 21
@@ -55,9 +59,17 @@ FINAL_CLASSIFICATION_STINTS = 8
 # array (64 x 8 bytes) sits between the marshal zones and the pit-window fields.
 SESSION_2026_SIZE = 926
 SESSION_2026_PIT_SPEED_LIMIT = 13
+SESSION_2026_NUM_FORECAST = 126
+SESSION_2026_FORECAST_SAMPLES = 127
+WEATHER_FORECAST_SAMPLE_SIZE = 8
+WEATHER_FORECAST_MAX = 64
+SESSION_2026_FORECAST_ACCURACY = 639
 SESSION_2026_PIT_WINDOW_IDEAL = 653
 SESSION_2026_PIT_WINDOW_LATEST = 654
 SESSION_2026_PIT_REJOIN_POSITION = 655
+SESSION_2026_NUM_SC_PERIODS = 676
+SESSION_2026_NUM_VSC_PERIODS = 677
+SESSION_2026_NUM_RED_FLAG_PERIODS = 678
 SESSION_2026_SECTOR2_START = 716
 
 # F1 26 actual compounds (16..22 dry, 22 = C6) and inter / wet.
@@ -468,6 +480,94 @@ def _session_pit_fields(packet: bytes, total_laps: int) -> Dict[str, Optional[in
     }
 
 
+def _session_live_extras(packet: bytes) -> Dict[str, Any]:
+    """Weather forecast and SC/VSC/red-flag period counts. Live session dict only; not persisted."""
+    h = PACKET_HEADER_SIZE
+    if len(packet) < SESSION_2026_SIZE:
+        return {}
+    n = min(int(packet[h + SESSION_2026_NUM_FORECAST]), WEATHER_FORECAST_MAX)
+    samples: List[Dict[str, int]] = []
+    base = h + SESSION_2026_FORECAST_SAMPLES
+    for i in range(n):
+        off = base + i * WEATHER_FORECAST_SAMPLE_SIZE
+        if off + WEATHER_FORECAST_SAMPLE_SIZE > len(packet):
+            break
+        session_type, time_offset, weather, track_t, track_chg, air_t, air_chg, rain = struct.unpack_from(
+            "<BBBbbbbB", packet, off
+        )
+        samples.append(
+            {
+                "session_type": int(session_type),
+                "time_offset_min": int(time_offset),
+                "weather": int(weather),
+                "track_temperature": int(track_t),
+                "track_temperature_change": int(track_chg),
+                "air_temperature": int(air_t),
+                "air_temperature_change": int(air_chg),
+                "rain_percentage": int(rain),
+            }
+        )
+    accuracy = int(packet[h + SESSION_2026_FORECAST_ACCURACY])
+    return {
+        "weather_forecast": samples,
+        "forecast_accuracy": accuracy if accuracy in (0, 1) else None,
+        "num_safety_car_periods": int(packet[h + SESSION_2026_NUM_SC_PERIODS]),
+        "num_virtual_safety_car_periods": int(packet[h + SESSION_2026_NUM_VSC_PERIODS]),
+        "num_red_flag_periods": int(packet[h + SESSION_2026_NUM_RED_FLAG_PERIODS]),
+    }
+
+
+def empty_lap_positions(session_uid: int = 0) -> Dict[str, Any]:
+    return {"session_uid": int(session_uid or 0), "by_lap": {}, "segments": []}
+
+
+def merge_lap_positions(
+    store: Optional[Dict[str, Any]], segment: Dict[str, Any], session_uid: int
+) -> Dict[str, Any]:
+    """Combine Packet 15 segments. 0 means no record for that cell; a new segment replaces its range."""
+    uid = int(session_uid or 0)
+    if not store or int(store.get("session_uid") or 0) != uid:
+        out: Dict[str, Any] = empty_lap_positions(uid)
+    else:
+        out = {
+            "session_uid": uid,
+            "by_lap": {int(k): dict(v) for k, v in (store.get("by_lap") or {}).items()},
+            "segments": list(store.get("segments") or []),
+        }
+    try:
+        lap_start = int(segment.get("lap_start") or 0)
+        num_laps = int(segment.get("num_laps") or 0)
+    except (TypeError, ValueError):
+        return out
+    grid = segment.get("positions")
+    if not isinstance(grid, list) or num_laps <= 0:
+        return out
+    by_lap: Dict[int, Dict[int, int]] = out["by_lap"]
+    for i in range(min(num_laps, len(grid))):
+        lap_number = lap_start + i + 1
+        row = grid[i]
+        if not isinstance(row, list):
+            continue
+        cars: Dict[int, int] = {}
+        for car_idx, pos in enumerate(row):
+            try:
+                p = int(pos)
+            except (TypeError, ValueError):
+                continue
+            if p > 0:
+                cars[car_idx] = p
+        if cars:
+            by_lap[lap_number] = cars
+        else:
+            by_lap.pop(lap_number, None)
+    sig = {"lap_start": lap_start, "num_laps": num_laps}
+    segs = [s for s in out["segments"] if isinstance(s, dict) and s.get("lap_start") != lap_start]
+    segs.append(sig)
+    out["segments"] = sorted(segs, key=lambda s: int(s.get("lap_start") or 0))
+    out["by_lap"] = by_lap
+    return out
+
+
 def _parse_session(packet: bytes) -> Optional[Dict[str, Any]]:
     h = PACKET_HEADER_SIZE
     if len(packet) < h + 124:
@@ -507,6 +607,7 @@ def _parse_session(packet: bytes) -> Optional[Dict[str, Any]]:
             sector3_start_m = round(float(s3), 2)
 
     pit = _session_pit_fields(packet, total_laps) if f1_26 else {}
+    extras = _session_live_extras(packet) if f1_26 else {}
 
     sector_flags = _sector_flags(zones, sector2_start_m, sector3_start_m, track_length)
     marshal_zones = [
@@ -546,7 +647,9 @@ def _parse_session(packet: bytes) -> Optional[Dict[str, Any]]:
             "track_name": track_name,
             "total_laps": total_laps,
             "session_type": session_type,
+            "safety_car_status": safety_car_status,
             **pit,
+            **extras,
         },
         "session_data": session_data,
     }
@@ -635,6 +738,24 @@ def _parse_car_telemetry(packet: bytes, player_car_index: int, layout: UdpLayout
     di = player["driver_inputs"]
     tp = player["tyre_partial"]
 
+    cars_telemetry: List[Dict[str, Any]] = []
+    for car_idx in range(layout.max_cars):
+        car_offset = PACKET_HEADER_SIZE + car_idx * layout.car_telemetry_size
+        if len(packet) < car_offset + 19:
+            continue
+        speed, throttle, steer, brake = struct.unpack_from("<Hfff", packet, car_offset)
+        cars_telemetry.append(
+            {
+                "index": car_idx,
+                "speed": int(speed),
+                "throttle": round(_clamp(float(throttle)), 4),
+                "brake": round(_clamp(float(brake)), 4),
+                "steer": round(float(steer), 4),
+                "gear": int(struct.unpack_from("<b", packet, car_offset + 15)[0]),
+                "drs": int(packet[car_offset + 18]),
+            }
+        )
+
     return {
         "speed": di["speed"],
         "throttle": di["throttle"],
@@ -664,6 +785,7 @@ def _parse_car_telemetry(packet: bytes, player_car_index: int, layout: UdpLayout
         },
         "driver_inputs": di,
         "tyre_data": tp,
+        "cars_telemetry": cars_telemetry,
     }
 
 
@@ -745,7 +867,7 @@ def _parse_lap_data(packet: bytes, player_car_index: int, layout: UdpLayout) -> 
         else:
             sector_3_display = max(0, current_lap_ms - sector_1_total_ms - sector_2_total_ms)
 
-    cars_progress: List[Dict[str, float | int]] = []
+    cars_progress: List[Dict[str, Any]] = []
     for car_idx in range(layout.max_cars):
         base = PACKET_HEADER_SIZE + car_idx * layout.lap_data_size
         if len(packet) < base + layout.lap_data_size:
@@ -757,18 +879,24 @@ def _parse_lap_data(packet: bytes, player_car_index: int, layout: UdpLayout) -> 
         row_delta_leader_min = int(packet[base + 19])
         car_lap_distance = float(struct.unpack_from("<f", packet, base + 20)[0])
         car_total_distance = float(struct.unpack_from("<f", packet, base + 24)[0])
+        car_sc_delta = float(struct.unpack_from("<f", packet, base + 28)[0])
         row_position = int(packet[base + 32])
         current_lap_num_car = int(packet[base + 33])
         pit_status_car = int(packet[base + 34])
         num_pit_stops_car = int(packet[base + 35])
+        current_lap_invalid_car = int(packet[base + 37])
+        penalties_car = int(packet[base + 38])
+        grid_position_car = int(packet[base + 43])
         driver_status_car = int(packet[base + 44])
         car_result_status = int(packet[base + 45])
+        delta_leader = _delta_total_ms(row_delta_leader_ms, row_delta_leader_min)
+        delta_front = _delta_total_ms(row_delta_front_ms, row_delta_front_min)
         cars_progress.append(
             {
                 "index": car_idx,
                 "position": row_position,
-                "delta_to_leader_ms": _delta_total_ms(row_delta_leader_ms, row_delta_leader_min),
-                "delta_to_car_in_front_ms": _delta_total_ms(row_delta_front_ms, row_delta_front_min),
+                "delta_to_leader_ms": delta_leader,
+                "delta_to_car_in_front_ms": delta_front,
                 "current_lap_num": current_lap_num_car,
                 "pit_status": pit_status_car,
                 "lap_distance_m": round(car_lap_distance, 2),
@@ -777,6 +905,13 @@ def _parse_lap_data(packet: bytes, player_car_index: int, layout: UdpLayout) -> 
                 "last_lap_time_ms": car_last_lap_ms,
                 "num_pit_stops": num_pit_stops_car,
                 "driver_status": driver_status_car,
+                "penalties": penalties_car,
+                "current_lap_invalid": 1 if current_lap_invalid_car else 0,
+                "grid_position": grid_position_car,
+                "safety_car_delta_s": round(car_sc_delta, 3) if car_sc_delta == car_sc_delta else None,
+                # 0 is a real gap for the leader. Only an all-zero active field is rewritten below.
+                "position_source": "observed_udp" if row_position > 0 else "unavailable",
+                "delta_source": "observed_udp",
             }
         )
 
@@ -798,6 +933,7 @@ def _parse_lap_data(packet: bytes, player_car_index: int, layout: UdpLayout) -> 
         if active_positions_missing:
             for rank, c in enumerate(active, start=1):
                 c["position"] = rank
+                c["position_source"] = "estimated_from_distance"
 
         if active_deltas_missing:
             leader_dist = float(active[0]["total_distance_m"])
@@ -806,6 +942,7 @@ def _parse_lap_data(packet: bytes, player_car_index: int, layout: UdpLayout) -> 
                 c["delta_to_leader_ms"] = (
                     int(dist_gap / _AVG_SPEED_MPS * 1000) if dist_gap > 0 else 0
                 )
+                c["delta_source"] = "estimated_from_distance"
             for i, c in enumerate(active):
                 if i == 0:
                     c["delta_to_car_in_front_ms"] = 0
@@ -899,6 +1036,8 @@ def _parse_car_status(packet: bytes, player_car_index: int, layout: UdpLayout) -
                 "tyre_compound_actual": actual_compound,
                 "tyre_compound_visual": visual_compound,
                 "tyres_age_laps": int(packet[car_offset + compound_off + 2]),
+                "fuel_in_tank": round(float(struct.unpack_from("<f", packet, car_offset + 5)[0]), 3),
+                "fuel_remaining_laps": round(float(struct.unpack_from("<f", packet, car_offset + 13)[0]), 3),
             }
         )
 
@@ -1049,6 +1188,21 @@ def _parse_car_telemetry_2(
     regulations_2026 = bool(int(packet[car_offset + 8]))
     driving_wrong_way = bool(int(packet[car_offset + 9]))
 
+    cars_telemetry_2: List[Dict[str, Any]] = []
+    for car_idx in range(layout.max_cars):
+        off = PACKET_HEADER_SIZE + car_idx * CAR_TELEMETRY_2_CAR_SIZE
+        cars_telemetry_2.append(
+            {
+                "index": car_idx,
+                "active_aero_mode": int(packet[off + 0]),
+                "active_aero_available": bool(int(packet[off + 1])),
+                "overtake_available": bool(int(packet[off + 4])),
+                "overtake_active": bool(int(packet[off + 5])),
+                "regulations_2026": bool(int(packet[off + 8])),
+                "driving_wrong_way": bool(int(packet[off + 9])),
+            }
+        )
+
     return {
         "battery": {
             "active_aero_mode": active_aero_mode,
@@ -1060,6 +1214,7 @@ def _parse_car_telemetry_2(
             "regulations_2026": regulations_2026,
             "driving_wrong_way": driving_wrong_way,
         },
+        "cars_telemetry_2": cars_telemetry_2,
     }
 
 
@@ -1107,7 +1262,20 @@ def _parse_car_damage(packet: bytes, player_car_index: int, layout: UdpLayout) -
         "tyre_wear_rr": corners_wear["tyre_rr"],
     }
 
-    return {"car_damage": car_damage, "tyre_wear_partial": tyre_wear_partial}
+    cars_damage: List[Dict[str, Any]] = []
+    need_all = PACKET_HEADER_SIZE + layout.max_cars * layout.car_damage_size
+    if len(packet) >= need_all:
+        for car_idx in range(layout.max_cars):
+            off = PACKET_HEADER_SIZE + car_idx * layout.car_damage_size
+            cars_damage.append(
+                {
+                    "index": car_idx,
+                    # UDP order RL, RR, FL, FR. 0 is a raw reading, not proof of zero wear.
+                    "tyre_wear": [round(float(x), 3) for x in struct.unpack_from("<4f", packet, off)],
+                }
+            )
+
+    return {"car_damage": car_damage, "tyre_wear_partial": tyre_wear_partial, "cars_damage": cars_damage}
 
 
 def _parse_car_setup(packet: bytes, player_car_index: int, layout: UdpLayout) -> Optional[Dict[str, Any]]:
@@ -1295,6 +1463,10 @@ def _parse_event(packet: bytes) -> Optional[Dict[str, Any]]:
         elif event_type == "RTMT":
             vehicle_idx = int(details[0])
             detail_dict = {"reason": int(details[1])}
+        elif event_type == "RDFL":
+            detail_dict = {}
+        elif event_type == "TMPT":
+            vehicle_idx = int(details[0])
         elif event_type == "FLBK":
             detail_dict = {
                 "flashback_frame_identifier": int(struct.unpack_from("<I", details, 0)[0]),
@@ -1364,6 +1536,32 @@ def _parse_tyre_sets(packet: bytes, player_car_index: int, layout: UdpLayout) ->
 def _split_time_ms(ms_part: int, minutes: int) -> Optional[int]:
     total = minutes * 60_000 + ms_part
     return total if total > 0 else None
+
+
+def _parse_lap_positions(packet: bytes, layout: UdpLayout) -> Optional[Dict[str, Any]]:
+    """F1 26 Packet 15. Documented size 1231; not treated as proof the live game emits it."""
+    if layout.packet_format < PACKET_FORMAT_2026:
+        return None
+    need = PACKET_HEADER_SIZE + 2 + LAP_POSITIONS_MAX_LAPS * layout.max_cars
+    if len(packet) < need:
+        return None
+    h = PACKET_HEADER_SIZE
+    num_laps = min(int(packet[h]), LAP_POSITIONS_MAX_LAPS)
+    lap_start = int(packet[h + 1])
+    base = h + 2
+    positions: List[List[int]] = []
+    for i in range(num_laps):
+        row_off = base + i * layout.max_cars
+        positions.append([int(packet[row_off + j]) for j in range(layout.max_cars)])
+    return {
+        "lap_positions_segment": {
+            "num_laps": num_laps,
+            "lap_start": lap_start,
+            "positions": positions,
+            "grid_laps": LAP_POSITIONS_MAX_LAPS,
+            "grid_cars": layout.max_cars,
+        }
+    }
 
 
 def _parse_session_history(packet: bytes, layout: UdpLayout) -> Optional[Dict[str, Any]]:
@@ -1509,6 +1707,8 @@ def parse_f1_packet(packet: bytes) -> Optional[Dict[str, Any]]:
         parsed = _parse_session_history(packet, layout)
     elif packet_id == PACKET_ID_FINAL_CLASSIFICATION:
         parsed = _parse_final_classification(packet, layout)
+    elif packet_id == PACKET_ID_LAP_POSITIONS:
+        parsed = _parse_lap_positions(packet, layout)
 
     if parsed is None:
         return None
