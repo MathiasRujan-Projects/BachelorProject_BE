@@ -45,6 +45,15 @@ class SessionUidTests(unittest.TestCase):
         self.assertEqual(to_pg_session_uid(pg), pg)
         self.assertEqual(session_uid_to_api_str(pg), str(n))
 
+    def test_status_reports_unsigned_uid_and_opponent_counters(self) -> None:
+        sink = TelemetryPgSink(enabled=False, connect_kwargs={})
+        sink._last_session_uid = to_pg_session_uid(2**63 + 5)
+        status = sink.get_status()
+        self.assertEqual(status["session_uid"], str(2**63 + 5))
+        self.assertEqual(
+            set(status["opponents"]), {"recording", "rows_written", "rows_dropped", "rows_pending"}
+        )
+
     def test_frame_id_uint32(self) -> None:
         self.assertEqual(to_pg_int32(2**31), -(2**31))
         self.assertEqual(to_pg_int32(8), 8)

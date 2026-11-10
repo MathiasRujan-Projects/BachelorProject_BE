@@ -434,6 +434,7 @@ def decide(
     gaps: Optional[GapContext] = None,
     config: Optional[EngineConfig] = None,
     strategy: Optional[dict[str, Any]] = None,
+    setup: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Decision at lap L. Must not be given L+1 snapshots.
 
@@ -445,10 +446,13 @@ def decide(
     gaps = gaps or GapContext()
     applicable = applicable_actions(current, predictions, gaps, cfg)
     use_strategy = strategy_usable(strategy) and is_green_lap(current)
-    if use_strategy and "BOX" not in applicable:
+    # Strategy must not bypass the early-stint guard. Dumping the start compound
+    # on lap 3 is what produced first-BOX calls four laps before a real stop.
+    stint_ok = current.lap_in_stint is not None and int(current.lap_in_stint) >= cfg.early_stint_laps
+    if use_strategy and "BOX" not in applicable and stint_ok:
         applicable = [a for a in ACTIONS if a in set(applicable) | {"BOX"}]
     scores = score_actions(current, predictions, gaps, cfg, applicable, features)
-    if use_strategy:
+    if use_strategy and "BOX" in applicable:
         scores["BOX"] = _score_box_strategy(strategy)  # type: ignore[arg-type]
     action, reason = _pick_action(scores, cfg)
     if action == "BOX" and use_strategy:
@@ -465,6 +469,7 @@ def decide(
     na_reason = None
     if action == "NOT_AVAILABLE":
         na_reason = reason
+    items = _decision_items(action, reason, conf, strategy, setup, current.lap_number)
     return {
         "engine_version": cfg.version,
         "action": action,
@@ -490,9 +495,67 @@ def decide(
         "pit_loss_ms": cfg.pit_loss_ms,
         "box_source": "phase5_strategy_sim" if use_strategy else "phase4_heuristic",
         "strategy": strategy if strategy else None,
+        "setup": setup if setup else None,
+        "items": items,
         "lap_number": current.lap_number,
         "session_uid": str(current.session_uid),
     }
+
+
+# Lower number is more urgent. Setup never outranks BOX / NOT_AVAILABLE.
+PRIORITY_CRITICAL = 1
+PRIORITY_STRATEGY = 2
+PRIORITY_CAR = 3
+PRIORITY_SETUP = 4
+PRIORITY_MODE = 5
+
+
+def _decision_items(
+    action: str,
+    reason: str,
+    confidence: float,
+    strategy: Optional[dict[str, Any]],
+    setup: Optional[dict[str, Any]],
+    lap_number: Optional[int] = None,
+) -> list[dict[str, Any]]:
+    """Prioritised list of what the engineer wants, independent of radio."""
+    if action == "BOX":
+        kind, priority = "strategy", PRIORITY_STRATEGY
+    elif action == "NOT_AVAILABLE":
+        kind, priority = "critical", PRIORITY_CRITICAL
+    elif action in ("PUSH", "MANAGE_TYRES", "MANAGE_FUEL", "ATTACK", "DEFEND"):
+        kind, priority = "mode", PRIORITY_MODE
+    else:
+        kind, priority = "strategy", PRIORITY_STRATEGY
+    items = [
+        {
+            "type": kind,
+            "action": action,
+            "reason": reason,
+            "confidence": confidence,
+            "priority": priority,
+            "lap": lap_number,
+            "evidence": {"strategy": strategy} if kind == "strategy" and strategy else {},
+        }
+    ]
+    if setup and setup.get("action"):
+        items.append(
+            {
+                "type": "setup",
+                "action": setup["action"],
+                "reason": setup.get("reason"),
+                "confidence": setup.get("confidence"),
+                "priority": PRIORITY_SETUP,
+                "lap": lap_number,
+                "evidence": setup.get("evidence") or {},
+                "control": setup.get("control"),
+                "delta": setup.get("delta"),
+                "from_value": setup.get("from_value"),
+                "to_value": setup.get("to_value"),
+            }
+        )
+    items.sort(key=lambda row: int(row["priority"]))
+    return items
 
 
 def always_stay_out(current: LapSnapshot) -> str:

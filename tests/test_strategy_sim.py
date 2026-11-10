@@ -18,12 +18,14 @@ from telemetry.strategy_model import (  # noqa: E402
     fuel_mid_ahead,
     predicted_lap_ms,
 )
+from telemetry.track_position import Car  # noqa: E402
 from telemetry.strategy_sim import (  # noqa: E402
     DAMAGE_PACE_MS_PER_PCT,
     MIN_STINT_LAPS,
     Damage,
     DamageCost,
     LapWing,
+    brief_strategy,
     current_stint_cost,
     fit_damage_cost,
     simulate,
@@ -139,6 +141,35 @@ class DamageTests(unittest.TestCase):
         race = _race(1, "A")
         wing = {(1, 21, s.lap_number): LapWing(0.0, 0.0) for s in race}
         self.assertEqual(fit_damage_cost(race, wing).source, "assumed")
+
+
+class EarlyStintAndRejoinTests(unittest.TestCase):
+    def test_early_stint_withholds_box_unless_mandatory(self) -> None:
+        test = _race(9, "Z", slope_ms=40.0)
+        r = simulate(test[2], test, _prior(40.0), total_laps=TOTAL, damage=Damage(front_wing_pct=50.0))
+        self.assertFalse(r["box_this_lap"])
+        if r.get("cheapest_is_box_now"):
+            self.assertEqual(r["pit_window"]["reason"], "early_stint")
+        later = simulate(test[9], test, _prior(40.0), total_laps=TOTAL, damage=Damage(front_wing_pct=50.0))
+        self.assertTrue(later["box_this_lap"])
+
+    def test_green_rejoin_is_reported_not_priced(self) -> None:
+        test = _race(9, "Z", slope_ms=40.0)
+        prior = _prior(40.0)
+        cars = [Car(0, 1, 0.0, False), Car(1, 2, 2.0, False), Car(21, 3, 5.0, False), Car(2, 4, 25.0, False)]
+        plain = simulate(test[14], test, prior, total_laps=TOTAL)
+        with_field = simulate(
+            test[14],
+            test,
+            prior,
+            total_laps=TOTAL,
+            cars=cars,
+            player_index=21,
+            pit_loss={"pit_loss_ms": 18000.0, "source": "pit_loss_v1", "reliability": "high", "n_stops": 4},
+        )
+        self.assertEqual(plain["best"]["total_ms"], with_field["best"]["total_ms"])
+        self.assertEqual(with_field["rejoin"]["position_now"], 3)
+        self.assertEqual(brief_strategy(with_field)["rejoin"]["position_now"], 3)
 
 
 class LeakageTests(unittest.TestCase):

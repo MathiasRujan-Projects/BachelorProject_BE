@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from telemetry.radio_importance import project_margin
+from telemetry.tls import context as tls_context
 
 _PROMPT_PATH = Path(__file__).with_name("race_engineer_prompt.txt")
 
@@ -24,6 +25,8 @@ _BINDING = (
     "Say the draft. Do not add a pit call or a setup change unless those words are already in the draft.\n"
     "If the driver asks for a future gap or margin, the forecast is the answer. Do not reply with the current gap.\n"
     "Use only numbers, repairs, and notes present in that brief or spoken by the driver.\n"
+    "The brief track field is race control: phase sc, vsc or red means that period is running. "
+    "While it runs there is no box or stay-out call unless the brief action says so. Say Stand by instead.\n"
     "In-race driver controls are only differential, brake balance, and front wing aero angle.\n"
     "Front wing aero angle is a pit-stop change, never an on-track change.\n"
     "Recommend one of those only when the brief contains recommended_adjustment.\n"
@@ -36,7 +39,7 @@ _BINDING = (
 _TOOL = {
     "type": "function",
     "name": "get_race_brief",
-    "description": "Latest race brief: the stored call, importance, pace, tyres, fuel, gaps, damage, driver controls, driver notes, strategy, and forecast. Driver controls are observed brake bias, differential, and front wing aero. recommended_adjustment is the only allowed setup change, and it is null unless the brief sets it. Front wing aero changes only at a pit stop. strategy is the simulator plan: plan (stop laps and compounds), box_this_lap, callout (pit window line to say as is), pit_window (first_lap, last_lap), target_lap, call_reason (window_closing or mandatory when boxing), alternative with alternative_loss_s, and if_box_now. forecast gives tyre_laps_to_cliff, fuel_margin_laps, and per-horizon mean lap time, wear and fuel. Quote these only when available is true.",
+    "description": "Latest race brief: the stored call, importance, pace, tyres, fuel, gaps, damage, driver controls, driver notes, track (race control: phase green, sc, vsc or red, with since_lap), strategy, and forecast. Driver controls are observed brake bias, differential, and front wing aero. recommended_adjustment is the only allowed setup change, and it is null unless the brief sets it. Front wing aero changes only at a pit stop. strategy is the simulator plan: plan (stop laps and compounds), box_this_lap, callout (pit window line to say as is), pit_window (first_lap, last_lap), target_lap, call_reason (window_closing or mandatory when boxing), alternative with alternative_loss_s, and if_box_now. forecast gives tyre_laps_to_cliff, fuel_margin_laps, and per-horizon mean lap time, wear and fuel. Quote these only when available is true.",
     "parameters": {"type": "object", "properties": {}, "required": []},
 }
 
@@ -146,6 +149,36 @@ def _setting_reply(question: str, controls: dict[str, Any]) -> Optional[str]:
     return "No setting recommendation."
 
 
+_TRACK_WORDS = ("safety", "vsc", "virtual", "flag", "restart", "yellow", "track status")
+_TRACK_SENTENCE = {
+    "sc": "Safety car is out.",
+    "vsc": "Virtual safety car.",
+    "red": "Red flag.",
+}
+
+
+def _track_phase(brief: dict[str, Any]) -> Optional[str]:
+    track = brief.get("track") if isinstance(brief.get("track"), dict) else {}
+    phase = track.get("phase")
+    return str(phase) if isinstance(phase, str) and phase else None
+
+
+def _track_active(brief: dict[str, Any]) -> bool:
+    return _track_phase(brief) in _TRACK_SENTENCE
+
+
+def _track_reply(question: str, brief: dict[str, Any]) -> Optional[str]:
+    """Race-control status from the brief. None when the question is not about it."""
+    if not any(word in question for word in _TRACK_WORDS):
+        return None
+    phase = _track_phase(brief)
+    if phase in _TRACK_SENTENCE:
+        return _TRACK_SENTENCE[phase]
+    if phase == "green":
+        return "Green flag."
+    return "No safety car or flag called."
+
+
 def _laps_word(laps: int) -> str:
     words = ("", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
     if 1 <= laps <= 10:
@@ -192,6 +225,40 @@ def local_reply(question: str, brief: dict[str, Any]) -> str:
     projection = project_margin(q, brief)
     if projection is not None:
         return margin_sentence(projection)
+
+    track = _track_reply(q, brief)
+    if track is not None:
+        return track
+
+    red = strategy.get("red") if isinstance(strategy, dict) else None
+    if isinstance(red, dict) and any(
+        word in q
+        for word in (
+            "box",
+            "pit",
+            "stop",
+            "stay",
+            "plan",
+            "strategy",
+            "window",
+            "risk",
+            "chance",
+            "percent",
+            "position",
+            "recover",
+            "hold",
+            "tyre",
+            "compound",
+        )
+    ):
+        if strategy.get("callout"):
+            return str(strategy["callout"])
+
+    if _track_active(brief) and any(
+        word in q for word in ("box", "pit", "stop", "stay", "plan", "strategy", "window")
+    ):
+        # The green-lap call is stale and no track-status call exists yet.
+        return f"{_TRACK_SENTENCE[_track_phase(brief)]} Stand by."
 
     if any(word in q for word in ("box", "pit", "stop", "stay", "plan", "strategy", "window")):
         window = f" {strategy['callout']}" if strategy.get("available") and strategy.get("callout") else ""
@@ -254,7 +321,7 @@ def _post_json(url: str, body: dict[str, Any], key: str, timeout: float = 12.0) 
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout, context=tls_context()) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         raise RadioVoiceError(502, f"OpenAI request failed ({exc.code})") from None
@@ -281,6 +348,7 @@ def phrase_snapshot(question: str, brief: dict[str, Any], draft: str) -> dict[st
         "repairs": brief.get("repairs"),
         "driver_controls": controls,
         "driver_notes": brief.get("driver_notes"),
+        "track": brief.get("track"),
         "draft": draft,
     }
     if _asks_for_call(question):
@@ -437,7 +505,7 @@ def connect_realtime(offer_sdp: str) -> str:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=20.0) as resp:
+        with urllib.request.urlopen(req, timeout=20.0, context=tls_context()) as resp:
             answer = resp.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
         raise RadioVoiceError(502, f"Realtime connect failed ({exc.code})") from None

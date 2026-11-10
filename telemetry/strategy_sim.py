@@ -82,17 +82,18 @@ import math
 import sys
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 import numpy as np
 
-from telemetry.decision_engine import DEFAULT_PIT_LOSS_MS
+from telemetry.decision_engine import DEFAULT_PIT_LOSS_MS, EARLY_STINT_LAPS
 from telemetry.feature_validator import COMPOUND_NAMES
 from telemetry import pit_window
 from telemetry.ml_models import to_jsonable
 from telemetry.fresh_pace import FreshPaceModel
 from telemetry.next_stint import NextStintModel, observed_current_stint
 from telemetry.pit_context import ASSUMPTION, GAME_ESTIMATE, LEARNED, TELEMETRY, PitContext
+from telemetry.pit_window_radio import tyre_label
 from telemetry.race_state import LapSnapshot, group_by_car, is_green_lap, is_start_affected, snapshots_from_db
 from telemetry.strategy_model import (
     ANCHOR_LAPS,
@@ -314,11 +315,15 @@ def enumerate_plans(
     stint_models: Optional[dict[int, StintModel]] = None,
     set_wear: Optional[dict[int, list[float]]] = None,
     set_life: Optional[dict[int, list[Optional[int]]]] = None,
+    pit_loss_for_lap: Optional[Callable[[int], float]] = None,
 ) -> list[Plan]:
     """``set_wear`` (from the game's tyre sets): wear % of every spare set per compound,
     freshest first. A compound is then used at most once per spare set, the k-th
     stint on it starting at the k-th set's wear. Without it every new set is new
     and unlimited. ``set_life`` (game laps left per set, same order) only flags plans.
+
+    ``pit_loss_for_lap`` (stop lap -> ms) prices each stop by the lap it is made on, for
+    laps run under a safety car. Without it every stop costs ``pit_loss_ms``.
     """
     L = state.lap_number
     T = int(total_laps)
@@ -359,7 +364,12 @@ def enumerate_plans(
             laps += l2
             cliff += c2
             wears.append(w2)
-        pit = len(stops) * pit_loss_ms + (dmg.repair_ms() if repair else 0.0)
+        stop_cost = (
+            len(stops) * pit_loss_ms
+            if pit_loss_for_lap is None
+            else sum(float(pit_loss_for_lap(int(p))) for p, _ in stops)
+        )
+        pit = stop_cost + (dmg.repair_ms() if repair else 0.0)
         damage_ms = dmg.lap_delta_ms(False) * n_cur + dmg.lap_delta_ms(repair) * (T - bounds[1])
         cliff_ms = cliff * CLIFF_PENALTY_MS_PER_LAP
         flags: list[str] = []
@@ -519,13 +529,24 @@ def simulate(
     window_calibration: Optional[pit_window.Calibration] = None,
     next_stint: Optional[NextStintModel] = None,
     fresh_pace: Optional[FreshPaceModel] = None,
+    pit_loss_for_lap: Optional[Callable[[int], float]] = None,
+    previous_call: Optional[str] = None,
+    cars: Optional[Sequence[Any]] = None,
+    player_index: Optional[int] = None,
 ) -> dict[str, Any]:
     """Best plan at the end of lap L. Future rows in ``history`` are ignored.
 
+    ``pit_loss_for_lap`` (stop lap -> ms) overrides the cost of a stop by lap; ``sc_strategy``
+    uses it for a stop made under a safety car. Default None: unchanged behaviour.
+
     ``box_this_lap`` follows ``pit_window.decide``: with a calibration
-    (``pit_window.load_active()``) only when staying out is predicted to cost
+    (``pit_window.load_for_model()``) only when staying out is predicted to cost
     more than the calibrated threshold, or a stop is mandatory; without one,
     when stopping this lap is the cheapest plan (``cheapest_is_box_now``).
+    BOX is withheld until the current stint has run ``EARLY_STINT_LAPS`` unless
+    the stop is mandatory. ``previous_call`` is last lap's window call.
+    ``cars`` / ``player_index`` attach a green-flag rejoin estimate; they do not
+    change plan costs (measured pit loss already includes typical traffic).
     ``next_stint`` (``next_stint.fit_next_stint`` on earlier races) replaces the
     new-stint slope and ``fresh_pace`` (``fresh_pace.fit_fresh_pace``) its fresh
     pace (see ``engineer_stint_models``); wear stays phase5_v2.
@@ -579,6 +600,7 @@ def simulate(
         set_wear=tyres["set_wear"],
         set_life=tyres["set_life"],
         stint_models=stint_models,
+        pit_loss_for_lap=pit_loss_for_lap,
     )
     inputs = {
         "compounds": tyres["source"],
@@ -601,8 +623,25 @@ def simulate(
     best = plans[0]
     alternatives = _distinct(plans, N_ALTERNATIVES + 1)[1:]
     box_now = current.lap_number + 1
-    window = pit_window.decide(pit_window.cost_curve(plans), current.lap_number, total_laps, window_calibration)
+    window = pit_window.decide(
+        pit_window.cost_curve(plans),
+        current.lap_number,
+        total_laps,
+        window_calibration,
+        previous_call=previous_call,
+    )
+    lis = current.lap_in_stint
+    too_early = lis is not None and int(lis) < EARLY_STINT_LAPS
+    if window.get("call") == "BOX" and too_early and window.get("reason") != "mandatory":
+        window = {**window, "call": "STAY_OUT", "reason": "early_stint"}
     inputs["box_threshold"] = LEARNED if window["calibrated"] else ASSUMPTION
+    rejoin = None
+    if cars is not None and player_index is not None:
+        from telemetry.track_position import estimate_rejoin
+
+        rejoin = estimate_rejoin(
+            cars, int(player_index), float(pit_info["pit_loss_ms"]) / 1000.0, period="green"
+        )
     best_box_now = next((p for p in plans if p.stops and p.stops[0][0] == box_now), None)
     best_stay = next((p for p in plans if not p.stops or p.stops[0][0] > box_now), None)
     out.update(
@@ -621,6 +660,7 @@ def simulate(
         box_this_lap=window["call"] == "BOX",
         cheapest_is_box_now=bool(best.stops and best.stops[0][0] == box_now),
         pit_window=window,
+        rejoin=rejoin,
         best=best.to_json(),
         margin_to_next_ms=(alternatives[0].total_ms - best.total_ms) if alternatives else None,
         margin_to_next_lap_ms=(plans[1].total_ms - best.total_ms) if len(plans) > 1 else None,
@@ -639,8 +679,26 @@ def simulate(
             "wear_end_pct": state.wear_end_pct,
             "fuel_end_kg": state.fuel_end_kg,
         },
+        tyre_labels=_tyre_labels(pit_context),
     )
     return to_jsonable(out)
+
+
+def _tyre_labels(ctx: Optional[PitContext]) -> dict[int, str]:
+    """Actual compound code to the race's own name: softs, mediums, hards, inters or wets.
+
+    Only compounds present in this race's tyre sets are labelled. The name comes
+    from the game's visual compound, so a C3 can be the soft one weekend and the
+    hard the next. It does not change any plan cost.
+    """
+    if ctx is None:
+        return {}
+    labels: dict[int, str] = {}
+    for tyre in ctx.tyre_sets:
+        name = tyre_label(tyre.visual_compound)
+        if name and tyre.compound not in labels:
+            labels[tyre.compound] = name
+    return labels
 
 
 def plan_text(plan: Optional[dict[str, Any]]) -> Optional[str]:
@@ -658,6 +716,10 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
     if not sim or not sim.get("available"):
         return {"available": False, "reason": (sim or {}).get("reason")}
     best = sim["best"]
+    stops = best.get("stops") or []
+    code = stops[0].get("compound") if stops else None
+    labels = sim.get("tyre_labels") if isinstance(sim.get("tyre_labels"), dict) else {}
+    spoken = labels.get(str(code)) if code is not None else None
     alt = (sim.get("alternatives") or [None])[0]
     margin = sim.get("margin_to_next_ms")
     box_vs = sim.get("box_now_vs_stay_ms")
@@ -672,8 +734,14 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
         "callout": pit_window.callout(w),
         "pit_window": None
         if not w.get("window")
-        else {"first_lap": w["window"]["first_lap"], "last_lap": w["window"]["last_lap"]},
+        else {
+            "first_lap": w["window"]["first_lap"],
+            "last_lap": w["window"]["last_lap"],
+            "laps": [int(lap) for lap in (w["window"].get("laps") or [])],
+        },
         "target_lap": w.get("target_lap"),
+        "recommended_compound": stops[0].get("compound_name") if stops else None,
+        "recommended_tyre": spoken,
         "mandatory_stop": w.get("mandatory_stop"),
         "last_feasible_stop_lap": w.get("last_feasible_stop_lap"),
         "delay_cost_s": None if w.get("delay_cost_ms") is None else round(w["delay_cost_ms"] / 1000.0, 1),
@@ -694,6 +762,7 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
         "compounds": [c["compound_name"] for c in sim.get("compounds_considered") or []],
         "tyre_sets": sim.get("tyre_sets"),
         "game": sim.get("game"),
+        "rejoin": sim.get("rejoin"),
     }
 
 

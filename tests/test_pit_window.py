@@ -22,6 +22,7 @@ from telemetry.pit_window import (  # noqa: E402
     fit_calibration,
     isotonic,
     load_active,
+    load_for_model,
 )
 from telemetry.pit_window_study import _continue  # noqa: E402
 from telemetry.strategy_sim import Damage, Plan, brief_strategy, simulate  # noqa: E402
@@ -88,6 +89,25 @@ class CalibrationTests(unittest.TestCase):
             self.assertEqual(cal.version, "v1")
             self.assertEqual(cal.box_threshold_ms, 800.0)
 
+    def test_load_for_model_never_uses_a_mismatched_active(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "v1").mkdir()
+            (d / "ns1").mkdir()
+            v1 = _cal(800.0)
+            v1.engineer_model = "phase5_v2"
+            ns = _cal(400.0)
+            ns.engineer_model = "ns1"
+            (d / "v1" / "calibration.json").write_text(json.dumps(v1.to_json()), encoding="utf-8")
+            (d / "ns1" / "calibration.json").write_text(json.dumps(ns.to_json()), encoding="utf-8")
+            (d / "active.json").write_text(json.dumps({"active": "v1"}), encoding="utf-8")
+            matched = load_for_model("phase5_v2", d)
+            self.assertEqual(matched.version, "v1")
+            other = load_for_model("ns1", d)
+            self.assertEqual(other.version, "ns1")
+            self.assertEqual(other.box_threshold_ms, 400.0)
+            self.assertIsNone(load_for_model("ns1+fp1", d))
+
 
 class DecideTests(unittest.TestCase):
     QUAD = {p: 100.0 * (p - 15) ** 2 for p in range(10, 21)}
@@ -135,6 +155,18 @@ class DecideTests(unittest.TestCase):
     def test_no_stop_best(self) -> None:
         d = decide({11: 500.0, NO_STOP: 0.0}, 10, 30, _cal(0.0))
         self.assertEqual(callout(d), "No stop needed. Stay out.")
+
+    def test_hysteresis_holds_box_while_staying_out_still_costs(self) -> None:
+        curve = {15: 50.0, 16: 200.0, 20: 180.0}
+        first = decide(curve, 14, 30, _cal(40.0))
+        self.assertEqual(first["call"], "BOX")
+        jitter = {15: 50.0, 16: 80.0, 20: 70.0}  # delay cost 20 ms, below threshold
+        held = decide(jitter, 14, 30, _cal(40.0), previous_call="BOX")
+        self.assertEqual(held["call"], "BOX")
+        dropped = decide(jitter, 14, 30, _cal(40.0), previous_call="STAY_OUT")
+        self.assertEqual(dropped["call"], "STAY_OUT")
+        cheap = {15: 100.0, 16: 50.0, 20: 40.0}  # staying out is cheaper
+        self.assertEqual(decide(cheap, 14, 30, _cal(40.0), previous_call="BOX")["call"], "STAY_OUT")
 
 
 class ContinuationTests(unittest.TestCase):
@@ -214,6 +246,68 @@ class LiveWindowTests(unittest.TestCase):
             "available": True, "plan": "lap 33 C3", "callout": "Pit window laps 30-35. Target lap 33. Stay out."}}
         reply = local_reply("when do we box?", brief)
         self.assertIn("Pit window laps 30-35. Target lap 33. Stay out.", reply)
+
+
+class CarChangeKeepsCalibrationTests(unittest.TestCase):
+    """A new car index builds a new orchestrator. The loaded calibration must follow it.
+
+    Austria logged pit-window v1 at startup and then decided every lap with the
+    uncalibrated 0.0 s rule and the fixed 18 s pit loss. The strategy prior is
+    passed into the constructor; the calibration and the measured pit loss were
+    only written onto the first orchestrator.
+    """
+
+    def test_rebuilt_orchestrator_keeps_the_loaded_window_and_pit_loss(self) -> None:
+        from unittest import mock
+
+        from telemetry import live_race_engineer as lre
+
+        polls = [
+            {"session_uid": 99, "player_car_index": 0},
+            {"session_uid": 99, "player_car_index": 21},
+        ]
+        window = _cal(1311.0)
+        window.version = "v1"
+        pit = {"pit_loss_ms": 20855.0, "source": "pit_loss_v1", "reliability": "fallback", "n_stops": 0}
+        made: list = []
+        real = lre.LiveOrchestrator
+
+        def build(*args, **kwargs):
+            orch = real(*args, **kwargs)
+            made.append(orch)
+            return orch
+
+        with (
+            mock.patch.object(lre, "fetch_live_telemetry", side_effect=polls),
+            mock.patch.object(lre, "LiveOrchestrator", side_effect=build),
+            mock.patch.object(lre, "load_bundle_excluding", return_value="bundle"),
+            mock.patch.object(lre, "load_strategy_excluding", return_value=("prior", "cost")),
+            mock.patch.object(lre, "session_pit_loss", return_value=pit),
+            mock.patch.object(lre, "load_next_stint_excluding", return_value=None),
+            mock.patch.object(lre, "load_fresh_pace_excluding", return_value=None),
+            mock.patch.object(lre, "load_pit_window", return_value=window),
+            mock.patch.object(lre.InLapPulser, "maybe_emit", return_value=None),
+        ):
+            lre.run_loop(
+                session_uid=None,
+                vehicle_idx=None,
+                poll_interval=0.01,
+                from_lap=None,
+                once=False,
+                progress=lre.MemoryProgress(),
+                source_factory=lambda uid, vid: lre.MemoryLapSource(
+                    [], session_uid=uid, vehicle_idx=vid, total_laps=36
+                ),
+                diagnose=False,
+                max_polls=2,
+            )
+
+        self.assertEqual([o.source.vehicle_idx for o in made], [0, 21])
+        self.assertIs(made[1].pit_window, window)
+        self.assertEqual(made[1].pit_loss, pit)
+        self.assertEqual(made[1].strategy_prior, "prior")
+        self.assertIsNone(made[1].next_stint)
+        self.assertIsNone(made[1].fresh_pace)
 
 
 if __name__ == "__main__":

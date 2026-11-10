@@ -19,8 +19,11 @@ PACKET_ID_PARTICIPANTS = 4
 PACKET_ID_CAR_SETUPS = 5
 PACKET_ID_CAR_TELEMETRY = 6
 PACKET_ID_CAR_STATUS = 7
+PACKET_ID_FINAL_CLASSIFICATION = 8
 PACKET_ID_CAR_DAMAGE = 10
+PACKET_ID_SESSION_HISTORY = 11
 PACKET_ID_TYRE_SETS = 12
+PACKET_ID_MOTION_EX = 13
 PACKET_ID_CAR_TELEMETRY_2 = 16
 
 CAR_TELEMETRY_2_CAR_SIZE = 10
@@ -33,6 +36,20 @@ MARSHAL_ZONE_SIZE = 5
 TYRE_SETS_COUNT = 20
 TYRE_SET_SIZE = 10
 TYRE_SETS_PACKET_SIZE = 231
+
+# F1 26 PacketSessionHistoryData: header, carIdx, numLaps, numTyreStints, 4 best-lap/sector lap
+# numbers, 100 x LapHistoryData (14 bytes), 8 x TyreStintHistoryData (3 bytes). One car per packet.
+SESSION_HISTORY_PACKET_SIZE = 1460
+SESSION_HISTORY_LAPS = 100
+LAP_HISTORY_SIZE = 14
+SESSION_HISTORY_STINTS = 8
+STINT_HISTORY_SIZE = 3
+STINT_END_CURRENT = 255
+
+# F1 26 PacketFinalClassificationData: header, numCars, 24 x FinalClassificationData (46 bytes).
+FINAL_CLASSIFICATION_PACKET_SIZE = 1134
+FINAL_CLASSIFICATION_CAR_SIZE = 46
+FINAL_CLASSIFICATION_STINTS = 8
 
 # F1 26 PacketSessionData (926 bytes), offsets after the header. The weather forecast
 # array (64 x 8 bytes) sits between the marshal zones and the pit-window fields.
@@ -342,6 +359,46 @@ def _parse_motion(packet: bytes, player_car_index: int, layout: UdpLayout) -> Op
         "position": {"x": round(float(pos_x), 3), "z": round(float(pos_z), 3)},
         "cars": cars,
         "car_motion": car_motion,
+    }
+
+
+# PacketMotionExData (id 13): player-only extras after the header. Arrays are RL, RR, FL, FR.
+# Offsets: susp pos/vel/acc (0/16/32), wheel speed (48), slip ratio (64), slip angle (80).
+_MOTION_EX_WHEEL_SPEED = 48
+_MOTION_EX_SLIP_RATIO = 64
+_MOTION_EX_SLIP_ANGLE = 80
+_MOTION_EX_MIN = PACKET_HEADER_SIZE + 96
+# Published F1 26 PacketMotionExData (header + the struct in the 2026 UDP spec). Not enforced.
+PUBLISHED_F1_26_MOTION_EX_BYTES = 273
+
+
+def motion_ex_assumed_layout() -> Dict[str, int]:
+    """Offsets the live parser reads. A capture must confirm these; see live_diagnostics."""
+    return {
+        "header_bytes": PACKET_HEADER_SIZE,
+        "wheel_speed": _MOTION_EX_WHEEL_SPEED,
+        "slip_ratio": _MOTION_EX_SLIP_RATIO,
+        "slip_angle": _MOTION_EX_SLIP_ANGLE,
+        "min_packet_bytes": _MOTION_EX_MIN,
+        "published_f1_26_bytes": PUBLISHED_F1_26_MOTION_EX_BYTES,
+    }
+
+
+def _parse_motion_ex(packet: bytes) -> Optional[Dict[str, Any]]:
+    """Wheel slip / speed for the player car. Missing or short packets → None (no invented values)."""
+    if len(packet) < _MOTION_EX_MIN:
+        return None
+    base = PACKET_HEADER_SIZE
+
+    def four(offset: int) -> List[float]:
+        return [round(float(x), 5) for x in struct.unpack_from("<4f", packet, base + offset)]
+
+    return {
+        "wheel": {
+            "speed": four(_MOTION_EX_WHEEL_SPEED),
+            "slip_ratio": four(_MOTION_EX_SLIP_RATIO),
+            "slip_angle": four(_MOTION_EX_SLIP_ANGLE),
+        }
     }
 
 
@@ -693,6 +750,7 @@ def _parse_lap_data(packet: bytes, player_car_index: int, layout: UdpLayout) -> 
         base = PACKET_HEADER_SIZE + car_idx * layout.lap_data_size
         if len(packet) < base + layout.lap_data_size:
             continue
+        car_last_lap_ms = int(struct.unpack_from("<I", packet, base + 0)[0])
         row_delta_front_ms = int(struct.unpack_from("<H", packet, base + 14)[0])
         row_delta_front_min = int(packet[base + 16])
         row_delta_leader_ms = int(struct.unpack_from("<H", packet, base + 17)[0])
@@ -702,6 +760,8 @@ def _parse_lap_data(packet: bytes, player_car_index: int, layout: UdpLayout) -> 
         row_position = int(packet[base + 32])
         current_lap_num_car = int(packet[base + 33])
         pit_status_car = int(packet[base + 34])
+        num_pit_stops_car = int(packet[base + 35])
+        driver_status_car = int(packet[base + 44])
         car_result_status = int(packet[base + 45])
         cars_progress.append(
             {
@@ -714,6 +774,9 @@ def _parse_lap_data(packet: bytes, player_car_index: int, layout: UdpLayout) -> 
                 "lap_distance_m": round(car_lap_distance, 2),
                 "total_distance_m": round(car_total_distance, 2),
                 "result_status": car_result_status,
+                "last_lap_time_ms": car_last_lap_ms,
+                "num_pit_stops": num_pit_stops_car,
+                "driver_status": driver_status_car,
             }
         )
 
@@ -826,7 +889,7 @@ def _parse_car_status(packet: bytes, player_car_index: int, layout: UdpLayout) -
     cars_compounds: List[Dict[str, int]] = []
     for car_idx in range(layout.max_cars):
         car_offset = PACKET_HEADER_SIZE + car_idx * layout.car_status_size
-        if len(packet) < car_offset + compound_off + 2:
+        if len(packet) < car_offset + compound_off + 3:
             continue
         actual_compound = int(packet[car_offset + compound_off])
         visual_compound = int(packet[car_offset + compound_off + 1])
@@ -835,6 +898,7 @@ def _parse_car_status(packet: bytes, player_car_index: int, layout: UdpLayout) -
                 "index": car_idx,
                 "tyre_compound_actual": actual_compound,
                 "tyre_compound_visual": visual_compound,
+                "tyres_age_laps": int(packet[car_offset + compound_off + 2]),
             }
         )
 
@@ -1146,12 +1210,14 @@ def _parse_participants(packet: bytes, layout: UdpLayout) -> Optional[Dict[str, 
             race_number = int(packet[off + 8])
             nationality = int(packet[off + 9])
             name_raw = packet[off + 10 : off + 10 + PARTICIPANT_NAME_LEN]
+            your_telemetry = int(packet[off + 10 + PARTICIPANT_NAME_LEN])
         else:
             driver_id = int(packet[off + 1])
             team_id = int(packet[off + 3])
             race_number = int(packet[off + 5])
             nationality = int(packet[off + 6])
             name_raw = packet[off + 7 : off + 7 + PARTICIPANT_NAME_LEN]
+            your_telemetry = int(packet[off + 7 + PARTICIPANT_NAME_LEN])
         name = _decode_participant_name(name_raw)
 
         participants.append(
@@ -1163,6 +1229,7 @@ def _parse_participants(packet: bytes, layout: UdpLayout) -> Optional[Dict[str, 
                 "race_number": race_number,
                 "nationality": nationality,
                 "ai_controlled": ai,
+                "your_telemetry": your_telemetry,
             }
         )
 
@@ -1294,6 +1361,111 @@ def _parse_tyre_sets(packet: bytes, player_car_index: int, layout: UdpLayout) ->
     }
 
 
+def _split_time_ms(ms_part: int, minutes: int) -> Optional[int]:
+    total = minutes * 60_000 + ms_part
+    return total if total > 0 else None
+
+
+def _parse_session_history(packet: bytes, layout: UdpLayout) -> Optional[Dict[str, Any]]:
+    """F1 26 session history (packet 11) for one car, any car including the player.
+
+    Only completed laps (lap time > 0) are returned; the current partial lap is not.
+    A stint ``end_lap`` of None is the set still fitted.
+    """
+    if layout.packet_format < PACKET_FORMAT_2026 or len(packet) < SESSION_HISTORY_PACKET_SIZE:
+        return None
+    h = PACKET_HEADER_SIZE
+    car_idx, num_laps, num_stints, best_lap, best_s1, best_s2, best_s3 = struct.unpack_from("<7B", packet, h)
+    if car_idx >= layout.max_cars:
+        return None
+    laps: List[Dict[str, Any]] = []
+    lap_base = h + 7
+    for i in range(min(num_laps, SESSION_HISTORY_LAPS)):
+        lap_ms, s1_ms, s1_min, s2_ms, s2_min, s3_ms, s3_min, flags = struct.unpack_from(
+            "<IHBHBHBB", packet, lap_base + i * LAP_HISTORY_SIZE
+        )
+        if lap_ms <= 0:
+            continue
+        laps.append(
+            {
+                "lap_number": i + 1,
+                "lap_time_ms": int(lap_ms),
+                "sector1_ms": _split_time_ms(s1_ms, s1_min),
+                "sector2_ms": _split_time_ms(s2_ms, s2_min),
+                "sector3_ms": _split_time_ms(s3_ms, s3_min),
+                "lap_valid_flags": int(flags),
+            }
+        )
+    stints: List[Dict[str, Any]] = []
+    stint_base = lap_base + SESSION_HISTORY_LAPS * LAP_HISTORY_SIZE
+    for i in range(min(num_stints, SESSION_HISTORY_STINTS)):
+        end_lap, actual, visual = struct.unpack_from("<3B", packet, stint_base + i * STINT_HISTORY_SIZE)
+        stints.append(
+            {
+                "stint_idx": i,
+                "end_lap": None if end_lap == STINT_END_CURRENT else int(end_lap),
+                "compound_actual": int(actual),
+                "compound_visual": int(visual),
+            }
+        )
+    return {
+        "session_history": {
+            "car_idx": int(car_idx),
+            "num_laps": int(num_laps),
+            "num_tyre_stints": int(num_stints),
+            "best_lap_time_lap_num": int(best_lap),
+            "laps": laps,
+            "stints": stints,
+        }
+    }
+
+
+def _parse_final_classification(packet: bytes, layout: UdpLayout) -> Optional[Dict[str, Any]]:
+    """F1 26 final classification (packet 8): one row per classified car, any car including the player."""
+    if layout.packet_format < PACKET_FORMAT_2026 or len(packet) < FINAL_CLASSIFICATION_PACKET_SIZE:
+        return None
+    h = PACKET_HEADER_SIZE
+    num_cars = int(packet[h])
+    cars: List[Dict[str, Any]] = []
+    n = FINAL_CLASSIFICATION_STINTS
+    for idx in range(layout.max_cars):
+        off = h + 1 + idx * FINAL_CLASSIFICATION_CAR_SIZE
+        (position, num_laps, grid, points, pit_stops, result_status, result_reason, best_lap_ms, total_time_s,
+         penalties_s, num_penalties, num_stints) = struct.unpack_from("<7BIdBBB", packet, off)
+        if position == 0:
+            continue
+        actual = struct.unpack_from(f"<{n}B", packet, off + 22)
+        visual = struct.unpack_from(f"<{n}B", packet, off + 22 + n)
+        end_laps = struct.unpack_from(f"<{n}B", packet, off + 22 + 2 * n)
+        cars.append(
+            {
+                "vehicle_idx": idx,
+                "position": int(position),
+                "num_laps": int(num_laps),
+                "grid_position": int(grid),
+                "points": int(points),
+                "num_pit_stops": int(pit_stops),
+                "result_status": int(result_status),
+                "result_reason": int(result_reason),
+                "best_lap_time_ms": int(best_lap_ms) if best_lap_ms > 0 else None,
+                "total_race_time_s": float(total_time_s),
+                "penalties_time_s": int(penalties_s),
+                "num_penalties": int(num_penalties),
+                "num_tyre_stints": int(num_stints),
+                "stints": [
+                    {
+                        "stint_idx": i,
+                        "end_lap": None if end_laps[i] == STINT_END_CURRENT else int(end_laps[i]),
+                        "compound_actual": int(actual[i]),
+                        "compound_visual": int(visual[i]),
+                    }
+                    for i in range(min(num_stints, n))
+                ],
+            }
+        )
+    return {"final_classification": {"num_cars": num_cars, "cars": cars}}
+
+
 def parse_f1_packet(packet: bytes) -> Optional[Dict[str, Any]]:
     """
     Parse F1 25/26 UDP packets into dashboard state + structured blobs for MySQL ingestion.
@@ -1331,6 +1503,12 @@ def parse_f1_packet(packet: bytes) -> Optional[Dict[str, Any]]:
         parsed = _parse_car_telemetry_2(packet, player_car_index, layout)
     elif packet_id == PACKET_ID_TYRE_SETS:
         parsed = _parse_tyre_sets(packet, player_car_index, layout)
+    elif packet_id == PACKET_ID_MOTION_EX:
+        parsed = _parse_motion_ex(packet)
+    elif packet_id == PACKET_ID_SESSION_HISTORY:
+        parsed = _parse_session_history(packet, layout)
+    elif packet_id == PACKET_ID_FINAL_CLASSIFICATION:
+        parsed = _parse_final_classification(packet, layout)
 
     if parsed is None:
         return None

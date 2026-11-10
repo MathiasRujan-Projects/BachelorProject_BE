@@ -70,6 +70,8 @@ def publish_live_message(
     importance: Optional[int] = None,
     speak: Optional[bool] = None,
     lines: Optional[list[dict[str, Any]]] = None,
+    clips: Optional[list[dict[str, Any]]] = None,
+    planner: Optional[str] = None,
 ) -> Path:
     target = path or live_messages_path()
     feed = read_live_messages(target)
@@ -86,7 +88,15 @@ def publish_live_message(
         "speak": True if speak is None else bool(speak),
         "lines": lines or [{"who": "engineer", "text": text}],
     }
+    if clips:
+        # Recorded radio lines that say this call (see telemetry.radio_clips).
+        entry["clips"] = clips
+    if planner:
+        entry["planner"] = planner  # "gpt" chose the lines, "rules" is the fallback
     messages = [m for m in (feed.get("messages") or []) if isinstance(m, dict)]
+    # A new race starts a new feed: calls from the previous session are not this race's radio.
+    if session_uid is not None and feed.get("session_uid") not in (None, str(session_uid)):
+        messages = []
     if replace_kind and kind:
         messages = [
             m
@@ -97,7 +107,7 @@ def publish_live_message(
     messages.append(entry)
     payload = {
         "updated_utc": now,
-        "session_uid": None if session_uid is None else str(session_uid),
+        "session_uid": feed.get("session_uid") if session_uid is None else str(session_uid),
         "vehicle_idx": vehicle_idx,
         "messages": messages[-keep:],
     }

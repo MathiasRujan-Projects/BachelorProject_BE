@@ -1,15 +1,19 @@
 """PHASE 4.1 live Race Engineer: trigger, idempotency, leakage, formatter."""
 from __future__ import annotations
 
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from telemetry.decision_engine import GapContext  # noqa: E402
+from telemetry.live_diagnostics import JsonlLog  # noqa: E402
 from telemetry.live_race_engineer import (  # noqa: E402
     LiveOrchestrator,
     MemoryLapSource,
@@ -95,6 +99,38 @@ class IdempotencyTests(unittest.TestCase):
         self.assertEqual(second, [])
         self.assertEqual(orch.last_processed_lap, 13)
         self.assertEqual(src.refresh_calls, 1)
+
+
+class FlashbackTests(unittest.TestCase):
+    def test_rewound_laps_are_dropped_and_analysed_again(self) -> None:
+        orch, src = _orch([12, 13, 14])
+        orch.progress.set(99, 21, 12)
+        src.complete(13)
+        src.complete(14)
+        self.assertEqual([r.lap_number for r in orch.tick()], [13, 14])
+        src.flashback_to(14)
+        self.assertEqual(orch.tick(), [])
+        self.assertEqual((orch.last_processed_lap, orch.rewound_to), (13, 13))
+        self.assertEqual(src.discarded_after, [13])
+        src.complete(14)
+        self.assertEqual([r.lap_number for r in orch.tick()], [14])
+
+    def test_rewind_to_the_first_lap(self) -> None:
+        orch, src = _orch([1, 2])
+        src.complete(1)
+        orch.tick()
+        src.flashback_to(1)
+        self.assertEqual(orch.tick(), [])
+        self.assertEqual((orch.last_processed_lap, src.discarded_after), (0, [0]))
+        src.complete(1)
+        self.assertEqual([r.lap_number for r in orch.tick()], [1])
+
+    def test_no_rewind_without_flashback(self) -> None:
+        orch, src = _orch([12, 13])
+        orch.progress.set(99, 21, 12)
+        src.complete(12)
+        orch.tick()
+        self.assertEqual((src.discarded_after, orch.rewound_to), ([], None))
 
 
 class LeakageTests(unittest.TestCase):
@@ -276,6 +312,34 @@ class LiveMessageFeedTests(unittest.TestCase):
             self.assertEqual(sum(1 for t in texts if t.startswith("in-")), 1)
 
 
+    def test_a_new_session_starts_a_clean_feed(self) -> None:
+        import tempfile
+
+        from telemetry.live_message_feed import publish_live_message, read_live_messages
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "live_messages.json"
+            publish_live_message(lap_number=10, text="old race", session_uid=1, path=path)
+            publish_live_message(lap_number=11, text="old race 2", session_uid=1, path=path)
+            publish_live_message(lap_number=3, text="new race", session_uid=2, path=path)
+            texts = [m["text"] for m in read_live_messages(path)["messages"]]
+            self.assertEqual(texts, ["new race"])
+
+    def test_a_message_without_session_keeps_the_feed_session(self) -> None:
+        import tempfile
+
+        from telemetry.live_message_feed import publish_live_message, read_live_messages
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "live_messages.json"
+            publish_live_message(lap_number=10, text="a", session_uid=7, path=path)
+            publish_live_message(lap_number=10, text="b", path=path)
+            publish_live_message(lap_number=11, text="c", session_uid=7, path=path)
+            feed = read_live_messages(path)
+            self.assertEqual([m["text"] for m in feed["messages"]], ["a", "b", "c"])
+            self.assertEqual(feed["session_uid"], "7")
+
+
 class InLapPulseTests(unittest.TestCase):
     def test_emits_box_for_broken_wing_on_current_lap(self) -> None:
         from telemetry.live_race_engineer import InLapPulser
@@ -425,6 +489,125 @@ class MidSessionJoinTests(unittest.TestCase):
         out = orch.tick()
         self.assertEqual([r.lap_number for r in out], [4])
         self.assertEqual(orch.last_processed_lap, 4)
+
+
+def _stay_out_sim(current, *_args, **_kwargs) -> dict:
+    """Fixed plan. The regression is the orchestrator, not the strategy model."""
+    return {
+        "available": True,
+        "lap_number": current.lap_number,
+        "total_laps": 36,
+        "box_this_lap": False,
+        "best": {"stops": [{"lap": 24, "compound_name": "C5"}], "repair_front_wing": False},
+        "alternatives": [],
+        "box_now_vs_stay_ms": 8700,
+        "pit_window": {
+            "call": "STAY_OUT",
+            "reason": "in_or_before_window",
+            "window": {"first_lap": 24, "last_lap": 24},
+            "target_lap": 24,
+            "delay_cost_ms": -8700,
+            "box_threshold_ms": 0,
+            "box_threshold_source": "test",
+        },
+        "state": {"slope_ms_per_lap": 100.0, "wear_rate_pct": 3.0},
+    }
+
+
+class RedFlagRestartTests(unittest.TestCase):
+    """Austria 2700679692537707: lap 17 interrupted, lap 18 never driven, racing from 19."""
+
+    def _orch(self, laps: list[int]) -> tuple[LiveOrchestrator, MemoryLapSource, Path]:
+        snaps = [_s(n) for n in laps]
+        src = MemoryLapSource(snaps, session_uid=99, vehicle_idx=21, total_laps=36)
+        orch = LiveOrchestrator(
+            source=src,
+            progress=MemoryProgress(),
+            bundle=None,
+            emit=False,
+            strategy_prior=object(),
+        )
+        orch.diag_log = JsonlLog(self._log_root)
+        return orch, src, self._log_root / "session_99" / "laps.jsonl"
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self._log_root = Path(self._tmp.name)
+        self._patches = [
+            mock.patch("telemetry.live_race_engineer.forecast", return_value={"available": False}),
+            mock.patch("telemetry.live_race_engineer.simulate", side_effect=_stay_out_sim),
+        ]
+        for patch in self._patches:
+            patch.start()
+        self.addCleanup(self._tmp.cleanup)
+        for patch in self._patches:
+            self.addCleanup(patch.stop)
+
+    def _diag_laps(self, path: Path) -> list[int]:
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        return [int(row["lap"]) for row in rows if row.get("kind") == "lap"]
+
+    def test_newest_untimed_lap_still_waits(self) -> None:
+        orch, src, _path = self._orch([])
+        orch.progress.set(99, 21, 15)
+        src.complete(16)
+        self.assertEqual(orch.tick(), [])
+        self.assertEqual(orch.last_processed_lap, 15)
+        self.assertIsNone(orch.rewound_to)
+
+    def test_red_flag_then_restart_resumes_through_the_chequered_flag(self) -> None:
+        # Laps 14-16 are green. 17 is the interrupted lap (no time). 18 is the
+        # lap number the restart skips. 19 is the restart outlap. 20-21 are
+        # green racing, and 21 is the last lap with an official time before the flag.
+        orch, src, path = self._orch([14, 15, 16, 20, 21])
+        src._all.append(_s(19, is_outlap=True, lap_in_stint=1, stint_id=4))
+        orch.progress.set(99, 21, 13)
+
+        for lap in (14, 15, 16):
+            src.complete(lap)
+        before = orch.tick()
+        self.assertEqual([r.lap_number for r in before], [14, 15, 16])
+        self.assertTrue(all(r.decision["box_source"] == "phase5_strategy_sim" for r in before))
+        self.assertTrue(all(r.strategy and r.strategy["call"] == "STAY_OUT" for r in before))
+        self.assertEqual(orch.last_processed_lap, 16)
+        self.assertIsNone(orch.rewound_to)
+        self.assertEqual(src.discarded_after, [])
+
+        # Red flag, still on the interrupted lap: nothing new is complete.
+        held = orch.tick()
+        self.assertEqual(held, [])
+        self.assertEqual(orch.last_processed_lap, 16)
+        self.assertIsNone(orch.rewound_to)
+
+        # Restart lap has begun, so the detector's newest lap is the missing 18.
+        # That hole must not be treated as a flashback, and it must not be processed.
+        src.complete(18)
+        during_restart = orch.tick()
+        self.assertEqual(during_restart, [])
+        self.assertEqual(orch.last_processed_lap, 16)
+        self.assertIsNone(orch.rewound_to)
+        self.assertEqual(src.discarded_after, [])
+
+        # Lap 19 is complete. 17 and 18 stay untimed; 19-21 are processed.
+        for lap in (19, 20, 21):
+            src.complete(lap)
+        after = orch.tick()
+        self.assertEqual([r.lap_number for r in after], [19, 20, 21])
+        self.assertEqual(after[0].decision["action"], "NOT_AVAILABLE")
+        self.assertEqual(after[0].strategy["call"], "STAY_OUT")
+        self.assertTrue(all(r.decision["box_source"] == "phase5_strategy_sim" for r in after[1:]))
+        self.assertTrue(all(r.strategy and r.strategy["call"] == "STAY_OUT" for r in after[1:]))
+        self.assertEqual(orch.last_processed_lap, 21)
+        self.assertIsNone(orch.rewound_to)
+
+        # Chequered flag: no further completed lap, and the log is left intact.
+        self.assertEqual(orch.tick(), [])
+        self.assertEqual(self._diag_laps(path), [14, 15, 16, 19, 20, 21])
+        logged = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        last = logged[-1]
+        self.assertEqual(last["lap"], 21)
+        self.assertEqual(last["strategy"]["call"], "STAY_OUT")
+        self.assertEqual(last["decision"]["box_source"], "phase5_strategy_sim")
 
 
 if __name__ == "__main__":

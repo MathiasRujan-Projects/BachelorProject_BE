@@ -6,6 +6,10 @@ those tables for completed-lap Decision Engine runs.
 
 Does not change the UDP parser, TelemetryState, lap/feature builders, or
 Decision Engine policies.
+
+Other cars go to the separate opponent_* tables (telemetry.opponent_telemetry), in
+their own transaction after the player rows: an opponent write can never roll back or
+delay a player write, and the player tables never receive another car.
 """
 from __future__ import annotations
 
@@ -18,6 +22,19 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from telemetry.lap_builder import load_pg_kwargs
 from telemetry.mysql_sink import parsed_to_db_rows
+from telemetry.opponent_telemetry import (
+    OPPONENT_SCHEMA_FILE,
+    OPPONENT_TABLES,
+    REWIND_CLEAR_SQL,
+    REWIND_DELETE_SQL,
+    OpponentTracker,
+    PendingKey,
+    full_row,
+    merge_pending,
+    opponent_tables_present,
+    rewind_pending,
+    upsert_sql,
+)
 from telemetry.parser import TRACK_ID_TO_NAME, session_uid_to_api_str
 
 _SKIP = object()
@@ -543,6 +560,7 @@ _UPSERT_CAR_SETUP_SQL = (
 
 # Rows from the rewound part of the timeline. session_time goes back on flashback,
 # so everything recorded after the flashback target is no longer what happened.
+# Flashback events themselves stay in session_event: they record that the race was rewound.
 _FLASHBACK_TABLES = (
     "driver_input",
     "tyre_state",
@@ -551,6 +569,7 @@ _FLASHBACK_TABLES = (
     "car_motion",
     "car_damage",
     "session_condition",
+    "session_event",
     "tyre_set",
 )
 
@@ -612,6 +631,19 @@ def _probe_columns(conn: Any) -> Dict[str, set]:
         for table, col in cur.fetchall():
             out.setdefault(str(table), set()).add(str(col))
         return out
+    finally:
+        cur.close()
+
+
+def _probe_tables(conn: Any, names: List[str]) -> List[str]:
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = current_schema() AND table_name = ANY(%s)",
+            (names,),
+        )
+        return [str(r[0]) for r in cur.fetchall()]
     finally:
         cur.close()
 
@@ -892,6 +924,7 @@ class TelemetryPgSink:
       F1_PG_QUEUE_MAX=8000
       F1_PG_BATCH_MS=50
       F1_PG_BATCH_ROWS=250
+      F1_PG_OPPONENTS=1     record other cars (only once the opponent tables exist)
     """
 
     def __init__(
@@ -903,6 +936,7 @@ class TelemetryPgSink:
         queue_max: int = 8000,
         batch_ms: float = 50.0,
         batch_rows: int = 250,
+        record_opponents: bool = True,
     ) -> None:
         self._enabled = enabled
         self._connect_kwargs = connect_kwargs
@@ -930,6 +964,17 @@ class TelemetryPgSink:
         self._last_lap: Dict[Tuple[int, int], int] = {}
         self._last_mfd: Dict[Tuple[int, int], Dict[str, Any]] = {}
         self._last_setup_sig: Dict[Tuple[int, int], tuple] = {}
+        self._record_opponents = record_opponents
+        self._opp_tables = False
+        self._opp_tracker = OpponentTracker()
+        self._opp_pending: Dict[PendingKey, Dict[str, Any]] = {}
+        # (session_uid, vehicle_idx, lap after a flashback); written before _opp_pending.
+        self._opp_rewinds: List[Tuple[int, int, int]] = []
+        self._opp_written = 0
+        self._opp_dropped = 0
+
+    def _opponents_active(self) -> bool:
+        return self._record_opponents and self._opp_tables
 
     def get_status(self) -> Dict[str, Any]:
         import time as time_mod
@@ -946,6 +991,12 @@ class TelemetryPgSink:
             "last_error": self._last_error,
             "last_error_age_s": None if self._last_error_mono is None else round(now - self._last_error_mono, 2),
             "session_uid": None if self._last_session_uid is None else session_uid_to_api_str(self._last_session_uid),
+            "opponents": {
+                "recording": self._opponents_active(),
+                "rows_written": self._opp_written,
+                "rows_dropped": self._opp_dropped,
+                "rows_pending": len(self._opp_pending),
+            },
         }
 
     def _record_error(self, message: str) -> None:
@@ -974,6 +1025,7 @@ class TelemetryPgSink:
             queue_max=qmax,
             batch_ms=batch_ms,
             batch_rows=batch_rows,
+            record_opponents=_env_bool("F1_PG_OPPONENTS", True),
         )
 
     def start(self) -> None:
@@ -1130,6 +1182,19 @@ class TelemetryPgSink:
                 "Postgres schema lacks %s; those fields are not stored. Apply database/10_pit_tyre_sets.sql.",
                 {t: len(c) for t, c in missing.items()},
             )
+        try:
+            self._opp_tables = opponent_tables_present(_probe_tables(conn, list(OPPONENT_TABLES)))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            logger.exception("opponent table probe failed; other cars are not recorded")
+            self._opp_tables = False
+        if not self._record_opponents:
+            logger.info("Opponent recording disabled (F1_PG_OPPONENTS=0)")
+        elif self._opp_tables:
+            logger.info("Recording other cars into opponent_* tables")
+        else:
+            logger.warning("Opponent tables missing; other cars are not recorded. Apply %s.", OPPONENT_SCHEMA_FILE)
 
     def _new_tyre_sets(self, rows: List[Tuple[str, Dict[str, Any]]]) -> List[Tuple[str, Dict[str, Any]]]:
         """Drop a tyre-set snapshot identical to the last one stored for that car."""
@@ -1259,17 +1324,110 @@ class TelemetryPgSink:
             cur.close()
         return ok
 
+    def _observe_opponents(self, parsed: Dict[str, Any], uid: Optional[int]) -> None:
+        if not self._opponents_active():
+            return
+        try:
+            for table, row in self._opp_tracker.observe(parsed, uid):
+                merge_pending(self._opp_pending, table, row)
+            rewound = self._opp_tracker.take_rewound()
+            if rewound and uid:
+                rewind_pending(self._opp_pending, int(uid), rewound)
+                self._opp_rewinds += [(int(uid), idx, lap) for idx, lap in rewound.items()]
+        except Exception as exc:
+            self._record_error(f"opponent tracking failed: {exc}")
+            logger.exception("Opponent tracking failed; player recording continues")
+
+    def _flush_opponents(self, conn: Any) -> bool:
+        """Upsert buffered opponent rows in their own transaction.
+
+        A failed batch is retried row by row so one bad row does not lose the rest; rows are
+        kept for the next flush only when the connection itself is gone.
+        """
+        if not self._opponents_active():
+            return True
+        if self._opp_rewinds and not self._flush_opponent_rewinds(conn):
+            return False
+        if not self._opp_pending:
+            return True
+        by_table: Dict[str, List[Dict[str, Any]]] = {}
+        for (table, _key), row in self._opp_pending.items():
+            by_table.setdefault(table, []).append(full_row(table, row))
+        cur = conn.cursor()
+        try:
+            for table in OPPONENT_TABLES:
+                if by_table.get(table):
+                    cur.executemany(upsert_sql(table), by_table[table])
+            conn.commit()
+            self._opp_written += sum(len(v) for v in by_table.values())
+            self._opp_pending.clear()
+            return True
+        except Exception as exc:
+            conn.rollback()
+            if getattr(conn, "closed", False) or getattr(conn, "broken", False):
+                self._record_error(f"opponent flush failed, kept for retry: {exc}")
+                return False
+            logger.warning("Opponent batch failed (%s); retrying row by row", exc)
+        finally:
+            cur.close()
+        for table in OPPONENT_TABLES:
+            for row in by_table.get(table) or []:
+                cur = conn.cursor()
+                try:
+                    cur.execute(upsert_sql(table), row)
+                    conn.commit()
+                    self._opp_written += 1
+                except Exception as exc:
+                    conn.rollback()
+                    self._opp_dropped += 1
+                    self._record_error(f"opponent row dropped ({table}): {exc}")
+                    logger.warning("Opponent row dropped (%s %s): %s", table, {k: row[k] for k in OPPONENT_TABLES[table].key}, exc)
+                finally:
+                    cur.close()
+        self._opp_pending.clear()
+        return True
+
+    def _flush_opponent_rewinds(self, conn: Any) -> bool:
+        """Drop opponent laps a flashback took back, before the replayed laps are upserted."""
+        rows = list(self._opp_rewinds)
+        cur = conn.cursor()
+        try:
+            cur.executemany(REWIND_DELETE_SQL, rows)
+            cur.executemany(REWIND_CLEAR_SQL, rows)
+            conn.commit()
+            logger.info("Flashback: opponent laps trimmed for %s cars", len(rows))
+        except Exception as exc:
+            conn.rollback()
+            if getattr(conn, "closed", False) or getattr(conn, "broken", False):
+                self._record_error(f"opponent flashback trim failed, kept for retry: {exc}")
+                return False
+            self._record_error(f"opponent flashback trim failed: {exc}")
+            logger.exception("Opponent flashback trim failed; laps after the rewind may remain")
+        finally:
+            cur.close()
+        self._opp_rewinds.clear()
+        return True
+
     def _apply_flashback(self, conn: Any, session_uid: int, target_time: float) -> None:
         cur = conn.cursor()
         try:
             deleted = 0
             self._last_tyre_sets = {k: v for k, v in self._last_tyre_sets.items() if k[0] != session_uid}
             for table in (t for t in _FLASHBACK_TABLES if t in self._insert_sql):
+                keep = " AND event_type <> 'FLBK'" if table == "session_event" else ""
                 cur.execute(
-                    f"DELETE FROM {table} WHERE session_uid = %s AND session_time > %s",
+                    f"DELETE FROM {table} WHERE session_uid = %s AND session_time > %s{keep}",
                     (session_uid, target_time),
                 )
                 deleted += cur.rowcount or 0
+            if self._opponents_active():
+                # The stint history is resent in full and a final classification is sent again
+                # at the flag. Opponent laps are trimmed at the next Lap Data, once each car's
+                # lap after the rewind is known.
+                for table in ("opponent_stint", "opponent_result"):
+                    cur.execute(f"DELETE FROM {table} WHERE session_uid = %s", (session_uid,))
+                    deleted += cur.rowcount or 0
+                self._opp_tracker.reset_session(session_uid, target_time)
             conn.commit()
             logger.info(
                 "Flashback session=%s to t=%.3f: removed %s rewound rows", session_uid, target_time, deleted
@@ -1333,7 +1491,9 @@ class TelemetryPgSink:
                         batches[k].clear()
                     session_metas.clear()
                     if conn:
+                        self._flush_opponents(conn)
                         self._apply_flashback(conn, int(uid), flashback_t)
+                self._observe_opponents(item, uid)
                 if uid is not None:
                     # Keep every key the upsert binds: only the session packet carries track/laps/sectors,
                     # and a batch without one must still send them (as NULL; the upsert COALESCEs).
@@ -1384,6 +1544,13 @@ class TelemetryPgSink:
                     for k in pending:
                         batches[k].clear()
                     session_metas.clear()
+                if conn and (self._opp_pending or self._opp_rewinds) and not self._flush_opponents(conn):
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+                    conn = None
+                    self._connected = False
                 if conn is None:
                     conn = try_connect()
                 next_flush = now + self._batch_ms / 1000.0
@@ -1392,6 +1559,7 @@ class TelemetryPgSink:
             pending = {k: list(v) for k, v in batches.items() if v}
             if pending or session_metas:
                 self._flush(conn, pending, session_metas)
+            self._flush_opponents(conn)
             try:
                 conn.close()
             except Exception:

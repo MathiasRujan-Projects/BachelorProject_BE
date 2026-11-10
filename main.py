@@ -20,6 +20,7 @@ from telemetry.analytics_db import (
     delete_session,
     get_car_motion,
     get_driver_inputs,
+    get_race_events,
     get_race_state,
     get_session_header_meta,
     get_strategy_data,
@@ -29,6 +30,7 @@ from telemetry.analytics_db import (
 from telemetry.db_admin import delete_test_rows, insert_test_rows
 from telemetry.live_message_feed import publish_live_message, read_live_messages
 from telemetry.race_brief import append_note, read_brief
+from telemetry.radio_clips import render_wav as render_radio_wav, shared as radio_clips
 from telemetry.radio_voice import RadioVoiceError, connect_realtime, phrase_reply
 from telemetry.test_race import commit_test_lap, public_test_race
 from telemetry.mysql_sink import TelemetryMysqlSink, create_mysql_sink_from_env
@@ -220,6 +222,21 @@ async def api_race_engineer_exchange(payload: dict[str, Any] = Body(...)) -> dic
     return _publish_exchange(driver, engineer, kind="voice", speak=False)
 
 
+@app.get("/api/radio/status")
+async def api_radio_status() -> dict[str, Any]:
+    """Whether the recorded ElevenLabs radio can play (no API key involved)."""
+    return await asyncio.to_thread(radio_clips().status)
+
+
+@app.post("/api/radio/render")
+async def api_radio_render(payload: dict[str, Any] = Body(...)) -> Response:
+    """WAV of recorded radio lines: {"plan": [{"message": "PIT_002"}, {"template": "GAP_AHEAD", "values": {"gap": 2.4}}]}."""
+    wav = await asyncio.to_thread(render_radio_wav, payload.get("plan"))
+    if wav is None:
+        raise HTTPException(status_code=404, detail="recorded radio line not available")
+    return Response(content=wav, media_type="audio/wav")
+
+
 @app.post("/api/race-engineer/realtime/connect")
 async def api_race_engineer_realtime(request: Request) -> Response:
     """Browser SDP offer in, SDP answer out. The API key stays in Backend/.env."""
@@ -304,11 +321,15 @@ async def session_driver_inputs(
         description="Car index; -1 = auto (most samples in driver_inputs for this session).",
     ),
     max_points: int = 8000,
+    t_min: float | None = Query(None, description="Inclusive session_time lower bound, seconds."),
+    t_max: float | None = Query(None, description="Inclusive session_time upper bound, seconds."),
 ) -> dict[str, Any]:
     uid = _parse_session_uid(session_uid)
+    if t_min is not None and t_max is not None and t_min > t_max:
+        raise HTTPException(status_code=400, detail="t_min is after t_max")
 
     def run() -> dict[str, Any]:
-        return get_driver_inputs(uid, vehicle_idx, max_points)
+        return get_driver_inputs(uid, vehicle_idx, max_points, t_min, t_max)
 
     try:
         return await asyncio.to_thread(run)
@@ -368,6 +389,23 @@ async def session_race_state(
         return await asyncio.to_thread(run)
     except Exception as exc:
         logger.exception("race-state failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/session/{session_uid}/race-events")
+async def session_race_events(
+    session_uid: str,
+    vehicle_idx: int = Query(-1, ge=-1, le=23),
+) -> dict[str, Any]:
+    uid = _parse_session_uid(session_uid)
+
+    def run() -> dict[str, Any]:
+        return get_race_events(uid, vehicle_idx)
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("race-events failed")
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
