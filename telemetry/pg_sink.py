@@ -128,6 +128,16 @@ _RACE_STATE_COLS = (
     "sector1_time_ms",
     "sector2_time_ms",
 )
+# database/10_pit_tyre_sets.sql; written only when the live schema has them.
+_RACE_STATE_PIT_COLS = (
+    "pit_lane_timer_active",
+    "pit_lane_time_ms",
+    "pit_stop_timer_ms",
+    "pit_stop_should_serve_pen",
+    "unserved_drive_through_pens",
+    "unserved_stop_go_pens",
+)
+_RACE_STATE_COLS = _RACE_STATE_COLS + _RACE_STATE_PIT_COLS
 _CAR_MOTION_COLS = (
     "session_uid",
     "session_time",
@@ -177,6 +187,30 @@ _SESSION_CONDITION_COLS = (
     "sector2_flag",
     "sector3_flag",
     "marshal_zones",
+)
+_SESSION_PIT_COLS = (
+    "pit_speed_limit_kph",
+    "pit_window_ideal_lap",
+    "pit_window_latest_lap",
+    "pit_rejoin_position",
+)
+_SESSION_CONDITION_COLS = _SESSION_CONDITION_COLS + _SESSION_PIT_COLS
+_TYRE_SET_COLS = (
+    "session_uid",
+    "vehicle_idx",
+    "session_time",
+    "frame_id",
+    "set_idx",
+    "actual_compound",
+    "visual_compound",
+    "wear_pct",
+    "available",
+    "recommended_session",
+    "life_span_laps",
+    "usable_life_laps",
+    "lap_delta_ms",
+    "fitted",
+    "fitted_idx",
 )
 _SESSION_EVENT_COLS = (
     "session_uid",
@@ -286,6 +320,15 @@ _NOTNULL_ZERO = {
     ),
 }
 
+_CASTS = {"marshal_zones": "::jsonb", "event_details": "::jsonb"}
+
+
+def _insert_sql(table: str, cols: Iterable[str]) -> str:
+    cols = list(cols)
+    values = ", ".join(f"%({c})s{_CASTS.get(c, '')}" for c in cols)
+    return f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({values})"
+
+
 _INSERT_SQL = {
     "driver_input": (
         "INSERT INTO driver_input (session_uid, session_time, frame_id, vehicle_idx, speed, throttle, "
@@ -313,31 +356,15 @@ _INSERT_SQL = {
         "%(fuel_in_tank)s, %(fuel_capacity)s, %(fuel_remaining_laps)s, %(fuel_mix)s, %(ers_energy)s, "
         "%(ers_deploy_mode)s, %(ers_harvested_mguk)s, %(ers_harvested_mguh)s, %(ers_deployed_this_lap)s)"
     ),
-    "race_state": (
-        "INSERT INTO race_state (session_uid, session_time, frame_id, vehicle_idx, lap_number, lap_distance, "
-        "total_distance, current_lap_time, last_lap_time, sector, position, delta_to_car_in_front, "
-        "delta_to_leader, pit_status, num_pit_stops, penalties, warnings, result_status, driver_status, "
-        "current_lap_invalid, sector1_time_ms, sector2_time_ms) VALUES "
-        "(%(session_uid)s, %(session_time)s, %(frame_id)s, %(vehicle_idx)s, %(lap_number)s, %(lap_distance)s, "
-        "%(total_distance)s, %(current_lap_time)s, %(last_lap_time)s, %(sector)s, %(position)s, "
-        "%(delta_to_car_in_front)s, %(delta_to_leader)s, %(pit_status)s, %(num_pit_stops)s, %(penalties)s, "
-        "%(warnings)s, %(result_status)s, %(driver_status)s, %(current_lap_invalid)s, %(sector1_time_ms)s, "
-        "%(sector2_time_ms)s)"
-    ),
+    "race_state": _insert_sql("race_state", _RACE_STATE_COLS),
     "car_motion": (
         "INSERT INTO car_motion (session_uid, session_time, frame_id, vehicle_idx, pos_x, pos_y, pos_z, vel_x, vel_y, "
         "vel_z, g_force_lat, g_force_long, g_force_vert, yaw, pitch, roll) VALUES (%(session_uid)s, %(session_time)s, "
         "%(frame_id)s, %(vehicle_idx)s, %(pos_x)s, %(pos_y)s, %(pos_z)s, %(vel_x)s, %(vel_y)s, %(vel_z)s, "
         "%(g_force_lat)s, %(g_force_long)s, %(g_force_vert)s, %(yaw)s, %(pitch)s, %(roll)s)"
     ),
-    "session_condition": (
-        "INSERT INTO session_condition (session_uid, session_time, frame_id, weather, track_temperature, "
-        "air_temperature, session_time_left, session_duration, safety_car_status, sector1_flag, sector2_flag, "
-        "sector3_flag, marshal_zones) VALUES "
-        "(%(session_uid)s, %(session_time)s, %(frame_id)s, %(weather)s, %(track_temperature)s, "
-        "%(air_temperature)s, %(session_time_left)s, %(session_duration)s, %(safety_car_status)s, "
-        "%(sector1_flag)s, %(sector2_flag)s, %(sector3_flag)s, %(marshal_zones)s::jsonb)"
-    ),
+    "session_condition": _insert_sql("session_condition", _SESSION_CONDITION_COLS),
+    "tyre_set": _insert_sql("tyre_set", _TYRE_SET_COLS),
     "session_event": (
         "INSERT INTO session_event (session_uid, vehicle_idx, other_vehicle_idx, session_time, frame_id, "
         "lap_number, event_type, event_details) VALUES (%(session_uid)s, %(vehicle_idx)s, %(other_vehicle_idx)s, "
@@ -524,7 +551,16 @@ _FLASHBACK_TABLES = (
     "car_motion",
     "car_damage",
     "session_condition",
+    "tyre_set",
 )
+
+# Columns / tables added after the initial schema. A database without them keeps
+# working: the INSERT leaves them out and tyre_set rows are dropped.
+_OPTIONAL_COLS = {
+    "race_state": _RACE_STATE_PIT_COLS,
+    "session_condition": _SESSION_PIT_COLS,
+    "tyre_set": _TYRE_SET_COLS,
+}
 
 _TABLE_COLS = {
     "driver_input": _DRIVER_INPUT_COLS,
@@ -535,7 +571,74 @@ _TABLE_COLS = {
     "car_damage": _CAR_DAMAGE_COLS,
     "session_condition": _SESSION_CONDITION_COLS,
     "session_event": _SESSION_EVENT_COLS,
+    "tyre_set": _TYRE_SET_COLS,
 }
+
+
+def insert_sql_for_schema(columns: Dict[str, set]) -> Dict[str, str]:
+    """INSERT statements limited to the optional columns the database actually has.
+
+    ``columns`` maps table name to its column names (information_schema).
+    A table missing entirely (tyre_set before the migration) has no statement.
+    """
+    out = dict(_INSERT_SQL)
+    for table, optional in _OPTIONAL_COLS.items():
+        have = columns.get(table) or set()
+        if table == "tyre_set" and not have:
+            out.pop(table, None)
+            continue
+        cols = [c for c in _TABLE_COLS[table] if c not in optional or c in have]
+        out[table] = _insert_sql(table, cols)
+    return out
+
+
+def missing_optional_columns(columns: Dict[str, set]) -> Dict[str, List[str]]:
+    return {
+        t: [c for c in cols if c not in (columns.get(t) or set())]
+        for t, cols in _OPTIONAL_COLS.items()
+        if any(c not in (columns.get(t) or set()) for c in cols)
+    }
+
+
+def _probe_columns(conn: Any) -> Dict[str, set]:
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            "SELECT table_name, column_name FROM information_schema.columns "
+            "WHERE table_schema = current_schema() AND table_name = ANY(%s)",
+            (list(_OPTIONAL_COLS),),
+        )
+        out: Dict[str, set] = {}
+        for table, col in cur.fetchall():
+            out.setdefault(str(table), set()).add(str(col))
+        return out
+    finally:
+        cur.close()
+
+
+def tyre_set_rows(parsed: Dict[str, Any], uid: int) -> List[Dict[str, Any]]:
+    """One row per tyre set of the player car (F1 26 packet 12)."""
+    ts = parsed.get("tyre_sets")
+    if not isinstance(ts, dict):
+        return []
+    base = {
+        "session_uid": uid,
+        "vehicle_idx": _player_idx(parsed),
+        "session_time": parsed.get("session_time"),
+        "frame_id": to_pg_int32(parsed.get("frame_identifier")),
+        "fitted_idx": ts.get("fitted_idx"),
+    }
+    if base["session_time"] is None or base["frame_id"] is None:
+        return []
+    return [{**base, **{c: s.get(c) for c in _TYRE_SET_COLS if c in s}} for s in ts.get("sets") or []]
+
+
+def tyre_set_signature(rows: List[Dict[str, Any]]) -> Tuple:
+    """Content of a tyre-set snapshot without its timestamp; equal signatures are not stored twice."""
+    return tuple(
+        tuple(r.get(c) for c in _TYRE_SET_COLS if c not in ("session_uid", "vehicle_idx", "session_time", "frame_id"))
+        for r in sorted(rows, key=lambda r: r.get("set_idx") or 0)
+    )
 
 
 def to_pg_session_uid(value: Any) -> Optional[int]:
@@ -693,6 +796,9 @@ def parsed_to_pg_rows(
         srow["vehicle_idx"] = player_idx
         out.append(("car_setup", srow))
 
+    for trow in tyre_set_rows(parsed, uid):
+        out.append(("tyre_set", trow))
+
     for mysql_table, raw in parsed_to_db_rows(parsed):
         row = dict(raw)
         row["session_uid"] = to_pg_session_uid(row.get("session_uid")) or uid
@@ -812,6 +918,9 @@ class TelemetryPgSink:
         # one frame_id. The key includes which partial is present so wear and compound
         # are not dropped as duplicates of the temperature row.
         self._last_frame: Dict[Tuple[str, int, int, str], int] = {}
+        self._last_tyre_sets: Dict[Tuple[int, int], Tuple] = {}
+        # Legacy statements until the live schema has been probed.
+        self._insert_sql: Dict[str, str] = insert_sql_for_schema({})
         self._connected = False
         self._last_write_mono: Optional[float] = None
         self._last_error: Optional[str] = None
@@ -921,7 +1030,7 @@ class TelemetryPgSink:
         frame_id: Any,
         row: Optional[Dict[str, Any]] = None,
     ) -> bool:
-        if table in _UPSERT_TABLES or frame_id is None:
+        if table in _UPSERT_TABLES or table == "tyre_set" or frame_id is None:
             return False
         try:
             fid = int(frame_id)
@@ -1002,7 +1111,37 @@ class TelemetryPgSink:
     def _connect(self):
         import psycopg
 
-        return psycopg.connect(**self._connect_kwargs)
+        conn = psycopg.connect(**self._connect_kwargs)
+        self._use_schema(conn)
+        return conn
+
+    def _use_schema(self, conn: Any) -> None:
+        try:
+            columns = _probe_columns(conn)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            logger.exception("schema probe failed; writing the pre-migration columns only")
+            columns = {}
+        self._insert_sql = insert_sql_for_schema(columns)
+        missing = missing_optional_columns(columns)
+        if missing:
+            logger.warning(
+                "Postgres schema lacks %s; those fields are not stored. Apply database/10_pit_tyre_sets.sql.",
+                {t: len(c) for t, c in missing.items()},
+            )
+
+    def _new_tyre_sets(self, rows: List[Tuple[str, Dict[str, Any]]]) -> List[Tuple[str, Dict[str, Any]]]:
+        """Drop a tyre-set snapshot identical to the last one stored for that car."""
+        sets = [r for t, r in rows if t == "tyre_set"]
+        if not sets:
+            return rows
+        key = (int(sets[0]["session_uid"]), int(sets[0]["vehicle_idx"]))
+        sig = tyre_set_signature(sets)
+        if self._last_tyre_sets.get(key) == sig:
+            return [(t, r) for t, r in rows if t != "tyre_set"]
+        self._last_tyre_sets[key] = sig
+        return rows
 
     def _flush(
         self,
@@ -1094,7 +1233,7 @@ class TelemetryPgSink:
             for table, rows in batches.items():
                 if not rows or table in _UPSERT_TABLES:
                     continue
-                sql = _INSERT_SQL.get(table)
+                sql = self._insert_sql.get(table)
                 if not sql:
                     continue
                 cur.executemany(sql, rows)
@@ -1124,7 +1263,8 @@ class TelemetryPgSink:
         cur = conn.cursor()
         try:
             deleted = 0
-            for table in _FLASHBACK_TABLES:
+            self._last_tyre_sets = {k: v for k, v in self._last_tyre_sets.items() if k[0] != session_uid}
+            for table in (t for t in _FLASHBACK_TABLES if t in self._insert_sql):
                 cur.execute(
                     f"DELETE FROM {table} WHERE session_uid = %s AND session_time > %s",
                     (session_uid, target_time),
@@ -1181,6 +1321,7 @@ class TelemetryPgSink:
 
             if isinstance(item, dict):
                 rows, meta = parsed_to_pg_rows(item)
+                rows = self._new_tyre_sets(rows)
                 uid = meta.get("session_uid")
                 rows.extend(self.setup_adjust_rows(item, uid))
                 flashback_t = _flashback_target(item)

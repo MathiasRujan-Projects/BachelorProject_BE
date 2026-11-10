@@ -35,6 +35,7 @@ COMPOUND_NAMES = {
     19: "C2",
     20: "C1",
     21: "C0",
+    22: "C6",
 }
 
 # Diagnostic thresholds only — never used to rewrite stored rows.
@@ -785,7 +786,7 @@ def render_report(result: ValidationResult) -> str:
     lines = [
         "# PHASE 2.1 — Feature Validation & Baselines",
         "",
-        f"Generated `{now}`. Read-only over `lap` ⋈ `lap_feature` (7 sessions, {n} laps).",
+        f"Generated `{now}`. Read-only over `lap` ⋈ `lap_feature` ({len(result.sessions)} sessions, {n} laps).",
         "No predictions. No writes to `lap` / `lap_feature`. No PHASE 3.",
         "",
         "## 1. Global summary",

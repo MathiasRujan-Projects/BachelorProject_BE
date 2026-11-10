@@ -44,6 +44,8 @@ from telemetry.lap_builder import (
     process_session_txn as upsert_laps,
 )
 from telemetry.live_message_feed import clear_live_messages, publish_live_message
+from telemetry.race_brief import clear_brief, commit_radio, plan_radio, read_brief
+from telemetry.radio_importance import gap_behind_ms, observed_driver_controls
 from telemetry.ml_models import (
     ENGINE_MODEL,
     MLSample,
@@ -54,6 +56,11 @@ from telemetry.ml_models import (
     predict_bundle,
 )
 from telemetry.pg_sink import to_pg_session_uid
+from telemetry.pit_context import PitContext, load_pit_context
+from telemetry.pit_loss import session_pit_loss
+from telemetry.fresh_pace import load_excluding as load_fresh_pace_excluding
+from telemetry.next_stint import load_excluding as load_next_stint_excluding
+from telemetry.pit_window import load_active as load_pit_window
 from telemetry.race_engineer_message import (
     PRED_UNAVAILABLE,
     format_inlap_race_engineer_message,
@@ -63,7 +70,19 @@ from telemetry.race_engineer_message import (
 from telemetry.race_state import (
     LapSnapshot,
     build_race_state,
+    set_race_start_rule,
     snapshots_from_db,
+)
+from telemetry.strategy_model import fit_prior, forecast
+from telemetry.strategy_sim import (
+    brief_forecast,
+    brief_strategy,
+    damage_for,
+    engineer_model_name,
+    fit_damage_cost,
+    load_lap_wing_damage,
+    session_total_laps,
+    simulate,
 )
 
 logger = logging.getLogger("telemetry.live_race_engineer")
@@ -73,6 +92,8 @@ DEFAULT_VEHICLE_IDX = 21
 DEFAULT_POLL_S = 1.0
 DEFAULT_LIVE_PULSE_S = 20.0
 DEFAULT_TELEMETRY_URL = "http://127.0.0.1:8000/telemetry"
+# race_state.RACE_START_RULES. "off" = phase5_v2 as validated; "standing_start" is pending review.
+LIVE_RACE_START_RULE = "off"
 
 
 # ---------------------------------------------------------------------------
@@ -260,6 +281,16 @@ class DbLapSource:
         self.session_uid = int(session_uid)
         self.vehicle_idx = int(vehicle_idx)
         self._gaps: dict[tuple[int, int, int], GapContext] = {}
+        self._total_laps: Optional[int] = None
+
+    def total_laps(self) -> Optional[int]:
+        if self._total_laps is None:
+            self._total_laps = session_total_laps(self.session_uid)
+        return self._total_laps
+
+    def wing_by_lap(self) -> dict[int, float]:
+        wing = load_lap_wing_damage(self.session_uid)
+        return {lap: w.max_pct for (_uid, vid, lap), w in wing.items() if vid == self.vehicle_idx}
 
     def newest_completed_lap(self) -> Optional[int]:
         conn = connect()
@@ -294,6 +325,13 @@ class DbLapSource:
         finally:
             conn.close()
 
+    def pit_context(self, lap_number: int) -> Optional[PitContext]:
+        conn = connect()
+        try:
+            return load_pit_context(conn, self.session_uid, self.vehicle_idx, lap_number)
+        finally:
+            conn.close()
+
 
 class MemoryLapSource:
     """Harness: feed completed laps in order without starting the game."""
@@ -305,6 +343,9 @@ class MemoryLapSource:
         session_uid: int,
         vehicle_idx: int = DEFAULT_VEHICLE_IDX,
         gaps: Optional[dict[int, GapContext]] = None,
+        total_laps: Optional[int] = None,
+        wing: Optional[dict[int, float]] = None,
+        pit_contexts: Optional[dict[int, PitContext]] = None,
     ) -> None:
         self.session_uid = session_uid
         self.vehicle_idx = vehicle_idx
@@ -313,6 +354,18 @@ class MemoryLapSource:
         self.gaps = gaps or {}
         self.refresh_calls = 0
         self.fail_refresh = False
+        self._total_laps = total_laps
+        self.wing = wing or {}
+        self.pit_contexts = pit_contexts or {}
+
+    def total_laps(self) -> Optional[int]:
+        return self._total_laps
+
+    def wing_by_lap(self) -> dict[int, float]:
+        return dict(self.wing)
+
+    def pit_context(self, lap_number: int) -> Optional[PitContext]:
+        return self.pit_contexts.get(lap_number)
 
     def complete(self, lap_number: int) -> None:
         if lap_number not in self.completed:
@@ -352,6 +405,9 @@ class ProcessResult:
     decision: dict[str, Any]
     message: str
     prediction_error: Optional[str] = None
+    radio: Optional[dict[str, Any]] = None
+    strategy: Optional[dict[str, Any]] = None
+    forecast: Optional[dict[str, Any]] = None
 
 
 def fetch_live_telemetry(url: str = DEFAULT_TELEMETRY_URL) -> Optional[dict[str, Any]]:
@@ -377,6 +433,133 @@ def current_live_lap(telemetry: dict[str, Any]) -> Optional[int]:
         if n >= 1:
             return n
     return None
+
+
+def _num(v: Any) -> Optional[float]:
+    if v is None or v == "":
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def publish_radio(radio: Optional[dict[str, Any]], *, kind: str) -> None:
+    """Write the brief every time. Open the radio feed only when this lap should be spoken."""
+    if not radio:
+        return
+    try:
+        commit_radio(radio)
+    except Exception:
+        logger.exception("could not write race brief")
+        return
+    lap = int(radio.get("lap") or 0)
+    if not radio.get("speak"):
+        logger.info("radio quiet lap=%s importance=%s code=%s", lap, radio.get("importance"), radio.get("radio_code"))
+        return
+    line = str(radio.get("radio_line") or "").strip()
+    if not line:
+        return
+    print(line, flush=True)
+    logger.info("radio speak lap=%s importance=%s", lap, radio.get("importance"))
+    try:
+        conf = radio.get("confidence")
+        publish_live_message(
+            lap_number=lap,
+            live_lap=int(radio.get("live_lap") or lap),
+            text=line,
+            action=radio.get("action"),
+            confidence=float(conf) if isinstance(conf, (int, float)) else None,
+            session_uid=radio.get("session_uid"),
+            vehicle_idx=radio.get("vehicle_idx"),
+            kind=kind,
+            importance=int(radio.get("importance") or 0),
+            speak=True,
+            lines=[{"who": "engineer", "text": line}],
+        )
+    except Exception:
+        logger.exception("could not write radio message for UI")
+
+
+def radio_from_completed(
+    result: ProcessResult,
+    gaps: GapContext,
+    behind_ms: Optional[float],
+    previous: dict[str, Any],
+    *,
+    session_uid: Any,
+    vehicle_idx: Any,
+    telemetry: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    state = result.state if isinstance(result.state, dict) else {}
+    pace = state.get("pace") if isinstance(state.get("pace"), dict) else {}
+    tyres = state.get("tyres") if isinstance(state.get("tyres"), dict) else {}
+    fuel = state.get("fuel") if isinstance(state.get("fuel"), dict) else {}
+    decision = result.decision if isinstance(result.decision, dict) else {}
+    return plan_radio(
+        previous,
+        lap=result.lap_number,
+        live_lap=result.lap_number + 1,
+        session_uid=session_uid,
+        vehicle_idx=vehicle_idx,
+        action=decision.get("action"),
+        decision_reason=decision.get("reason"),
+        confidence=_num(decision.get("confidence")),
+        delta_previous_ms=_num(pace.get("delta_previous_lap_ms")),
+        pace_delta_ms=_num(pace.get("pace_delta_from_stint_baseline_ms")),
+        wear_delta=_num(tyres.get("wear_delta_avg")),
+        tyre_age=_num(tyres.get("tyre_age_at_start")),
+        gap_ahead_ms=gaps.avg_delta_to_front_ms,
+        gap_behind_ms=behind_ms,
+        gap_leader_ms=gaps.avg_delta_to_leader_ms,
+        repair_reasons=[],
+        driver_controls=(
+            observed_driver_controls(telemetry)
+            if isinstance(telemetry, dict) and isinstance(telemetry.get("car_setup"), dict)
+            else None
+        ),
+        pace=pace,
+        tyres=tyres,
+        fuel=fuel,
+        predictions=decision.get("predictions") if isinstance(decision.get("predictions"), dict) else {},
+        strategy=result.strategy,
+        forecast=result.forecast,
+    )
+
+
+def radio_from_inlap(
+    telemetry: dict[str, Any],
+    action: Optional[str],
+    repairs: list[str],
+    previous: dict[str, Any],
+) -> dict[str, Any]:
+    live_lap = current_live_lap(telemetry) or 0
+    rs = telemetry.get("race_state") if isinstance(telemetry.get("race_state"), dict) else {}
+    tyres = telemetry.get("tyre_data") if isinstance(telemetry.get("tyre_data"), dict) else {}
+    fuel = telemetry.get("fuel") if isinstance(telemetry.get("fuel"), dict) else {}
+    return plan_radio(
+        previous,
+        lap=live_lap,
+        live_lap=live_lap,
+        session_uid=telemetry.get("session_uid"),
+        vehicle_idx=telemetry.get("player_car_index"),
+        action=action,
+        decision_reason="Observed damage this lap" if repairs else None,
+        gap_ahead_ms=_num(rs.get("delta_to_car_in_front")),
+        gap_behind_ms=gap_behind_ms(telemetry),
+        gap_leader_ms=_num(rs.get("delta_to_leader")),
+        tyre_age=_num(tyres.get("tyre_age_laps")),
+        repair_reasons=repairs,
+        driver_controls=(
+            observed_driver_controls(telemetry)
+            if isinstance(telemetry.get("car_setup"), dict)
+            else None
+        ),
+        tyres=tyres,
+        fuel=fuel,
+        strategy=previous.get("strategy") if isinstance(previous.get("strategy"), dict) else None,
+        forecast=previous.get("forecast") if isinstance(previous.get("forecast"), dict) else None,
+    )
 
 
 @dataclass
@@ -425,22 +608,12 @@ class InLapPulser:
             decision={"action": action, "source": "in_lap_observed"},
             message=message,
         )
+        try:
+            result.radio = radio_from_inlap(telemetry, action, repairs, read_brief())
+        except Exception:
+            logger.exception("in-lap radio score failed")
         if emit:
-            print(result.message, flush=True)
-            logger.info("in-lap pulse lap=%s action=%s", live_lap, action)
-            try:
-                publish_live_message(
-                    lap_number=live_lap,
-                    live_lap=live_lap,
-                    text=result.message,
-                    action=action,
-                    session_uid=uid,
-                    vehicle_idx=telemetry.get("player_car_index"),
-                    kind="in_lap",
-                    replace_kind=True,
-                )
-            except Exception:
-                logger.exception("could not write in-lap message feed for UI")
+            publish_radio(result.radio, kind="damage")
         return result
 
 
@@ -451,6 +624,12 @@ class LiveOrchestrator:
     bundle: Any = None
     engine_config: EngineConfig = field(default_factory=EngineConfig)
     emit: bool = True
+    strategy_prior: Any = None
+    damage_cost: Any = None
+    pit_loss: Optional[dict[str, Any]] = None
+    pit_window: Any = None
+    next_stint: Any = None
+    fresh_pace: Any = None
 
     @property
     def last_processed_lap(self) -> Optional[int]:
@@ -498,6 +677,7 @@ class LiveOrchestrator:
                 pred_error = str(exc) or PRED_UNAVAILABLE
                 predictions = Predictions()
 
+        strategy, fc = self.strategy_for(current, snaps)
         gaps = self.source.gap_for(lap_number)
         decision = decide(
             state=state,
@@ -506,6 +686,7 @@ class LiveOrchestrator:
             predictions=predictions,
             gaps=gaps,
             config=self.engine_config,
+            strategy=strategy,
         )
         if "evaluation" in decision:
             raise AssertionError("live path must not attach post-hoc evaluation")
@@ -515,6 +696,8 @@ class LiveOrchestrator:
             decision=decision,
             gaps=gaps,
             prediction_error=pred_error,
+            strategy=strategy,
+            forecast=fc,
         )
         return ProcessResult(
             lap_number=lap_number,
@@ -523,7 +706,49 @@ class LiveOrchestrator:
             decision=decision,
             message=message,
             prediction_error=pred_error,
+            strategy=strategy,
+            forecast=fc,
         )
+
+    def strategy_for(
+        self, current: LapSnapshot, snaps: Sequence[LapSnapshot]
+    ) -> tuple[Optional[dict[str, Any]], Optional[dict[str, Any]]]:
+        """PHASE 5 forecast + simulator at lap L. Failures leave the PHASE 4 path untouched."""
+        if self.strategy_prior is None:
+            return None, None
+        try:
+            total = self.source.total_laps() if hasattr(self.source, "total_laps") else None
+            fc = brief_forecast(forecast(current, snaps, self.strategy_prior, total_laps=total), total)
+            if total is None:
+                return {"available": False, "reason": "total laps unknown"}, fc
+            wing = self.source.wing_by_lap() if hasattr(self.source, "wing_by_lap") else {}
+            wing = {lap: pct for lap, pct in wing.items() if lap <= current.lap_number}
+            ctx: Optional[PitContext] = None
+            if hasattr(self.source, "pit_context"):
+                try:
+                    ctx = self.source.pit_context(current.lap_number)
+                except Exception:
+                    logger.exception("pit context unavailable for lap %s; simulator uses its assumptions",
+                                     current.lap_number)
+            sim = simulate(
+                current,
+                snaps,
+                self.strategy_prior,
+                total_laps=total,
+                damage=damage_for(self.damage_cost, wing.get(current.lap_number, 0.0))
+                if self.damage_cost is not None
+                else None,
+                wing_by_lap=wing,
+                pit_loss=self.pit_loss,
+                pit_context=ctx,
+                window_calibration=self.pit_window,
+                next_stint=self.next_stint,
+                fresh_pace=self.fresh_pace,
+            )
+            return brief_strategy(sim), fc
+        except Exception:
+            logger.exception("strategy simulation failed for lap %s", current.lap_number)
+            return None, None
 
     def tick(self) -> list[ProcessResult]:
         """Process newly completed laps in order. Does not advance on failure."""
@@ -555,22 +780,26 @@ class LiveOrchestrator:
                 self._set_last(lap)
                 emitted.append(result)
                 if self.emit:
-                    print(result.message, flush=True)
-                    logger.info("processed session=%s lap=%s action=%s",
-                                self.source.session_uid, lap, result.decision.get("action"))
+                    logger.info(
+                        "processed session=%s lap=%s action=%s",
+                        self.source.session_uid,
+                        lap,
+                        result.decision.get("action"),
+                    )
                     try:
-                        conf = result.decision.get("confidence")
-                        publish_live_message(
-                            lap_number=lap,
-                            text=result.message,
-                            action=result.decision.get("action"),
-                            confidence=float(conf) if isinstance(conf, (int, float)) else None,
+                        tel = fetch_live_telemetry()
+                        result.radio = radio_from_completed(
+                            result,
+                            self.source.gap_for(lap),
+                            gap_behind_ms(tel),
+                            read_brief(),
                             session_uid=self.source.session_uid,
                             vehicle_idx=self.source.vehicle_idx,
-                            kind="lap_complete",
+                            telemetry=tel,
                         )
                     except Exception:
-                        logger.exception("could not write live message feed for UI")
+                        logger.exception("radio score failed for lap %s", lap)
+                    publish_radio(result.radio, kind="lap_radio")
             except Exception:
                 logger.exception(
                     "processing failed session=%s lap=%s; last_processed stays %s",
@@ -595,6 +824,24 @@ def load_bundle_excluding(session_uid: int) -> Any:
     return fit_bundle(samples)
 
 
+def load_strategy_excluding(session_uid: int) -> tuple[Any, Any]:
+    """PHASE 5 prior + wing damage cost from every other session. Live session is never in train."""
+    train = [s for s in snapshots_from_db() if s.session_uid != session_uid]
+    if not train:
+        logger.warning("no historical races; strategy unavailable")
+        return None, None
+    prior = fit_prior(train)
+    wing = {k: v for k, v in load_lap_wing_damage().items() if k[0] != session_uid}
+    cost = fit_damage_cost(train, wing)
+    logger.info(
+        "strategy prior on %s races; wing cost %.1f ms/%% (%s)",
+        len(prior.train_session_uids),
+        cost.effective_ms_per_pct(),
+        "fitted" if cost.significant else "assumed",
+    )
+    return prior, cost
+
+
 def run_loop(
     *,
     session_uid: Optional[int],
@@ -607,8 +854,12 @@ def run_loop(
     live_pulse_s: float = DEFAULT_LIVE_PULSE_S,
     telemetry_url: str = DEFAULT_TELEMETRY_URL,
 ) -> int:
+    set_race_start_rule(LIVE_RACE_START_RULE)
+    logger.info("race-start laps in pace fits: %s", LIVE_RACE_START_RULE)
     bundle_uid: Optional[int] = None
     bundle = None
+    prior: Any = None
+    cost: Any = None
     orch: Optional[LiveOrchestrator] = None
     idle_logged = False
     pulser = InLapPulser(
@@ -643,7 +894,9 @@ def run_loop(
             or orch.source.vehicle_idx != vid
         ):
             src = (source_factory(uid, vid) if source_factory else DbLapSource(uid, vid))
-            orch = LiveOrchestrator(source=src, progress=progress, bundle=bundle)
+            orch = LiveOrchestrator(
+                source=src, progress=progress, bundle=bundle, strategy_prior=prior, damage_cost=cost
+            )
             if from_lap is not None and orch.last_processed_lap is None:
                 orch.progress.set(uid, vid, from_lap)
                 logger.info("from-lap: last_processed_lap=%s", from_lap)
@@ -655,8 +908,63 @@ def run_loop(
             except Exception:
                 logger.exception("ML fit failed; continuing with predictions unavailable")
                 bundle = None
+            try:
+                prior, cost = load_strategy_excluding(uid)
+            except Exception:
+                logger.exception("strategy fit failed; continuing with PHASE 4 box logic")
+                prior, cost = None, None
+            try:
+                pit = session_pit_loss(uid)
+            except Exception:
+                logger.exception("pit-loss lookup failed; simulator keeps the fixed default")
+                pit = None
+            if pit is not None:
+                logger.info(
+                    "pit loss %.1f s (%s, %s, %s stops)",
+                    pit["pit_loss_ms"] / 1000.0, pit["source"], pit["reliability"], pit["n_stops"],
+                )
+            try:
+                ns = load_next_stint_excluding(uid)
+            except Exception:
+                logger.exception("next-stint model fit failed; simulator keeps phase5_v2")
+                ns = None
+            logger.info("next-stint degradation: %s", "phase5_v2" if ns is None else f"{ns.version} ({ns.n_stints} stints)")
+            try:
+                fp = load_fresh_pace_excluding(uid)
+            except Exception:
+                logger.exception("fresh-pace model fit failed; simulator keeps the phase5_v2 compound step")
+                fp = None
+            logger.info(
+                "fresh-tyre pace: %s",
+                "phase5_v2 (300 ms/step)" if fp is None
+                else f"{fp.version} ({'learned step' if fp.use_learned else 'current-stint reference, assumed 300 ms/step'})",
+            )
+            try:
+                window_cal = load_pit_window()
+            except Exception:
+                logger.exception("pit-window calibration unreadable; box when cheapest (uncalibrated)")
+                window_cal = None
+            engineer_model = engineer_model_name(ns, fp)
+            if window_cal is not None and window_cal.engineer_model not in (None, engineer_model):
+                logger.warning(
+                    "pit-window %s was calibrated on %s predictions, engineer uses %s; box when cheapest (uncalibrated)",
+                    window_cal.version, window_cal.engineer_model, engineer_model,
+                )
+                window_cal = None
+            logger.info(
+                "pit window: %s",
+                "uncalibrated (box when cheapest)"
+                if window_cal is None or window_cal.box_threshold_ms is None
+                else f"{window_cal.version}, box threshold {window_cal.box_threshold_ms / 1000.0:.2f} s",
+            )
             bundle_uid = uid
             orch.bundle = bundle
+            orch.strategy_prior = prior
+            orch.damage_cost = cost
+            orch.pit_loss = pit
+            orch.pit_window = window_cal
+            orch.next_stint = ns
+            orch.fresh_pace = fp
         completed = orch.tick()
         if completed:
             pulser.last_decision = completed[-1].decision
@@ -691,7 +999,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     logger.info("progress file %s", path)
     try:
         clear_live_messages()
-        logger.info("cleared live message feed for UI")
+        clear_brief()
+        logger.info("cleared live message feed and race brief")
     except Exception:
         logger.exception("could not clear live message feed")
     return run_loop(

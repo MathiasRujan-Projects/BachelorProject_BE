@@ -13,6 +13,8 @@ from telemetry.feature_validator import (  # noqa: E402
     LapView,
     classify_row,
     leakage_mismatches,
+    render_report,
+    validate,
 )
 
 
@@ -176,17 +178,68 @@ class LeakageRecomputeTests(unittest.TestCase):
         self.assertGreater(counts["rolling_mean_3"], 0)
 
 
+class CorpusSizeTests(unittest.TestCase):
+    """Counts follow the corpus that was loaded; nothing assumes a fixed number of laps."""
+
+    def _corpus(self, laps_per_session: dict[int, int]) -> list[LapView]:
+        rows = []
+        lap_id = 1
+        for uid, n in laps_per_session.items():
+            for lap in range(1, n + 1):
+                rows.append(_lv(lap_id=lap_id, session_uid=uid, lap_number=lap, lap_in_stint=lap))
+                lap_id += 1
+        return rows
+
+    def test_sessions_and_rows_follow_input(self) -> None:
+        for shape in ({1: 3}, {1: 3, 2: 2}, {1: 4, 2: 1, 3: 2}):
+            result = validate(self._corpus(shape))
+            self.assertEqual(len(result.rows), sum(shape.values()))
+            self.assertEqual(len(result.sessions), len(shape))
+            self.assertEqual(sorted(s.n for s in result.sessions), sorted(shape.values()))
+
+    def test_report_states_loaded_counts(self) -> None:
+        report = render_report(validate(self._corpus({1: 4, 2: 1, 3: 2})))
+        self.assertIn("(3 sessions, 7 laps)", report)
+        self.assertNotIn("7 sessions", report)
+
+
+def _corpus_counts() -> tuple[int, int, int, int]:
+    """(laps, feature rows, laps without a feature row, sessions with features) in the live DB."""
+    from telemetry.lap_builder import connect
+
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT (SELECT COUNT(*) FROM lap), "
+                "(SELECT COUNT(*) FROM lap_feature), "
+                "(SELECT COUNT(*) FROM lap l LEFT JOIN lap_feature lf ON lf.lap_id = l.lap_id "
+                " WHERE lf.lap_id IS NULL), "
+                "(SELECT COUNT(DISTINCT l.session_uid) FROM lap l JOIN lap_feature lf ON lf.lap_id = l.lap_id)"
+            )
+            return tuple(int(v) for v in cur.fetchone())  # type: ignore[return-value]
+    finally:
+        conn.close()
+
+
 class IntegrationDbTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls._skip_reason = None
+        cls.counts = None
         try:
             from telemetry.feature_validator import run_validation
 
+            before = _corpus_counts()
             cls.result = run_validation()
+            after = _corpus_counts()
         except Exception as exc:  # pragma: no cover
             cls._skip_reason = f"database not reachable: {exc}"
             cls.result = None
+            return
+        if before != after:  # pragma: no cover
+            cls._skip_reason = f"corpus changed while validating ({before} -> {after}); a recording is running"
+        cls.counts = after
 
     def setUp(self) -> None:
         if self._skip_reason:
@@ -205,8 +258,12 @@ class IntegrationDbTests(unittest.TestCase):
         self.assertEqual(leak["stint_baseline"], 0)
 
     def test_feature_row_count_matches_lap(self) -> None:
-        self.assertEqual(len(self.result.rows), 401)
-        self.assertEqual(len(self.result.sessions), 7)
+        """Every lap has exactly one feature row, and the validator loads all of them."""
+        n_lap, n_feature, n_missing, n_sessions = self.counts
+        self.assertEqual(n_missing, 0)
+        self.assertEqual(n_feature, n_lap)
+        self.assertEqual(len(self.result.rows), n_lap)
+        self.assertEqual(len(self.result.sessions), n_sessions)
 
 
 if __name__ == "__main__":

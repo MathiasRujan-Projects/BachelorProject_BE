@@ -1,0 +1,167 @@
+{
+  "version": "pit_loss_v1",
+  "as_of": null,
+  "n_usable_stops": 18,
+  "n_sessions": 11,
+  "pooling": {
+    "mu_ms": 20854.961072094957,
+    "se_mu_ms": 662.3529849325984,
+    "within_var": 1185133.4850117916,
+    "between_var": 4002397.3529284857,
+    "n_tracks": 11,
+    "n_stops": 18,
+    "df_within": 7
+  },
+  "tracks": {
+    "Hungaroring": {
+      "pit_loss_ms": 19965.56426572192,
+      "raw_mean_ms": 19833.886443188385,
+      "n_stops": 2,
+      "stop_losses_ms": [
+        20781.621339590245,
+        18886.151546786525
+      ],
+      "spread_ms": 1340.299544025771,
+      "shrinkage_to_mean": 0.12896003759739452,
+      "posterior_sd_ms": 718.4353228463714,
+      "reliability": "medium",
+      "method": "measured, partially pooled"
+    },
+    "Jeddah": {
+      "pit_loss_ms": 19082.626740965214,
+      "raw_mean_ms": 18557.828082251086,
+      "n_stops": 1,
+      "stop_losses_ms": [
+        18557.828082251086
+      ],
+      "spread_ms": null,
+      "shrinkage_to_mean": 0.22845810888371545,
+      "posterior_sd_ms": 956.2322574831026,
+      "reliability": "low",
+      "method": "measured, partially pooled"
+    },
+    "Melbourne": {
+      "pit_loss_ms": 20471.978996419963,
+      "raw_mean_ms": 20358.575742815054,
+      "n_stops": 1,
+      "stop_losses_ms": [
+        20358.575742815054
+      ],
+      "spread_ms": null,
+      "shrinkage_to_mean": 0.22845810888371545,
+      "posterior_sd_ms": 956.2322574831026,
+      "reliability": "low",
+      "method": "measured, partially pooled"
+    },
+    "Miami": {
+      "pit_loss_ms": 18930.51528866687,
+      "raw_mean_ms": 18360.675530912282,
+      "n_stops": 1,
+      "stop_losses_ms": [
+        18360.675530912282
+      ],
+      "spread_ms": null,
+      "shrinkage_to_mean": 0.22845810888371545,
+      "posterior_sd_ms": 956.2322574831026,
+      "reliability": "low",
+      "method": "measured, partially pooled"
+    },
+    "Monaco": {
+      "pit_loss_ms": 20969.678581855005,
+      "raw_mean_ms": 20986.662847801803,
+      "n_stops": 2,
+      "stop_losses_ms": [
+        19652.619494056984,
+        22320.70620154662
+      ],
+      "spread_ms": 1886.6222036596114,
+      "shrinkage_to_mean": 0.12896003759739452,
+      "posterior_sd_ms": 718.4353228463714,
+      "reliability": "medium",
+      "method": "measured, partially pooled"
+    },
+    "Montreal": {
+      "pit_loss_ms": 17913.76105879201,
+      "raw_mean_ms": 17623.458829526673,
+      "n_stops": 3,
+      "stop_losses_ms": [
+        18587.184318681306,
+        16900.601368557138,
+        17382.590801341576
+      ],
+      "spread_ms": 868.7079872797981,
+      "shrinkage_to_mean": 0.08983506972119985,
+      "posterior_sd_ms": 599.6295900406152,
+      "reliability": "high",
+      "method": "measured, partially pooled"
+    },
+    "Monza": {
+      "pit_loss_ms": 22437.7457264717,
+      "raw_mean_ms": 22672.081666666665,
+      "n_stops": 2,
+      "stop_losses_ms": [
+        23137.231319169936,
+        22206.932014163394
+      ],
+      "spread_ms": 657.8209471032578,
+      "shrinkage_to_mean": 0.12896003759739452,
+      "posterior_sd_ms": 718.4353228463714,
+      "reliability": "medium",
+      "method": "measured, partially pooled"
+    },
+    "Sakhir (Bahrain)": {
+      "pit_loss_ms": 23452.843055766825,
+      "raw_mean_ms": 23837.46715196078,
+      "n_stops": 2,
+      "stop_losses_ms": [
+        23995.290399509802,
+        23679.643904411758
+      ],
+      "spread_ms": 223.1957771415935,
+      "shrinkage_to_mean": 0.12896003759739452,
+      "posterior_sd_ms": 718.4353228463714,
+      "reliability": "medium",
+      "method": "measured, partially pooled"
+    },
+    "Shanghai": {
+      "pit_loss_ms": 23416.125277942447,
+      "raw_mean_ms": 24174.50111954713,
+      "n_stops": 1,
+      "stop_losses_ms": [
+        24174.50111954713
+      ],
+      "spread_ms": null,
+      "shrinkage_to_mean": 0.22845810888371545,
+      "posterior_sd_ms": 956.2322574831026,
+      "reliability": "low",
+      "method": "measured, partially pooled"
+    },
+    "Suzuka": {
+      "pit_loss_ms": 21945.685748394462,
+      "raw_mean_ms": 22268.655764318886,
+      "n_stops": 1,
+      "stop_losses_ms": [
+        22268.655764318886
+      ],
+      "spread_ms": null,
+      "shrinkage_to_mean": 0.22845810888371545,
+      "posterior_sd_ms": 956.2322574831026,
+      "reliability": "low",
+      "method": "measured, partially pooled"
+    },
+    "Zandvoort": {
+      "pit_loss_ms": 20818.047052048103,
+      "raw_mean_ms": 20812.581822416178,
+      "n_stops": 2,
+      "stop_losses_ms": [
+        20123.983136563416,
+        21501.18050826894
+      ],
+      "spread_ms": 973.8256005652653,
+      "shrinkage_to_mean": 0.12896003759739452,
+      "posterior_sd_ms": 718.4353228463714,
+      "reliability": "medium",
+      "method": "measured, partially pooled"
+    }
+  }
+}

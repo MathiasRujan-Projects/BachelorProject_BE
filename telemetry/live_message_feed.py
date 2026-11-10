@@ -67,6 +67,9 @@ def publish_live_message(
     replace_kind: bool = False,
     path: Optional[Path] = None,
     keep: int = KEEP_MESSAGES,
+    importance: Optional[int] = None,
+    speak: Optional[bool] = None,
+    lines: Optional[list[dict[str, Any]]] = None,
 ) -> Path:
     target = path or live_messages_path()
     feed = read_live_messages(target)
@@ -79,6 +82,9 @@ def publish_live_message(
         "confidence": confidence,
         "kind": kind,
         "text": text,
+        "importance": importance,
+        "speak": True if speak is None else bool(speak),
+        "lines": lines or [{"who": "engineer", "text": text}],
     }
     messages = [m for m in (feed.get("messages") or []) if isinstance(m, dict)]
     if replace_kind and kind:

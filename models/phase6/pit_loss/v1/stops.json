@@ -1,0 +1,1028 @@
+[
+  {
+    "session_uid": -6556677989076561486,
+    "vehicle_idx": 21,
+    "track": "Zandvoort",
+    "first_seen_at": "2026-10-06T15:29:31.678443+00:00",
+    "in_lap": 21,
+    "affected_laps": [
+      21,
+      22
+    ],
+    "compound_from": 17,
+    "compound_to": 17,
+    "status": "ok",
+    "loss_ms": 20123.983136563416,
+    "lap_excess_ms": [
+      1727.9161929824622,
+      18396.066943580954
+    ],
+    "ref_pre_laps": [
+      18,
+      19,
+      20
+    ],
+    "ref_post_laps": [
+      24,
+      25,
+      26
+    ],
+    "slope_pre_ms": 166.17690350877209,
+    "slope_post_ms": 121.49287008253818,
+    "pit_lane_s": 19.1280517578125,
+    "stationary_s": 2.6551513671875,
+    "traffic_share": 0.04281567489114659,
+    "positions_lost": 6,
+    "flags": []
+  },
+  {
+    "session_uid": -6556677989076561486,
+    "vehicle_idx": 21,
+    "track": "Zandvoort",
+    "first_seen_at": "2026-10-06T15:29:31.678443+00:00",
+    "in_lap": 43,
+    "affected_laps": [
+      43,
+      44
+    ],
+    "compound_from": 17,
+    "compound_to": 19,
+    "status": "ok",
+    "loss_ms": 21501.18050826894,
+    "lap_excess_ms": [
+      2103.1683031407447,
+      19398.012205128194
+    ],
+    "ref_pre_laps": [
+      39,
+      41,
+      42
+    ],
+    "ref_post_laps": [
+      46,
+      47,
+      48
+    ],
+    "slope_pre_ms": 121.49287008253818,
+    "slope_post_ms": 62.6768461538461,
+    "pit_lane_s": 21.096923828125,
+    "stationary_s": 2.626953125,
+    "traffic_share": 0.2697461212976023,
+    "positions_lost": 6,
+    "flags": [
+      "traffic"
+    ]
+  },
+  {
+    "session_uid": -4715357987510556745,
+    "vehicle_idx": 21,
+    "track": "Melbourne",
+    "first_seen_at": "2026-09-02T17:48:33.792194+00:00",
+    "in_lap": 30,
+    "affected_laps": [
+      30,
+      31
+    ],
+    "compound_from": 17,
+    "compound_to": 18,
+    "status": "ok",
+    "loss_ms": 20358.575742815054,
+    "lap_excess_ms": [
+      16254.089296661201,
+      4104.486446153853
+    ],
+    "ref_pre_laps": [
+      27,
+      28,
+      29
+    ],
+    "ref_post_laps": [
+      32,
+      33,
+      34
+    ],
+    "slope_pre_ms": 74.98118500273668,
+    "slope_post_ms": 66.4640564102563,
+    "pit_lane_s": 17.64453125,
+    "stationary_s": 2.75146484375,
+    "traffic_share": null,
+    "positions_lost": 0,
+    "flags": []
+  },
+  {
+    "session_uid": -4697599036954504297,
+    "vehicle_idx": 21,
+    "track": "Shanghai",
+    "first_seen_at": "2026-09-03T19:25:13.545756+00:00",
+    "in_lap": 16,
+    "affected_laps": [
+      16,
+      17
+    ],
+    "compound_from": 18,
+    "compound_to": 17,
+    "status": "safety_car",
+    "loss_ms": null,
+    "lap_excess_ms": [],
+    "ref_pre_laps": [],
+    "ref_post_laps": [],
+    "slope_pre_ms": null,
+    "slope_post_ms": null,
+    "pit_lane_s": 21.6959228515625,
+    "stationary_s": 2.7413330078125,
+    "traffic_share": 0.0,
+    "positions_lost": 3,
+    "flags": []
+  },
+  {
+    "session_uid": -4697599036954504297,
+    "vehicle_idx": 21,
+    "track": "Shanghai",
+    "first_seen_at": "2026-09-03T19:25:13.545756+00:00",
+    "in_lap": 34,
+    "affected_laps": [
+      34,
+      35
+    ],
+    "compound_from": 17,
+    "compound_to": 18,
+    "status": "ok",
+    "loss_ms": 24174.50111954713,
+    "lap_excess_ms": [
+      5554.564271062263,
+      18619.936848484867
+    ],
+    "ref_pre_laps": [
+      31,
+      32,
+      33
+    ],
+    "ref_post_laps": [
+      37,
+      38,
+      39
+    ],
+    "slope_pre_ms": 205.22119780219833,
+    "slope_post_ms": 154.65672727272786,
+    "pit_lane_s": 21.9345703125,
+    "stationary_s": 2.710693359375,
+    "traffic_share": 0.9423298731257209,
+    "positions_lost": 0,
+    "flags": [
+      "traffic"
+    ]
+  },
+  {
+    "session_uid": -4697599036954504297,
+    "vehicle_idx": 21,
+    "track": "Shanghai",
+    "first_seen_at": "2026-09-03T19:25:13.545756+00:00",
+    "in_lap": 51,
+    "affected_laps": [
+      51,
+      52
+    ],
+    "compound_from": 18,
+    "compound_to": 7,
+    "status": "wet_tyres",
+    "loss_ms": null,
+    "lap_excess_ms": [],
+    "ref_pre_laps": [],
+    "ref_post_laps": [],
+    "slope_pre_ms": null,
+    "slope_post_ms": null,
+    "pit_lane_s": 21.755859375,
+    "stationary_s": 2.70556640625,
+    "traffic_share": 0.050461204557786216,
+    "positions_lost": 0,
+    "flags": []
+  },
+  {
+    "session_uid": -4673527392356552328,
+    "vehicle_idx": 21,
+    "track": "Monaco",
+    "first_seen_at": "2026-09-29T16:21:01.469906+00:00",
+    "in_lap": 38,
+    "affected_laps": [
+      38,
+      39
+    ],
+    "compound_from": 18,
+    "compound_to": 17,
+    "status": "ok",
+    "loss_ms": 19652.619494056984,
+    "lap_excess_ms": [
+      16694.475474158375,
+      2958.1440198986093
+    ],
+    "ref_pre_laps": [
+      35,
+      36,
+      37
+    ],
+    "ref_post_laps": [
+      40,
+      41,
+      42
+    ],
+    "slope_pre_ms": 71.15726292081557,
+    "slope_post_ms": 95.92117661596957,
+    "pit_lane_s": 23.26416015625,
+    "stationary_s": 3.097412109375,
+    "traffic_share": null,
+    "positions_lost": 0,
+    "flags": []
+  },
+  {
+    "session_uid": -4673527392356552328,
+    "vehicle_idx": 21,
+    "track": "Monaco",
+    "first_seen_at": "2026-09-29T16:21:01.469906+00:00",
+    "in_lap": 64,
+    "affected_laps": [
+      64,
+      65
+    ],
+    "compound_from": 17,
+    "compound_to": 16,
+    "status": "ok",
+    "loss_ms": 22320.70620154662,
+    "lap_excess_ms": [
+      17153.7559801014,
+      5166.950221445222
+    ],
+    "ref_pre_laps": [
+      61,
+      62,
+      63
+    ],
+    "ref_post_laps": [
+      66,
+      67,
+      68
+    ],
+    "slope_pre_ms": 95.92117661596957,
+    "slope_post_ms": 332.71094405594397,
+    "pit_lane_s": 22.861328125,
+    "stationary_s": 2.7236328125,
+    "traffic_share": null,
+    "positions_lost": 0,
+    "flags": []
+  },
+  {
+    "session_uid": -2501946464933704248,
+    "vehicle_idx": 21,
+    "track": "Catalunya",
+    "first_seen_at": "2026-09-29T23:22:58.653275+00:00",
+    "in_lap": 10,
+    "affected_laps": [
+      10,
+      11
+    ],
+    "compound_from": 17,
+    "compound_to": 19,
+    "status": "front_wing_change",
+    "loss_ms": null,
+    "lap_excess_ms": [],
+    "ref_pre_laps": [],
+    "ref_post_laps": [],
+    "slope_pre_ms": null,
+    "slope_post_ms": null,
+    "pit_lane_s": 27.51214599609375,
+    "stationary_s": 9.04339599609375,
+    "traffic_share": 0.49122807017543857,
+    "positions_lost": 3,
+    "flags": [
+      "traffic"
+    ]
+  },
+  {
+    "session_uid": -2501946464933704248,
+    "vehicle_idx": 21,
+    "track": "Catalunya",
+    "first_seen_at": "2026-09-29T23:22:58.653275+00:00",
+    "in_lap": 43,
+    "affected_laps": [
+      43,
+      44
+    ],
+    "compound_from": 19,
+    "compound_to": 18,
+    "status": "safety_car",
+    "loss_ms": null,
+    "lap_excess_ms": [],
+    "ref_pre_laps": [],
+    "ref_post_laps": [],
+    "slope_pre_ms": null,
+    "slope_post_ms": null,
+    "pit_lane_s": 25.386474609375,
+    "stationary_s": 2.753662109375,
+    "traffic_share": 0.4550235261555494,
+    "positions_lost": 2,
+    "flags": [
+      "traffic"
+    ]
+  },
+  {
+    "session_uid": -1614456595997852986,
+    "vehicle_idx": 21,
+    "track": "Jeddah",
+    "first_seen_at": "2026-09-10T18:48:00.528200+00:00",
+    "in_lap": 10,
+    "affected_laps": [
+      10,
+      11
+    ],
+    "compound_from": 17,
+    "compound_to": 17,
+    "status": "front_wing_change",
+    "loss_ms": null,
+    "lap_excess_ms": [],
+    "ref_pre_laps": [],
+    "ref_post_laps": [],
+    "slope_pre_ms": null,
+    "slope_post_ms": null,
+    "pit_lane_s": 24.31988525390625,
+    "stationary_s": 8.29608154296875,
+    "traffic_share": 0.12199730094466936,
+    "positions_lost": 17,
+    "flags": []
+  },
+  {
+    "session_uid": -1614456595997852986,
+    "vehicle_idx": 21,
+    "track": "Jeddah",
+    "first_seen_at": "2026-09-10T18:48:00.528200+00:00",
+    "in_lap": 34,
+    "affected_laps": [
+      34,
+      35
+    ],
+    "compound_from": 17,
+    "compound_to": 16,
+    "status": "ok",
+    "loss_ms": 18557.828082251086,
+    "lap_excess_ms": [
+      2469.5844155844243,
+      16088.243666666662
+    ],
+    "ref_pre_laps": [
+      31,
+      32,
+      33
+    ],
+    "ref_post_laps": [
+      37,
+      38,
+      39
+    ],
+    "slope_pre_ms": 90.35779220779247,
+    "slope_post_ms": 302.61566666666596,
+    "pit_lane_s": 18.79443359375,
+    "stationary_s": 2.660400390625,
+    "traffic_share": 0.8852941176470588,
+    "positions_lost": 7,
+    "flags": [
+      "traffic"
+    ]
+  },
+  {
+    "session_uid": -1614456595997852986,
+    "vehicle_idx": 21,
+    "track": "Jeddah",
+    "first_seen_at": "2026-09-10T18:48:00.528200+00:00",
+    "in_lap": 46,
+    "affected_laps": [
+      46,
+      47
+    ],
+    "compound_from": 16,
+    "compound_to": 16,
+    "status": "front_wing_change",
+    "loss_ms": null,
+    "lap_excess_ms": [],
+    "ref_pre_laps": [],
+    "ref_post_laps": [],
+    "slope_pre_ms": null,
+    "slope_post_ms": null,
+    "pit_lane_s": 25.14453125,
+    "stationary_s": 9.12744140625,
+    "traffic_share": 0.397234273318872,
+    "positions_lost": 4,
+    "flags": [
+      "traffic"
+    ]
+  },
+  {
+    "session_uid": 104959715054854725,
+    "vehicle_idx": 21,
+    "track": "Hungaroring",
+    "first_seen_at": "2026-10-05T14:14:52.599733+00:00",
+    "in_lap": 19,
+    "affected_laps": [
+      19,
+      20
+    ],
+    "compound_from": 18,
+    "compound_to": 17,
+    "status": "no_post_reference",
+    "loss_ms": null,
+    "lap_excess_ms": [],
+    "ref_pre_laps": [],
+    "ref_post_laps": [],
+    "slope_pre_ms": null,
+    "slope_post_ms": null,
+    "pit_lane_s": 21.5130615234375,
+    "stationary_s": 2.65869140625,
+    "traffic_share": 0.3524616889468536,
+    "positions_lost": 12,
+    "flags": [
+      "traffic"
+    ]
+  },
+  {
+    "session_uid": 104959715054854725,
+    "vehicle_idx": 21,
+    "track": "Hungaroring",
+    "first_seen_at": "2026-10-05T14:14:52.599733+00:00",
+    "in_lap": 22,
+    "affected_laps": [
+      22,
+      23
+    ],
+    "compound_from": 17,
+    "compound_to": 17,
+    "status": "front_wing_change",
+    "loss_ms": null,
+    "lap_excess_ms": [],
+    "ref_pre_laps": [],
+    "ref_post_laps": [],
+    "slope_pre_ms": null,
+    "slope_post_ms": null,
+    "pit_lane_s": 26.827880859375,
+    "stationary_s": 8.2257080078125,
+    "traffic_share": 0.4558920342330481,
+    "positions_lost": 7,
+    "flags": [
+      "traffic"
+    ]
+  },
+  {
+    "session_uid": 104959715054854725,
+    "vehicle_idx": 21,
+    "track": "Hungaroring",
+    "first_seen_at": "2026-10-05T14:14:52.599733+00:00",
+    "in_lap": 44,
+    "affected_laps": [
+      44,
+      45
+    ],
+    "compound_from": 17,
+    "compound_to": 17,
+    "status": "ok",
+    "loss_ms": 20781.621339590245,
+    "lap_excess_ms": [
+      3128.2147894736845,
+      17653.40655011656
+    ],
+    "ref_pre_laps": [
+      41,
+      42,
+      43
+    ],
+    "ref_post_laps": [
+      47,
+      48,
+      49
+    ],
+    "slope_pre_ms": 135.86177192982444,
+    "slope_post_ms": 184.6897027972026,
+    "pit_lane_s": 21.139892578125,
+    "stationary_s": 2.623779296875,
+    "traffic_share": 0.02186878727634195,
+    "positions_lost": 10,
+    "flags": []
+  },
+  {
+    "session_uid": 104959715054854725,
+    "vehicle_idx": 21,
+    "track": "Hungaroring",
+    "first_seen_at": "2026-10-05T14:14:52.599733+00:00",
+    "in_lap": 59,
+    "affected_laps": [
+      59,
+      60
+    ],
+    "compound_from": 17,
+    "compound_to": 16,
+    "status": "ok",
+    "loss_ms": 18886.151546786525,
+    "lap_excess_ms": [
+      2141.6972610722587,
+      16744.454285714266
+    ],
+    "ref_pre_laps": [
+      56,
+      57,
+      58
+    ],
+    "ref_post_laps": [
+      62,
+      63,
+      64
+    ],
+    "slope_pre_ms": 184.6897027972026,
+    "slope_post_ms": 336.3614285714279,
+    "pit_lane_s": 21.2939453125,
+    "stationary_s": 2.68310546875,
+    "traffic_share": 0.0,
+    "positions_lost": 12,
+    "flags": []
+  },
+  {
+    "session_uid": 2370231410238204587,
+    "vehicle_idx": 21,
+    "track": "Suzuka",
+    "first_seen_at": "2026-09-06T16:50:48.062738+00:00",
+    "in_lap": 20,
+    "affected_laps": [
+      20,
+      21
+    ],
+    "compound_from": 18,
+    "compound_to": 19,
+    "status": "ok",
+    "loss_ms": 22268.655764318886,
+    "lap_excess_ms": [
+      870.0196491228126,
+      21398.636115196074
+    ],
+    "ref_pre_laps": [
+      17,
+      18,
+      19
+    ],
+    "ref_post_laps": [
+      23,
+      24,
+      25
+    ],
+    "slope_pre_ms": 126.56517543859648,
+    "slope_post_ms": 109.79314950980395,
+    "pit_lane_s": 23.0133056640625,
+    "stationary_s": 2.6348876953125,
+    "traffic_share": 0.049069373942470386,
+    "positions_lost": 18,
+    "flags": []
+  },
+  {
+    "session_uid": 2370231410238204587,
+    "vehicle_idx": 21,
+    "track": "Suzuka",
+    "first_seen_at": "2026-09-06T16:50:48.062738+00:00",
+    "in_lap": 40,
+    "affected_laps": [
+      40,
+      41
+    ],
+    "compound_from": 19,
+    "compound_to": 18,
+    "status": "front_wing_change",
+    "loss_ms": null,
+    "lap_excess_ms": [],
+    "ref_pre_laps": [],
+    "ref_post_laps": [],
+    "slope_pre_ms": null,
+    "slope_post_ms": null,
+    "pit_lane_s": 28.44287109375,
+    "stationary_s": 8.34130859375,
+    "traffic_share": 0.6662946428571429,
+    "positions_lost": 5,
+    "flags": [
+      "traffic"
+    ]
+  },
+  {
+    "session_uid": 2765523246234102676,
+    "vehicle_idx": 21,
+    "track": "Austria",
+    "first_seen_at": "2026-09-30T11:22:42.203016+00:00",
+    "in_lap": 11,
+    "affected_laps": [
+      11,
+      12
+    ],
+    "compound_from": 7,
+    "compound_to": 18,
+    "status": "wet_tyres",
+    "loss_ms": null,
+    "lap_excess_ms": [],
+    "ref_pre_laps": [],
+    "ref_post_laps": [],
+    "slope_pre_ms": null,
+    "slope_post_ms": null,
+    "pit_lane_s": 21.255859375,
+    "stationary_s": 3.8531494140625,
+    "traffic_share": 0.19404069767441862,
+    "positions_lost": 4,
+    "flags": []
+  },
+  {
+    "session_uid": 2765523246234102676,
+    "vehicle_idx": 21,
+    "track": "Austria",
+    "first_seen_at": "2026-09-30T11:22:42.203016+00:00",
+    "in_lap": 25,
+    "affected_laps": [
+      25,
+      26
+    ],
+    "compound_from": 18,
+    "compound_to": 17,
+    "status": "safety_car",
+    "loss_ms": null,
+    "lap_excess_ms": [],
+    "ref_pre_laps": [],
+    "ref_post_laps": [],
+    "slope_pre_ms": null,
+    "slope_post_ms": null,
+    "pit_lane_s": 25.19873046875,
+    "stationary_s": 8.3177490234375,
+    "traffic_share": 0.17073170731707318,
+    "positions_lost": 5,
+    "flags": []
+  },
+  {
+    "session_uid": 2765523246234102676,
+    "vehicle_idx": 21,
+    "track": "Austria",
+    "first_seen_at": "2026-09-30T11:22:42.203016+00:00",
+    "in_lap": 53,
+    "affected_laps": [
+      53,
+      54
+    ],
+    "compound_from": 17,
+    "compound_to": 7,
+    "status": "wet_tyres",
+    "loss_ms": null,
+    "lap_excess_ms": [],
+    "ref_pre_laps": [],
+    "ref_post_laps": [],
+    "slope_pre_ms": null,
+    "slope_post_ms": null,
+    "pit_lane_s": 24.821044921875,
+    "stationary_s": 8.324951171875,
+    "traffic_share": 0.5191585274229902,
+    "positions_lost": 10,
+    "flags": [
+      "traffic"
+    ]
+  },
+  {
+    "session_uid": 5640539975200582069,
+    "vehicle_idx": 21,
+    "track": "Silverstone",
+    "first_seen_at": "2026-09-30T15:31:23.789292+00:00",
+    "in_lap": 9,
+    "affected_laps": [
+      9,
+      10
+    ],
+    "compound_from": 18,
+    "compound_to": 20,
+    "status": "safety_car",
+    "loss_ms": null,
+    "lap_excess_ms": [],
+    "ref_pre_laps": [],
+    "ref_post_laps": [],
+    "slope_pre_ms": null,
+    "slope_post_ms": null,
+    "pit_lane_s": 50.299560546875,
+    "stationary_s": 19.3172607421875,
+    "traffic_share": 0.24076923076923076,
+    "positions_lost": 18,
+    "flags": []
+  },
+  {
+    "session_uid": 6150552979700733157,
+    "vehicle_idx": 21,
+    "track": "Montreal",
+    "first_seen_at": "2026-09-21T13:30:59.978399+00:00",
+    "in_lap": 16,
+    "affected_laps": [
+      16,
+      17
+    ],
+    "compound_from": 16,
+    "compound_to": 16,
+    "status": "ok",
+    "loss_ms": 18587.184318681306,
+    "lap_excess_ms": [
+      17051.410439560437,
+      1535.7738791208685
+    ],
+    "ref_pre_laps": [
+      13,
+      14,
+      15
+    ],
+    "ref_post_laps": [
+      18,
+      19,
+      20
+    ],
+    "slope_pre_ms": 232.36478021978039,
+    "slope_post_ms": 178.12943956043912,
+    "pit_lane_s": 22.992919921875,
+    "stationary_s": 2.6832275390625,
+    "traffic_share": 0.475,
+    "positions_lost": 2,
+    "flags": [
+      "traffic"
+    ]
+  },
+  {
+    "session_uid": 6150552979700733157,
+    "vehicle_idx": 21,
+    "track": "Montreal",
+    "first_seen_at": "2026-09-21T13:30:59.978399+00:00",
+    "in_lap": 32,
+    "affected_laps": [
+      32,
+      33
+    ],
+    "compound_from": 16,
+    "compound_to": 17,
+    "status": "ok",
+    "loss_ms": 16900.601368557138,
+    "lap_excess_ms": [
+      16148.369454212443,
+      752.2319143446948
+    ],
+    "ref_pre_laps": [
+      29,
+      30,
+      31
+    ],
+    "ref_post_laps": [
+      34,
+      35,
+      36
+    ],
+    "slope_pre_ms": 178.12943956043912,
+    "slope_post_ms": 83.35345717234254,
+    "pit_lane_s": 22.986328125,
+    "stationary_s": 2.65478515625,
+    "traffic_share": null,
+    "positions_lost": 0,
+    "flags": []
+  },
+  {
+    "session_uid": 6150552979700733157,
+    "vehicle_idx": 21,
+    "track": "Montreal",
+    "first_seen_at": "2026-09-21T13:30:59.978399+00:00",
+    "in_lap": 52,
+    "affected_laps": [
+      52,
+      53
+    ],
+    "compound_from": 17,
+    "compound_to": 17,
+    "status": "ok",
+    "loss_ms": 17382.590801341576,
+    "lap_excess_ms": [
+      16916.13308565531,
+      466.45771568626515
+    ],
+    "ref_pre_laps": [
+      49,
+      50,
+      51
+    ],
+    "ref_post_laps": [
+      54,
+      55,
+      56
+    ],
+    "slope_pre_ms": 83.35345717234254,
+    "slope_post_ms": 105.89969117647111,
+    "pit_lane_s": 23.00439453125,
+    "stationary_s": 2.66259765625,
+    "traffic_share": null,
+    "positions_lost": 0,
+    "flags": []
+  },
+  {
+    "session_uid": 6911927446674222524,
+    "vehicle_idx": 21,
+    "track": "Monza",
+    "first_seen_at": "2026-10-08T13:50:05.844616+00:00",
+    "in_lap": 16,
+    "affected_laps": [
+      16,
+      17
+    ],
+    "compound_from": 17,
+    "compound_to": 17,
+    "status": "ok",
+    "loss_ms": 23137.231319169936,
+    "lap_excess_ms": [
+      4486.279999999984,
+      18650.95131916995
+    ],
+    "ref_pre_laps": [
+      13,
+      14,
+      15
+    ],
+    "ref_post_laps": [
+      19,
+      20,
+      21
+    ],
+    "slope_pre_ms": 0.0,
+    "slope_post_ms": 129.2504397233203,
+    "pit_lane_s": 24.6671142578125,
+    "stationary_s": 2.5986328125,
+    "traffic_share": 0.3181208053691275,
+    "positions_lost": 2,
+    "flags": [
+      "traffic"
+    ]
+  },
+  {
+    "session_uid": 6911927446674222524,
+    "vehicle_idx": 21,
+    "track": "Monza",
+    "first_seen_at": "2026-10-08T13:50:05.844616+00:00",
+    "in_lap": 43,
+    "affected_laps": [
+      43,
+      44
+    ],
+    "compound_from": 17,
+    "compound_to": 16,
+    "status": "ok",
+    "loss_ms": 22206.932014163394,
+    "lap_excess_ms": [
+      5442.59034749672,
+      16764.341666666674
+    ],
+    "ref_pre_laps": [
+      39,
+      40,
+      41
+    ],
+    "ref_post_laps": [
+      50,
+      51,
+      52
+    ],
+    "slope_pre_ms": 129.2504397233203,
+    "slope_post_ms": 0.0,
+    "pit_lane_s": 24.66455078125,
+    "stationary_s": 2.59716796875,
+    "traffic_share": 0.5019354838709678,
+    "positions_lost": 1,
+    "flags": [
+      "traffic"
+    ]
+  },
+  {
+    "session_uid": 6954570820955283546,
+    "vehicle_idx": 21,
+    "track": "Sakhir (Bahrain)",
+    "first_seen_at": "2026-09-07T16:40:09.387994+00:00",
+    "in_lap": 18,
+    "affected_laps": [
+      18,
+      19
+    ],
+    "compound_from": 18,
+    "compound_to": 18,
+    "status": "ok",
+    "loss_ms": 23995.290399509802,
+    "lap_excess_ms": [
+      1896.8342892156797,
+      22098.456110294122
+    ],
+    "ref_pre_laps": [
+      15,
+      16,
+      17
+    ],
+    "ref_post_laps": [
+      21,
+      22,
+      23
+    ],
+    "slope_pre_ms": 141.7595220588238,
+    "slope_post_ms": 168.51203676470587,
+    "pit_lane_s": 25.115478515625,
+    "stationary_s": 2.728271484375,
+    "traffic_share": 0.0,
+    "positions_lost": 3,
+    "flags": []
+  },
+  {
+    "session_uid": 6954570820955283546,
+    "vehicle_idx": 21,
+    "track": "Sakhir (Bahrain)",
+    "first_seen_at": "2026-09-07T16:40:09.387994+00:00",
+    "in_lap": 37,
+    "affected_laps": [
+      37,
+      38
+    ],
+    "compound_from": 18,
+    "compound_to": 19,
+    "status": "ok",
+    "loss_ms": 23679.643904411758,
+    "lap_excess_ms": [
+      1964.4159264705813,
+      21715.227977941177
+    ],
+    "ref_pre_laps": [
+      34,
+      35,
+      36
+    ],
+    "ref_post_laps": [
+      40,
+      41,
+      42
+    ],
+    "slope_pre_ms": 168.51203676470587,
+    "slope_post_ms": 110.89932598039235,
+    "pit_lane_s": 24.299560546875,
+    "stationary_s": 2.805419921875,
+    "traffic_share": 0.4045253863134658,
+    "positions_lost": 2,
+    "flags": [
+      "traffic"
+    ]
+  },
+  {
+    "session_uid": 7953282041055238750,
+    "vehicle_idx": 21,
+    "track": "Miami",
+    "first_seen_at": "2026-09-21T09:22:41.826495+00:00",
+    "in_lap": 10,
+    "affected_laps": [
+      10,
+      11
+    ],
+    "compound_from": 16,
+    "compound_to": 17,
+    "status": "safety_car",
+    "loss_ms": null,
+    "lap_excess_ms": [],
+    "ref_pre_laps": [],
+    "ref_post_laps": [],
+    "slope_pre_ms": null,
+    "slope_post_ms": null,
+    "pit_lane_s": 22.639892578125,
+    "stationary_s": 2.62872314453125,
+    "traffic_share": null,
+    "positions_lost": 0,
+    "flags": []
+  },
+  {
+    "session_uid": 7953282041055238750,
+    "vehicle_idx": 21,
+    "track": "Miami",
+    "first_seen_at": "2026-09-21T09:22:41.826495+00:00",
+    "in_lap": 33,
+    "affected_laps": [
+      33,
+      34
+    ],
+    "compound_from": 17,
+    "compound_to": 17,
+    "status": "ok",
+    "loss_ms": 18360.675530912282,
+    "lap_excess_ms": [
+      8460.463228070177,
+      9900.212302842105
+    ],
+    "ref_pre_laps": [
+      30,
+      31,
+      32
+    ],
+    "ref_post_laps": [
+      35,
+      36,
+      37
+    ],
+    "slope_pre_ms": 130.98171929824568,
+    "slope_post_ms": 120.00198475437588,
+    "pit_lane_s": 22.1865234375,
+    "stationary_s": 2.688720703125,
+    "traffic_share": null,
+    "positions_lost": 0,
+    "flags": []
+  }
+]
