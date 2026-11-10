@@ -1,0 +1,12 @@
+{
+  "available": false,
+  "reason": "no races after the development cutoff; do not fabricate validation scores",
+  "n_validation_races": 0,
+  "acceptance": {
+    "available": false,
+    "reason": "no races after the development cutoff; do not fabricate validation scores",
+    "mandatory_safety": [],
+    "statistical_evidence": [],
+    "ready_to_promote": false
+  }
+}

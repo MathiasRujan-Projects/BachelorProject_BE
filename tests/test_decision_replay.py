@@ -4,14 +4,20 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
-from telemetry.decision_engine import GapContext, always_stay_out  # noqa: E402
+from telemetry.decision_engine import (  # noqa: E402
+    MODE_SOURCE_RIDGE,
+    EngineConfig,
+    GapContext,
+    always_stay_out,
+)
 from telemetry.decision_eval import attach_evaluation, historical_strategy, observed_outcome  # noqa: E402
-from telemetry.decision_replay import replay_car  # noqa: E402
+from telemetry.decision_replay import compare_fallback_box, replay_car  # noqa: E402
 from telemetry.ml_models import (  # noqa: E402
     build_samples,
     extract_features,
@@ -160,6 +166,47 @@ class GapOptionalTests(unittest.TestCase):
         self.assertEqual(len(rows), 8)
         empty = GapContext()
         self.assertIsNone(empty.avg_delta_to_front_ms)
+
+
+class NaiveScoringReplayTests(unittest.TestCase):
+    def test_replay_keeps_ridge_fields_while_scoring_naive(self) -> None:
+        train = _stint(11, "Alpha", 14, 80_000)
+        test = _stint(22, "Beta", 10, 90_000)
+        bundle = fit_bundle(build_samples(train))
+        naive_rows = replay_car(test, bundle, {})
+        ridge_rows = replay_car(test, bundle, {}, EngineConfig(mode_prediction_source=MODE_SOURCE_RIDGE))
+        self.assertEqual(len(naive_rows), len(ridge_rows))
+        for row in naive_rows:
+            preds = row["predictions"]
+            self.assertIn("next_lap_time_ms", preds)
+            self.assertIn("naive_next_lap_time_ms", preds)
+            self.assertIn("naive_rolling_next_fuel_kg", preds)
+            self.assertEqual(preds["mode_prediction_source"], "naive")
+            if row["action"] != "NOT_AVAILABLE":
+                self.assertIn(
+                    preds["scoring_inputs"]["pace_source"],
+                    {"naive_previous", "observed_lap_time"},
+                )
+        for row in ridge_rows:
+            self.assertEqual(row["predictions"]["mode_prediction_source"], "ridge")
+        for row in naive_rows:
+            self.assertEqual(row["confidence_kind"], "quality_indicator")
+            self.assertFalse(row["confidence_is_probability"])
+            self.assertNotEqual(row["box_source"], "phase4_heuristic")
+
+
+class FallbackBoxReplayTests(unittest.TestCase):
+    def test_compare_fallback_box_reports_policy_delta(self) -> None:
+        train = _stint(11, "Alpha", 16, 80_000)
+        test = _stint(22, "Beta", 14, 90_000)
+        bundle = fit_bundle(build_samples(train))
+        folds = {22: SimpleNamespace(bundle=bundle)}
+        out = compare_fallback_box(test, folds, {})
+        self.assertEqual(out["n_evaluated_laps"], 14)
+        self.assertEqual(out["after_box_fallback"], "degraded_no_optional")
+        self.assertIn("n_box_before", out)
+        self.assertIn("n_box_after", out)
+        self.assertIn("No remaining-race-time counterfactual", " ".join(out["notes"]))
 
 
 if __name__ == "__main__":

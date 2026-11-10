@@ -931,6 +931,7 @@ class LiveOrchestrator:
             logger.exception("setup advisor failed for lap %s", lap_number)
             setup_rec = None
         gaps = self.source.gap_for(lap_number)
+        total = self.source.total_laps() if hasattr(self.source, "total_laps") else None
         decision = decide(
             state=state,
             current=current,
@@ -940,6 +941,9 @@ class LiveOrchestrator:
             config=self.engine_config,
             strategy=strategy,
             setup=setup_rec,
+            forecast=fc,
+            total_laps=total,
+            history=snaps,
         )
         if "evaluation" in decision:
             raise AssertionError("live path must not attach post-hoc evaluation")

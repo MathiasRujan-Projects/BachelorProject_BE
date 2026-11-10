@@ -8,6 +8,10 @@ CLI (from the Backend directory)::
 
     python -m telemetry.ml_models --all-races
     python -m telemetry.ml_models --write-artifacts
+    python -m telemetry.ml_models --output-dir models/phase4/eval_full_corpus_YYYY-MM-DD
+
+``--write-artifacts`` overwrites ``models/phase4/{config,feature_list,metrics}.json``.
+``--output-dir`` writes an isolated copy and never touches those files.
 
 Targets (constructed only when L+1 is a comparable racing lap)
 --------------------------------------------------------------
@@ -502,10 +506,16 @@ def _hgb() -> HistGradientBoostingRegressor:
 
 
 def mae_rmse(y_true: np.ndarray, y_hat: np.ndarray) -> dict[str, float]:
+    """Error summaries. ``bias`` is mean(pred - true); it does not change MAE/RMSE."""
     err = np.asarray(y_hat, dtype=float) - np.asarray(y_true, dtype=float)
-    mae = float(np.mean(np.abs(err))) if err.size else float("nan")
-    rmse = float(np.sqrt(np.mean(err**2))) if err.size else float("nan")
-    return {"mae": mae, "rmse": rmse, "n": int(err.size)}
+    if err.size == 0:
+        return {"mae": float("nan"), "rmse": float("nan"), "bias": float("nan"), "n": 0}
+    return {
+        "mae": float(np.mean(np.abs(err))),
+        "rmse": float(np.sqrt(np.mean(err**2))),
+        "bias": float(np.mean(err)),
+        "n": int(err.size),
+    }
 
 
 def naive_previous(sample: MLSample, target: str) -> Optional[float]:
@@ -697,6 +707,9 @@ def _enrich_metrics(target: str, stats: dict[str, float]) -> dict[str, float]:
         out["rmse_s"] = float(stats["rmse"]) / 1000.0
         out["mae_ms"] = float(stats["mae"])
         out["rmse_ms"] = float(stats["rmse"])
+        if stats.get("bias") is not None and not (isinstance(stats["bias"], float) and math.isnan(stats["bias"])):
+            out["bias_s"] = float(stats["bias"]) / 1000.0
+            out["bias_ms"] = float(stats["bias"])
     return out
 
 
@@ -734,6 +747,16 @@ def evaluate_split(
             models_out[name] = _enrich_metrics(target, mae_rmse(y, yhat))
         naive_mae = models_out["naive_previous"]["mae"]
         ridge_mae = models_out["ridge"]["mae"]
+        beats = {}
+        for name, row in models_out.items():
+            mae = row.get("mae")
+            beats[name] = (
+                bool(mae < naive_mae)
+                if valid and mae is not None and naive_mae is not None
+                and not math.isnan(float(mae))
+                and not math.isnan(float(naive_mae))
+                else None
+            )
         block["targets"][target] = {
             "unit": TARGET_SPECS[target]["unit"],
             "n": len(valid),
@@ -741,6 +764,7 @@ def evaluate_split(
             "ridge_beats_naive_previous": (
                 ridge_mae < naive_mae if valid else None
             ),
+            "beats_naive_previous": beats,
         }
     return block
 
@@ -862,6 +886,16 @@ def run_loro(samples: Sequence[MLSample]) -> dict[str, Any]:
             models_out[name] = _enrich_metrics(target, mae_rmse(y, yhat))
         naive_mae = models_out.get("naive_previous", {}).get("mae")
         ridge_mae = models_out.get("ridge", {}).get("mae")
+        beats = {}
+        for name, row in models_out.items():
+            mae = row.get("mae")
+            beats[name] = (
+                bool(mae < naive_mae)
+                if mae is not None and naive_mae is not None
+                and not math.isnan(float(mae))
+                and not math.isnan(float(naive_mae))
+                else None
+            )
         aggregate[target] = {
             "unit": TARGET_SPECS[target]["unit"],
             "n": int(y.size),
@@ -869,6 +903,7 @@ def run_loro(samples: Sequence[MLSample]) -> dict[str, Any]:
             "ridge_beats_naive_previous": (
                 ridge_mae < naive_mae if naive_mae is not None and ridge_mae is not None else None
             ),
+            "beats_naive_previous": beats,
         }
     return {
         "protocol": "leave_one_race_out",
@@ -876,6 +911,98 @@ def run_loro(samples: Sequence[MLSample]) -> dict[str, Any]:
         "folds": folds,
         "per_race": per_race,
         "aggregate": aggregate,
+        "win_counts": count_loro_wins(per_race),
+    }
+
+
+def count_loro_wins(per_race: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """Per-target fold wins vs naive_previous and naive_rolling. Derived from per_race MAEs."""
+    names = list(NAIVE_MODEL_NAMES) + list(LEARNED_MODEL_NAMES)
+    out: dict[str, Any] = {}
+    for target in TARGET_SPECS:
+        vs_prev = {m: 0 for m in names}
+        vs_roll = {m: 0 for m in names}
+        n_folds = 0
+        for fold in per_race:
+            block = (fold.get("targets") or {}).get(target)
+            if not block or not block.get("n"):
+                continue
+            models = block.get("models") or {}
+            prev = (models.get("naive_previous") or {}).get("mae")
+            roll = (models.get("naive_rolling") or {}).get("mae")
+            if prev is None or (isinstance(prev, float) and math.isnan(prev)):
+                continue
+            n_folds += 1
+            for name in names:
+                mae = (models.get(name) or {}).get("mae")
+                if mae is None or (isinstance(mae, float) and math.isnan(mae)):
+                    continue
+                if mae < prev:
+                    vs_prev[name] += 1
+                if roll is not None and not (isinstance(roll, float) and math.isnan(roll)) and mae < roll:
+                    vs_roll[name] += 1
+        out[target] = {
+            "n_folds_with_rows": n_folds,
+            "beats_naive_previous": vs_prev,
+            "beats_naive_rolling": vs_roll,
+        }
+    return out
+
+
+def corpus_inventory(snapshots: Sequence[LapSnapshot], samples: Sequence[MLSample]) -> dict[str, Any]:
+    """Descriptive counts. Does not change which rows enter LORO."""
+    by_uid: dict[int, list[LapSnapshot]] = defaultdict(list)
+    for s in snapshots:
+        by_uid[s.session_uid].append(s)
+    sessions = []
+    track_counts: dict[str, int] = defaultdict(int)
+    for uid in sorted(by_uid):
+        laps = by_uid[uid]
+        track = next((s.track for s in laps if s.track), None)
+        cars = sorted({s.vehicle_idx for s in laps})
+        n_green = sum(1 for s in laps if is_green_lap(s))
+        sessions.append(
+            {
+                "session_uid": str(uid),
+                "track": track,
+                "n_laps": len(laps),
+                "n_green": n_green,
+                "n_not_green": len(laps) - n_green,
+                "vehicle_idx": cars,
+                "max_lap": max(s.lap_number for s in laps),
+                "n_stints": len({s.stint_id for s in laps if s.stint_id is not None}),
+            }
+        )
+        track_counts[track or "unknown"] += 1
+    n_green = sum(1 for s in snapshots if is_green_lap(s))
+    compounds: dict[str, int] = defaultdict(int)
+    for s in samples:
+        if s.valid_lap_time:
+            compounds[str(s.compound_at_start)] += 1
+    stints = {
+        (s.session_uid, s.vehicle_idx, s.stint_id)
+        for s in snapshots
+        if s.stint_id is not None
+    }
+    return {
+        "n_snapshots": len(snapshots),
+        "n_sessions": len(by_uid),
+        "n_green": n_green,
+        "n_not_green": len(snapshots) - n_green,
+        "exclusion_flags": {
+            "untimed": sum(1 for s in snapshots if s.lap_time_ms is None),
+            "outlap": sum(1 for s in snapshots if s.is_outlap),
+            "inlap": sum(1 for s in snapshots if s.is_inlap),
+            "pit_this_lap": sum(1 for s in snapshots if s.pit_this_lap),
+            "had_safety_car": sum(1 for s in snapshots if s.had_safety_car),
+            "note": "Flags are not mutually exclusive. A lap may match several.",
+        },
+        "n_stints": len(stints),
+        "n_samples": len(samples),
+        "n_without_next": sum(1 for s in samples if not s.has_next),
+        "sessions": sessions,
+        "races_per_track": dict(sorted(track_counts.items())),
+        "valid_lap_time_by_compound": dict(sorted(compounds.items())),
     }
 
 
@@ -952,9 +1079,60 @@ def write_metrics_artifact(payload: dict[str, Any]) -> Path:
     return path
 
 
+def write_eval_dir(directory: Path, payload: dict[str, Any], inventory: dict[str, Any]) -> Path:
+    """Isolated evaluation output. Does not overwrite models/phase4/metrics.json."""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "metrics.json").write_text(
+        json.dumps(to_jsonable(payload), indent=2), encoding="utf-8"
+    )
+    (directory / "dataset.json").write_text(
+        json.dumps(to_jsonable(inventory), indent=2), encoding="utf-8"
+    )
+    (directory / "run_manifest.json").write_text(
+        json.dumps(
+            to_jsonable(
+                {
+                    "generated_utc": payload.get("generated_utc"),
+                    "model_version": payload.get("model_version"),
+                    "engine_model": payload.get("engine_model"),
+                    "output_dir": str(directory),
+                    "preserved_original_metrics": str(models_dir() / "metrics.json"),
+                    "protocol": {
+                        "primary": "leave_one_race_out",
+                        "holdout": (
+                            "a priori 7-track 2025 calendar split "
+                            "(train Melbourne..Jeddah, val Miami, test Montreal). "
+                            "Sessions on other circuits are excluded from holdout groups."
+                        ),
+                        "methodology_additions": [
+                            "bias = mean(prediction - truth) on the same rows as MAE/RMSE",
+                            "win_counts = number of LORO folds where a model's MAE is strictly below the named baseline",
+                        ],
+                        "unchanged": [
+                            "feature schema",
+                            "target construction",
+                            "green-lap / wear-reset filters",
+                            "Ridge alpha=1, RF, HGB hyperparameters",
+                            "naive_previous / naive_rolling / naive_compound",
+                            "no row-level random split",
+                        ],
+                    },
+                    "n_snapshots": payload.get("n_snapshots"),
+                    "n_samples": payload.get("n_samples"),
+                    "loro_n_folds": (payload.get("loro") or {}).get("n_folds"),
+                }
+            ),
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return directory
+
+
 def evaluate_corpus(snapshots: Sequence[LapSnapshot]) -> dict[str, Any]:
     samples = build_samples(snapshots)
     coverage = target_coverage(samples)
+    inventory = corpus_inventory(snapshots, samples)
     loro = run_loro(samples)
     holdout = run_holdout(samples)
     payload = {
@@ -964,21 +1142,69 @@ def evaluate_corpus(snapshots: Sequence[LapSnapshot]) -> dict[str, Any]:
         "n_snapshots": len(snapshots),
         "n_samples": len(samples),
         "coverage": coverage,
+        "dataset": inventory,
         "holdout": holdout,
         "loro": {
             "protocol": loro["protocol"],
             "n_folds": loro["n_folds"],
             "aggregate": loro["aggregate"],
             "per_race": loro["per_race"],
+            "win_counts": loro["win_counts"],
         },
+        "notes": [
+            "Leave-one-race-out is the primary protocol and uses every session that yields a non-empty train and test next_lap_time_ms fold.",
+            "Holdout remains the a priori seven-track calendar split; extra races are not in holdout train/val/test.",
+            "bias is mean(pred - true) and does not affect model fitting or MAE/RMSE.",
+        ],
     }
-    return {"payload": payload, "loro": loro, "samples": samples, "holdout": holdout}
+    return {
+        "payload": payload,
+        "loro": loro,
+        "samples": samples,
+        "holdout": holdout,
+        "inventory": inventory,
+    }
+
+
+def _print_loro_summary(payload: dict[str, Any]) -> None:
+    loro = payload.get("loro") or {}
+    print(f"LORO folds: {loro.get('n_folds')}")
+    print(
+        f"{'target':<18} {'n':>5} {'ridge':>10} {'naive_prev':>12} {'naive_roll':>12} "
+        f"{'RF':>10} {'HGB':>10}  ridge_beats"
+    )
+    for target, block in (loro.get("aggregate") or {}).items():
+        models = block.get("models") or {}
+
+        def fmt(name: str) -> str:
+            row = models.get(name) or {}
+            v = row.get("mae")
+            return "—" if v is None else f"{v:.3f}"
+
+        print(
+            f"{target:<18} {block.get('n'):>5} {fmt('ridge'):>10} {fmt('naive_previous'):>12} "
+            f"{fmt('naive_rolling'):>12} {fmt('random_forest'):>10} {fmt('hist_gradient_boosting'):>10}  "
+            f"{block.get('ridge_beats_naive_previous')}"
+        )
+    wins = loro.get("win_counts") or {}
+    print("Fold wins vs naive_previous:")
+    for target, row in wins.items():
+        print(f"  {target}: n_folds={row.get('n_folds_with_rows')} {row.get('beats_naive_previous')}")
 
 
 def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="PHASE 4 ML layer (read-only).")
     p.add_argument("--all-races", action="store_true", default=True)
-    p.add_argument("--write-artifacts", action="store_true")
+    p.add_argument(
+        "--write-artifacts",
+        action="store_true",
+        help="Overwrite models/phase4/{config,feature_list,metrics}.json (legacy).",
+    )
+    p.add_argument(
+        "--output-dir",
+        type=Path,
+        help="Write isolated metrics/dataset/run_manifest here. Does not touch models/phase4/metrics.json.",
+    )
     p.add_argument("-v", "--verbose", action="store_true")
     return p.parse_args(argv)
 
@@ -995,7 +1221,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 1
     result = evaluate_corpus(snaps)
     payload = result["payload"]
-    print(json.dumps(to_jsonable(payload), indent=2))
+    if args.output_dir is None and not args.write_artifacts:
+        print(json.dumps(to_jsonable(payload), indent=2))
+    else:
+        _print_loro_summary(payload)
+    if args.output_dir is not None:
+        path = write_eval_dir(args.output_dir, payload, result["inventory"])
+        logger.info("wrote isolated evaluation to %s", path)
     if args.write_artifacts:
         path = write_metrics_artifact(payload)
         logger.info("wrote %s", path)

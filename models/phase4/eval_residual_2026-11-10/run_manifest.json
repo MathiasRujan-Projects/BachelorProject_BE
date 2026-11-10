@@ -1,0 +1,27 @@
+{
+  "generated_utc": "2026-11-10 02:51 UTC",
+  "model_version": "phase4_residual_v1",
+  "candidate_model": "ridge",
+  "output_dir": "models\\phase4\\eval_residual_2026-11-10",
+  "preserved_original_metrics": "C:\\Users\\mathi\\Desktop\\BachelorProject\\Backend\\models\\phase4\\metrics.json",
+  "preserved_full_corpus_eval": "C:\\Users\\mathi\\Desktop\\BachelorProject\\Backend\\models\\phase4\\eval_full_corpus_2026-11-10\\metrics.json",
+  "live_scoring_modified": false,
+  "promotion_criteria_locked_before_results": {
+    "candidate_model": "ridge",
+    "reconstructed_mae_strictly_better_than_zero_residual": true,
+    "min_fold_wins_vs_zero_residual": 12,
+    "n_folds_expected": 20,
+    "severe_degradation_ratio": 1.5,
+    "severe_degradation_min_excess_mae_ms": 200.0,
+    "no_future_leakage": true,
+    "no_live_scoring_change": true,
+    "passing_does_not_deploy_live": true,
+    "corpus_is_exploratory": true
+  },
+  "protocol": "leave_one_race_out",
+  "hyperparameters": "Phase 4 Ridge \u03b1=1, RF, HGB \u2014 no search",
+  "corpus_is_exploratory": true,
+  "n_snapshots": 1167,
+  "n_residual_rows": 938,
+  "loro_n_folds": 20
+}

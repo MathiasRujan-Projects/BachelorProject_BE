@@ -6,6 +6,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
@@ -17,13 +19,17 @@ from telemetry.ml_models import (  # noqa: E402
     MLSample,
     build_samples,
     causal_history,
+    count_loro_wins,
     evaluate_split,
     extract_features,
     filter_valid,
     fit_bundle,
     holdout_session_groups,
+    mae_rmse,
+    models_dir,
     predict_bundle,
     run_loro,
+    write_eval_dir,
 )
 from telemetry.race_state import LapSnapshot  # noqa: E402
 
@@ -196,6 +202,67 @@ class SplitTests(unittest.TestCase):
         self.assertFalse(set(g["train"]) & set(g["val"]))
         self.assertFalse(set(g["train"]) & set(g["test"]))
         self.assertFalse(set(g["val"]) & set(g["test"]))
+
+
+class MetricsTests(unittest.TestCase):
+    def test_mae_rmse_includes_signed_bias(self) -> None:
+        stats = mae_rmse(np.asarray([10.0, 20.0]), np.asarray([12.0, 17.0]))
+        self.assertEqual(stats["n"], 2)
+        self.assertAlmostEqual(stats["mae"], 2.5)
+        self.assertAlmostEqual(stats["bias"], -0.5)
+
+    def test_loro_win_counts_count_strict_mae_improvements(self) -> None:
+        per_race = [
+            {
+                "targets": {
+                    "next_lap_time_ms": {
+                        "n": 10,
+                        "models": {
+                            "naive_previous": {"mae": 100.0},
+                            "naive_rolling": {"mae": 110.0},
+                            "naive_compound": {"mae": 200.0},
+                            "ridge": {"mae": 90.0},
+                            "random_forest": {"mae": 120.0},
+                            "hist_gradient_boosting": {"mae": 80.0},
+                        },
+                    }
+                }
+            },
+            {
+                "targets": {
+                    "next_lap_time_ms": {
+                        "n": 8,
+                        "models": {
+                            "naive_previous": {"mae": 50.0},
+                            "naive_rolling": {"mae": 40.0},
+                            "naive_compound": {"mae": 90.0},
+                            "ridge": {"mae": 60.0},
+                            "random_forest": {"mae": 70.0},
+                            "hist_gradient_boosting": {"mae": 55.0},
+                        },
+                    }
+                }
+            },
+        ]
+        wins = count_loro_wins(per_race)["next_lap_time_ms"]
+        self.assertEqual(wins["n_folds_with_rows"], 2)
+        self.assertEqual(wins["beats_naive_previous"]["ridge"], 1)
+        self.assertEqual(wins["beats_naive_previous"]["hist_gradient_boosting"], 1)
+        self.assertEqual(wins["beats_naive_previous"]["naive_previous"], 0)
+
+    def test_write_eval_dir_does_not_touch_legacy_metrics(self) -> None:
+        import tempfile
+
+        legacy = models_dir() / "metrics.json"
+        before = legacy.read_bytes() if legacy.exists() else None
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "eval"
+            write_eval_dir(out, {"generated_utc": "test", "loro": {"n_folds": 0}}, {"n_sessions": 0})
+            self.assertTrue((out / "metrics.json").exists())
+            self.assertTrue((out / "dataset.json").exists())
+            self.assertTrue((out / "run_manifest.json").exists())
+        after = legacy.read_bytes() if legacy.exists() else None
+        self.assertEqual(before, after)
 
 
 class ModelTests(unittest.TestCase):

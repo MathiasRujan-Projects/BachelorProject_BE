@@ -1,0 +1,446 @@
+{
+  "n_evaluated_laps": 1167,
+  "n_ridge_rows": 1167,
+  "n_naive_rows": 1167,
+  "ridge_engine_version": "phase4_de_v1",
+  "naive_engine_version": "phase4_de_v2",
+  "ridge_action_counts": {
+    "DEFEND": 528,
+    "STAY_OUT": 281,
+    "NOT_AVAILABLE": 163,
+    "PUSH": 99,
+    "ATTACK": 44,
+    "MANAGE_TYRES": 49,
+    "BOX": 3
+  },
+  "naive_action_counts": {
+    "DEFEND": 543,
+    "PUSH": 87,
+    "STAY_OUT": 278,
+    "NOT_AVAILABLE": 163,
+    "MANAGE_TYRES": 62,
+    "ATTACK": 31,
+    "BOX": 3
+  },
+  "n_changed_decisions": 96,
+  "action_transitions": {
+    "ATTACK->STAY_OUT": 16,
+    "DEFEND->STAY_OUT": 11,
+    "PUSH->DEFEND": 5,
+    "PUSH->STAY_OUT": 17,
+    "STAY_OUT->ATTACK": 3,
+    "STAY_OUT->DEFEND": 21,
+    "STAY_OUT->MANAGE_TYRES": 13,
+    "STAY_OUT->PUSH": 10
+  },
+  "changed_sample": [
+    {
+      "session_uid": "-1614456595997852986",
+      "vehicle_idx": 21,
+      "lap_number": 21,
+      "track": "Jeddah",
+      "ridge_action": "ATTACK",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-1614456595997852986",
+      "vehicle_idx": 21,
+      "lap_number": 32,
+      "track": "Jeddah",
+      "ridge_action": "DEFEND",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "vehicle_idx": 21,
+      "lap_number": 29,
+      "track": "Catalunya",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "PUSH"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 1,
+      "track": "Madrid",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "MANAGE_TYRES"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 2,
+      "track": "Madrid",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "MANAGE_TYRES"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 6,
+      "track": "Madrid",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "MANAGE_TYRES"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 18,
+      "track": "Madrid",
+      "ridge_action": "PUSH",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 21,
+      "track": "Madrid",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "MANAGE_TYRES"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 29,
+      "track": "Madrid",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "MANAGE_TYRES"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 55,
+      "track": "Madrid",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "PUSH"
+    },
+    {
+      "session_uid": "-4194572955582415123",
+      "vehicle_idx": 21,
+      "lap_number": 1,
+      "track": "Singapore",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "-4673527392356552328",
+      "vehicle_idx": 21,
+      "lap_number": 7,
+      "track": "Monaco",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "-4673527392356552328",
+      "vehicle_idx": 21,
+      "lap_number": 55,
+      "track": "Monaco",
+      "ridge_action": "PUSH",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-4697599036954504297",
+      "vehicle_idx": 21,
+      "lap_number": 1,
+      "track": "Shanghai",
+      "ridge_action": "PUSH",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "-4697599036954504297",
+      "vehicle_idx": 21,
+      "lap_number": 2,
+      "track": "Shanghai",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "-4697599036954504297",
+      "vehicle_idx": 21,
+      "lap_number": 10,
+      "track": "Shanghai",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "-4697599036954504297",
+      "vehicle_idx": 21,
+      "lap_number": 46,
+      "track": "Shanghai",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "-4697599036954504297",
+      "vehicle_idx": 21,
+      "lap_number": 48,
+      "track": "Shanghai",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "-4697599036954504297",
+      "vehicle_idx": 21,
+      "lap_number": 49,
+      "track": "Shanghai",
+      "ridge_action": "ATTACK",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-4715357987510556745",
+      "vehicle_idx": 21,
+      "lap_number": 35,
+      "track": "Melbourne",
+      "ridge_action": "DEFEND",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-4715357987510556745",
+      "vehicle_idx": 21,
+      "lap_number": 45,
+      "track": "Melbourne",
+      "ridge_action": "DEFEND",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-6556677989076561486",
+      "vehicle_idx": 21,
+      "lap_number": 3,
+      "track": "Zandvoort",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "PUSH"
+    },
+    {
+      "session_uid": "-6556677989076561486",
+      "vehicle_idx": 21,
+      "lap_number": 28,
+      "track": "Zandvoort",
+      "ridge_action": "DEFEND",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 26,
+      "track": "Hungaroring",
+      "ridge_action": "ATTACK",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 27,
+      "track": "Hungaroring",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 28,
+      "track": "Hungaroring",
+      "ridge_action": "PUSH",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 31,
+      "track": "Hungaroring",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 32,
+      "track": "Hungaroring",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 33,
+      "track": "Hungaroring",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 40,
+      "track": "Hungaroring",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 42,
+      "track": "Hungaroring",
+      "ridge_action": "ATTACK",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 43,
+      "track": "Hungaroring",
+      "ridge_action": "ATTACK",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 49,
+      "track": "Hungaroring",
+      "ridge_action": "ATTACK",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 50,
+      "track": "Hungaroring",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 63,
+      "track": "Hungaroring",
+      "ridge_action": "ATTACK",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 64,
+      "track": "Hungaroring",
+      "ridge_action": "ATTACK",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 65,
+      "track": "Hungaroring",
+      "ridge_action": "PUSH",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 1,
+      "track": "Spa",
+      "ridge_action": "PUSH",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 2,
+      "track": "Spa",
+      "ridge_action": "PUSH",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 4,
+      "track": "Spa",
+      "ridge_action": "DEFEND",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 15,
+      "track": "Spa",
+      "ridge_action": "PUSH",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 16,
+      "track": "Spa",
+      "ridge_action": "PUSH",
+      "naive_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 21,
+      "track": "Spa",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 25,
+      "track": "Spa",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "2310468762733347611",
+      "vehicle_idx": 21,
+      "lap_number": 1,
+      "track": "Baku (Azerbaijan)",
+      "ridge_action": "PUSH",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "2310468762733347611",
+      "vehicle_idx": 21,
+      "lap_number": 2,
+      "track": "Baku (Azerbaijan)",
+      "ridge_action": "PUSH",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "2310468762733347611",
+      "vehicle_idx": 21,
+      "lap_number": 4,
+      "track": "Baku (Azerbaijan)",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "2310468762733347611",
+      "vehicle_idx": 21,
+      "lap_number": 5,
+      "track": "Baku (Azerbaijan)",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "2310468762733347611",
+      "vehicle_idx": 21,
+      "lap_number": 7,
+      "track": "Baku (Azerbaijan)",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "DEFEND"
+    },
+    {
+      "session_uid": "2310468762733347611",
+      "vehicle_idx": 21,
+      "lap_number": 19,
+      "track": "Baku (Azerbaijan)",
+      "ridge_action": "STAY_OUT",
+      "naive_action": "DEFEND"
+    }
+  ],
+  "box_count_delta": 0,
+  "notes": [
+    "Replay uses only information available at each lap L (LORO bundle excluding that session).",
+    "Phase 5 strategy is not passed here, so BOX/STAY_OUT is the Phase 4 heuristic (still Ridge wear).",
+    "No remaining-race-time counterfactual is computed; action-frequency change is not a strategy improvement.",
+    "Naive previous lap time equals current lap_time_ms, so ATTACK pace vs current is typically 0.",
+    "Naive rolling fuel typically equals recent_fuel_mean_kg, so MANAGE_FUEL ratio is typically ~1."
+  ]
+}

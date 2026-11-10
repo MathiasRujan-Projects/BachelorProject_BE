@@ -1,0 +1,131 @@
+{
+  "generated_utc": "2026-11-10 03:32 UTC",
+  "benchmark": "strategy_benchmark_2026-11-10",
+  "head_commit_expected": "e3c89276ac12f6419ba1008ba344ce8a22ac955f",
+  "replay": "C:\\Users\\mathi\\Desktop\\BachelorProject\\Backend\\models\\phase6\\pit_window\\replay.json",
+  "replay_sha256": "50e2617862484e55fef600426bc03042943dfd5087713e38694b5bba70ac9957",
+  "random_seed": 0,
+  "variants": {
+    "A": {
+      "key": "base",
+      "engineer_model": "phase5_v2",
+      "label": "phase5_v2"
+    },
+    "B": {
+      "key": "base_fpr",
+      "engineer_model": "phase5_v2+fp1",
+      "label": "phase5_v2 + fp1 OLS reference"
+    },
+    "C": {
+      "key": "base_ns1",
+      "engineer_model": "ns1",
+      "label": "ns1 slope"
+    },
+    "D": {
+      "key": "base_ns1_fpr",
+      "engineer_model": "ns1+fp1",
+      "label": "ns1 + fp1 OLS reference"
+    }
+  },
+  "fp1_learned_step_used": false,
+  "calibration": {
+    "uncalibrated": "cheapest_now",
+    "experimental": "chronological earlier races, matched identity, no v1 reuse, no fallback mix-in",
+    "production_v1": "leaky diagnostic on A only"
+  },
+  "judge": "The OLS judge prices alternative first-stop laps with the tyre behaviour the race then showed. It is not a counterfactual race: traffic, opponents, safety-car timing, driver response on a different stint, and unobserved spare-set performance are not reproduced. Judge-priced regret is a simulation metric, not measured real-world race-time improvement. The driver's actual in-lap is never used as the correct strategy label.",
+  "assumptions": {
+    "fuel_effect_ms_per_kg": 30.0,
+    "smooth_horizons": [
+      1,
+      3,
+      5
+    ],
+    "min_residual_laps": 4,
+    "anomaly_mad_k": 3.0,
+    "player_car": "first vehicle_idx per session"
+  },
+  "promotion": {
+    "attempted": false,
+    "next_stint_active_exists": false,
+    "fresh_pace_active_exists": false,
+    "pit_window_active": {
+      "active": "v1",
+      "promoted_at": "2026-11-03T02:29:08.265085+00:00"
+    }
+  },
+  "production_sha256": {
+    "models/phase6/pit_window/active.json": "570fd3f4a51173187f2b9d880c2d4fe3e33d13e73b3d38e9fb9932c53ae38bef",
+    "models/phase6/pit_window/v1/calibration.json": "1df7d4c54e55c9768feee90d0e51032fb156e09ff42aec6683fa442d9c6f2a66",
+    "models/phase6/pit_loss/active.json": "5ebcce3d26e562f1c413512bfa103f3747a9c569b4e93aae3fffa8d913506356",
+    "telemetry/live_race_engineer.py": "70c2089714cd07819d425cca25b7b5e777a996d39cbc67acdbb212559970101a",
+    "telemetry/decision_engine.py": "049978b0bc83851a76100af0adaf03aad99c3cf068494a0686ae10012117d262",
+    "telemetry/strategy_sim.py": "423e7da845a2891ffd5d10192f17913042ca9f9a4775bd0583485c22fa421241",
+    "telemetry/strategy_model.py": "e7fd7d8dfbe439c99b203e82c7f9324de55610a5f1d2ebe47d6daf820add5ac9",
+    "telemetry/pit_window.py": "a38b4dba0b9c7c9ed58bf0cd60f136e94041c8954512ce74ccf6fc6842f23d9f",
+    "telemetry/next_stint.py": "b500e0aa4227a4ec5a3c83a054d6fb000588093d12bde59b3dbc7fbf5c5f4d09",
+    "telemetry/fresh_pace.py": "b021322b017148be7e6c9d4d5bff33124d8b103d41dc866bb95af51079fef5c6"
+  },
+  "production_unchanged": true,
+  "dataset": {
+    "replay_races": 10,
+    "replay_stints": 16,
+    "replay_decision_laps": 299,
+    "replay_tracks": [
+      "Hungaroring",
+      "Jeddah",
+      "Miami",
+      "Monaco",
+      "Montreal",
+      "Monza",
+      "Sakhir (Bahrain)",
+      "Shanghai",
+      "Suzuka",
+      "Zandvoort"
+    ],
+    "replay_session_uids": [
+      "-4697599036954504297",
+      "2370231410238204587",
+      "6954570820955283546",
+      "-1614456595997852986",
+      "7953282041055238750",
+      "6150552979700733157",
+      "-4673527392356552328",
+      "104959715054854725",
+      "-6556677989076561486",
+      "6911927446674222524"
+    ],
+    "compound_codes_in_replay_stops": {
+      "17": 17,
+      "18": 6,
+      "19": 3,
+      "16": 6
+    },
+    "next_stint_transitions": 24,
+    "next_stint_sessions": 13,
+    "next_stint_tracks": [
+      "Austria",
+      "Catalunya",
+      "Hungaroring",
+      "Jeddah",
+      "Miami",
+      "Monaco",
+      "Montreal",
+      "Monza",
+      "Sakhir (Bahrain)",
+      "Shanghai",
+      "Silverstone",
+      "Suzuka",
+      "Zandvoort"
+    ],
+    "note": "Replay stints are measured dry stops with pit_loss status ok and a fitted next stint (early_stop / pit_window_study). That is a subset of next_stint dataset transitions."
+  },
+  "recommendation": {
+    "choice": "C",
+    "label": "Proceed toward ns1 validation",
+    "why": "ns1 slope improves judge-priced regret vs A more cleanly than fresh-pace alone.",
+    "evidence_source": "calibrated_matched",
+    "promote": false,
+    "next_implementation": "Do not promote. Next: chronological ns1 with a matching pit-window calibration on a frozen split; never reuse v1."
+  }
+}

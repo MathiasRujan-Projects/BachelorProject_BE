@@ -78,13 +78,14 @@ class DecisionEngineTests(unittest.TestCase):
 
     def test_without_strategy_phase4_path_is_unchanged(self) -> None:
         d = _decide(None)
-        self.assertEqual(d["box_source"], "phase4_heuristic")
+        self.assertEqual(d["box_source"], "phase4_degraded_no_optional")
         self.assertIsNone(d["strategy"])
         self.assertNotIn("box_now_gain_s", d["scores"].get("BOX", {}))
+        self.assertTrue(d["degraded_mode"]["optional_box_suppressed"])
 
     def test_unavailable_strategy_falls_back(self) -> None:
         d = _decide({"available": False, "reason": "total laps unknown"})
-        self.assertEqual(d["box_source"], "phase4_heuristic")
+        self.assertEqual(d["box_source"], "phase4_degraded_no_optional")
 
 
 class OrchestratorTests(unittest.TestCase):
@@ -126,7 +127,7 @@ class OrchestratorTests(unittest.TestCase):
         r = orch.tick()[0]
         self.assertFalse(r.strategy["available"])
         self.assertTrue(r.forecast["available"])
-        self.assertEqual(r.decision["box_source"], "phase4_heuristic")
+        self.assertEqual(r.decision["box_source"], "phase4_degraded_no_optional")
 
     def test_wing_damage_from_source_reaches_the_plan(self) -> None:
         wing = {lap: (60.0 if lap == 15 else 0.0) for lap in range(1, TOTAL + 1)}

@@ -386,6 +386,18 @@ class TestRaceTests(unittest.TestCase):
         text = local_reply("in five laps what is the gap behind", brief)
         self.assertIn("9.8", text)
 
+    def test_decision_engine_payload_still_feeds_pace_qa(self) -> None:
+        from tests.test_decision_engine import _decide, _pred, _s
+
+        d = _decide(_s(8), _pred(next_lap_time_ms=79_000.0, naive_next_lap_time_ms=80_000.0))
+        brief = build_test_race()[3]["brief"]
+        brief["predictions"] = {
+            "next_lap_time_ms": d["predictions"]["next_lap_time_ms"],
+            "naive_next_lap_time_ms": d["predictions"]["naive_next_lap_time_ms"],
+        }
+        text = local_reply("in five laps what is the gap behind", brief)
+        self.assertIn("9.8", text)
+
     def test_forecast_reply_cannot_fall_back_to_the_current_gap(self) -> None:
         brief = build_test_race()[8]["brief"]
         question = "in 5 laps how big is the margin going to be with car behind"
