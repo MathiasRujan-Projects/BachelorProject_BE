@@ -1,0 +1,30 @@
+{
+  "schema_version": "engineer_preferences_v1",
+  "updated_utc": "2026-11-10T05:04:21Z",
+  "driver_display_name": "Player",
+  "voice": {
+    "value": "male",
+    "allowed": [
+      "male",
+      "female"
+    ],
+    "status": "unavailable",
+    "detail": "Recorded ElevenLabs clips are a single assembled voice. This choice is stored only and does not retarget clips."
+  },
+  "radio_style": {
+    "value": "balanced",
+    "allowed": [
+      "minimal",
+      "balanced",
+      "detailed"
+    ],
+    "status": "persisted",
+    "detail": "Not applied to live radio. The engineer still speaks importance \u2265 4 (SPEAK_AT)."
+  },
+  "push_to_talk": {
+    "enabled": false,
+    "status": "persisted",
+    "detail": "Push-to-talk is implemented on the Live radio page. This dashboard stores the preference only."
+  },
+  "live_engineer_affected": false
+}

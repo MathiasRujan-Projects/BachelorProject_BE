@@ -1,0 +1,211 @@
+{
+  "protocol": "leave_one_race_out",
+  "full": {
+    "excluded_session_uid": null,
+    "n_races": 7,
+    "scores": {
+      "aggressiveness": 58.1,
+      "smoothness": 75.1,
+      "consistency": 60.7,
+      "tyre_management": 56.6,
+      "racecraft": 23.8,
+      "adaptability": 51.6
+    },
+    "available": {
+      "aggressiveness": true,
+      "smoothness": true,
+      "consistency": true,
+      "tyre_management": true,
+      "racecraft": true,
+      "adaptability": true
+    },
+    "primary": "Smooth Driver"
+  },
+  "folds": [
+    {
+      "excluded_session_uid": "13731386086198994871",
+      "n_races": 6,
+      "scores": {
+        "aggressiveness": 56.2,
+        "smoothness": 75.9,
+        "consistency": 68.2,
+        "tyre_management": 44.8,
+        "racecraft": 30.4,
+        "adaptability": 51.8
+      },
+      "available": {
+        "aggressiveness": true,
+        "smoothness": true,
+        "consistency": true,
+        "tyre_management": true,
+        "racecraft": true,
+        "adaptability": true
+      },
+      "primary": "Smooth Driver"
+    },
+    {
+      "excluded_session_uid": "13773216681352999288",
+      "n_races": 6,
+      "scores": {
+        "aggressiveness": 56.2,
+        "smoothness": 75.9,
+        "consistency": 68.2,
+        "tyre_management": 38.9,
+        "racecraft": 30.4,
+        "adaptability": 50.4
+      },
+      "available": {
+        "aggressiveness": true,
+        "smoothness": true,
+        "consistency": true,
+        "tyre_management": true,
+        "racecraft": true,
+        "adaptability": true
+      },
+      "primary": "Smooth Driver"
+    },
+    {
+      "excluded_session_uid": "2370231410238204587",
+      "n_races": 6,
+      "scores": {
+        "aggressiveness": 58.6,
+        "smoothness": 72.9,
+        "consistency": 68.2,
+        "tyre_management": 62.5,
+        "racecraft": 23.1,
+        "adaptability": 50.4
+      },
+      "available": {
+        "aggressiveness": true,
+        "smoothness": true,
+        "consistency": true,
+        "tyre_management": true,
+        "racecraft": true,
+        "adaptability": true
+      },
+      "primary": "Smooth Driver"
+    },
+    {
+      "excluded_session_uid": "5640539975200582069",
+      "n_races": 6,
+      "scores": {
+        "aggressiveness": 58.6,
+        "smoothness": 72.9,
+        "consistency": 58.5,
+        "tyre_management": 38.9,
+        "racecraft": 23.1,
+        "adaptability": 50.4
+      },
+      "available": {
+        "aggressiveness": true,
+        "smoothness": true,
+        "consistency": true,
+        "tyre_management": true,
+        "racecraft": true,
+        "adaptability": true
+      },
+      "primary": "Smooth Driver"
+    },
+    {
+      "excluded_session_uid": "6954570820955283546",
+      "n_races": 6,
+      "scores": {
+        "aggressiveness": 56.7,
+        "smoothness": 72.9,
+        "consistency": 58.5,
+        "tyre_management": 62.5,
+        "racecraft": 23.1,
+        "adaptability": 50.6
+      },
+      "available": {
+        "aggressiveness": true,
+        "smoothness": true,
+        "consistency": true,
+        "tyre_management": true,
+        "racecraft": true,
+        "adaptability": true
+      },
+      "primary": "Smooth Driver"
+    },
+    {
+      "excluded_session_uid": "1188892817753959727",
+      "n_races": 6,
+      "scores": {
+        "aggressiveness": 58.6,
+        "smoothness": 73.7,
+        "consistency": 66.0,
+        "tyre_management": 62.5,
+        "racecraft": 30.4,
+        "adaptability": 51.8
+      },
+      "available": {
+        "aggressiveness": true,
+        "smoothness": true,
+        "consistency": true,
+        "tyre_management": true,
+        "racecraft": true,
+        "adaptability": true
+      },
+      "primary": "Smooth Driver"
+    },
+    {
+      "excluded_session_uid": "14252171118127136493",
+      "n_races": 6,
+      "scores": {
+        "aggressiveness": 56.2,
+        "smoothness": 75.9,
+        "consistency": 58.5,
+        "tyre_management": 38.9,
+        "racecraft": 29.7,
+        "adaptability": 51.8
+      },
+      "available": {
+        "aggressiveness": true,
+        "smoothness": true,
+        "consistency": true,
+        "tyre_management": true,
+        "racecraft": true,
+        "adaptability": true
+      },
+      "primary": "Smooth Driver"
+    }
+  ],
+  "score_ranges": {
+    "aggressiveness": {
+      "min": 56.2,
+      "max": 58.6,
+      "range": 2.4
+    },
+    "smoothness": {
+      "min": 72.9,
+      "max": 75.9,
+      "range": 3.0
+    },
+    "consistency": {
+      "min": 58.5,
+      "max": 68.2,
+      "range": 9.7
+    },
+    "tyre_management": {
+      "min": 38.9,
+      "max": 62.5,
+      "range": 23.6
+    },
+    "racecraft": {
+      "min": 23.1,
+      "max": 30.4,
+      "range": 7.3
+    },
+    "adaptability": {
+      "min": 50.4,
+      "max": 51.8,
+      "range": 1.4
+    }
+  },
+  "unstable_dimensions": [
+    "tyre_management"
+  ],
+  "archetype_changed": false,
+  "influential_races": [],
+  "note": "Descriptive stability on these races only. Not validation against other human drivers."
+}

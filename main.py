@@ -27,6 +27,14 @@ from telemetry.analytics_db import (
     get_tyre_data,
     list_sessions,
 )
+from telemetry.driver_dna import (
+    generate_and_write,
+    list_eligible_races,
+    load_preferences,
+    load_profile,
+    public_methodology,
+    save_preferences,
+)
 from telemetry.db_admin import delete_test_rows, insert_test_rows
 from telemetry.live_message_feed import publish_live_message, read_live_messages
 from telemetry.race_brief import append_note, read_brief
@@ -487,6 +495,94 @@ async def corpus_ml_readiness(limit: int = Query(100, ge=1, le=500)) -> dict[str
         return await asyncio.to_thread(run)
     except Exception as exc:
         logger.exception("corpus ml-readiness failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/profile")
+async def api_profile() -> dict[str, Any]:
+    """Current Driver DNA profile, or available=false if it has not been generated."""
+
+    def run() -> dict[str, Any]:
+        return load_profile()
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("profile load failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/profile/races")
+async def api_profile_races() -> dict[str, Any]:
+    """Real F1 26 races that can be used for Driver DNA. Synthetic sessions are never eligible."""
+
+    def run() -> dict[str, Any]:
+        races = list_eligible_races()
+        return {"races": races, "min_races": 5, "max_races": 7}
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("profile races failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/profile/generate")
+async def api_profile_generate(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """Recalculate Driver DNA from 5–7 real session UIDs. Writes local JSON only."""
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="body must be a JSON object")
+    uids = payload.get("session_uids")
+    name = payload.get("driver_display_name")
+    if not isinstance(uids, list):
+        raise HTTPException(status_code=400, detail="session_uids must be a list of 5 to 7 real races")
+    if name is not None and not isinstance(name, str):
+        raise HTTPException(status_code=400, detail="driver_display_name must be a string")
+
+    def run() -> dict[str, Any]:
+        return generate_and_write(uids, driver_display_name=name.strip() if name else None)
+
+    try:
+        return await asyncio.to_thread(run)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("profile generate failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/profile/methodology")
+async def api_profile_methodology() -> dict[str, Any]:
+    """Score scales and archetype rules for the Profile page."""
+    return public_methodology()
+
+
+@app.get("/api/profile/preferences")
+async def api_profile_preferences() -> dict[str, Any]:
+    def run() -> dict[str, Any]:
+        return load_preferences()
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("preferences load failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.put("/api/profile/preferences")
+async def api_profile_preferences_put(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="body must be a JSON object")
+
+    def run() -> dict[str, Any]:
+        return save_preferences(payload)
+
+    try:
+        return await asyncio.to_thread(run)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("preferences save failed")
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
