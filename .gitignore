@@ -10,5 +10,6 @@ models/**/*.joblib
 models/phase4/live_progress.json
 models/phase4/live_messages.json
 models/phase4/race_brief.json
+models/**/*.tmp
 logs/live_validation/
 .fastf1_cache/

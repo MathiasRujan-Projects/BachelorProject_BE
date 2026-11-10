@@ -1,0 +1,309 @@
+{
+  "available": true,
+  "schema_version": "driver_dna_v1",
+  "methodology_version": "driver_dna_v1",
+  "profile_id": "dna_5adb75477e98",
+  "driver_display_name": "Player",
+  "created_utc": "2026-11-10T04:56:35Z",
+  "updated_utc": "2026-11-10T04:56:35Z",
+  "session_uids": [
+    "13731386086198994871",
+    "13773216681352999288",
+    "2370231410238204587",
+    "5640539975200582069",
+    "6954570820955283546",
+    "1188892817753959727",
+    "14252171118127136493"
+  ],
+  "races": [
+    {
+      "session_uid": "13731386086198994871",
+      "track": "Melbourne",
+      "first_seen_at": "2026-09-02T17:48:33.792194+00:00",
+      "n_green_laps": 55,
+      "n_stints": 2,
+      "compounds": [
+        "C4",
+        "C3"
+      ]
+    },
+    {
+      "session_uid": "13773216681352999288",
+      "track": "Monaco",
+      "first_seen_at": "2026-09-29T16:21:01.469906+00:00",
+      "n_green_laps": 73,
+      "n_stints": 3,
+      "compounds": [
+        "C5",
+        "C4",
+        "C3"
+      ]
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "track": "Suzuka",
+      "first_seen_at": "2026-09-06T16:50:48.062738+00:00",
+      "n_green_laps": 46,
+      "n_stints": 3,
+      "compounds": [
+        "C3",
+        "C2"
+      ]
+    },
+    {
+      "session_uid": "5640539975200582069",
+      "track": "Silverstone",
+      "first_seen_at": "2026-09-30T15:31:23.789292+00:00",
+      "n_green_laps": 48,
+      "n_stints": 2,
+      "compounds": [
+        "C3",
+        "C1"
+      ]
+    },
+    {
+      "session_uid": "6954570820955283546",
+      "track": "Sakhir (Bahrain)",
+      "first_seen_at": "2026-09-07T16:40:09.387994+00:00",
+      "n_green_laps": 50,
+      "n_stints": 3,
+      "compounds": [
+        "C3",
+        "C2"
+      ]
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "track": "Spa",
+      "first_seen_at": "2026-10-04T21:15:44.346078+00:00",
+      "n_green_laps": 40,
+      "n_stints": 2,
+      "compounds": [
+        "C3",
+        "C2"
+      ]
+    },
+    {
+      "session_uid": "14252171118127136493",
+      "track": "Singapore",
+      "first_seen_at": "2026-11-02T14:35:19.740026+00:00",
+      "n_green_laps": 52,
+      "n_stints": 4,
+      "compounds": [
+        "C5",
+        "C4"
+      ]
+    }
+  ],
+  "n_races": 7,
+  "n_valid_laps": 364,
+  "n_valid_stints": 19,
+  "circuit_coverage": [
+    "Melbourne",
+    "Monaco",
+    "Sakhir (Bahrain)",
+    "Silverstone",
+    "Singapore",
+    "Spa",
+    "Suzuka"
+  ],
+  "dimensions": {
+    "aggressiveness": {
+      "id": "aggressiveness",
+      "available": true,
+      "presentation_score": 58.1,
+      "score_scale": "100 = every green lap is 100% full-throttle and at least 20% heavy braking. 0 = no full-throttle and no heavy braking. Circuit layout still affects the mix.",
+      "raw": {
+        "median_pct_full_throttle": 0.7238,
+        "median_pct_heavy_brake": 0.0718,
+        "median_intensity": 0.5809,
+        "units": {
+          "pct_full_throttle": "fraction of lap",
+          "pct_heavy_brake": "fraction of lap",
+          "intensity": "0-1 mix"
+        }
+      },
+      "quality": "high",
+      "n_sessions": 7,
+      "explanation": "Equal-race median intensity is 0.581. Intensity mixes full-throttle share with heavy-braking share. A fast lap is not automatically aggressive.",
+      "warning": null
+    },
+    "smoothness": {
+      "id": "smoothness",
+      "available": true,
+      "presentation_score": 75.1,
+      "score_scale": "100 = steering-rate RMS at 0.15 rad/s (very progressive). 0 = RMS at 0.70 rad/s. Coasting is reported raw and is not treated as smoothness.",
+      "raw": {
+        "median_steering_smoothness_rms": 0.2868,
+        "median_pct_coasting": 0.0216,
+        "units": {
+          "steering_smoothness_rms": "rad/s",
+          "pct_coasting": "fraction of lap"
+        }
+      },
+      "quality": "high",
+      "n_sessions": 7,
+      "explanation": "Equal-race median steering-rate RMS is 0.287 rad/s. Lower is smoother. Coasting is listed but not scored as smoothness, and street circuits inflate RMS independently of style.",
+      "warning": "Steering RMS is circuit-dependent; Monaco is not compared with Spa as if they were the same layout."
+    },
+    "consistency": {
+      "id": "consistency",
+      "available": true,
+      "presentation_score": 60.7,
+      "score_scale": "100 = 0 ms MAD of fuel-and-age-detrended green-lap residuals. 0 = 1200 ms MAD. Pit, SC, out/in and damaged laps are excluded.",
+      "raw": {
+        "median_pace_residual_mad_ms": 471.6,
+        "fuel_effect_ms_per_kg": 30.0,
+        "units": {
+          "pace_residual_mad_ms": "ms"
+        }
+      },
+      "quality": "high",
+      "n_sessions": 7,
+      "explanation": "Equal-race median MAD of fuel-and-age-detrended green-lap residuals is 471.6 ms. The 30 ms/kg fuel term is the same a-priori constant as Phase 5, not a DNA fit.",
+      "warning": null
+    },
+    "tyre_management": {
+      "id": "tyre_management",
+      "available": true,
+      "presentation_score": 56.6,
+      "score_scale": "Wear %/lap divided by driving intensity (full-throttle/heavy-brake mix). 100 = 1.0 wear-unit per intensity; 0 = 4.0. Slow laps are not rewarded.",
+      "raw": {
+        "median_wear_delta_pct_per_lap": 1.36,
+        "median_wear_per_intensity": 2.302,
+        "median_left_right_imbalance_pct": 0.433,
+        "units": {
+          "wear_delta_pct_per_lap": "%/lap",
+          "wear_per_intensity": "%/lap per intensity unit"
+        }
+      },
+      "quality": "medium",
+      "n_sessions": 7,
+      "explanation": "Wear per intensity unit is 2.302. Dividing by intensity avoids treating slow, low-load laps as superior tyre management.",
+      "warning": null
+    },
+    "racecraft": {
+      "id": "racecraft",
+      "available": true,
+      "presentation_score": 23.8,
+      "score_scale": "Share of green laps with 0 < gap-ahead \u2264 1.2 s, plus net position change from first to last green lap. Gap 0 is treated as no car ahead, not a battle. Position change is not counted as an overtake.",
+      "raw": {
+        "median_close_gap_fraction": 0.0577,
+        "median_net_positions_gained": 0.0,
+        "close_gap_ms": 1200.0,
+        "n_sessions_with_gaps": 7
+      },
+      "quality": "medium",
+      "n_sessions": 7,
+      "explanation": "Close-proximity laps use player gap-ahead telemetry, not invented overtakes. Net positions gained includes pit-cycle effects and is not an overtake count.",
+      "warning": null
+    },
+    "adaptability": {
+      "id": "adaptability",
+      "available": true,
+      "presentation_score": 51.6,
+      "score_scale": "Structured intensity change across dry compounds in the same race, plus optional SC restart response. Variation without a condition change is not adaptability.",
+      "raw": {
+        "median_compound_intensity_shift": 0.012,
+        "median_sc_intensity_delta": null,
+        "n_races_with_two_dry_compounds": 7
+      },
+      "quality": "low",
+      "n_sessions": 7,
+      "explanation": "Adaptability uses intensity change across dry compounds, not residual noise. Safety-car response is included only when SC laps exist in the selected set.",
+      "warning": null
+    }
+  },
+  "archetype": {
+    "primary": "Smooth Driver",
+    "secondary": [
+      "Aggressive Driver",
+      "Adaptive Driver"
+    ],
+    "evidence": {
+      "Aggressive Driver": 58.1,
+      "Smooth Driver": 70.1,
+      "Racecraft Driver": 23.8,
+      "Adaptive Driver": 51.6
+    },
+    "separation": 12.0,
+    "explanation": "Smooth Driver leads with evidence 70.1, 12.0 above Aggressive Driver. Labels are descriptive of this corpus, not learned classes."
+  },
+  "quality": {
+    "overall": "medium",
+    "missing_dimensions": [],
+    "stability_archetype_changed": false,
+    "unstable_dimensions": [
+      "tyre_management"
+    ]
+  },
+  "warnings": [
+    "smoothness: Steering RMS is circuit-dependent; Monaco is not compared with Spa as if they were the same layout.",
+    "Unstable dimensions (LORO range \u2265 12): tyre_management"
+  ],
+  "stability": {
+    "archetype_changed": false,
+    "influential_races": [],
+    "unstable_dimensions": [
+      "tyre_management"
+    ],
+    "score_ranges": {
+      "aggressiveness": {
+        "min": 56.2,
+        "max": 58.6,
+        "range": 2.4
+      },
+      "smoothness": {
+        "min": 72.9,
+        "max": 75.9,
+        "range": 3.0
+      },
+      "consistency": {
+        "min": 58.5,
+        "max": 68.2,
+        "range": 9.7
+      },
+      "tyre_management": {
+        "min": 38.9,
+        "max": 62.5,
+        "range": 23.6
+      },
+      "racecraft": {
+        "min": 23.1,
+        "max": 30.4,
+        "range": 7.3
+      },
+      "adaptability": {
+        "min": 50.4,
+        "max": 51.8,
+        "range": 1.4
+      }
+    }
+  },
+  "statistics": {
+    "n_races": 7,
+    "n_valid_laps": 364,
+    "n_recorded_laps": 403,
+    "n_valid_stints": 19,
+    "circuits": [
+      "Melbourne",
+      "Monaco",
+      "Sakhir (Bahrain)",
+      "Silverstone",
+      "Singapore",
+      "Spa",
+      "Suzuka"
+    ],
+    "n_circuits": 7,
+    "compounds": [
+      "C1",
+      "C2",
+      "C3",
+      "C4",
+      "C5"
+    ],
+    "typical_pace_residual_mad_ms": 471.6
+  },
+  "live_strategy_affected": false,
+  "note": "Descriptive profile of this driver's selected F1 26 races. It does not change live BOX, tyre or fuel calls."
+}
