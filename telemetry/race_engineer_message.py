@@ -156,7 +156,7 @@ def format_race_engineer_message(
     if band == NA:
         conf_line = NA
     else:
-        conf_line = f"{band} ({float(conf):.2f}; not a probability)"
+        conf_line = f"{band} ({float(conf):.2f}; quality indicator, not a probability)"
 
     pred_block_note = ""
     if prediction_error:

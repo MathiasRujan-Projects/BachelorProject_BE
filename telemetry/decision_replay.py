@@ -22,6 +22,8 @@ from pathlib import Path
 from typing import Any, Optional, Sequence
 
 from telemetry.decision_engine import (
+    BOX_FALLBACK_DEGRADED,
+    BOX_FALLBACK_RIDGE,
     ENGINE_VERSION,
     MODE_RULES_LEGACY,
     MODE_RULES_V3,
@@ -247,7 +249,7 @@ def compare_mode_scoring(
         "box_count_delta": int(naive_counts.get("BOX", 0)) - int(ridge_counts.get("BOX", 0)),
         "notes": [
             "Replay uses only information available at each lap L (LORO bundle excluding that session).",
-            "Phase 5 strategy is not passed here, so BOX/STAY_OUT is the Phase 4 heuristic (still Ridge wear).",
+            "Phase 5 strategy is not passed here, so BOX/STAY_OUT is the Phase 4 fallback (Ridge heuristic in this comparison).",
             "No remaining-race-time counterfactual is computed; action-frequency change is not a strategy improvement.",
             "Naive previous lap time equals current lap_time_ms, so ATTACK pace vs current is typically 0.",
             "Naive rolling fuel typically equals recent_fuel_mean_kg, so MANAGE_FUEL ratio is typically ~1.",
@@ -336,9 +338,97 @@ def compare_driving_modes(
         "changed_sample": changed[:50],
         "notes": [
             "Causal replay: features and history use only laps <= L. LORO bundle excludes the test session.",
-            "Phase 5 strategy is not passed, so BOX is the Phase 4 heuristic.",
+            "Phase 5 strategy is not passed, so live BOX follows the degraded no-optional policy.",
             "MANAGE_FUEL uses configured session total_laps and median green-lap fuel; Phase 5 forecast is not fitted here.",
             "Action-frequency change is not a remaining-race-time improvement.",
+        ],
+    }
+
+
+def compare_fallback_box(
+    snapshots: Sequence[LapSnapshot],
+    folds_by_session: dict[int, Any],
+    gap_map: dict[tuple[int, int, int], GapContext],
+    total_laps_map: Optional[dict[int, int]] = None,
+    only_session: Optional[int] = None,
+) -> dict[str, Any]:
+    """Replay Ridge-heuristic optional BOX vs degraded no-optional fallback.
+
+    Phase 5 strategy is not passed. This isolates the no-simulator path.
+    Action-frequency change is not a remaining-race-time improvement.
+    """
+    before_cfg = EngineConfig(
+        mode_prediction_source=MODE_SOURCE_NAIVE,
+        mode_rules=MODE_RULES_V3,
+        box_fallback=BOX_FALLBACK_RIDGE,
+        version="phase4_de_v3_ridge_box",
+    )
+    after_cfg = EngineConfig(
+        mode_prediction_source=MODE_SOURCE_NAIVE,
+        mode_rules=MODE_RULES_V3,
+        box_fallback=BOX_FALLBACK_DEGRADED,
+        version=ENGINE_VERSION,
+    )
+    before_rows = replay_all(
+        snapshots, folds_by_session, gap_map, before_cfg, only_session, total_laps_map
+    )
+    after_rows = replay_all(
+        snapshots, folds_by_session, gap_map, after_cfg, only_session, total_laps_map
+    )
+    before_by = {_row_key(r): r for r in before_rows}
+    after_by = {_row_key(r): r for r in after_rows}
+    keys = sorted(set(before_by) & set(after_by))
+    changed: list[dict[str, Any]] = []
+    box_changed: list[dict[str, Any]] = []
+    transition: Counter[tuple[str, str]] = Counter()
+    n_critical = 0
+    for k in keys:
+        a = before_by[k]
+        b = after_by[k]
+        ra = str(a.get("action"))
+        na = str(b.get("action"))
+        rec = {
+            "session_uid": k[0],
+            "vehicle_idx": k[2],
+            "lap_number": k[1],
+            "track": b.get("track"),
+            "before_action": ra,
+            "after_action": na,
+            "before_box_source": a.get("box_source"),
+            "after_box_source": b.get("box_source"),
+        }
+        if ra != na:
+            transition[(ra, na)] += 1
+            changed.append(rec)
+        if (ra == "BOX") != (na == "BOX"):
+            box_changed.append(rec)
+        if na == "BOX" and b.get("box_source") == "phase4_critical_tyre":
+            n_critical += 1
+    before_counts = _action_counts(before_rows)
+    after_counts = _action_counts(after_rows)
+    return {
+        "n_evaluated_laps": len(keys),
+        "before_engine_version": before_cfg.version,
+        "after_engine_version": after_cfg.version,
+        "before_box_fallback": BOX_FALLBACK_RIDGE,
+        "after_box_fallback": BOX_FALLBACK_DEGRADED,
+        "before_action_counts": before_counts,
+        "after_action_counts": after_counts,
+        "n_changed_decisions": len(changed),
+        "action_transitions": {f"{a}->{b}": n for (a, b), n in sorted(transition.items())},
+        "n_box_before": int(before_counts.get("BOX", 0)),
+        "n_box_after": int(after_counts.get("BOX", 0)),
+        "n_box_action_changed": len(box_changed),
+        "n_critical_tyre_box_after": n_critical,
+        "box_count_delta": int(after_counts.get("BOX", 0)) - int(before_counts.get("BOX", 0)),
+        "box_changed_sample": box_changed[:50],
+        "changed_sample": changed[:50],
+        "notes": [
+            "Causal replay: features and history use only laps <= L. LORO bundle excludes the test session.",
+            "Phase 5 strategy is not passed, so this compares the no-simulator BOX policy only.",
+            "Ridge-heuristic BOX uses Ridge wear and a fixed 18 s pit-loss score, not measured pit loss.",
+            "Degraded mode suppresses optional BOX; critical observed tyre cliff remains.",
+            "No remaining-race-time counterfactual is computed; BOX count change is not a strategy improvement.",
         ],
     }
 
@@ -768,6 +858,11 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="Replay legacy v2 mode rules vs v3 fuel-to-finish / ATTACK trend / tyre-obs guard.",
     )
     p.add_argument(
+        "--compare-fallback-box",
+        action="store_true",
+        help="Replay Ridge-heuristic optional BOX vs degraded no-optional fallback.",
+    )
+    p.add_argument(
         "--output-dir",
         type=Path,
         default=None,
@@ -798,11 +893,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     finally:
         conn.close()
     only = None if args.all_races else args.session_uid
-    if args.compare_scoring or args.compare_driving_modes:
+    if args.compare_scoring or args.compare_driving_modes or args.compare_fallback_box:
         if args.write_report or args.write_artifacts:
             logger.error("comparison flags refuse --write-report/--write-artifacts")
             return 2
-        if args.compare_driving_modes:
+        if args.compare_fallback_box:
+            comparison = compare_fallback_box(
+                snaps, folds_by_session, gap_map, total_laps_map, only_session=only
+            )
+            out_name = "replay_fallback_box.json"
+        elif args.compare_driving_modes:
             comparison = compare_driving_modes(
                 snaps, folds_by_session, gap_map, total_laps_map, only_session=only
             )

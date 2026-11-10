@@ -1,0 +1,106 @@
+{
+  "n_evaluated_laps": 1167,
+  "before_engine_version": "phase4_de_v3_ridge_box",
+  "after_engine_version": "phase4_de_v4",
+  "before_box_fallback": "ridge_heuristic",
+  "after_box_fallback": "degraded_no_optional",
+  "before_action_counts": {
+    "DEFEND": 502,
+    "PUSH": 70,
+    "STAY_OUT": 241,
+    "NOT_AVAILABLE": 163,
+    "MANAGE_FUEL": 99,
+    "ATTACK": 58,
+    "MANAGE_TYRES": 31,
+    "BOX": 3
+  },
+  "after_action_counts": {
+    "DEFEND": 502,
+    "PUSH": 70,
+    "STAY_OUT": 241,
+    "NOT_AVAILABLE": 163,
+    "MANAGE_FUEL": 99,
+    "ATTACK": 58,
+    "MANAGE_TYRES": 34
+  },
+  "n_changed_decisions": 3,
+  "action_transitions": {
+    "BOX->MANAGE_TYRES": 3
+  },
+  "n_box_before": 3,
+  "n_box_after": 0,
+  "n_box_action_changed": 3,
+  "n_critical_tyre_box_after": 0,
+  "box_count_delta": -3,
+  "box_changed_sample": [
+    {
+      "session_uid": "2700679692537707",
+      "vehicle_idx": 21,
+      "lap_number": 22,
+      "track": "Austria",
+      "before_action": "BOX",
+      "after_action": "MANAGE_TYRES",
+      "before_box_source": "phase4_ridge_heuristic",
+      "after_box_source": "phase4_degraded_no_optional"
+    },
+    {
+      "session_uid": "2700679692537707",
+      "vehicle_idx": 21,
+      "lap_number": 23,
+      "track": "Austria",
+      "before_action": "BOX",
+      "after_action": "MANAGE_TYRES",
+      "before_box_source": "phase4_ridge_heuristic",
+      "after_box_source": "phase4_degraded_no_optional"
+    },
+    {
+      "session_uid": "2700679692537707",
+      "vehicle_idx": 21,
+      "lap_number": 24,
+      "track": "Austria",
+      "before_action": "BOX",
+      "after_action": "MANAGE_TYRES",
+      "before_box_source": "phase4_ridge_heuristic",
+      "after_box_source": "phase4_degraded_no_optional"
+    }
+  ],
+  "changed_sample": [
+    {
+      "session_uid": "2700679692537707",
+      "vehicle_idx": 21,
+      "lap_number": 22,
+      "track": "Austria",
+      "before_action": "BOX",
+      "after_action": "MANAGE_TYRES",
+      "before_box_source": "phase4_ridge_heuristic",
+      "after_box_source": "phase4_degraded_no_optional"
+    },
+    {
+      "session_uid": "2700679692537707",
+      "vehicle_idx": 21,
+      "lap_number": 23,
+      "track": "Austria",
+      "before_action": "BOX",
+      "after_action": "MANAGE_TYRES",
+      "before_box_source": "phase4_ridge_heuristic",
+      "after_box_source": "phase4_degraded_no_optional"
+    },
+    {
+      "session_uid": "2700679692537707",
+      "vehicle_idx": 21,
+      "lap_number": 24,
+      "track": "Austria",
+      "before_action": "BOX",
+      "after_action": "MANAGE_TYRES",
+      "before_box_source": "phase4_ridge_heuristic",
+      "after_box_source": "phase4_degraded_no_optional"
+    }
+  ],
+  "notes": [
+    "Causal replay: features and history use only laps <= L. LORO bundle excludes the test session.",
+    "Phase 5 strategy is not passed, so this compares the no-simulator BOX policy only.",
+    "Ridge-heuristic BOX uses Ridge wear and a fixed 18 s pit-loss score, not measured pit loss.",
+    "Degraded mode suppresses optional BOX; critical observed tyre cliff remains.",
+    "No remaining-race-time counterfactual is computed; BOX count change is not a strategy improvement."
+  ]
+}

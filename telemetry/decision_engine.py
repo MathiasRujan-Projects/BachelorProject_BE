@@ -6,27 +6,60 @@ Never trains a model. Never reads L+1.
 
 Live driving-mode scores (PUSH, ATTACK, MANAGE_TYRES, MANAGE_FUEL) use the
 LORO-best naive baselines, not Ridge. Ridge fields stay on the payload for
-diagnostics and for the Phase 4 heuristic BOX path (unchanged).
+diagnostics only.
+
+Live BOX / STAY_OUT uses Phase 5 when the simulator is usable. When it is
+not, the engine does not emit optional heuristic BOX from Ridge wear; only
+critical observed tyre wear (or an explicit offline ridge-heuristic compare
+mode) can BOX without Phase 5.
+
+The ``confidence`` field is a quality indicator, not a calibrated
+probability. Prediction quality uses out-of-sample MAE of the live naive
+sources, not Ridge training MAE.
 
 CLI is on ``telemetry.decision_replay``. This module is pure decision logic.
 """
 from __future__ import annotations
 
+import json
 import math
 import statistics
 from dataclasses import asdict, dataclass, field
+from functools import lru_cache
 from typing import Any, Optional, Sequence
 
-from telemetry.ml_models import ENGINE_MODEL, FEATURE_COLUMNS, is_usable_for_degradation
+from telemetry.ml_models import ENGINE_MODEL, FEATURE_COLUMNS, is_usable_for_degradation, models_dir
 from telemetry.race_state import LapSnapshot, is_green_lap
 
-ENGINE_VERSION = "phase4_de_v3"
+ENGINE_VERSION = "phase4_de_v4"
 
 # Live default. "ridge" is offline comparison only (decision_replay --compare-scoring).
 MODE_SOURCE_NAIVE = "naive"
 MODE_SOURCE_RIDGE = "ridge"
 MODE_RULES_V3 = "v3"
 MODE_RULES_LEGACY = "legacy_v2"
+
+# Live fallback when Phase 5 is missing. "ridge_heuristic" is offline comparison only.
+BOX_FALLBACK_DEGRADED = "degraded_no_optional"
+BOX_FALLBACK_RIDGE = "ridge_heuristic"
+
+# Same a-priori cliff as Phase 5 (strategy_model.WEAR_CLIFF_PCT). Not fitted here.
+WEAR_CLIFF_PCT = 70.0
+
+# Live predictor quality uses LORO MAE of these naive sources, not Ridge train MAE.
+LIVE_EVAL_MODELS: dict[str, str] = {
+    "next_lap_time_ms": "naive_previous",
+    "next_wear_delta": "naive_previous",
+    "next_fuel_kg": "naive_rolling",
+}
+LIVE_MAE_SCALES: dict[str, float] = {
+    "next_lap_time_ms": 1000.0,
+    "next_wear_delta": 0.5,
+    "next_fuel_kg": 0.15,
+}
+MIN_OOS_FOLDS = 15
+MIN_OOS_N = 500
+PREFERRED_PREDICTOR_EVAL = "eval_full_corpus_2026-11-10/metrics.json"
 
 ACTIONS: tuple[str, ...] = (
     "STAY_OUT",
@@ -109,6 +142,11 @@ class EngineConfig:
     attack_min_stint_laps: int = ATTACK_MIN_STINT_LAPS
     manage_tyres_min_wear_obs: int = MANAGE_TYRES_MIN_WEAR_OBS
     manage_tyres_urgent_wear: float = MANAGE_TYRES_URGENT_WEAR
+    wear_cliff_pct: float = WEAR_CLIFF_PCT
+    box_fallback: str = BOX_FALLBACK_DEGRADED
+    predictor_eval_mae: Optional[dict[str, Optional[float]]] = None
+    predictor_eval_meta: Optional[dict[str, Any]] = None
+    load_predictor_eval: bool = True
     version: str = ENGINE_VERSION
 
 
@@ -123,10 +161,15 @@ class Predictions:
     naive_rolling_next_fuel_kg: Optional[float] = None
     model_name: str = ENGINE_MODEL
     train_mae: dict[str, Optional[float]] = field(default_factory=dict)
+    eval_mae: Optional[dict[str, Optional[float]]] = None
+    eval_meta: Optional[dict[str, Any]] = None
     raw: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_bundle_output(cls, payload: dict[str, Any]) -> "Predictions":
+        eval_mae = None
+        if any(f"{t}__eval_mae" in payload for t in LIVE_EVAL_MODELS):
+            eval_mae = {t: _f(payload.get(f"{t}__eval_mae")) for t in LIVE_EVAL_MODELS}
         return cls(
             next_lap_time_ms=_f(payload.get("next_lap_time_ms")),
             next_wear_delta=_f(payload.get("next_wear_delta")),
@@ -141,6 +184,8 @@ class Predictions:
                 "next_wear_delta": _f(payload.get("next_wear_delta__train_mae")),
                 "next_fuel_kg": _f(payload.get("next_fuel_kg__train_mae")),
             },
+            eval_mae=eval_mae,
+            eval_meta=payload.get("eval_meta") if isinstance(payload.get("eval_meta"), dict) else None,
             raw=payload,
         )
 
@@ -179,6 +224,34 @@ def _mode_rules(cfg: EngineConfig) -> str:
     if rules not in (MODE_RULES_V3, MODE_RULES_LEGACY):
         raise ValueError(f"unknown mode_rules: {cfg.mode_rules!r}")
     return rules
+
+
+def _box_fallback(cfg: EngineConfig) -> str:
+    mode = (cfg.box_fallback or BOX_FALLBACK_DEGRADED).strip().lower()
+    if mode not in (BOX_FALLBACK_DEGRADED, BOX_FALLBACK_RIDGE):
+        raise ValueError(f"unknown box_fallback: {cfg.box_fallback!r}")
+    return mode
+
+
+def critical_tyre_condition(current: LapSnapshot, cfg: Optional[EngineConfig] = None) -> bool:
+    """Observed tyre cliff. Independent of Ridge and of Phase 5 remaining-time."""
+    cfg = cfg or EngineConfig()
+    end = _f(current.wear_avg_end)
+    return end is not None and float(end) >= float(cfg.wear_cliff_pct)
+
+
+def strategy_safety_box(strategy: Optional[dict[str, Any]]) -> bool:
+    """Mandatory / last-option / damage-repair BOX from Phase 5, not optional heuristic."""
+    if not isinstance(strategy, dict):
+        return False
+    if strategy.get("mandatory_stop"):
+        return True
+    if strategy.get("call_reason") in ("mandatory", "only_option"):
+        return True
+    if strategy.get("repair_front_wing"):
+        return True
+    reasons = strategy.get("repair_reasons")
+    return bool(reasons)
 
 
 def count_valid_wear_obs(current: LapSnapshot, history: Optional[Sequence[LapSnapshot]]) -> int:
@@ -464,19 +537,130 @@ def input_quality(features: dict[str, Optional[float]]) -> float:
 
 
 def pred_quality_from_mae(mae: Optional[float], scale: float) -> float:
-    """1 / (1 + MAE/scale). Not a probability. Large MAE → low value."""
+    """1 / (1 + MAE/scale). Not a probability. Missing MAE is 0, not 0.5."""
     if mae is None or not _finite(mae) or scale <= 0:
-        return 0.5
+        return 0.0
     return 1.0 / (1.0 + max(0.0, float(mae)) / scale)
 
 
-def prediction_quality(pred: Predictions) -> float:
+def _missing_eval_meta(*, source_path: Optional[str] = None, reason: str = "missing") -> dict[str, Any]:
+    return {
+        "status": "missing",
+        "stale": True,
+        "missing": True,
+        "protocol": None,
+        "n_folds": None,
+        "n": None,
+        "models": dict(LIVE_EVAL_MODELS),
+        "source_path": source_path,
+        "kind": "quality_indicator",
+        "reason": reason,
+        "note": (
+            "Live predictor quality uses LORO MAE of naive_previous pace/wear "
+            "and naive_rolling fuel. Missing or stale metrics contribute 0, "
+            "not a default 0.5. This is not a probability."
+        ),
+    }
+
+
+def _eval_meta_from_metrics(metrics: dict[str, Any], source_path: str) -> tuple[dict[str, Optional[float]], dict[str, Any]]:
+    loro = metrics.get("loro") if isinstance(metrics.get("loro"), dict) else {}
+    agg = loro.get("aggregate") if isinstance(loro.get("aggregate"), dict) else {}
+    mae: dict[str, Optional[float]] = {}
+    for target, model in LIVE_EVAL_MODELS.items():
+        block = ((agg.get(target) or {}).get("models") or {}).get(model) or {}
+        mae[target] = _f(block.get("mae")) if isinstance(block, dict) else None
+    n_folds = loro.get("n_folds")
+    n = (agg.get("next_lap_time_ms") or {}).get("n") if isinstance(agg.get("next_lap_time_ms"), dict) else None
+    missing = any(mae[t] is None for t in LIVE_EVAL_MODELS)
+    try:
+        folds_ok = n_folds is not None and int(n_folds) >= MIN_OOS_FOLDS
+    except (TypeError, ValueError):
+        folds_ok = False
+    try:
+        n_ok = n is not None and int(n) >= MIN_OOS_N
+    except (TypeError, ValueError):
+        n_ok = False
+    stale = missing or not folds_ok or not n_ok
+    status = "missing" if missing else ("stale" if stale else "ok")
+    meta = {
+        "status": status,
+        "stale": stale,
+        "missing": missing,
+        "protocol": loro.get("protocol") or "leave_one_race_out",
+        "n_folds": n_folds,
+        "n": n,
+        "models": dict(LIVE_EVAL_MODELS),
+        "source_path": source_path,
+        "kind": "quality_indicator",
+        "reason": None if status == "ok" else status,
+        "note": (
+            "LORO MAE of the live naive predictors. Not Ridge training MAE. "
+            "Not a calibrated probability."
+        ),
+    }
+    return mae, meta
+
+
+@lru_cache(maxsize=1)
+def load_predictor_eval_table() -> tuple[dict[str, Optional[float]], dict[str, Any]]:
+    """Read frozen LORO metrics for live naive sources. Does not train or promote."""
+    preferred = models_dir() / PREFERRED_PREDICTOR_EVAL
+    fallback = models_dir() / "metrics.json"
+    for path in (preferred, fallback):
+        if not path.is_file():
+            continue
+        try:
+            metrics = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(metrics, dict):
+            continue
+        return _eval_meta_from_metrics(metrics, str(path))
+    return {}, _missing_eval_meta(reason="no_metrics_file")
+
+
+def resolve_predictor_eval(
+    pred: Predictions, cfg: EngineConfig
+) -> tuple[dict[str, Optional[float]], dict[str, Any]]:
+    if cfg.predictor_eval_mae is not None:
+        meta = dict(cfg.predictor_eval_meta or {})
+        meta.setdefault("kind", "quality_indicator")
+        meta.setdefault("models", dict(LIVE_EVAL_MODELS))
+        meta.setdefault("status", "injected")
+        meta.setdefault("stale", bool(meta.get("stale")))
+        meta.setdefault("missing", bool(meta.get("missing")))
+        return dict(cfg.predictor_eval_mae), meta
+    if pred.eval_mae is not None:
+        meta = dict(pred.eval_meta or {})
+        meta.setdefault("kind", "quality_indicator")
+        meta.setdefault("models", dict(LIVE_EVAL_MODELS))
+        missing = any(_f(pred.eval_mae.get(t)) is None for t in LIVE_EVAL_MODELS)
+        meta.setdefault("missing", missing)
+        meta.setdefault("stale", bool(meta.get("stale")) or missing)
+        meta.setdefault("status", meta.get("status") or ("missing" if missing else "injected"))
+        return dict(pred.eval_mae), meta
+    if not cfg.load_predictor_eval:
+        return {}, _missing_eval_meta(reason="load_disabled")
+    return load_predictor_eval_table()
+
+
+def live_predictor_quality(
+    mae: dict[str, Optional[float]], meta: dict[str, Any]
+) -> float:
+    """OOS quality of the live naive sources. 0 when missing or stale. Not a probability."""
+    if meta.get("missing") or meta.get("stale") or meta.get("status") in ("missing", "stale"):
+        return 0.0
     parts = [
-        pred_quality_from_mae(pred.train_mae.get("next_lap_time_ms"), 1000.0),
-        pred_quality_from_mae(pred.train_mae.get("next_wear_delta"), 0.5),
-        pred_quality_from_mae(pred.train_mae.get("next_fuel_kg"), 0.15),
+        pred_quality_from_mae(mae.get(target), LIVE_MAE_SCALES[target])
+        for target in LIVE_EVAL_MODELS
     ]
-    return sum(parts) / len(parts)
+    return sum(parts) / len(parts) if parts else 0.0
+
+
+def prediction_quality(pred: Predictions, cfg: Optional[EngineConfig] = None) -> float:
+    mae, meta = resolve_predictor_eval(pred, cfg or EngineConfig())
+    return live_predictor_quality(mae, meta)
 
 
 def completeness_ratio(state: dict[str, Any]) -> float:
@@ -503,10 +687,13 @@ def applicable_actions(
     out: list[str] = ["STAY_OUT", "NO_ACTION"]
     age = current.tyre_age_at_start
     lis = current.lap_in_stint
-    if (
-        age is not None
-        and lis is not None
-        and int(lis) >= cfg.early_stint_laps
+    early_ok = lis is not None and int(lis) >= cfg.early_stint_laps
+    if critical_tyre_condition(current, cfg):
+        out.append("BOX")
+    elif (
+        _box_fallback(cfg) == BOX_FALLBACK_RIDGE
+        and age is not None
+        and early_ok
         and pred.next_wear_delta is not None
     ):
         out.append("BOX")
@@ -537,11 +724,12 @@ def applicable_actions(
 
 
 def _score_box(current: LapSnapshot, pred: Predictions, cfg: EngineConfig) -> dict[str, float]:
-    """Phase 4 heuristic BOX. Still uses Ridge ``next_wear_delta``.
+    """Offline Ridge age/wear heuristic. Not the live fallback.
 
-    Live BOX is Phase 5 when the simulator is usable. This path is the
-    no-strategy fallback. Wear is not switched to naive here: that would
-    change BOX vs STAY_OUT without a remaining-time evaluation of the swap.
+    Live optional BOX is Phase 5. This scorer remains for
+    ``box_fallback=ridge_heuristic`` comparison only. It still uses Ridge
+    ``next_wear_delta`` and the fixed 18 s pit-loss scale; it is not a
+    remaining-time model and is not switched to naive wear.
     """
     age = float(current.tyre_age_at_start or 0.0)
     wear = float(pred.next_wear_delta) if _finite(pred.next_wear_delta) else 0.0
@@ -559,6 +747,19 @@ def _score_box(current: LapSnapshot, pred: Predictions, cfg: EngineConfig) -> di
         "position_risk": position_risk,
         "expected_gain": tyre_benefit_age + tyre_benefit_wear,
         "total": total,
+        "box_score_kind": "ridge_heuristic",
+    }
+
+
+def _score_box_critical(current: LapSnapshot, cfg: EngineConfig) -> dict[str, float]:
+    """Safety BOX when observed wear is at the cliff. Independent of Ridge."""
+    wear_end = float(current.wear_avg_end) if _finite(_f(current.wear_avg_end)) else 0.0
+    total = 10.0 + max(0.0, wear_end - float(cfg.wear_cliff_pct)) / 10.0
+    return {
+        "observed_wear_pct": wear_end,
+        "wear_cliff_pct": float(cfg.wear_cliff_pct),
+        "total": total,
+        "box_score_kind": "critical_tyre",
     }
 
 
@@ -802,10 +1003,12 @@ def _confidence(
     pred: Predictions,
     scores: dict[str, dict[str, Any]],
     action: str,
-) -> tuple[float, dict[str, float]]:
+    cfg: EngineConfig,
+) -> tuple[float, dict[str, float], dict[str, Optional[float]], dict[str, Any]]:
     state_q = completeness_ratio(state)
     in_q = input_quality(features)
-    pred_q = prediction_quality(pred)
+    mae, meta = resolve_predictor_eval(pred, cfg)
+    pred_q = live_predictor_quality(mae, meta)
     totals = [s.get("total", 0.0) for a, s in scores.items() if a != "NOT_AVAILABLE"]
     totals_sorted = sorted(totals, reverse=True)
     if len(totals_sorted) >= 2:
@@ -817,11 +1020,11 @@ def _confidence(
     parts = {
         "race_state_completeness": state_q,
         "input_feature_fraction": in_q,
-        "prediction_mae_quality": pred_q,
+        "live_predictor_eval_quality": pred_q,
         "action_score_margin": margin,
     }
     conf = sum(parts.values()) / len(parts)
-    return conf, parts
+    return conf, parts, mae, meta
 
 
 def decide(
@@ -841,8 +1044,9 @@ def decide(
     """Decision at lap L. Must not be given L+1 snapshots.
 
     ``strategy`` is the compact PHASE 5 simulator output (``strategy_sim.brief_strategy``).
-    When usable, BOX is scored as the time gained by boxing this lap instead of the
-    PHASE 4 age/wear heuristic. Without it the PHASE 4 behaviour is unchanged.
+    When usable, BOX is scored as the time gained by boxing this lap. Without
+    it, live mode suppresses optional Ridge-heuristic BOX. Mandatory stops,
+    damage repairs and observed tyre-cliff BOX remain available.
 
     ``forecast`` is the compact Phase 5 outlook (``brief_forecast``). MANAGE_FUEL
     uses it for fuel-to-finish when present. ``history`` must be laps ``<= L``.
@@ -850,6 +1054,7 @@ def decide(
     cfg = config or EngineConfig()
     _mode_source(cfg)
     _mode_rules(cfg)
+    _box_fallback(cfg)
     gaps = gaps or GapContext()
     hist = [s for s in (history or (current,)) if s.lap_number <= current.lap_number]
     applicable = applicable_actions(
@@ -861,20 +1066,34 @@ def decide(
     )
     scoring_inputs["wear_obs"] = count_valid_wear_obs(current, hist)
     use_strategy = strategy_usable(strategy) and is_green_lap(current)
-    # Strategy must not bypass the early-stint guard. Dumping the start compound
-    # on lap 3 is what produced first-BOX calls four laps before a real stop.
+    critical_tyre = critical_tyre_condition(current, cfg) and is_green_lap(current)
+    safety_box = strategy_safety_box(strategy)
+    # Optional Phase 5 BOX must not bypass the early-stint guard (start-compound
+    # dumps). Mandatory / repair / cliff BOX may, because those are safety paths.
     stint_ok = current.lap_in_stint is not None and int(current.lap_in_stint) >= cfg.early_stint_laps
-    if use_strategy and "BOX" not in applicable and stint_ok:
+    if use_strategy and "BOX" not in applicable and (stint_ok or safety_box):
         applicable = [a for a in ACTIONS if a in set(applicable) | {"BOX"}]
     scores = score_actions(
         current, predictions, gaps, cfg, applicable, features, forecast, total_laps, hist
     )
     if use_strategy and "BOX" in applicable:
         scores["BOX"] = _score_box_strategy(strategy)  # type: ignore[arg-type]
+    elif critical_tyre and "BOX" in applicable:
+        scores["BOX"] = _score_box_critical(current, cfg)
     action, reason = _pick_action(scores, cfg)
     if action == "BOX" and use_strategy:
         reason = f"strategy: box now gains {scores['BOX']['total']:.1f}s over staying out"
-    conf, conf_parts = _confidence(state, features, predictions, scores, action)
+        if safety_box:
+            reason = f"strategy safety BOX ({strategy.get('call_reason') or 'mandatory/repair'}): " + reason
+    elif action == "BOX" and critical_tyre:
+        wear_end = _f(current.wear_avg_end) or 0.0
+        reason = (
+            f"critical observed tyre wear ({wear_end:.1f}% >= {cfg.wear_cliff_pct:.0f}% cliff); "
+            "degraded-mode safety BOX"
+        )
+    conf, conf_parts, eval_mae, eval_meta = _confidence(
+        state, features, predictions, scores, action, cfg
+    )
     ranked = sorted(
         ((a, s.get("total", 0.0)) for a, s in scores.items()),
         key=lambda kv: kv[1],
@@ -887,14 +1106,29 @@ def decide(
     if action == "NOT_AVAILABLE":
         na_reason = reason
     items = _decision_items(action, reason, conf, strategy, setup, current.lap_number)
+    if use_strategy:
+        box_source = "phase5_strategy_sim"
+    elif critical_tyre:
+        box_source = "phase4_critical_tyre"
+    elif _box_fallback(cfg) == BOX_FALLBACK_RIDGE:
+        box_source = "phase4_ridge_heuristic"
+    else:
+        box_source = "phase4_degraded_no_optional"
+    optional_box_suppressed = (
+        not use_strategy
+        and not critical_tyre
+        and _box_fallback(cfg) == BOX_FALLBACK_DEGRADED
+    )
     return {
         "engine_version": cfg.version,
         "action": action,
         "reason": reason,
         "not_available_reason": na_reason,
         "confidence": conf,
+        "confidence_kind": "quality_indicator",
         "confidence_parts": conf_parts,
         "confidence_is_probability": False,
+        "predictor_eval": eval_meta,
         "scores": scores,
         "alternatives": alternatives,
         "applicable": applicable,
@@ -908,12 +1142,24 @@ def decide(
             "naive_next_fuel_kg": predictions.naive_next_fuel_kg,
             "naive_rolling_next_fuel_kg": predictions.naive_rolling_next_fuel_kg,
             "train_mae": predictions.train_mae,
+            "eval_mae": eval_mae,
+            "eval_meta": eval_meta,
             "mode_prediction_source": scoring_inputs["mode_prediction_source"],
             "scoring_inputs": scoring_inputs,
         },
         "weights": dict(cfg.weights),
         "pit_loss_ms": cfg.pit_loss_ms,
-        "box_source": "phase5_strategy_sim" if use_strategy else "phase4_heuristic",
+        "box_source": box_source,
+        "degraded_mode": {
+            "active": not use_strategy,
+            "reason": None if use_strategy else "phase5_unavailable",
+            "box_policy": _box_fallback(cfg),
+            "optional_box_suppressed": optional_box_suppressed,
+            "critical_tyre": critical_tyre,
+            "strategy_safety_box": safety_box,
+            "fixed_pit_loss_ms": cfg.pit_loss_ms,
+            "measured_pit_loss_used": False,
+        },
         "strategy": strategy if strategy else None,
         "setup": setup if setup else None,
         "items": items,
