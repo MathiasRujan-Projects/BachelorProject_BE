@@ -26,6 +26,7 @@ from telemetry.decision_engine import (  # noqa: E402
     count_valid_wear_obs,
     decide,
     fuel_to_finish,
+    pit_entry_before_finish,
     pred_quality_from_mae,
 )
 from telemetry.ml_models import FEATURE_COLUMNS, extract_features  # noqa: E402
@@ -705,6 +706,96 @@ class FallbackBoxTests(unittest.TestCase):
         self.assertTrue(d["degraded_mode"]["critical_tyre"])
         self.assertFalse(d["degraded_mode"]["optional_box_suppressed"])
         self.assertGreater(d["scores"]["BOX"]["total"], 0)
+
+    def test_pit_entry_before_finish_rejects_flag_lap(self) -> None:
+        cur = _s(66, wear_avg_end=72.0)
+        self.assertFalse(pit_entry_before_finish(cur, 66))
+        self.assertFalse(pit_entry_before_finish(_s(65), 66))
+        self.assertTrue(pit_entry_before_finish(_s(64), 66))
+        self.assertTrue(pit_entry_before_finish(cur, None))
+        self.assertTrue(pit_entry_before_finish(cur, 0))
+
+    def test_critical_tyre_does_not_box_after_the_flag(self) -> None:
+        cur = _s(66, tyre_age_at_start=40, lap_in_stint=41, wear_avg_end=79.0, wear_delta_avg=2.0)
+        d = _decide(cur, _pred(), total_laps=66, history=_hist(66, wear_avg_end=79.0))
+        self.assertNotEqual(d["action"], "BOX")
+        self.assertNotIn("BOX", d["applicable"])
+
+    def test_critical_tyre_does_not_box_for_last_racing_lap(self) -> None:
+        cur = _s(65, tyre_age_at_start=39, lap_in_stint=40, wear_avg_end=74.0)
+        d = _decide(cur, _pred(), total_laps=66)
+        self.assertNotEqual(d["action"], "BOX")
+        self.assertNotIn("BOX", d["applicable"])
+
+    def test_phase5_optional_box_suppressed_when_entry_is_the_flag(self) -> None:
+        cur = _s(65, tyre_age_at_start=22, lap_in_stint=20, wear_avg_end=35.0)
+        strategy = {"available": True, "box_this_lap": True, "box_now_vs_stay_s": -8.0}
+        d = _decide(cur, _pred(), strategy=strategy, total_laps=66)
+        self.assertNotEqual(d["action"], "BOX")
+        self.assertNotIn("BOX", d["applicable"])
+
+    def test_mandatory_box_suppressed_when_entry_cannot_occur_before_finish(self) -> None:
+        cur = _s(65, tyre_age_at_start=22, lap_in_stint=20)
+        strategy = {
+            "available": True,
+            "box_this_lap": True,
+            "box_now_vs_stay_s": -1.2,
+            "mandatory_stop": True,
+            "call_reason": "mandatory",
+        }
+        d = _decide(cur, _pred(), strategy=strategy, total_laps=66)
+        self.assertNotEqual(d["action"], "BOX")
+        self.assertNotIn("BOX", d["applicable"])
+
+    def test_last_executable_stop_still_allows_optional_strategy_box(self) -> None:
+        cur = _s(64, tyre_age_at_start=22, lap_in_stint=20, wear_avg_end=35.0)
+        strategy = {"available": True, "box_this_lap": True, "box_now_vs_stay_s": -2.5}
+        d = _decide(cur, _pred(), strategy=strategy, total_laps=66)
+        self.assertEqual(d["action"], "BOX")
+        self.assertIn("BOX", d["applicable"])
+
+    def test_last_executable_stop_still_allows_mandatory_repair_and_cliff(self) -> None:
+        cur = _s(64, tyre_age_at_start=22, lap_in_stint=20, wear_avg_end=74.0)
+        mandatory = {
+            "available": True,
+            "box_this_lap": True,
+            "box_now_vs_stay_s": -1.2,
+            "mandatory_stop": True,
+            "call_reason": "mandatory",
+        }
+        d_m = _decide(cur, _pred(), strategy=mandatory, total_laps=66)
+        self.assertEqual(d_m["action"], "BOX")
+        repair = {
+            "available": True,
+            "box_this_lap": True,
+            "box_now_vs_stay_s": -3.0,
+            "repair_front_wing": True,
+            "repair_reasons": ["Front wing 60%"],
+        }
+        d_r = _decide(cur, _pred(), strategy=repair, total_laps=66)
+        self.assertEqual(d_r["action"], "BOX")
+        d_c = _decide(cur, _pred(), total_laps=66, history=_hist(64, wear_avg_end=74.0))
+        self.assertEqual(d_c["action"], "BOX")
+        self.assertEqual(d_c["box_source"], "phase4_critical_tyre")
+
+    def test_unknown_total_laps_does_not_suppress_cliff_box(self) -> None:
+        cur = _s(66, tyre_age_at_start=40, lap_in_stint=41, wear_avg_end=79.0, wear_delta_avg=2.0)
+        d = _decide(cur, _pred(), total_laps=None, history=_hist(66, wear_avg_end=79.0))
+        self.assertEqual(d["action"], "BOX")
+        self.assertIn("BOX", d["applicable"])
+
+    def test_damage_repair_suppressed_when_entry_is_the_flag(self) -> None:
+        cur = _s(65, tyre_age_at_start=8, lap_in_stint=10)
+        strategy = {
+            "available": True,
+            "box_this_lap": True,
+            "box_now_vs_stay_s": -3.0,
+            "repair_front_wing": True,
+            "repair_reasons": ["Front wing 60%"],
+        }
+        d = _decide(cur, _pred(), strategy=strategy, total_laps=66)
+        self.assertNotEqual(d["action"], "BOX")
+        self.assertNotIn("BOX", d["applicable"])
 
     def test_mandatory_pit_still_boxes_via_phase5(self) -> None:
         cur = _s(20, tyre_age_at_start=22, lap_in_stint=20)
