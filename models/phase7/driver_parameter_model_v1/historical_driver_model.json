@@ -1,0 +1,222 @@
+{
+  "schema_version": "driver_parameter_model_v1",
+  "session_uids": [
+    "11890066084632990130",
+    "6911927446674222524",
+    "18045551445658844767",
+    "2310468762733347611",
+    "14252171118127136493",
+    "7796124525553599275",
+    "2700679692537707"
+  ],
+  "session_uids_pg": [
+    -6556677989076561486,
+    6911927446674222524,
+    -401192628050706849,
+    2310468762733347611,
+    -4194572955582415123,
+    7796124525553599275,
+    2700679692537707
+  ],
+  "n_races": 7,
+  "n_stints": 22,
+  "n_green": 319,
+  "circuits": [
+    "Austria",
+    "Baku (Azerbaijan)",
+    "Madrid",
+    "Monza",
+    "Singapore",
+    "Texas",
+    "Zandvoort"
+  ],
+  "compounds": [
+    "C2",
+    "C3",
+    "C4",
+    "C5"
+  ],
+  "slope_global_ms": {
+    "name": "slope_global_ms",
+    "value": 143.47048136985327,
+    "unit": "ms/lap",
+    "n": 22,
+    "se": 24.261302254032586,
+    "identifiable": true,
+    "method": "lap-weighted mean of stint OLS slopes",
+    "missing": false,
+    "notes": ""
+  },
+  "slope_by_softness": {
+    "2": {
+      "name": "slope_softness_2",
+      "value": null,
+      "unit": "ms/lap",
+      "n": 1,
+      "se": null,
+      "identifiable": false,
+      "method": "partial_pool",
+      "missing": true,
+      "notes": "insufficient sample"
+    },
+    "3": {
+      "name": "slope_softness_3",
+      "value": 117.55875778982194,
+      "unit": "ms/lap",
+      "n": 5,
+      "se": 39.14879207256818,
+      "identifiable": true,
+      "method": "partial_pool",
+      "missing": false,
+      "notes": "James-Stein pool toward global with n0=2.0"
+    },
+    "4": {
+      "name": "slope_softness_4",
+      "value": 131.96718949175172,
+      "unit": "ms/lap",
+      "n": 12,
+      "se": 27.662973883084987,
+      "identifiable": true,
+      "method": "partial_pool",
+      "missing": false,
+      "notes": "James-Stein pool toward global with n0=2.0"
+    },
+    "5": {
+      "name": "slope_softness_5",
+      "value": 322.73236680582403,
+      "unit": "ms/lap",
+      "n": 4,
+      "se": 39.73844945447368,
+      "identifiable": true,
+      "method": "partial_pool",
+      "missing": false,
+      "notes": "James-Stein pool toward global with n0=2.0"
+    }
+  },
+  "wear_global_pct": {
+    "name": "wear_global_pct",
+    "value": 1.7495000000000012,
+    "unit": "%/lap",
+    "n": 319,
+    "se": 0.041567089084913224,
+    "identifiable": true,
+    "method": "mean_usable_laps",
+    "missing": false,
+    "notes": ""
+  },
+  "wear_by_softness": {
+    "2": {
+      "name": "wear_softness_2",
+      "value": 0.9573839285714284,
+      "unit": "%/lap",
+      "n": 26,
+      "se": 0.007949552711543384,
+      "identifiable": true,
+      "method": "partial_pool",
+      "missing": false,
+      "notes": ""
+    },
+    "3": {
+      "name": "wear_softness_3",
+      "value": 1.7010277777777776,
+      "unit": "%/lap",
+      "n": 79,
+      "se": 0.07138584315623764,
+      "identifiable": true,
+      "method": "partial_pool",
+      "missing": false,
+      "notes": ""
+    },
+    "4": {
+      "name": "wear_softness_4",
+      "value": 1.892364130434783,
+      "unit": "%/lap",
+      "n": 182,
+      "se": 0.04936925104692419,
+      "identifiable": true,
+      "method": "partial_pool",
+      "missing": false,
+      "notes": ""
+    },
+    "5": {
+      "name": "wear_softness_5",
+      "value": 2.7280367647058825,
+      "unit": "%/lap",
+      "n": 32,
+      "se": 0.2472013358996293,
+      "identifiable": true,
+      "method": "partial_pool",
+      "missing": false,
+      "notes": ""
+    }
+  },
+  "fuel_kg": {
+    "name": "fuel_kg_per_lap",
+    "value": 1.3360000000000003,
+    "unit": "kg/lap",
+    "n": 319,
+    "se": 0.008051937376409397,
+    "identifiable": true,
+    "method": "green_lap_median",
+    "missing": false,
+    "notes": ""
+  },
+  "residual_mad_ms": {
+    "name": "residual_mad_ms",
+    "value": 289.48879901960026,
+    "unit": "ms",
+    "n": 22,
+    "se": 40.45773682834213,
+    "identifiable": true,
+    "method": "median_of_per_stint_MAD",
+    "missing": false,
+    "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+  },
+  "residual_sd_ms": {
+    "name": "residual_sd_ms",
+    "value": 9589.568793718914,
+    "unit": "ms",
+    "n": 238,
+    "se": 621.5994199348238,
+    "identifiable": true,
+    "method": "pooled_clean_lap_SD",
+    "missing": false,
+    "notes": ""
+  },
+  "fresh_offset_ms": {
+    "name": "fresh_tyre_offset_ms",
+    "value": null,
+    "unit": "ms",
+    "n": 0,
+    "se": null,
+    "identifiable": false,
+    "method": "early_minus_projected_later",
+    "missing": true,
+    "notes": "Positive = first green laps slower than later-stint projection. Race-start stints excluded."
+  },
+  "intensity_median": {
+    "name": "intensity_median",
+    "value": 0.6056970421089717,
+    "unit": "0-1",
+    "n": 386,
+    "se": 0.0026903319966925113,
+    "identifiable": true,
+    "method": "green_lap_median",
+    "missing": false,
+    "notes": ""
+  },
+  "intensity_wear_corr": {
+    "name": "intensity_wear_corr",
+    "value": 0.18338936525804242,
+    "unit": "pearson_r",
+    "n": 329,
+    "se": null,
+    "identifiable": false,
+    "method": "pearson_uncontrolled",
+    "missing": false,
+    "notes": "r=0.183 on 329 laps, not residualized by circuit/compound. Not applied to wear or slope."
+  },
+  "insufficient_history": false,
+  "reason": null,
+  "note": "Illustrative profile from the most recent 5\u20137 eligible development races. Ablation folds never read this file; they rebuild from earlier races only."
+}

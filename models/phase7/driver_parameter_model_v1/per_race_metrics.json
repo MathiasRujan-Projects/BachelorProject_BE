@@ -1,0 +1,2218 @@
+{
+  "pace_h1": [
+    {
+      "session_uid": "2765523246234102676",
+      "track": "Austria",
+      "n": 55,
+      "cd_available": true,
+      "A": {
+        "n": 55,
+        "mae": 886.4569607033397,
+        "rmse": 1829.8221969090735,
+        "bias": -166.69318402240725,
+        "median_abs": 380.7921469679859,
+        "p90_abs": 1578.015179890106,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "A_minus_A": 0.0,
+      "B": {
+        "n": 55,
+        "mae": 914.28037077547,
+        "rmse": 1848.3550347019152,
+        "bias": -320.1917559432686,
+        "median_abs": 492.1862891156343,
+        "p90_abs": 1602.1163980801825,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "B_minus_A": 27.823410072130287,
+      "C": {
+        "n": 55,
+        "mae": 886.3473963128185,
+        "rmse": 1826.0795508623896,
+        "bias": -172.12820743970278,
+        "median_abs": 413.47605361057504,
+        "p90_abs": 1590.68964199216,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "C_minus_A": -0.10956439052120004,
+      "D": {
+        "n": 55,
+        "mae": 887.5817249325972,
+        "rmse": 1826.9451582695142,
+        "bias": -176.3523960581515,
+        "median_abs": 415.0448438450985,
+        "p90_abs": 1590.68964199216,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "D_minus_A": 1.1247642292574938
+    },
+    {
+      "session_uid": "2700679692537707",
+      "track": "Austria",
+      "n": 21,
+      "cd_available": true,
+      "A": {
+        "n": 21,
+        "mae": 436.31692482148424,
+        "rmse": 611.1888689248307,
+        "bias": -251.91504524414526,
+        "median_abs": 321.19699177818256,
+        "p90_abs": 818.158525326784,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "A_minus_A": 0.0,
+      "B": {
+        "n": 21,
+        "mae": 560.8894993894252,
+        "rmse": 705.8847947071265,
+        "bias": -436.00893637149073,
+        "median_abs": 472.64032051282993,
+        "p90_abs": 1077.533933333325,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "B_minus_A": 124.57257456794093,
+      "C": {
+        "n": 21,
+        "mae": 410.76433983521946,
+        "rmse": 596.7885546676832,
+        "bias": -227.4833505186668,
+        "median_abs": 290.4706703875854,
+        "p90_abs": 815.7595115368895,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "C_minus_A": -25.552584986264776,
+      "D": {
+        "n": 21,
+        "mae": 410.76433983521946,
+        "rmse": 596.7885546676832,
+        "bias": -227.4833505186668,
+        "median_abs": 290.4706703875854,
+        "p90_abs": 815.7595115368895,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "D_minus_A": -25.552584986264776
+    },
+    {
+      "session_uid": "2310468762733347611",
+      "track": "Baku (Azerbaijan)",
+      "n": 36,
+      "cd_available": true,
+      "A": {
+        "n": 36,
+        "mae": 551.7491766885064,
+        "rmse": 819.0681291485508,
+        "bias": 65.55750822547796,
+        "median_abs": 388.3134275580378,
+        "p90_abs": 953.7030826845439,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "A_minus_A": 0.0,
+      "B": {
+        "n": 36,
+        "mae": 584.6937523909344,
+        "rmse": 835.6272253044434,
+        "bias": -111.50539693492344,
+        "median_abs": 418.02060000000347,
+        "p90_abs": 1112.678115151517,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "B_minus_A": 32.94457570242798,
+      "C": {
+        "n": 36,
+        "mae": 565.1135787657973,
+        "rmse": 830.8098407354647,
+        "bias": 11.210699999360157,
+        "median_abs": 373.39999876590446,
+        "p90_abs": 980.8888121042619,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "C_minus_A": 13.364402077290947,
+      "D": {
+        "n": 36,
+        "mae": 566.232808606444,
+        "rmse": 831.9214649259497,
+        "bias": 9.016088492419335,
+        "median_abs": 371.4087549397809,
+        "p90_abs": 981.6667978283222,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "D_minus_A": 14.4836319179376
+    },
+    {
+      "session_uid": "15944797608775847368",
+      "track": "Catalunya",
+      "n": 56,
+      "cd_available": true,
+      "A": {
+        "n": 56,
+        "mae": 665.4315259494526,
+        "rmse": 1760.1472663402783,
+        "bias": -230.79317162688105,
+        "median_abs": 348.7848953865032,
+        "p90_abs": 1164.5046587481993,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "A_minus_A": 0.0,
+      "B": {
+        "n": 56,
+        "mae": 705.9541880079554,
+        "rmse": 1789.6468933040744,
+        "bias": -330.5489032198025,
+        "median_abs": 388.8251747252798,
+        "p90_abs": 1154.2745371754863,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "B_minus_A": 40.52266205850276,
+      "C": {
+        "n": 56,
+        "mae": 669.3450942926526,
+        "rmse": 1765.3131361923279,
+        "bias": -202.94968170197458,
+        "median_abs": 327.3061505504884,
+        "p90_abs": 1162.371047913126,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "C_minus_A": 3.913568343199927,
+      "D": {
+        "n": 56,
+        "mae": 669.3450942926526,
+        "rmse": 1765.3131361923279,
+        "bias": -202.94968170197458,
+        "median_abs": 327.3061505504884,
+        "p90_abs": 1162.371047913126,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "D_minus_A": 3.913568343199927
+    },
+    {
+      "session_uid": "104959715054854725",
+      "track": "Hungaroring",
+      "n": 53,
+      "cd_available": true,
+      "A": {
+        "n": 53,
+        "mae": 641.4761716091526,
+        "rmse": 1236.526926434666,
+        "bias": -3.6813690435253346,
+        "median_abs": 219.1136101482407,
+        "p90_abs": 1315.2484372469103,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "A_minus_A": 0.0,
+      "B": {
+        "n": 53,
+        "mae": 657.7924074853978,
+        "rmse": 1252.6257758407874,
+        "bias": -150.15175169401522,
+        "median_abs": 269.3850000000093,
+        "p90_abs": 1420.3703286332748,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "B_minus_A": 16.316235876245173,
+      "C": {
+        "n": 53,
+        "mae": 616.8384167611748,
+        "rmse": 1122.9559309364552,
+        "bias": -46.26828048200943,
+        "median_abs": 229.15240056584298,
+        "p90_abs": 1341.9036179178338,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "C_minus_A": -24.637754847977817,
+      "D": {
+        "n": 53,
+        "mae": 617.0761439908048,
+        "rmse": 1122.793725400437,
+        "bias": -44.97845263449219,
+        "median_abs": 229.15240056584298,
+        "p90_abs": 1340.930310274038,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "D_minus_A": -24.40002761834785
+    },
+    {
+      "session_uid": "18045551445658844767",
+      "track": "Madrid",
+      "n": 42,
+      "cd_available": true,
+      "A": {
+        "n": 42,
+        "mae": 739.9543423641662,
+        "rmse": 906.2175097795412,
+        "bias": 6.587406725066622,
+        "median_abs": 626.5357710689277,
+        "p90_abs": 1444.1213545884864,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "A_minus_A": 0.0,
+      "B": {
+        "n": 42,
+        "mae": 745.6044598786095,
+        "rmse": 920.9938062272887,
+        "bias": -142.99557566960755,
+        "median_abs": 612.6792152029157,
+        "p90_abs": 1413.0602904132218,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "B_minus_A": 5.650117514443309,
+      "C": {
+        "n": 42,
+        "mae": 739.1863312606074,
+        "rmse": 906.6518209407635,
+        "bias": -44.22052606850151,
+        "median_abs": 593.1212387566484,
+        "p90_abs": 1452.5788374405747,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "C_minus_A": -0.7680111035588197,
+      "D": {
+        "n": 42,
+        "mae": 738.3689197448988,
+        "rmse": 905.5912905836949,
+        "bias": -39.293431063297334,
+        "median_abs": 603.1975781866131,
+        "p90_abs": 1439.2780693930326,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "D_minus_A": -1.5854226192674332
+    },
+    {
+      "session_uid": "7953282041055238750",
+      "track": "Miami",
+      "n": 47,
+      "cd_available": true,
+      "A": {
+        "n": 47,
+        "mae": 825.2091245847067,
+        "rmse": 1197.2349697504865,
+        "bias": 136.8289550913215,
+        "median_abs": 648.723913766662,
+        "p90_abs": 1435.585110024418,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "A_minus_A": 0.0,
+      "B": {
+        "n": 47,
+        "mae": 844.622327426455,
+        "rmse": 1197.3302357533341,
+        "bias": -23.358653797433362,
+        "median_abs": 632.8467517006793,
+        "p90_abs": 1471.046997167752,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "B_minus_A": 19.413202841748216,
+      "C": {
+        "n": 47,
+        "mae": 829.3556213575524,
+        "rmse": 1194.978233062035,
+        "bias": 104.55609490522902,
+        "median_abs": 661.9586177331366,
+        "p90_abs": 1434.7820961585646,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "C_minus_A": 4.146496772845694,
+      "D": {
+        "n": 47,
+        "mae": 829.2902274197837,
+        "rmse": 1194.9751628603638,
+        "bias": 105.94527905999139,
+        "median_abs": 661.9586177331366,
+        "p90_abs": 1434.7820961585646,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "D_minus_A": 4.08110283507699
+    },
+    {
+      "session_uid": "13773216681352999288",
+      "track": "Monaco",
+      "n": 70,
+      "cd_available": true,
+      "A": {
+        "n": 70,
+        "mae": 817.8034759752173,
+        "rmse": 1198.679618326501,
+        "bias": -10.085650731864735,
+        "median_abs": 586.5426630686925,
+        "p90_abs": 1583.438069241411,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "A_minus_A": 0.0,
+      "B": {
+        "n": 70,
+        "mae": 844.6104610439356,
+        "rmse": 1210.9631332619144,
+        "bias": -142.3170712444191,
+        "median_abs": 608.0681735042745,
+        "p90_abs": 1438.6978706363561,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "B_minus_A": 26.80698506871829,
+      "C": {
+        "n": 70,
+        "mae": 820.8973519622699,
+        "rmse": 1199.634936052087,
+        "bias": -7.003046541144431,
+        "median_abs": 574.3855436465965,
+        "p90_abs": 1554.8074136487762,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "C_minus_A": 3.09387598705257,
+      "D": {
+        "n": 70,
+        "mae": 820.8973519622699,
+        "rmse": 1199.634936052087,
+        "bias": -7.003046541144431,
+        "median_abs": 574.3855436465965,
+        "p90_abs": 1554.8074136487762,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "D_minus_A": 3.09387598705257
+    },
+    {
+      "session_uid": "6150552979700733157",
+      "track": "Montreal",
+      "n": 59,
+      "cd_available": true,
+      "A": {
+        "n": 59,
+        "mae": 531.4583668533868,
+        "rmse": 955.4564787097567,
+        "bias": 133.62239679144656,
+        "median_abs": 322.5264246291772,
+        "p90_abs": 1067.9251664309036,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "A_minus_A": 0.0,
+      "B": {
+        "n": 59,
+        "mae": 554.5546845395211,
+        "rmse": 952.3352302681878,
+        "bias": -45.59871644100842,
+        "median_abs": 354.43148484847916,
+        "p90_abs": 1035.7519393939408,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "B_minus_A": 23.096317686134284,
+      "C": {
+        "n": 59,
+        "mae": 535.8948621511686,
+        "rmse": 960.9804414268854,
+        "bias": 152.03792895080662,
+        "median_abs": 327.60695999751624,
+        "p90_abs": 1022.8001189947507,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "C_minus_A": 4.436495297781789,
+      "D": {
+        "n": 59,
+        "mae": 535.8651885411093,
+        "rmse": 960.9926495755207,
+        "bias": 151.14259209703027,
+        "median_abs": 324.372044101794,
+        "p90_abs": 1020.2486103317149,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "D_minus_A": 4.406821687722527
+    },
+    {
+      "session_uid": "6911927446674222524",
+      "track": "Monza",
+      "n": 39,
+      "cd_available": true,
+      "A": {
+        "n": 39,
+        "mae": 522.1869886890057,
+        "rmse": 703.0265349155787,
+        "bias": 43.56943554084902,
+        "median_abs": 377.27271393201954,
+        "p90_abs": 1371.3020520477935,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "A_minus_A": 0.0,
+      "B": {
+        "n": 39,
+        "mae": 535.2521228193621,
+        "rmse": 697.9238038685329,
+        "bias": -109.18348308482531,
+        "median_abs": 409.3911818181805,
+        "p90_abs": 1310.7649142456214,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "B_minus_A": 13.065134130356341,
+      "C": {
+        "n": 39,
+        "mae": 520.2525255078423,
+        "rmse": 699.1242206544595,
+        "bias": 18.55358681509768,
+        "median_abs": 383.9132199471642,
+        "p90_abs": 1362.6871593807855,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "C_minus_A": -1.9344631811634372,
+      "D": {
+        "n": 39,
+        "mae": 521.5896216307775,
+        "rmse": 700.1134891866162,
+        "bias": 8.20511259507867,
+        "median_abs": 383.9132199471642,
+        "p90_abs": 1364.2918240246888,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "D_minus_A": -0.5973670582282011
+    },
+    {
+      "session_uid": "5640539975200582069",
+      "track": "Silverstone",
+      "n": 46,
+      "cd_available": true,
+      "A": {
+        "n": 46,
+        "mae": 518.1577298400415,
+        "rmse": 648.4574712834037,
+        "bias": 35.095460822495745,
+        "median_abs": 422.149722954593,
+        "p90_abs": 1052.6793233641365,
+        "n_races": 1,
+        "n_stints": 2
+      },
+      "A_minus_A": 0.0,
+      "B": {
+        "n": 46,
+        "mae": 511.128778647962,
+        "rmse": 636.0967449981576,
+        "bias": 4.862876085573036,
+        "median_abs": 426.0193018324426,
+        "p90_abs": 1048.4829050287663,
+        "n_races": 1,
+        "n_stints": 2
+      },
+      "B_minus_A": -7.028951192079489,
+      "C": {
+        "n": 46,
+        "mae": 519.561373399854,
+        "rmse": 655.5582597484141,
+        "bias": 110.2344233857483,
+        "median_abs": 418.95947342394356,
+        "p90_abs": 1142.5282376260511,
+        "n_races": 1,
+        "n_stints": 2
+      },
+      "C_minus_A": 1.403643559812508,
+      "D": {
+        "n": 46,
+        "mae": 519.561373399854,
+        "rmse": 655.5582597484141,
+        "bias": 110.2344233857483,
+        "median_abs": 418.95947342394356,
+        "p90_abs": 1142.5282376260511,
+        "n_races": 1,
+        "n_stints": 2
+      },
+      "D_minus_A": 1.403643559812508
+    },
+    {
+      "session_uid": "14252171118127136493",
+      "track": "Singapore",
+      "n": 48,
+      "cd_available": true,
+      "A": {
+        "n": 48,
+        "mae": 358.5140251719986,
+        "rmse": 587.8847985887642,
+        "bias": -10.164292571777574,
+        "median_abs": 204.75132213315374,
+        "p90_abs": 734.0594695174299,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "A_minus_A": 0.0,
+      "B": {
+        "n": 48,
+        "mae": 420.182216285446,
+        "rmse": 634.5856045155882,
+        "bias": -199.9365179556953,
+        "median_abs": 253.5899914851252,
+        "p90_abs": 833.9033974358914,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "B_minus_A": 61.66819111344739,
+      "C": {
+        "n": 48,
+        "mae": 346.6671502088787,
+        "rmse": 576.4619693811887,
+        "bias": 1.2973561910227243,
+        "median_abs": 222.81483549423865,
+        "p90_abs": 685.3949954820667,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "C_minus_A": -11.846874963119888,
+      "D": {
+        "n": 48,
+        "mae": 346.57460846787643,
+        "rmse": 576.4356014305425,
+        "bias": -0.14848153110627513,
+        "median_abs": 222.81483549423865,
+        "p90_abs": 685.3949954820667,
+        "n_races": 1,
+        "n_stints": 4
+      },
+      "D_minus_A": -11.939416704122152
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "track": "Spa",
+      "n": 38,
+      "cd_available": true,
+      "A": {
+        "n": 38,
+        "mae": 764.0760060236518,
+        "rmse": 967.3223940507361,
+        "bias": 12.397560642189331,
+        "median_abs": 659.1603529562126,
+        "p90_abs": 1274.011725081444,
+        "n_races": 1,
+        "n_stints": 2
+      },
+      "A_minus_A": 0.0,
+      "B": {
+        "n": 38,
+        "mae": 770.5642082589344,
+        "rmse": 970.1630417492006,
+        "bias": -59.60379325343973,
+        "median_abs": 655.2530151515093,
+        "p90_abs": 1303.1535025641092,
+        "n_races": 1,
+        "n_stints": 2
+      },
+      "B_minus_A": 6.4882022352826425,
+      "C": {
+        "n": 38,
+        "mae": 766.4141791430685,
+        "rmse": 967.6765603967091,
+        "bias": 27.416453231018846,
+        "median_abs": 669.6681830532543,
+        "p90_abs": 1283.8018025668662,
+        "n_races": 1,
+        "n_stints": 2
+      },
+      "C_minus_A": 2.3381731194167514,
+      "D": {
+        "n": 38,
+        "mae": 766.419977593956,
+        "rmse": 967.7002635787981,
+        "bias": 28.020303303691005,
+        "median_abs": 669.8608793923049,
+        "p90_abs": 1284.8152648750665,
+        "n_races": 1,
+        "n_stints": 2
+      },
+      "D_minus_A": 2.343971570304234
+    },
+    {
+      "session_uid": "7796124525553599275",
+      "track": "Texas",
+      "n": 46,
+      "cd_available": true,
+      "A": {
+        "n": 46,
+        "mae": 378.17754193617515,
+        "rmse": 466.5175196122092,
+        "bias": 23.234567001053264,
+        "median_abs": 373.43386740366986,
+        "p90_abs": 733.6912018997464,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "A_minus_A": 0.0,
+      "B": {
+        "n": 46,
+        "mae": 397.9218369570179,
+        "rmse": 493.85053727561933,
+        "bias": -107.60988851114804,
+        "median_abs": 313.5948754023775,
+        "p90_abs": 796.816768707482,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "B_minus_A": 19.744295020842742,
+      "C": {
+        "n": 46,
+        "mae": 380.8766737797658,
+        "rmse": 468.83530920648496,
+        "bias": -3.9135285264957296,
+        "median_abs": 359.8486589574022,
+        "p90_abs": 743.1397746602524,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "C_minus_A": 2.699131843590635,
+      "D": {
+        "n": 46,
+        "mae": 379.8936279686538,
+        "rmse": 468.16133655667255,
+        "bias": 0.35066418021470663,
+        "median_abs": 367.74450652475934,
+        "p90_abs": 734.4543423361538,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "D_minus_A": 1.7160860324786427
+    },
+    {
+      "session_uid": "11890066084632990130",
+      "track": "Zandvoort",
+      "n": 62,
+      "cd_available": true,
+      "A": {
+        "n": 62,
+        "mae": 673.9748738203449,
+        "rmse": 1036.9672926156722,
+        "bias": 49.975710458650994,
+        "median_abs": 484.39522914877307,
+        "p90_abs": 1165.644775449633,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "A_minus_A": 0.0,
+      "B": {
+        "n": 62,
+        "mae": 673.5323880065248,
+        "rmse": 1042.9654973677466,
+        "bias": -74.81290857352818,
+        "median_abs": 471.7460041337181,
+        "p90_abs": 1214.1835752805155,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "B_minus_A": -0.4424858138200989,
+      "C": {
+        "n": 62,
+        "mae": 674.177671291561,
+        "rmse": 1037.2412317120618,
+        "bias": 29.762971117138918,
+        "median_abs": 503.0712735230991,
+        "p90_abs": 1157.6213091115699,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "C_minus_A": 0.2027974712160585,
+      "D": {
+        "n": 62,
+        "mae": 674.0663606115082,
+        "rmse": 1036.2964301614397,
+        "bias": 32.52822196186307,
+        "median_abs": 492.6548076806648,
+        "p90_abs": 1165.205432556389,
+        "n_races": 1,
+        "n_stints": 3
+      },
+      "D_minus_A": 0.09148679116333369
+    }
+  ],
+  "fold_meta": [
+    {
+      "session_uid": "13731386086198994871",
+      "track": "Melbourne",
+      "n_earlier": 0,
+      "cd_available": false,
+      "reason": "no_earlier_races"
+    },
+    {
+      "session_uid": "13749145036755047319",
+      "track": "Shanghai",
+      "first_seen_at": "2026-09-03T19:25:13.545756+00:00",
+      "n_earlier": 1,
+      "n_profile_races": 0,
+      "profile_uids": [],
+      "cd_available": false,
+      "reason": "insufficient_profile_history",
+      "n_points": 103,
+      "parameters": null
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "track": "Suzuka",
+      "first_seen_at": "2026-09-06T16:50:48.062738+00:00",
+      "n_earlier": 2,
+      "n_profile_races": 0,
+      "profile_uids": [],
+      "cd_available": false,
+      "reason": "insufficient_profile_history",
+      "n_points": 111,
+      "parameters": null
+    },
+    {
+      "session_uid": "6954570820955283546",
+      "track": "Sakhir (Bahrain)",
+      "first_seen_at": "2026-09-07T16:40:09.387994+00:00",
+      "n_earlier": 3,
+      "n_profile_races": 0,
+      "profile_uids": [],
+      "cd_available": false,
+      "reason": "insufficient_profile_history",
+      "n_points": 123,
+      "parameters": null
+    },
+    {
+      "session_uid": "16832287477711698630",
+      "track": "Jeddah",
+      "first_seen_at": "2026-09-10T18:48:00.528200+00:00",
+      "n_earlier": 4,
+      "n_profile_races": 0,
+      "profile_uids": [],
+      "cd_available": false,
+      "reason": "insufficient_profile_history",
+      "n_points": 90,
+      "parameters": null
+    },
+    {
+      "session_uid": "7953282041055238750",
+      "track": "Miami",
+      "first_seen_at": "2026-09-21T09:22:41.826495+00:00",
+      "n_earlier": 5,
+      "n_profile_races": 5,
+      "profile_uids": [
+        "13731386086198994871",
+        "13749145036755047319",
+        "2370231410238204587",
+        "6954570820955283546",
+        "16832287477711698630"
+      ],
+      "cd_available": true,
+      "reason": null,
+      "n_points": 123,
+      "parameters": {
+        "slope_global_ms": {
+          "name": "slope_global_ms",
+          "value": 119.73248747797433,
+          "unit": "ms/lap",
+          "n": 14,
+          "se": 15.785378878761804,
+          "identifiable": true,
+          "method": "lap-weighted mean of stint OLS slopes",
+          "missing": false,
+          "notes": ""
+        },
+        "wear_global_pct": {
+          "name": "wear_global_pct",
+          "value": 1.804750000000001,
+          "unit": "%/lap",
+          "n": 234,
+          "se": 0.029003487750098325,
+          "identifiable": true,
+          "method": "mean_usable_laps",
+          "missing": false,
+          "notes": ""
+        },
+        "fuel_kg": {
+          "name": "fuel_kg_per_lap",
+          "value": 1.3269999999999982,
+          "unit": "kg/lap",
+          "n": 236,
+          "se": 0.005404506223764493,
+          "identifiable": true,
+          "method": "green_lap_median",
+          "missing": false,
+          "notes": ""
+        },
+        "residual_mad_ms": {
+          "name": "residual_mad_ms",
+          "value": 463.4162209821443,
+          "unit": "ms",
+          "n": 14,
+          "se": 53.19641429586032,
+          "identifiable": true,
+          "method": "median_of_per_stint_MAD",
+          "missing": false,
+          "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+        },
+        "fresh_offset_ms": {
+          "name": "fresh_tyre_offset_ms",
+          "value": null,
+          "unit": "ms",
+          "n": 1,
+          "se": null,
+          "identifiable": false,
+          "method": "early_minus_projected_later",
+          "missing": true,
+          "notes": "Positive = first green laps slower than later-stint projection. Race-start stints excluded."
+        },
+        "intensity_wear_corr": {
+          "name": "intensity_wear_corr",
+          "value": -0.078780623775096,
+          "unit": "pearson_r",
+          "n": 237,
+          "se": null,
+          "identifiable": false,
+          "method": "pearson_uncontrolled",
+          "missing": false,
+          "notes": "r=-0.079 on 237 laps, not residualized by circuit/compound. Not applied to wear or slope."
+        },
+        "identifiable": {
+          "slope_global_ms": true,
+          "wear_global_pct": true,
+          "fuel_kg": true,
+          "residual_mad_ms": true,
+          "fresh_offset_ms": false
+        }
+      }
+    },
+    {
+      "session_uid": "6150552979700733157",
+      "track": "Montreal",
+      "first_seen_at": "2026-09-21T13:30:59.978399+00:00",
+      "n_earlier": 6,
+      "n_profile_races": 6,
+      "profile_uids": [
+        "13731386086198994871",
+        "13749145036755047319",
+        "2370231410238204587",
+        "6954570820955283546",
+        "16832287477711698630",
+        "7953282041055238750"
+      ],
+      "cd_available": true,
+      "reason": null,
+      "n_points": 153,
+      "parameters": {
+        "slope_global_ms": {
+          "name": "slope_global_ms",
+          "value": 126.98145516240153,
+          "unit": "ms/lap",
+          "n": 17,
+          "se": 14.79743332907923,
+          "identifiable": true,
+          "method": "lap-weighted mean of stint OLS slopes",
+          "missing": false,
+          "notes": ""
+        },
+        "wear_global_pct": {
+          "name": "wear_global_pct",
+          "value": 1.7482500000000014,
+          "unit": "%/lap",
+          "n": 284,
+          "se": 0.02300575651017954,
+          "identifiable": true,
+          "method": "mean_usable_laps",
+          "missing": false,
+          "notes": ""
+        },
+        "fuel_kg": {
+          "name": "fuel_kg_per_lap",
+          "value": 1.3114999999999988,
+          "unit": "kg/lap",
+          "n": 286,
+          "se": 0.005040908610187139,
+          "identifiable": true,
+          "method": "green_lap_median",
+          "missing": false,
+          "notes": ""
+        },
+        "residual_mad_ms": {
+          "name": "residual_mad_ms",
+          "value": 507.3769419642922,
+          "unit": "ms",
+          "n": 17,
+          "se": 59.011916562242114,
+          "identifiable": true,
+          "method": "median_of_per_stint_MAD",
+          "missing": false,
+          "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+        },
+        "fresh_offset_ms": {
+          "name": "fresh_tyre_offset_ms",
+          "value": null,
+          "unit": "ms",
+          "n": 2,
+          "se": null,
+          "identifiable": false,
+          "method": "early_minus_projected_later",
+          "missing": true,
+          "notes": "Positive = first green laps slower than later-stint projection. Race-start stints excluded."
+        },
+        "intensity_wear_corr": {
+          "name": "intensity_wear_corr",
+          "value": 0.0011283239670555896,
+          "unit": "pearson_r",
+          "n": 289,
+          "se": null,
+          "identifiable": false,
+          "method": "pearson_uncontrolled",
+          "missing": false,
+          "notes": "r=0.001 on 289 laps, not residualized by circuit/compound. Not applied to wear or slope."
+        },
+        "identifiable": {
+          "slope_global_ms": true,
+          "wear_global_pct": true,
+          "fuel_kg": true,
+          "residual_mad_ms": true,
+          "fresh_offset_ms": false
+        }
+      }
+    },
+    {
+      "session_uid": "13773216681352999288",
+      "track": "Monaco",
+      "first_seen_at": "2026-09-29T16:21:01.469906+00:00",
+      "n_earlier": 7,
+      "n_profile_races": 7,
+      "profile_uids": [
+        "13731386086198994871",
+        "13749145036755047319",
+        "2370231410238204587",
+        "6954570820955283546",
+        "16832287477711698630",
+        "7953282041055238750",
+        "6150552979700733157"
+      ],
+      "cd_available": true,
+      "reason": null,
+      "n_points": 192,
+      "parameters": {
+        "slope_global_ms": {
+          "name": "slope_global_ms",
+          "value": 130.12506147057766,
+          "unit": "ms/lap",
+          "n": 21,
+          "se": 13.571061503805463,
+          "identifiable": true,
+          "method": "lap-weighted mean of stint OLS slopes",
+          "missing": false,
+          "notes": ""
+        },
+        "wear_global_pct": {
+          "name": "wear_global_pct",
+          "value": 1.689,
+          "unit": "%/lap",
+          "n": 347,
+          "se": 0.02228523867446991,
+          "identifiable": true,
+          "method": "mean_usable_laps",
+          "missing": false,
+          "notes": ""
+        },
+        "fuel_kg": {
+          "name": "fuel_kg_per_lap",
+          "value": 1.295,
+          "unit": "kg/lap",
+          "n": 349,
+          "se": 0.004999790784860772,
+          "identifiable": true,
+          "method": "green_lap_median",
+          "missing": false,
+          "notes": ""
+        },
+        "residual_mad_ms": {
+          "name": "residual_mad_ms",
+          "value": 347.4462499999936,
+          "unit": "ms",
+          "n": 21,
+          "se": 50.22320926489706,
+          "identifiable": true,
+          "method": "median_of_per_stint_MAD",
+          "missing": false,
+          "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+        },
+        "fresh_offset_ms": {
+          "name": "fresh_tyre_offset_ms",
+          "value": -15316.546554621833,
+          "unit": "ms",
+          "n": 5,
+          "se": 1210.6095678246909,
+          "identifiable": false,
+          "method": "early_minus_projected_later",
+          "missing": false,
+          "notes": "Estimated -15317 ms but rejected: |offset| > 1500 ms is not a plausible warm-up; outlaps/traffic/compound changes are confounded. Phase 5 anchor kept."
+        },
+        "intensity_wear_corr": {
+          "name": "intensity_wear_corr",
+          "value": -0.0998155629053297,
+          "unit": "pearson_r",
+          "n": 352,
+          "se": null,
+          "identifiable": false,
+          "method": "pearson_uncontrolled",
+          "missing": false,
+          "notes": "r=-0.100 on 352 laps, not residualized by circuit/compound. Not applied to wear or slope."
+        },
+        "identifiable": {
+          "slope_global_ms": true,
+          "wear_global_pct": true,
+          "fuel_kg": true,
+          "residual_mad_ms": true,
+          "fresh_offset_ms": false
+        }
+      }
+    },
+    {
+      "session_uid": "15944797608775847368",
+      "track": "Catalunya",
+      "first_seen_at": "2026-09-29T23:22:58.653275+00:00",
+      "n_earlier": 8,
+      "n_profile_races": 7,
+      "profile_uids": [
+        "13749145036755047319",
+        "2370231410238204587",
+        "6954570820955283546",
+        "16832287477711698630",
+        "7953282041055238750",
+        "6150552979700733157",
+        "13773216681352999288"
+      ],
+      "cd_available": true,
+      "reason": null,
+      "n_points": 150,
+      "parameters": {
+        "slope_global_ms": {
+          "name": "slope_global_ms",
+          "value": 137.5601099781059,
+          "unit": "ms/lap",
+          "n": 22,
+          "se": 12.435339984018192,
+          "identifiable": true,
+          "method": "lap-weighted mean of stint OLS slopes",
+          "missing": false,
+          "notes": ""
+        },
+        "wear_global_pct": {
+          "name": "wear_global_pct",
+          "value": 1.689,
+          "unit": "%/lap",
+          "n": 365,
+          "se": 0.026792377321003463,
+          "identifiable": true,
+          "method": "mean_usable_laps",
+          "missing": false,
+          "notes": ""
+        },
+        "fuel_kg": {
+          "name": "fuel_kg_per_lap",
+          "value": 1.2459999999999951,
+          "unit": "kg/lap",
+          "n": 367,
+          "se": 0.01292431203652777,
+          "identifiable": true,
+          "method": "green_lap_median",
+          "missing": false,
+          "notes": ""
+        },
+        "residual_mad_ms": {
+          "name": "residual_mad_ms",
+          "value": 383.450874999995,
+          "unit": "ms",
+          "n": 22,
+          "se": 48.24379840090092,
+          "identifiable": true,
+          "method": "median_of_per_stint_MAD",
+          "missing": false,
+          "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+        },
+        "fresh_offset_ms": {
+          "name": "fresh_tyre_offset_ms",
+          "value": -14807.750293367331,
+          "unit": "ms",
+          "n": 6,
+          "se": 147.39025597478553,
+          "identifiable": false,
+          "method": "early_minus_projected_later",
+          "missing": false,
+          "notes": "Estimated -14808 ms but rejected: |offset| > 1500 ms is not a plausible warm-up; outlaps/traffic/compound changes are confounded. Phase 5 anchor kept."
+        },
+        "intensity_wear_corr": {
+          "name": "intensity_wear_corr",
+          "value": -0.12728703106905617,
+          "unit": "pearson_r",
+          "n": 370,
+          "se": null,
+          "identifiable": false,
+          "method": "pearson_uncontrolled",
+          "missing": false,
+          "notes": "r=-0.127 on 370 laps, not residualized by circuit/compound. Not applied to wear or slope."
+        },
+        "identifiable": {
+          "slope_global_ms": true,
+          "wear_global_pct": true,
+          "fuel_kg": true,
+          "residual_mad_ms": true,
+          "fresh_offset_ms": false
+        }
+      }
+    },
+    {
+      "session_uid": "2765523246234102676",
+      "track": "Austria",
+      "first_seen_at": "2026-09-30T11:22:42.203016+00:00",
+      "n_earlier": 9,
+      "n_profile_races": 7,
+      "profile_uids": [
+        "2370231410238204587",
+        "6954570820955283546",
+        "16832287477711698630",
+        "7953282041055238750",
+        "6150552979700733157",
+        "13773216681352999288",
+        "15944797608775847368"
+      ],
+      "cd_available": true,
+      "reason": null,
+      "n_points": 141,
+      "parameters": {
+        "slope_global_ms": {
+          "name": "slope_global_ms",
+          "value": 130.09276429066958,
+          "unit": "ms/lap",
+          "n": 22,
+          "se": 12.549689694546343,
+          "identifiable": true,
+          "method": "lap-weighted mean of stint OLS slopes",
+          "missing": false,
+          "notes": ""
+        },
+        "wear_global_pct": {
+          "name": "wear_global_pct",
+          "value": 1.6597500000000007,
+          "unit": "%/lap",
+          "n": 381,
+          "se": 0.02529331434459487,
+          "identifiable": true,
+          "method": "mean_usable_laps",
+          "missing": false,
+          "notes": ""
+        },
+        "fuel_kg": {
+          "name": "fuel_kg_per_lap",
+          "value": 1.1980000000000075,
+          "unit": "kg/lap",
+          "n": 381,
+          "se": 0.010785737648446625,
+          "identifiable": true,
+          "method": "green_lap_median",
+          "missing": false,
+          "notes": ""
+        },
+        "residual_mad_ms": {
+          "name": "residual_mad_ms",
+          "value": 345.3556249999965,
+          "unit": "ms",
+          "n": 22,
+          "se": 44.771752979240276,
+          "identifiable": true,
+          "method": "median_of_per_stint_MAD",
+          "missing": false,
+          "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+        },
+        "fresh_offset_ms": {
+          "name": "fresh_tyre_offset_ms",
+          "value": -11245.539176587292,
+          "unit": "ms",
+          "n": 6,
+          "se": 544.7651014905656,
+          "identifiable": false,
+          "method": "early_minus_projected_later",
+          "missing": false,
+          "notes": "Estimated -11246 ms but rejected: |offset| > 1500 ms is not a plausible warm-up; outlaps/traffic/compound changes are confounded. Phase 5 anchor kept."
+        },
+        "intensity_wear_corr": {
+          "name": "intensity_wear_corr",
+          "value": -0.17702073063191626,
+          "unit": "pearson_r",
+          "n": 383,
+          "se": null,
+          "identifiable": false,
+          "method": "pearson_uncontrolled",
+          "missing": false,
+          "notes": "r=-0.177 on 383 laps, not residualized by circuit/compound. Not applied to wear or slope."
+        },
+        "identifiable": {
+          "slope_global_ms": true,
+          "wear_global_pct": true,
+          "fuel_kg": true,
+          "residual_mad_ms": true,
+          "fresh_offset_ms": false
+        }
+      }
+    },
+    {
+      "session_uid": "5640539975200582069",
+      "track": "Silverstone",
+      "first_seen_at": "2026-09-30T15:31:23.789292+00:00",
+      "n_earlier": 10,
+      "n_profile_races": 7,
+      "profile_uids": [
+        "6954570820955283546",
+        "16832287477711698630",
+        "7953282041055238750",
+        "6150552979700733157",
+        "13773216681352999288",
+        "15944797608775847368",
+        "2765523246234102676"
+      ],
+      "cd_available": true,
+      "reason": null,
+      "n_points": 126,
+      "parameters": {
+        "slope_global_ms": {
+          "name": "slope_global_ms",
+          "value": 125.44523068404528,
+          "unit": "ms/lap",
+          "n": 21,
+          "se": 12.857743464441853,
+          "identifiable": true,
+          "method": "lap-weighted mean of stint OLS slopes",
+          "missing": false,
+          "notes": ""
+        },
+        "wear_global_pct": {
+          "name": "wear_global_pct",
+          "value": 1.598749999999999,
+          "unit": "%/lap",
+          "n": 369,
+          "se": 0.02442780964417296,
+          "identifiable": true,
+          "method": "mean_usable_laps",
+          "missing": false,
+          "notes": ""
+        },
+        "fuel_kg": {
+          "name": "fuel_kg_per_lap",
+          "value": 1.1320000000000014,
+          "unit": "kg/lap",
+          "n": 394,
+          "se": 0.008589615528438491,
+          "identifiable": true,
+          "method": "green_lap_median",
+          "missing": false,
+          "notes": ""
+        },
+        "residual_mad_ms": {
+          "name": "residual_mad_ms",
+          "value": 331.9424999999974,
+          "unit": "ms",
+          "n": 23,
+          "se": 36.085061390555154,
+          "identifiable": true,
+          "method": "median_of_per_stint_MAD",
+          "missing": false,
+          "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+        },
+        "fresh_offset_ms": {
+          "name": "fresh_tyre_offset_ms",
+          "value": -8332.502709665947,
+          "unit": "ms",
+          "n": 6,
+          "se": 129.86710244481793,
+          "identifiable": false,
+          "method": "early_minus_projected_later",
+          "missing": false,
+          "notes": "Estimated -8333 ms but rejected: |offset| > 1500 ms is not a plausible warm-up; outlaps/traffic/compound changes are confounded. Phase 5 anchor kept."
+        },
+        "intensity_wear_corr": {
+          "name": "intensity_wear_corr",
+          "value": 0.09003718985125145,
+          "unit": "pearson_r",
+          "n": 398,
+          "se": null,
+          "identifiable": false,
+          "method": "pearson_uncontrolled",
+          "missing": false,
+          "notes": "r=0.090 on 398 laps, not residualized by circuit/compound. Not applied to wear or slope."
+        },
+        "identifiable": {
+          "slope_global_ms": true,
+          "wear_global_pct": true,
+          "fuel_kg": true,
+          "residual_mad_ms": true,
+          "fresh_offset_ms": false
+        }
+      }
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "track": "Spa",
+      "first_seen_at": "2026-10-04T21:15:44.346078+00:00",
+      "n_earlier": 11,
+      "n_profile_races": 7,
+      "profile_uids": [
+        "16832287477711698630",
+        "7953282041055238750",
+        "6150552979700733157",
+        "13773216681352999288",
+        "15944797608775847368",
+        "2765523246234102676",
+        "5640539975200582069"
+      ],
+      "cd_available": true,
+      "reason": null,
+      "n_points": 102,
+      "parameters": {
+        "slope_global_ms": {
+          "name": "slope_global_ms",
+          "value": 105.39703775263578,
+          "unit": "ms/lap",
+          "n": 20,
+          "se": 15.462011325611028,
+          "identifiable": true,
+          "method": "lap-weighted mean of stint OLS slopes",
+          "missing": false,
+          "notes": ""
+        },
+        "wear_global_pct": {
+          "name": "wear_global_pct",
+          "value": 1.4815,
+          "unit": "%/lap",
+          "n": 367,
+          "se": 0.027686662461484858,
+          "identifiable": true,
+          "method": "mean_usable_laps",
+          "missing": false,
+          "notes": ""
+        },
+        "fuel_kg": {
+          "name": "fuel_kg_per_lap",
+          "value": 1.1310000000000002,
+          "unit": "kg/lap",
+          "n": 392,
+          "se": 0.008574058630616645,
+          "identifiable": true,
+          "method": "green_lap_median",
+          "missing": false,
+          "notes": ""
+        },
+        "residual_mad_ms": {
+          "name": "residual_mad_ms",
+          "value": 337.6037499999984,
+          "unit": "ms",
+          "n": 22,
+          "se": 40.675238771571664,
+          "identifiable": true,
+          "method": "median_of_per_stint_MAD",
+          "missing": false,
+          "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+        },
+        "fresh_offset_ms": {
+          "name": "fresh_tyre_offset_ms",
+          "value": -5872.512099999993,
+          "unit": "ms",
+          "n": 6,
+          "se": 1706.2299223294435,
+          "identifiable": false,
+          "method": "early_minus_projected_later",
+          "missing": false,
+          "notes": "Estimated -5873 ms but rejected: |offset| > 1500 ms is not a plausible warm-up; outlaps/traffic/compound changes are confounded. Phase 5 anchor kept."
+        },
+        "intensity_wear_corr": {
+          "name": "intensity_wear_corr",
+          "value": 0.14013643363002456,
+          "unit": "pearson_r",
+          "n": 396,
+          "se": null,
+          "identifiable": false,
+          "method": "pearson_uncontrolled",
+          "missing": false,
+          "notes": "r=0.140 on 396 laps, not residualized by circuit/compound. Not applied to wear or slope."
+        },
+        "identifiable": {
+          "slope_global_ms": true,
+          "wear_global_pct": true,
+          "fuel_kg": true,
+          "residual_mad_ms": true,
+          "fresh_offset_ms": false
+        }
+      }
+    },
+    {
+      "session_uid": "104959715054854725",
+      "track": "Hungaroring",
+      "first_seen_at": "2026-10-05T14:14:52.599733+00:00",
+      "n_earlier": 12,
+      "n_profile_races": 7,
+      "profile_uids": [
+        "7953282041055238750",
+        "6150552979700733157",
+        "13773216681352999288",
+        "15944797608775847368",
+        "2765523246234102676",
+        "5640539975200582069",
+        "1188892817753959727"
+      ],
+      "cd_available": true,
+      "reason": null,
+      "n_points": 135,
+      "parameters": {
+        "slope_global_ms": {
+          "name": "slope_global_ms",
+          "value": 100.89163082056679,
+          "unit": "ms/lap",
+          "n": 19,
+          "se": 14.557469668366197,
+          "identifiable": true,
+          "method": "lap-weighted mean of stint OLS slopes",
+          "missing": false,
+          "notes": ""
+        },
+        "wear_global_pct": {
+          "name": "wear_global_pct",
+          "value": 1.4802500000000003,
+          "unit": "%/lap",
+          "n": 367,
+          "se": 0.023991237912118216,
+          "identifiable": true,
+          "method": "mean_usable_laps",
+          "missing": false,
+          "notes": ""
+        },
+        "fuel_kg": {
+          "name": "fuel_kg_per_lap",
+          "value": 1.1310000000000002,
+          "unit": "kg/lap",
+          "n": 392,
+          "se": 0.008574058630616645,
+          "identifiable": true,
+          "method": "green_lap_median",
+          "missing": false,
+          "notes": ""
+        },
+        "residual_mad_ms": {
+          "name": "residual_mad_ms",
+          "value": 315.3685714285675,
+          "unit": "ms",
+          "n": 21,
+          "se": 35.99736322557305,
+          "identifiable": true,
+          "method": "median_of_per_stint_MAD",
+          "missing": false,
+          "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+        },
+        "fresh_offset_ms": {
+          "name": "fresh_tyre_offset_ms",
+          "value": -1030.8647404484946,
+          "unit": "ms",
+          "n": 6,
+          "se": 1673.592651844424,
+          "identifiable": true,
+          "method": "early_minus_projected_later",
+          "missing": false,
+          "notes": "Positive = first green laps slower than later-stint projection. Race-start stints excluded."
+        },
+        "intensity_wear_corr": {
+          "name": "intensity_wear_corr",
+          "value": 0.15113657615875228,
+          "unit": "pearson_r",
+          "n": 396,
+          "se": null,
+          "identifiable": false,
+          "method": "pearson_uncontrolled",
+          "missing": false,
+          "notes": "r=0.151 on 396 laps, not residualized by circuit/compound. Not applied to wear or slope."
+        },
+        "identifiable": {
+          "slope_global_ms": true,
+          "wear_global_pct": true,
+          "fuel_kg": true,
+          "residual_mad_ms": true,
+          "fresh_offset_ms": true
+        }
+      }
+    },
+    {
+      "session_uid": "11890066084632990130",
+      "track": "Zandvoort",
+      "first_seen_at": "2026-10-06T15:29:31.678443+00:00",
+      "n_earlier": 13,
+      "n_profile_races": 7,
+      "profile_uids": [
+        "6150552979700733157",
+        "13773216681352999288",
+        "15944797608775847368",
+        "2765523246234102676",
+        "5640539975200582069",
+        "1188892817753959727",
+        "104959715054854725"
+      ],
+      "cd_available": true,
+      "reason": null,
+      "n_points": 168,
+      "parameters": {
+        "slope_global_ms": {
+          "name": "slope_global_ms",
+          "value": 99.63668716196442,
+          "unit": "ms/lap",
+          "n": 20,
+          "se": 15.726283887631489,
+          "identifiable": true,
+          "method": "lap-weighted mean of stint OLS slopes",
+          "missing": false,
+          "notes": ""
+        },
+        "wear_global_pct": {
+          "name": "wear_global_pct",
+          "value": 1.335499999999998,
+          "unit": "%/lap",
+          "n": 374,
+          "se": 0.024934777653794975,
+          "identifiable": true,
+          "method": "mean_usable_laps",
+          "missing": false,
+          "notes": ""
+        },
+        "fuel_kg": {
+          "name": "fuel_kg_per_lap",
+          "value": 1.081000000000003,
+          "unit": "kg/lap",
+          "n": 399,
+          "se": 0.005269821398950606,
+          "identifiable": true,
+          "method": "green_lap_median",
+          "missing": false,
+          "notes": ""
+        },
+        "residual_mad_ms": {
+          "name": "residual_mad_ms",
+          "value": 305.5000833333397,
+          "unit": "ms",
+          "n": 22,
+          "se": 35.62121085963245,
+          "identifiable": true,
+          "method": "median_of_per_stint_MAD",
+          "missing": false,
+          "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+        },
+        "fresh_offset_ms": {
+          "name": "fresh_tyre_offset_ms",
+          "value": -2737.0814090909116,
+          "unit": "ms",
+          "n": 5,
+          "se": 956.1371983745944,
+          "identifiable": false,
+          "method": "early_minus_projected_later",
+          "missing": false,
+          "notes": "Estimated -2737 ms but rejected: |offset| > 1500 ms is not a plausible warm-up; outlaps/traffic/compound changes are confounded. Phase 5 anchor kept."
+        },
+        "intensity_wear_corr": {
+          "name": "intensity_wear_corr",
+          "value": 0.23626428264581412,
+          "unit": "pearson_r",
+          "n": 401,
+          "se": null,
+          "identifiable": false,
+          "method": "pearson_uncontrolled",
+          "missing": false,
+          "notes": "r=0.236 on 401 laps, not residualized by circuit/compound. Not applied to wear or slope."
+        },
+        "identifiable": {
+          "slope_global_ms": true,
+          "wear_global_pct": true,
+          "fuel_kg": true,
+          "residual_mad_ms": true,
+          "fresh_offset_ms": false
+        }
+      }
+    },
+    {
+      "session_uid": "6911927446674222524",
+      "track": "Monza",
+      "first_seen_at": "2026-10-08T13:50:05.844616+00:00",
+      "n_earlier": 14,
+      "n_profile_races": 7,
+      "profile_uids": [
+        "13773216681352999288",
+        "15944797608775847368",
+        "2765523246234102676",
+        "5640539975200582069",
+        "1188892817753959727",
+        "104959715054854725",
+        "11890066084632990130"
+      ],
+      "cd_available": true,
+      "reason": null,
+      "n_points": 101,
+      "parameters": {
+        "slope_global_ms": {
+          "name": "slope_global_ms",
+          "value": 94.00322061194154,
+          "unit": "ms/lap",
+          "n": 19,
+          "se": 14.765030333593423,
+          "identifiable": true,
+          "method": "lap-weighted mean of stint OLS slopes",
+          "missing": false,
+          "notes": ""
+        },
+        "wear_global_pct": {
+          "name": "wear_global_pct",
+          "value": 1.3602500000000037,
+          "unit": "%/lap",
+          "n": 376,
+          "se": 0.026493132545359788,
+          "identifiable": true,
+          "method": "mean_usable_laps",
+          "missing": false,
+          "notes": ""
+        },
+        "fuel_kg": {
+          "name": "fuel_kg_per_lap",
+          "value": 1.0789999999999935,
+          "unit": "kg/lap",
+          "n": 401,
+          "se": 0.0052566632725529385,
+          "identifiable": true,
+          "method": "green_lap_median",
+          "missing": false,
+          "notes": ""
+        },
+        "residual_mad_ms": {
+          "name": "residual_mad_ms",
+          "value": 313.16100000000006,
+          "unit": "ms",
+          "n": 21,
+          "se": 31.687948591300344,
+          "identifiable": true,
+          "method": "median_of_per_stint_MAD",
+          "missing": false,
+          "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+        },
+        "fresh_offset_ms": {
+          "name": "fresh_tyre_offset_ms",
+          "value": null,
+          "unit": "ms",
+          "n": 2,
+          "se": null,
+          "identifiable": false,
+          "method": "early_minus_projected_later",
+          "missing": true,
+          "notes": "Positive = first green laps slower than later-stint projection. Race-start stints excluded."
+        },
+        "intensity_wear_corr": {
+          "name": "intensity_wear_corr",
+          "value": 0.18651739012051627,
+          "unit": "pearson_r",
+          "n": 403,
+          "se": null,
+          "identifiable": false,
+          "method": "pearson_uncontrolled",
+          "missing": false,
+          "notes": "r=0.187 on 403 laps, not residualized by circuit/compound. Not applied to wear or slope."
+        },
+        "identifiable": {
+          "slope_global_ms": true,
+          "wear_global_pct": true,
+          "fuel_kg": true,
+          "residual_mad_ms": true,
+          "fresh_offset_ms": false
+        }
+      }
+    },
+    {
+      "session_uid": "18045551445658844767",
+      "track": "Madrid",
+      "first_seen_at": "2026-10-22T15:58:49.085811+00:00",
+      "n_earlier": 15,
+      "n_profile_races": 7,
+      "profile_uids": [
+        "15944797608775847368",
+        "2765523246234102676",
+        "5640539975200582069",
+        "1188892817753959727",
+        "104959715054854725",
+        "11890066084632990130",
+        "6911927446674222524"
+      ],
+      "cd_available": true,
+      "reason": null,
+      "n_points": 102,
+      "parameters": {
+        "slope_global_ms": {
+          "name": "slope_global_ms",
+          "value": 84.65267174610503,
+          "unit": "ms/lap",
+          "n": 18,
+          "se": 16.40501515468277,
+          "identifiable": true,
+          "method": "lap-weighted mean of stint OLS slopes",
+          "missing": false,
+          "notes": ""
+        },
+        "wear_global_pct": {
+          "name": "wear_global_pct",
+          "value": 1.4817499999999981,
+          "unit": "%/lap",
+          "n": 345,
+          "se": 0.023626868236546462,
+          "identifiable": true,
+          "method": "mean_usable_laps",
+          "missing": false,
+          "notes": ""
+        },
+        "fuel_kg": {
+          "name": "fuel_kg_per_lap",
+          "value": 1.1344999999999956,
+          "unit": "kg/lap",
+          "n": 370,
+          "se": 0.0072066718062686165,
+          "identifiable": true,
+          "method": "green_lap_median",
+          "missing": false,
+          "notes": ""
+        },
+        "residual_mad_ms": {
+          "name": "residual_mad_ms",
+          "value": 294.63624999999956,
+          "unit": "ms",
+          "n": 20,
+          "se": 23.31833482771789,
+          "identifiable": true,
+          "method": "median_of_per_stint_MAD",
+          "missing": false,
+          "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+        },
+        "fresh_offset_ms": {
+          "name": "fresh_tyre_offset_ms",
+          "value": null,
+          "unit": "ms",
+          "n": 0,
+          "se": null,
+          "identifiable": false,
+          "method": "early_minus_projected_later",
+          "missing": true,
+          "notes": "Positive = first green laps slower than later-stint projection. Race-start stints excluded."
+        },
+        "intensity_wear_corr": {
+          "name": "intensity_wear_corr",
+          "value": 0.34225377854673905,
+          "unit": "pearson_r",
+          "n": 376,
+          "se": null,
+          "identifiable": false,
+          "method": "pearson_uncontrolled",
+          "missing": false,
+          "notes": "r=0.342 on 376 laps, not residualized by circuit/compound. Not applied to wear or slope."
+        },
+        "identifiable": {
+          "slope_global_ms": true,
+          "wear_global_pct": true,
+          "fuel_kg": true,
+          "residual_mad_ms": true,
+          "fresh_offset_ms": false
+        }
+      }
+    },
+    {
+      "session_uid": "2310468762733347611",
+      "track": "Baku (Azerbaijan)",
+      "first_seen_at": "2026-11-02T03:51:28.390397+00:00",
+      "n_earlier": 16,
+      "n_profile_races": 7,
+      "profile_uids": [
+        "2765523246234102676",
+        "5640539975200582069",
+        "1188892817753959727",
+        "104959715054854725",
+        "11890066084632990130",
+        "6911927446674222524",
+        "18045551445658844767"
+      ],
+      "cd_available": true,
+      "reason": null,
+      "n_points": 84,
+      "parameters": {
+        "slope_global_ms": {
+          "name": "slope_global_ms",
+          "value": 94.15520860626657,
+          "unit": "ms/lap",
+          "n": 18,
+          "se": 21.77755172473405,
+          "identifiable": true,
+          "method": "lap-weighted mean of stint OLS slopes",
+          "missing": false,
+          "notes": ""
+        },
+        "wear_global_pct": {
+          "name": "wear_global_pct",
+          "value": 1.4863750000000007,
+          "unit": "%/lap",
+          "n": 332,
+          "se": 0.029953685533113197,
+          "identifiable": true,
+          "method": "mean_usable_laps",
+          "missing": false,
+          "notes": ""
+        },
+        "fuel_kg": {
+          "name": "fuel_kg_per_lap",
+          "value": 1.1359999999999957,
+          "unit": "kg/lap",
+          "n": 357,
+          "se": 0.009886906631440944,
+          "identifiable": true,
+          "method": "green_lap_median",
+          "missing": false,
+          "notes": ""
+        },
+        "residual_mad_ms": {
+          "name": "residual_mad_ms",
+          "value": 313.686020833331,
+          "unit": "ms",
+          "n": 20,
+          "se": 23.819602578488805,
+          "identifiable": true,
+          "method": "median_of_per_stint_MAD",
+          "missing": false,
+          "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+        },
+        "fresh_offset_ms": {
+          "name": "fresh_tyre_offset_ms",
+          "value": null,
+          "unit": "ms",
+          "n": 0,
+          "se": null,
+          "identifiable": false,
+          "method": "early_minus_projected_later",
+          "missing": true,
+          "notes": "Positive = first green laps slower than later-stint projection. Race-start stints excluded."
+        },
+        "intensity_wear_corr": {
+          "name": "intensity_wear_corr",
+          "value": 0.4141203872171715,
+          "unit": "pearson_r",
+          "n": 367,
+          "se": null,
+          "identifiable": false,
+          "method": "pearson_uncontrolled",
+          "missing": false,
+          "notes": "r=0.414 on 367 laps, not residualized by circuit/compound. Not applied to wear or slope."
+        },
+        "identifiable": {
+          "slope_global_ms": true,
+          "wear_global_pct": true,
+          "fuel_kg": true,
+          "residual_mad_ms": true,
+          "fresh_offset_ms": false
+        }
+      }
+    },
+    {
+      "session_uid": "14252171118127136493",
+      "track": "Singapore",
+      "first_seen_at": "2026-11-02T14:35:19.740026+00:00",
+      "n_earlier": 17,
+      "n_profile_races": 7,
+      "profile_uids": [
+        "5640539975200582069",
+        "1188892817753959727",
+        "104959715054854725",
+        "11890066084632990130",
+        "6911927446674222524",
+        "18045551445658844767",
+        "2310468762733347611"
+      ],
+      "cd_available": true,
+      "reason": null,
+      "n_points": 120,
+      "parameters": {
+        "slope_global_ms": {
+          "name": "slope_global_ms",
+          "value": 100.1132594070326,
+          "unit": "ms/lap",
+          "n": 20,
+          "se": 24.376200318337336,
+          "identifiable": true,
+          "method": "lap-weighted mean of stint OLS slopes",
+          "missing": false,
+          "notes": ""
+        },
+        "wear_global_pct": {
+          "name": "wear_global_pct",
+          "value": 1.5425000000000022,
+          "unit": "%/lap",
+          "n": 338,
+          "se": 0.033134114046331126,
+          "identifiable": true,
+          "method": "mean_usable_laps",
+          "missing": false,
+          "notes": ""
+        },
+        "fuel_kg": {
+          "name": "fuel_kg_per_lap",
+          "value": 1.3579999999999983,
+          "unit": "kg/lap",
+          "n": 338,
+          "se": 0.007741709640274712,
+          "identifiable": true,
+          "method": "green_lap_median",
+          "missing": false,
+          "notes": ""
+        },
+        "residual_mad_ms": {
+          "name": "residual_mad_ms",
+          "value": 303.7608125000006,
+          "unit": "ms",
+          "n": 20,
+          "se": 17.242091162009572,
+          "identifiable": true,
+          "method": "median_of_per_stint_MAD",
+          "missing": false,
+          "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+        },
+        "fresh_offset_ms": {
+          "name": "fresh_tyre_offset_ms",
+          "value": null,
+          "unit": "ms",
+          "n": 0,
+          "se": null,
+          "identifiable": false,
+          "method": "early_minus_projected_later",
+          "missing": true,
+          "notes": "Positive = first green laps slower than later-stint projection. Race-start stints excluded."
+        },
+        "intensity_wear_corr": {
+          "name": "intensity_wear_corr",
+          "value": 0.3890564420972128,
+          "unit": "pearson_r",
+          "n": 347,
+          "se": null,
+          "identifiable": false,
+          "method": "pearson_uncontrolled",
+          "missing": false,
+          "notes": "r=0.389 on 347 laps, not residualized by circuit/compound. Not applied to wear or slope."
+        },
+        "identifiable": {
+          "slope_global_ms": true,
+          "wear_global_pct": true,
+          "fuel_kg": true,
+          "residual_mad_ms": true,
+          "fresh_offset_ms": false
+        }
+      }
+    },
+    {
+      "session_uid": "7796124525553599275",
+      "track": "Texas",
+      "first_seen_at": "2026-11-02T16:52:18.567184+00:00",
+      "n_earlier": 18,
+      "n_profile_races": 7,
+      "profile_uids": [
+        "1188892817753959727",
+        "104959715054854725",
+        "11890066084632990130",
+        "6911927446674222524",
+        "18045551445658844767",
+        "2310468762733347611",
+        "14252171118127136493"
+      ],
+      "cd_available": true,
+      "reason": null,
+      "n_points": 120,
+      "parameters": {
+        "slope_global_ms": {
+          "name": "slope_global_ms",
+          "value": 127.88472679306065,
+          "unit": "ms/lap",
+          "n": 22,
+          "se": 21.922865745534043,
+          "identifiable": true,
+          "method": "lap-weighted mean of stint OLS slopes",
+          "missing": false,
+          "notes": ""
+        },
+        "wear_global_pct": {
+          "name": "wear_global_pct",
+          "value": 1.577,
+          "unit": "%/lap",
+          "n": 342,
+          "se": 0.032168142812032674,
+          "identifiable": true,
+          "method": "mean_usable_laps",
+          "missing": false,
+          "notes": ""
+        },
+        "fuel_kg": {
+          "name": "fuel_kg_per_lap",
+          "value": 1.2474999999999952,
+          "unit": "kg/lap",
+          "n": 342,
+          "se": 0.013308191169588052,
+          "identifiable": true,
+          "method": "green_lap_median",
+          "missing": false,
+          "notes": ""
+        },
+        "residual_mad_ms": {
+          "name": "residual_mad_ms",
+          "value": 292.89697916666046,
+          "unit": "ms",
+          "n": 22,
+          "se": 31.143745387950894,
+          "identifiable": true,
+          "method": "median_of_per_stint_MAD",
+          "missing": false,
+          "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+        },
+        "fresh_offset_ms": {
+          "name": "fresh_tyre_offset_ms",
+          "value": null,
+          "unit": "ms",
+          "n": 0,
+          "se": null,
+          "identifiable": false,
+          "method": "early_minus_projected_later",
+          "missing": true,
+          "notes": "Positive = first green laps slower than later-stint projection. Race-start stints excluded."
+        },
+        "intensity_wear_corr": {
+          "name": "intensity_wear_corr",
+          "value": 0.3063737401587233,
+          "unit": "pearson_r",
+          "n": 351,
+          "se": null,
+          "identifiable": false,
+          "method": "pearson_uncontrolled",
+          "missing": false,
+          "notes": "r=0.306 on 351 laps, not residualized by circuit/compound. Not applied to wear or slope."
+        },
+        "identifiable": {
+          "slope_global_ms": true,
+          "wear_global_pct": true,
+          "fuel_kg": true,
+          "residual_mad_ms": true,
+          "fresh_offset_ms": false
+        }
+      }
+    },
+    {
+      "session_uid": "2700679692537707",
+      "track": "Austria",
+      "first_seen_at": "2026-11-03T17:53:12.440451+00:00",
+      "n_earlier": 19,
+      "n_profile_races": 7,
+      "profile_uids": [
+        "104959715054854725",
+        "11890066084632990130",
+        "6911927446674222524",
+        "18045551445658844767",
+        "2310468762733347611",
+        "14252171118127136493",
+        "7796124525553599275"
+      ],
+      "cd_available": true,
+      "reason": null,
+      "n_points": 41,
+      "parameters": {
+        "slope_global_ms": {
+          "name": "slope_global_ms",
+          "value": 135.7077986756994,
+          "unit": "ms/lap",
+          "n": 23,
+          "se": 21.6043084794126,
+          "identifiable": true,
+          "method": "lap-weighted mean of stint OLS slopes",
+          "missing": false,
+          "notes": ""
+        },
+        "wear_global_pct": {
+          "name": "wear_global_pct",
+          "value": 1.6032499999999992,
+          "unit": "%/lap",
+          "n": 351,
+          "se": 0.03416668028632212,
+          "identifiable": true,
+          "method": "mean_usable_laps",
+          "missing": false,
+          "notes": ""
+        },
+        "fuel_kg": {
+          "name": "fuel_kg_per_lap",
+          "value": 1.2790000000000106,
+          "unit": "kg/lap",
+          "n": 351,
+          "se": 0.008863157364372681,
+          "identifiable": true,
+          "method": "green_lap_median",
+          "missing": false,
+          "notes": ""
+        },
+        "residual_mad_ms": {
+          "name": "residual_mad_ms",
+          "value": 291.43333333331975,
+          "unit": "ms",
+          "n": 23,
+          "se": 32.46998273250459,
+          "identifiable": true,
+          "method": "median_of_per_stint_MAD",
+          "missing": false,
+          "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+        },
+        "fresh_offset_ms": {
+          "name": "fresh_tyre_offset_ms",
+          "value": null,
+          "unit": "ms",
+          "n": 0,
+          "se": null,
+          "identifiable": false,
+          "method": "early_minus_projected_later",
+          "missing": true,
+          "notes": "Positive = first green laps slower than later-stint projection. Race-start stints excluded."
+        },
+        "intensity_wear_corr": {
+          "name": "intensity_wear_corr",
+          "value": 0.37310909780930684,
+          "unit": "pearson_r",
+          "n": 360,
+          "se": null,
+          "identifiable": false,
+          "method": "pearson_uncontrolled",
+          "missing": false,
+          "notes": "r=0.373 on 360 laps, not residualized by circuit/compound. Not applied to wear or slope."
+        },
+        "identifiable": {
+          "slope_global_ms": true,
+          "wear_global_pct": true,
+          "fuel_kg": true,
+          "residual_mad_ms": true,
+          "fresh_offset_ms": false
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,307 @@
+{
+  "n_profiles": 15,
+  "slope_global_ms": {
+    "n": 15,
+    "mean": 114.15862337593647,
+    "std": 17.66761023159449,
+    "min": 84.65267174610503,
+    "max": 137.5601099781059,
+    "range": 52.907438232000885,
+    "identifiable_rate": 1.0
+  },
+  "wear_global_pct": {
+    "n": 15,
+    "mean": 1.569191666666667,
+    "std": 0.13512932683262405,
+    "min": 1.335499999999998,
+    "max": 1.804750000000001,
+    "range": 0.46925000000000305,
+    "identifiable_rate": 1.0
+  },
+  "fuel_kg": {
+    "n": 15,
+    "mean": 1.2057666666666662,
+    "std": 0.09411350796220735,
+    "min": 1.0789999999999935,
+    "max": 1.3579999999999983,
+    "range": 0.2790000000000048,
+    "identifiable_rate": 1.0
+  },
+  "residual_mad_ms": {
+    "n": 15,
+    "mean": 343.13568090277573,
+    "std": 63.4148265956972,
+    "min": 291.43333333331975,
+    "max": 507.3769419642922,
+    "range": 215.94360863097245,
+    "identifiable_rate": 1.0
+  },
+  "fresh_offset_ms": {
+    "n": 7,
+    "mean": -8477.542426254544,
+    "std": 5623.143188118265,
+    "min": -15316.546554621833,
+    "max": -1030.8647404484946,
+    "range": 14285.681814173338,
+    "identifiable_rate": 0.06666666666666667
+  },
+  "note": "Variation is sliding 5\u20137 race windows for one driver, plus live D updates are not included here. Not multi-driver stability.",
+  "leave_one_calibration_race": {
+    "n_races": 7,
+    "n_refits": 7,
+    "full": {
+      "slope_global_ms": {
+        "name": "slope_global_ms",
+        "value": 143.47048136985327,
+        "unit": "ms/lap",
+        "n": 22,
+        "se": 24.261302254032586,
+        "identifiable": true,
+        "method": "lap-weighted mean of stint OLS slopes",
+        "missing": false,
+        "notes": ""
+      },
+      "wear_global_pct": {
+        "name": "wear_global_pct",
+        "value": 1.7495000000000012,
+        "unit": "%/lap",
+        "n": 319,
+        "se": 0.041567089084913224,
+        "identifiable": true,
+        "method": "mean_usable_laps",
+        "missing": false,
+        "notes": ""
+      },
+      "fuel_kg": {
+        "name": "fuel_kg_per_lap",
+        "value": 1.3360000000000003,
+        "unit": "kg/lap",
+        "n": 319,
+        "se": 0.008051937376409397,
+        "identifiable": true,
+        "method": "green_lap_median",
+        "missing": false,
+        "notes": ""
+      },
+      "residual_mad_ms": {
+        "name": "residual_mad_ms",
+        "value": 289.48879901960026,
+        "unit": "ms",
+        "n": 22,
+        "se": 40.45773682834213,
+        "identifiable": true,
+        "method": "median_of_per_stint_MAD",
+        "missing": false,
+        "notes": "Equal-stint median of clean-lap residual MAD. Not pooled across circuits as if i.i.d."
+      }
+    },
+    "drops": [
+      {
+        "dropped_session_uid": "11890066084632990130",
+        "dropped_track": "Zandvoort",
+        "n_remaining": 6,
+        "slope_global_ms": {
+          "full": 143.47048136985327,
+          "loo": 151.864015915172,
+          "delta": 8.393534545318715
+        },
+        "wear_global_pct": {
+          "full": 1.7495000000000012,
+          "loo": 1.8157500000000013,
+          "delta": 0.06625000000000014
+        },
+        "fuel_kg": {
+          "full": 1.3360000000000003,
+          "loo": 1.351,
+          "delta": 0.01499999999999968
+        },
+        "residual_mad_ms": {
+          "full": 289.48879901960026,
+          "loo": 291.43333333331975,
+          "delta": 1.9445343137194868
+        }
+      },
+      {
+        "dropped_session_uid": "6911927446674222524",
+        "dropped_track": "Monza",
+        "n_remaining": 6,
+        "slope_global_ms": {
+          "full": 143.47048136985327,
+          "loo": 154.2829664114592,
+          "delta": 10.812485041605925
+        },
+        "wear_global_pct": {
+          "full": 1.7495000000000012,
+          "loo": 1.7652500000000009,
+          "delta": 0.01574999999999971
+        },
+        "fuel_kg": {
+          "full": 1.3360000000000003,
+          "loo": 1.2459999999999951,
+          "delta": -0.09000000000000519
+        },
+        "residual_mad_ms": {
+          "full": 289.48879901960026,
+          "loo": 283.1599264705874,
+          "delta": -6.328872549012885
+        }
+      },
+      {
+        "dropped_session_uid": "18045551445658844767",
+        "dropped_track": "Madrid",
+        "n_remaining": 6,
+        "slope_global_ms": {
+          "full": 143.47048136985327,
+          "loo": 141.983105661468,
+          "delta": -1.4873757083852865
+        },
+        "wear_global_pct": {
+          "full": 1.7495000000000012,
+          "loo": 1.7474999999999996,
+          "delta": -0.002000000000001556
+        },
+        "fuel_kg": {
+          "full": 1.3360000000000003,
+          "loo": 1.2390000000000043,
+          "delta": -0.09699999999999598
+        },
+        "residual_mad_ms": {
+          "full": 289.48879901960026,
+          "loo": 278.775588235294,
+          "delta": -10.713210784306284
+        }
+      },
+      {
+        "dropped_session_uid": "2310468762733347611",
+        "dropped_track": "Baku (Azerbaijan)",
+        "n_remaining": 6,
+        "slope_global_ms": {
+          "full": 143.47048136985327,
+          "loo": 145.61192170726895,
+          "delta": 2.1414403374156734
+        },
+        "wear_global_pct": {
+          "full": 1.7495000000000012,
+          "loo": 1.7482500000000005,
+          "delta": -0.0012500000000006395
+        },
+        "fuel_kg": {
+          "full": 1.3360000000000003,
+          "loo": 1.2489999999999952,
+          "delta": -0.08700000000000507
+        },
+        "residual_mad_ms": {
+          "full": 289.48879901960026,
+          "loo": 289.48879901960026,
+          "delta": 0.0
+        }
+      },
+      {
+        "dropped_session_uid": "14252171118127136493",
+        "dropped_track": "Singapore",
+        "n_remaining": 6,
+        "slope_global_ms": {
+          "full": 143.47048136985327,
+          "loo": 136.7347306807445,
+          "delta": -6.735750689108784
+        },
+        "wear_global_pct": {
+          "full": 1.7495000000000012,
+          "loo": 1.7697500000000002,
+          "delta": 0.02024999999999899
+        },
+        "fuel_kg": {
+          "full": 1.3360000000000003,
+          "loo": 1.3490000000000002,
+          "delta": 0.0129999999999999
+        },
+        "residual_mad_ms": {
+          "full": 289.48879901960026,
+          "loo": 292.89697916666046,
+          "delta": 3.408180147060193
+        }
+      },
+      {
+        "dropped_session_uid": "7796124525553599275",
+        "dropped_track": "Texas",
+        "n_remaining": 6,
+        "slope_global_ms": {
+          "full": 143.47048136985327,
+          "loo": 140.95056226812784,
+          "delta": -2.519919101725435
+        },
+        "wear_global_pct": {
+          "full": 1.7495000000000012,
+          "loo": 1.642,
+          "delta": -0.10750000000000126
+        },
+        "fuel_kg": {
+          "full": 1.3360000000000003,
+          "loo": 1.2390000000000008,
+          "delta": -0.09699999999999953
+        },
+        "residual_mad_ms": {
+          "full": 289.48879901960026,
+          "loo": 291.43333333331975,
+          "delta": 1.9445343137194868
+        }
+      },
+      {
+        "dropped_session_uid": "2700679692537707",
+        "dropped_track": "Austria",
+        "n_remaining": 6,
+        "slope_global_ms": {
+          "full": 143.47048136985327,
+          "loo": 133.74188793910366,
+          "delta": -9.728593430749612
+        },
+        "wear_global_pct": {
+          "full": 1.7495000000000012,
+          "loo": 1.6871250000000004,
+          "delta": -0.062375000000000735
+        },
+        "fuel_kg": {
+          "full": 1.3360000000000003,
+          "loo": 1.3439999999999976,
+          "delta": 0.007999999999997343
+        },
+        "residual_mad_ms": {
+          "full": 289.48879901960026,
+          "loo": 291.43333333331975,
+          "delta": 1.9445343137194868
+        }
+      }
+    ],
+    "summary": {
+      "slope_global_ms": {
+        "n": 7,
+        "mean_abs_delta": 5.974156979187062,
+        "max_abs_delta": 10.812485041605925,
+        "min_delta": -9.728593430749612,
+        "max_delta": 10.812485041605925
+      },
+      "wear_global_pct": {
+        "n": 7,
+        "mean_abs_delta": 0.039339285714286146,
+        "max_abs_delta": 0.10750000000000126,
+        "min_delta": -0.10750000000000126,
+        "max_delta": 0.06625000000000014
+      },
+      "fuel_kg": {
+        "n": 7,
+        "mean_abs_delta": 0.05814285714285753,
+        "max_abs_delta": 0.09699999999999953,
+        "min_delta": -0.09699999999999953,
+        "max_delta": 0.01499999999999968
+      },
+      "residual_mad_ms": {
+        "n": 7,
+        "mean_abs_delta": 3.754838060219689,
+        "max_abs_delta": 10.713210784306284,
+        "min_delta": -10.713210784306284,
+        "max_delta": 3.408180147060193
+      }
+    },
+    "note": "One-driver leave-one-calibration-race-out. Not a multi-driver jackknife."
+  }
+}
