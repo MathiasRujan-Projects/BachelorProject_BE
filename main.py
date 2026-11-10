@@ -32,8 +32,23 @@ from telemetry.driver_dna import (
     list_eligible_races,
     load_preferences,
     load_profile,
+    parse_uid as parse_session_uid,
     public_methodology,
     save_preferences,
+)
+from telemetry.driver_model_lifecycle import (
+    activation_status,
+    calibrate as calibrate_driver_model,
+    compare_models,
+    deselect_model,
+    get_model,
+    list_models,
+    load_model_prior,
+    load_snaps_for_uids,
+    refuse_activation,
+    select_model,
+    selected_status,
+    traces_for_race,
 )
 from telemetry.db_admin import delete_test_rows, insert_test_rows
 from telemetry.live_message_feed import publish_live_message, read_live_messages
@@ -583,6 +598,181 @@ async def api_profile_preferences_put(payload: dict[str, Any] = Body(...)) -> di
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception("preferences save failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/profile/models/calibrate")
+async def api_profile_models_calibrate(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """Calibrate a versioned Personalized Driver Model from 5–7 real races. Local files only."""
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="body must be a JSON object")
+    uids = payload.get("session_uids")
+    label = payload.get("label")
+    if not isinstance(uids, list):
+        raise HTTPException(status_code=400, detail="session_uids must be a list of 5 to 7 real races")
+    if label is not None and not isinstance(label, str):
+        raise HTTPException(status_code=400, detail="label must be a string")
+
+    def run() -> dict[str, Any]:
+        return calibrate_driver_model(uids, label=label.strip() if label else None)
+
+    try:
+        return await asyncio.to_thread(run)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("driver model calibrate failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/profile/models")
+async def api_profile_models() -> dict[str, Any]:
+    def run() -> dict[str, Any]:
+        return list_models()
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("driver model list failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/profile/models/selected")
+async def api_profile_models_selected() -> dict[str, Any]:
+    def run() -> dict[str, Any]:
+        return selected_status()
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("driver model selected failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/profile/models/active")
+async def api_profile_models_active() -> dict[str, Any]:
+    return activation_status()
+
+
+@app.post("/api/profile/models/deactivate")
+async def api_profile_models_deactivate() -> dict[str, Any]:
+    def run() -> dict[str, Any]:
+        return deselect_model()
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("driver model deactivate failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/profile/models/{model_id}/validation")
+async def api_profile_models_validation(model_id: str) -> dict[str, Any]:
+    def run() -> dict[str, Any]:
+        doc = get_model(model_id)
+        return {
+            "model_id": doc.get("model_id"),
+            "quality": doc.get("quality"),
+            "parameters": doc.get("parameters"),
+            "n_races": doc.get("n_races"),
+            "session_uids": doc.get("session_uids"),
+            "data_fingerprint": doc.get("data_fingerprint"),
+            "activation": doc.get("activation"),
+            "validation_status": (doc.get("quality") or {}).get("validation_status"),
+            "production_ready": False,
+        }
+
+    try:
+        return await asyncio.to_thread(run)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("driver model validation failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/profile/models/{model_id}")
+async def api_profile_models_get(model_id: str) -> dict[str, Any]:
+    def run() -> dict[str, Any]:
+        return get_model(model_id)
+
+    try:
+        return await asyncio.to_thread(run)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("driver model get failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/profile/models/{model_id}/select")
+async def api_profile_models_select(model_id: str) -> dict[str, Any]:
+    def run() -> dict[str, Any]:
+        return select_model(model_id)
+
+    try:
+        return await asyncio.to_thread(run)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("driver model select failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/profile/models/{model_id}/activate")
+async def api_profile_models_activate(model_id: str) -> dict[str, Any]:
+    return refuse_activation(model_id)
+
+
+@app.get("/api/profile/models/{model_id}/compare")
+async def api_profile_models_compare(model_id: str, other: str = Query(..., min_length=4)) -> dict[str, Any]:
+    def run() -> dict[str, Any]:
+        return compare_models([model_id, other])
+
+    try:
+        return await asyncio.to_thread(run)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("driver model compare failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/api/profile/models/{model_id}/trace")
+async def api_profile_models_trace(
+    model_id: str,
+    session_uid: str = Query(...),
+    every: int = Query(5, ge=1, le=20),
+) -> dict[str, Any]:
+    def run() -> dict[str, Any]:
+        uid = parse_session_uid(session_uid)
+        prior, doc = load_model_prior(model_id)
+        if doc.get("kind") != "real":
+            raise ValueError("synthetic models cannot be traced on the real API")
+        snaps = load_snaps_for_uids([uid])
+        if not snaps:
+            raise ValueError(f"no telemetry for session {session_uid}")
+        traces = traces_for_race(
+            snaps,
+            prior,
+            model_id=model_id,
+            prior_source="personalized_driver_model",
+            every=every,
+        )
+        return {
+            "model_id": model_id,
+            "session_uid": session_uid,
+            "n": len(traces),
+            "traces": traces,
+            "live_strategy_affected": False,
+        }
+
+    try:
+        return await asyncio.to_thread(run)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("driver model trace failed")
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 

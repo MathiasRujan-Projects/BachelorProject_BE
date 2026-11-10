@@ -7,6 +7,9 @@ __pycache__/
 .mypy_cache/
 models/**/*.pkl
 models/**/*.joblib
+# Local PDM registries (shadow selection is machine-local; regenerate with driver_model_eval)
+models/phase7/driver_models/
+models/phase7/synthetic_driver_models/
 models/phase4/live_progress.json
 models/phase4/live_messages.json
 models/phase4/race_brief.json

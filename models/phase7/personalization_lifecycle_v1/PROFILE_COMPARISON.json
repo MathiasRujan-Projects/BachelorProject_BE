@@ -1,0 +1,455 @@
+{
+  "real": {
+    "model_ids": [
+      "pdm_5f73fc13ff5044d1",
+      "pdm_f24e4a19787a48a0"
+    ],
+    "parameters": {
+      "slope_fallback_ms": {
+        "pdm_5f73fc13ff5044d1": 119.73248747797433,
+        "pdm_f24e4a19787a48a0": 140.2236205820107
+      },
+      "wear_fallback_pct": {
+        "pdm_5f73fc13ff5044d1": 1.8482831196581195,
+        "pdm_f24e4a19787a48a0": 1.7688744541484713
+      },
+      "fuel_rate_kg": {
+        "pdm_5f73fc13ff5044d1": 1.3480084745762713,
+        "pdm_f24e4a19787a48a0": 1.3443668122270742
+      },
+      "residual_mad_ms": {
+        "pdm_5f73fc13ff5044d1": 458.23336020759234,
+        "pdm_f24e4a19787a48a0": 295.9962434210538
+      },
+      "slope_n_stints": {
+        "pdm_5f73fc13ff5044d1": 14,
+        "pdm_f24e4a19787a48a0": 16
+      },
+      "wear_n_laps": {
+        "pdm_5f73fc13ff5044d1": 234,
+        "pdm_f24e4a19787a48a0": 229
+      },
+      "fuel_n_laps": {
+        "pdm_5f73fc13ff5044d1": 236,
+        "pdm_f24e4a19787a48a0": 229
+      }
+    },
+    "fingerprints": {
+      "pdm_5f73fc13ff5044d1": "b2059e1ab2a3a0ad8e2a8e25d52b0cca83035c324ab7c4d6a9fb8098d6c784fd",
+      "pdm_f24e4a19787a48a0": "8571f768b6d119ff304b5d7f9ae4327f3312c888154d612fee61db39ec4ddc40"
+    },
+    "races": {
+      "pdm_5f73fc13ff5044d1": [
+        "13731386086198994871",
+        "13749145036755047319",
+        "2370231410238204587",
+        "6954570820955283546",
+        "16832287477711698630"
+      ],
+      "pdm_f24e4a19787a48a0": [
+        "6911927446674222524",
+        "18045551445658844767",
+        "2310468762733347611",
+        "14252171118127136493",
+        "7796124525553599275"
+      ]
+    },
+    "quality": {
+      "pdm_5f73fc13ff5044d1": {
+        "overall": "high",
+        "missing_or_unidentifiable": [],
+        "n_races": 5,
+        "validation_status": "calibrated_not_production_ready",
+        "production_ready": false,
+        "independent_confirmation": false
+      },
+      "pdm_f24e4a19787a48a0": {
+        "overall": "high",
+        "missing_or_unidentifiable": [],
+        "n_races": 5,
+        "validation_status": "calibrated_not_production_ready",
+        "production_ready": false,
+        "independent_confirmation": false
+      }
+    },
+    "note": "Parameter differences are functional personalization, not claimed accuracy gains."
+  },
+  "synthetic_models": {
+    "A_normal": {
+      "model_id": "pdm_106a6ba6ab764ecd",
+      "parameters": {
+        "slope_fallback_ms": 102.16267408652277,
+        "slope_model_fitted": true,
+        "slope_identifiable": true,
+        "slope_n_stints": 7,
+        "slope_unit": "ms/lap",
+        "wear_fallback_pct": 1.8838496797304887,
+        "wear_model_fitted": true,
+        "wear_identifiable": true,
+        "wear_n_laps": 190,
+        "wear_unit": "%/lap",
+        "fuel_rate_kg": 1.1512498711414991,
+        "fuel_identifiable": true,
+        "fuel_n_laps": 190,
+        "fuel_unit": "kg/lap",
+        "residual_mad_ms": 393.0311647864728,
+        "residual_mad_identifiable": true,
+        "residual_mad_unit": "ms",
+        "residual_mad_role": "diagnostic_uncertainty_not_a_point_forecast",
+        "compound_grid": {
+          "C6": {
+            "softness": 6.0,
+            "slope_ms_temp25": 175.12555082328555,
+            "slope_ms_temp35": 175.12555082328555,
+            "wear_pct_age8_temp35": 3.471948094772687
+          },
+          "C5": {
+            "softness": 5.0,
+            "slope_ms_temp25": 148.63395866125606,
+            "slope_ms_temp35": 148.63395866125606,
+            "wear_pct_age8_temp35": 2.9069113860564286
+          },
+          "C4": {
+            "softness": 4.0,
+            "slope_ms_temp25": 122.14236649922657,
+            "slope_ms_temp35": 122.14236649922657,
+            "wear_pct_age8_temp35": 2.3418746773401704
+          },
+          "C3": {
+            "softness": 3.0,
+            "slope_ms_temp25": 95.65077433719709,
+            "slope_ms_temp35": 95.65077433719709,
+            "wear_pct_age8_temp35": 1.7768379686239117
+          },
+          "C2": {
+            "softness": 2.0,
+            "slope_ms_temp25": 69.15918217516762,
+            "slope_ms_temp35": 69.15918217516762,
+            "wear_pct_age8_temp35": 1.2118012599076535
+          },
+          "C1": {
+            "softness": 1.0,
+            "slope_ms_temp25": 42.66759001313813,
+            "slope_ms_temp35": 42.66759001313813,
+            "wear_pct_age8_temp35": 0.6467645511913949
+          }
+        },
+        "coverage": {
+          "compounds": [
+            "C2",
+            "C3",
+            "C4"
+          ],
+          "green_laps_by_compound": {
+            "C4": 65,
+            "C3": 105,
+            "C2": 20
+          }
+        },
+        "train_tracks": [
+          "Catalunya"
+        ],
+        "n_green": 190,
+        "n_stint_rows": 7,
+        "n_wear_rows": 190,
+        "phase5_estimator": "phase5_v2",
+        "blend": {
+          "slope_prior_weight_laps": 8.0,
+          "wear_half_life_laps": 3.0,
+          "anchor_laps": 3,
+          "note": "Unmodified Phase 5 v2 blending weights."
+        }
+      },
+      "quality": {
+        "overall": "low",
+        "missing_or_unidentifiable": [],
+        "n_races": 3,
+        "validation_status": "calibrated_not_production_ready",
+        "production_ready": false,
+        "independent_confirmation": false
+      }
+    },
+    "B_aggressive": {
+      "model_id": "pdm_62ceb38ce8134787",
+      "parameters": {
+        "slope_fallback_ms": 126.76620597019065,
+        "slope_model_fitted": true,
+        "slope_identifiable": true,
+        "slope_n_stints": 7,
+        "slope_unit": "ms/lap",
+        "wear_fallback_pct": 2.423683143640619,
+        "wear_model_fitted": true,
+        "wear_identifiable": true,
+        "wear_n_laps": 190,
+        "wear_unit": "%/lap",
+        "fuel_rate_kg": 1.2011656497266228,
+        "fuel_identifiable": true,
+        "fuel_n_laps": 190,
+        "fuel_unit": "kg/lap",
+        "residual_mad_ms": 910.7334381378314,
+        "residual_mad_identifiable": true,
+        "residual_mad_unit": "ms",
+        "residual_mad_role": "diagnostic_uncertainty_not_a_point_forecast",
+        "compound_grid": {
+          "C6": {
+            "softness": 6.0,
+            "slope_ms_temp25": 301.0529667038419,
+            "slope_ms_temp35": 301.0529667038419,
+            "wear_pct_age8_temp35": 4.453385223048455
+          },
+          "C5": {
+            "softness": 5.0,
+            "slope_ms_temp25": 238.29538825036667,
+            "slope_ms_temp35": 238.29538825036667,
+            "wear_pct_age8_temp35": 3.7291253766369543
+          },
+          "C4": {
+            "softness": 4.0,
+            "slope_ms_temp25": 175.53780979689142,
+            "slope_ms_temp35": 175.53780979689142,
+            "wear_pct_age8_temp35": 3.004865530225454
+          },
+          "C3": {
+            "softness": 3.0,
+            "slope_ms_temp25": 112.78023134341618,
+            "slope_ms_temp35": 112.78023134341618,
+            "wear_pct_age8_temp35": 2.2806056838139535
+          },
+          "C2": {
+            "softness": 2.0,
+            "slope_ms_temp25": 50.02265288994094,
+            "slope_ms_temp35": 50.02265288994094,
+            "wear_pct_age8_temp35": 1.556345837402453
+          },
+          "C1": {
+            "softness": 1.0,
+            "slope_ms_temp25": -12.73492556353429,
+            "slope_ms_temp35": -12.73492556353429,
+            "wear_pct_age8_temp35": 0.8320859909909528
+          }
+        },
+        "coverage": {
+          "compounds": [
+            "C2",
+            "C3",
+            "C4"
+          ],
+          "green_laps_by_compound": {
+            "C4": 65,
+            "C3": 105,
+            "C2": 20
+          }
+        },
+        "train_tracks": [
+          "Catalunya"
+        ],
+        "n_green": 190,
+        "n_stint_rows": 7,
+        "n_wear_rows": 190,
+        "phase5_estimator": "phase5_v2",
+        "blend": {
+          "slope_prior_weight_laps": 8.0,
+          "wear_half_life_laps": 3.0,
+          "anchor_laps": 3,
+          "note": "Unmodified Phase 5 v2 blending weights."
+        }
+      },
+      "quality": {
+        "overall": "low",
+        "missing_or_unidentifiable": [],
+        "n_races": 3,
+        "validation_status": "calibrated_not_production_ready",
+        "production_ready": false,
+        "independent_confirmation": false
+      }
+    },
+    "C_smooth": {
+      "model_id": "pdm_e905979bfa724247",
+      "parameters": {
+        "slope_fallback_ms": 118.02786204935273,
+        "slope_model_fitted": true,
+        "slope_identifiable": true,
+        "slope_n_stints": 7,
+        "slope_unit": "ms/lap",
+        "wear_fallback_pct": 1.479497933834052,
+        "wear_model_fitted": true,
+        "wear_identifiable": true,
+        "wear_n_laps": 190,
+        "wear_unit": "%/lap",
+        "fuel_rate_kg": 1.119434887351299,
+        "fuel_identifiable": true,
+        "fuel_n_laps": 190,
+        "fuel_unit": "kg/lap",
+        "residual_mad_ms": 303.3525551869243,
+        "residual_mad_identifiable": true,
+        "residual_mad_unit": "ms",
+        "residual_mad_role": "diagnostic_uncertainty_not_a_point_forecast",
+        "compound_grid": {
+          "C6": {
+            "softness": 6.0,
+            "slope_ms_temp25": 187.42187095228712,
+            "slope_ms_temp35": 187.42187095228712,
+            "wear_pct_age8_temp35": 2.686500469473507
+          },
+          "C5": {
+            "softness": 5.0,
+            "slope_ms_temp25": 162.28492745758257,
+            "slope_ms_temp35": 162.28492745758257,
+            "wear_pct_age8_temp35": 2.254401642250487
+          },
+          "C4": {
+            "softness": 4.0,
+            "slope_ms_temp25": 137.14798396287802,
+            "slope_ms_temp35": 137.14798396287802,
+            "wear_pct_age8_temp35": 1.8223028150274676
+          },
+          "C3": {
+            "softness": 3.0,
+            "slope_ms_temp25": 112.01104046817346,
+            "slope_ms_temp35": 112.01104046817346,
+            "wear_pct_age8_temp35": 1.390203987804448
+          },
+          "C2": {
+            "softness": 2.0,
+            "slope_ms_temp25": 86.8740969734689,
+            "slope_ms_temp35": 86.8740969734689,
+            "wear_pct_age8_temp35": 0.9581051605814285
+          },
+          "C1": {
+            "softness": 1.0,
+            "slope_ms_temp25": 61.737153478764334,
+            "slope_ms_temp35": 61.737153478764334,
+            "wear_pct_age8_temp35": 0.5260063333584089
+          }
+        },
+        "coverage": {
+          "compounds": [
+            "C2",
+            "C3",
+            "C4"
+          ],
+          "green_laps_by_compound": {
+            "C4": 65,
+            "C3": 105,
+            "C2": 20
+          }
+        },
+        "train_tracks": [
+          "Catalunya"
+        ],
+        "n_green": 190,
+        "n_stint_rows": 7,
+        "n_wear_rows": 190,
+        "phase5_estimator": "phase5_v2",
+        "blend": {
+          "slope_prior_weight_laps": 8.0,
+          "wear_half_life_laps": 3.0,
+          "anchor_laps": 3,
+          "note": "Unmodified Phase 5 v2 blending weights."
+        }
+      },
+      "quality": {
+        "overall": "low",
+        "missing_or_unidentifiable": [],
+        "n_races": 3,
+        "validation_status": "calibrated_not_production_ready",
+        "production_ready": false,
+        "independent_confirmation": false
+      }
+    },
+    "D_unpredictable": {
+      "model_id": "pdm_9e30d5f7656a4f11",
+      "parameters": {
+        "slope_fallback_ms": 95.72598430789564,
+        "slope_model_fitted": true,
+        "slope_identifiable": true,
+        "slope_n_stints": 7,
+        "slope_unit": "ms/lap",
+        "wear_fallback_pct": 2.0435432307422494,
+        "wear_model_fitted": true,
+        "wear_identifiable": true,
+        "wear_n_laps": 190,
+        "wear_unit": "%/lap",
+        "fuel_rate_kg": 1.1031557384866175,
+        "fuel_identifiable": true,
+        "fuel_n_laps": 190,
+        "fuel_unit": "kg/lap",
+        "residual_mad_ms": 676.7726843337005,
+        "residual_mad_identifiable": true,
+        "residual_mad_unit": "ms",
+        "residual_mad_role": "diagnostic_uncertainty_not_a_point_forecast",
+        "compound_grid": {
+          "C6": {
+            "softness": 6.0,
+            "slope_ms_temp25": 182.62032614795567,
+            "slope_ms_temp35": 182.62032614795567,
+            "wear_pct_age8_temp35": 3.751149404353117
+          },
+          "C5": {
+            "softness": 5.0,
+            "slope_ms_temp25": 151.27830652097938,
+            "slope_ms_temp35": 151.27830652097938,
+            "wear_pct_age8_temp35": 3.141045323358096
+          },
+          "C4": {
+            "softness": 4.0,
+            "slope_ms_temp25": 119.93628689400308,
+            "slope_ms_temp35": 119.93628689400308,
+            "wear_pct_age8_temp35": 2.5309412423630757
+          },
+          "C3": {
+            "softness": 3.0,
+            "slope_ms_temp25": 88.59426726702678,
+            "slope_ms_temp35": 88.59426726702678,
+            "wear_pct_age8_temp35": 1.9208371613680546
+          },
+          "C2": {
+            "softness": 2.0,
+            "slope_ms_temp25": 57.252247640050484,
+            "slope_ms_temp35": 57.252247640050484,
+            "wear_pct_age8_temp35": 1.310733080373034
+          },
+          "C1": {
+            "softness": 1.0,
+            "slope_ms_temp25": 25.91022801307419,
+            "slope_ms_temp35": 25.91022801307419,
+            "wear_pct_age8_temp35": 0.700628999378013
+          }
+        },
+        "coverage": {
+          "compounds": [
+            "C2",
+            "C3",
+            "C4"
+          ],
+          "green_laps_by_compound": {
+            "C4": 65,
+            "C3": 105,
+            "C2": 20
+          }
+        },
+        "train_tracks": [
+          "Catalunya"
+        ],
+        "n_green": 190,
+        "n_stint_rows": 7,
+        "n_wear_rows": 190,
+        "phase5_estimator": "phase5_v2",
+        "blend": {
+          "slope_prior_weight_laps": 8.0,
+          "wear_half_life_laps": 3.0,
+          "anchor_laps": 3,
+          "note": "Unmodified Phase 5 v2 blending weights."
+        }
+      },
+      "quality": {
+        "overall": "low",
+        "missing_or_unidentifiable": [],
+        "n_races": 3,
+        "validation_status": "calibrated_not_production_ready",
+        "production_ready": false,
+        "independent_confirmation": false
+      }
+    }
+  }
+}
