@@ -1,0 +1,2761 @@
+{
+  "candidate": "compound+race_current",
+  "slope_ms": {
+    "v2": {
+      "n": 24,
+      "n_fallback_v2": 0,
+      "mae_ms": 67.0,
+      "median_abs_ms": 44.4,
+      "bias_ms": -39.9,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 55.96391385961488,
+          "truth": 205.22119780219833
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 151.48485680534338,
+          "truth": 154.65672727272786
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 33.19081963343376,
+          "truth": 109.79314950980395
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 204.43710099070984,
+          "truth": 167.7167878787886
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 30.2700081644403,
+          "truth": 168.51203676470587
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 0.0,
+          "truth": 110.89932598039235
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 107.0713874896774,
+          "truth": 90.35779220779247
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 104.62442805745015,
+          "truth": 302.61566666666596
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 220.59909687240855,
+          "truth": 130.98171929824568
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 134.5036627125209,
+          "truth": 120.00198475437588
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 207.17905732682374,
+          "truth": 178.12943956043912
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 145.16131220330436,
+          "truth": 83.35345717234254
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 101.72592682935436,
+          "truth": 105.89969117647111
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 111.33837181129822,
+          "truth": 95.92117661596957
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 141.49424882229835,
+          "truth": 332.71094405594397
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 16.161255666382544,
+          "truth": 53.12167630700773
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 99.71116855485255,
+          "truth": 151.83849122807018
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 115.37566216945436,
+          "truth": 92.45203557312244
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 0.0,
+          "truth": 21.220210600375175
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 134.15439438632862,
+          "truth": 184.6897027972026
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 200.584138500911,
+          "truth": 336.3614285714279
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 159.7107303182021,
+          "truth": 121.49287008253818
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 43.00583110500094,
+          "truth": 62.6768461538461
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 34.77330245901885,
+          "truth": 129.2504397233203
+        }
+      ]
+    },
+    "current_live": {
+      "n": 24,
+      "n_fallback_v2": 0,
+      "mae_ms": 85.5,
+      "median_abs_ms": 55.9,
+      "bias_ms": -35.4,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 46.78457142857114,
+          "truth": 205.22119780219833
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 205.22119780219833,
+          "truth": 154.65672727272786
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 126.56517543859648,
+          "truth": 109.79314950980395
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 109.79314950980395,
+          "truth": 167.7167878787886
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 141.7595220588238,
+          "truth": 168.51203676470587
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 168.51203676470587,
+          "truth": 110.89932598039235
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 83.80824999999871,
+          "truth": 90.35779220779247
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 90.35779220779247,
+          "truth": 302.61566666666596
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 344.176071428571,
+          "truth": 130.98171929824568
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 130.98171929824568,
+          "truth": 120.00198475437588
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 232.36478021978039,
+          "truth": 178.12943956043912
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 178.12943956043912,
+          "truth": 83.35345717234254
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 83.35345717234254,
+          "truth": 105.89969117647111
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 71.15726292081557,
+          "truth": 95.92117661596957
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 95.92117661596957,
+          "truth": 332.71094405594397
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 41.97186936936906,
+          "truth": 53.12167630700773
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 53.12167630700773,
+          "truth": 151.83849122807018
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 41.538663911845816,
+          "truth": 92.45203557312244
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": -163.20089285714303,
+          "truth": 21.220210600375175
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 135.86177192982444,
+          "truth": 184.6897027972026
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 184.6897027972026,
+          "truth": 336.3614285714279
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 166.17690350877209,
+          "truth": 121.49287008253818
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 121.49287008253818,
+          "truth": 62.6768461538461
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": -30.07101785714294,
+          "truth": 129.2504397233203
+        }
+      ]
+    },
+    "compound": {
+      "n": 24,
+      "n_fallback_v2": 2,
+      "mae_ms": 53.5,
+      "median_abs_ms": 32.3,
+      "bias_ms": -35.3,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 55.96391385961488,
+          "truth": 205.22119780219833
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 151.48485680534338,
+          "truth": 154.65672727272786
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 71.81075852508026,
+          "truth": 109.79314950980395
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 71.81075852508026,
+          "truth": 167.7167878787886
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 96.83910614599556,
+          "truth": 168.51203676470587
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 94.86134923865582,
+          "truth": 110.89932598039235
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 104.08369647748435,
+          "truth": 90.35779220779247
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 104.08369647748435,
+          "truth": 302.61566666666596
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 115.15675530795008,
+          "truth": 130.98171929824568
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 115.15675530795008,
+          "truth": 120.00198475437588
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 149.77029657729986,
+          "truth": 178.12943956043912
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 126.45584317255391,
+          "truth": 83.35345717234254
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 126.45584317255391,
+          "truth": 105.89969117647111
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 127.47511441383533,
+          "truth": 95.92117661596957
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 156.0118827652855,
+          "truth": 332.71094405594397
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 74.36525304808417,
+          "truth": 53.12167630700773
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 97.27228094618849,
+          "truth": 151.83849122807018
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 125.54877131941453,
+          "truth": 92.45203557312244
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 68.55799849435186,
+          "truth": 21.220210600375175
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 126.78869243190046,
+          "truth": 184.6897027972026
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 188.58879307014422,
+          "truth": 336.3614285714279
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 128.84018084450247,
+          "truth": 121.49287008253818
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 55.97895670836918,
+          "truth": 62.6768461538461
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 129.95260181736256,
+          "truth": 129.2504397233203
+        }
+      ]
+    },
+    "compound+race_current": {
+      "n": 24,
+      "n_fallback_v2": 2,
+      "mae_ms": 52.7,
+      "median_abs_ms": 29.5,
+      "bias_ms": -36.5,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 55.96391385961488,
+          "truth": 205.22119780219833
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 151.48485680534338,
+          "truth": 154.65672727272786
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 71.81075852508026,
+          "truth": 109.79314950980395
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 71.81075852508026,
+          "truth": 167.7167878787886
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 105.50974009127849,
+          "truth": 168.51203676470587
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 107.76257945560108,
+          "truth": 110.89932598039235
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 102.55868166280325,
+          "truth": 90.35779220779247
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 101.89434437788407,
+          "truth": 302.61566666666596
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 115.15675530795008,
+          "truth": 130.98171929824568
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 115.15675530795008,
+          "truth": 120.00198475437588
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 151.9257089161713,
+          "truth": 178.12943956043912
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 127.08070736225471,
+          "truth": 83.35345717234254
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 125.02035712365634,
+          "truth": 105.89969117647111
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 121.45350342764705,
+          "truth": 95.92117661596957
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 152.21886122968348,
+          "truth": 332.71094405594397
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 71.14452737559455,
+          "truth": 53.12167630700773
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 91.55406680755354,
+          "truth": 151.83849122807018
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 121.09292942651393,
+          "truth": 92.45203557312244
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 51.536895864705066,
+          "truth": 21.220210600375175
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 129.29030038672346,
+          "truth": 184.6897027972026
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 205.28179153714217,
+          "truth": 336.3614285714279
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 138.95295962550205,
+          "truth": 121.49287008253818
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 55.147976436990156,
+          "truth": 62.6768461538461
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 94.0176818767623,
+          "truth": 129.2504397233203
+        }
+      ]
+    },
+    "compound+race_all": {
+      "n": 24,
+      "n_fallback_v2": 2,
+      "mae_ms": 54.2,
+      "median_abs_ms": 29.5,
+      "bias_ms": -37.5,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 55.96391385961488,
+          "truth": 205.22119780219833
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 151.48485680534338,
+          "truth": 154.65672727272786
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 71.81075852508026,
+          "truth": 109.79314950980395
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 71.81075852508026,
+          "truth": 167.7167878787886
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 105.50974009127849,
+          "truth": 168.51203676470587
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 112.8429661029627,
+          "truth": 110.89932598039235
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 102.55868166280325,
+          "truth": 90.35779220779247
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 100.73709940533855,
+          "truth": 302.61566666666596
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 115.15675530795008,
+          "truth": 130.98171929824568
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 115.15675530795008,
+          "truth": 120.00198475437588
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 151.9257089161713,
+          "truth": 178.12943956043912
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 128.83841446611981,
+          "truth": 83.35345717234254
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 127.39819174727239,
+          "truth": 105.89969117647111
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 121.45350342764705,
+          "truth": 95.92117661596957
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 145.99186540132274,
+          "truth": 332.71094405594397
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 71.14452737559455,
+          "truth": 53.12167630700773
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 88.4605527690055,
+          "truth": 151.83849122807018
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 121.09292942651393,
+          "truth": 92.45203557312244
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 51.536895864705066,
+          "truth": 21.220210600375175
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 118.87253246756734,
+          "truth": 184.6897027972026
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 188.81250848679255,
+          "truth": 336.3614285714279
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 138.95295962550205,
+          "truth": 121.49287008253818
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 58.82370356193882,
+          "truth": 62.6768461538461
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 94.0176818767623,
+          "truth": 129.2504397233203
+        }
+      ]
+    },
+    "compound_temp+race_all": {
+      "n": 24,
+      "n_fallback_v2": 2,
+      "mae_ms": 54.6,
+      "median_abs_ms": 30.7,
+      "bias_ms": -38.4,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 55.96391385961488,
+          "truth": 205.22119780219833
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 151.48485680534338,
+          "truth": 154.65672727272786
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 100.31175639487867,
+          "truth": 109.79314950980395
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 143.946977372239,
+          "truth": 167.7167878787886
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 67.18372985609777,
+          "truth": 168.51203676470587
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 46.41628495147621,
+          "truth": 110.89932598039235
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 110.94495176191812,
+          "truth": 90.35779220779247
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 104.51914207481644,
+          "truth": 302.61566666666596
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 121.84919011969325,
+          "truth": 130.98171929824568
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 121.84919011969325,
+          "truth": 120.00198475437588
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 130.77310499758568,
+          "truth": 178.12943956043912
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 115.75358292699474,
+          "truth": 83.35345717234254
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 113.54310306520877,
+          "truth": 105.89969117647111
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 126.4294277542953,
+          "truth": 95.92117661596957
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 148.54714560101047,
+          "truth": 332.71094405594397
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 75.66853098896539,
+          "truth": 53.12167630700773
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 93.17448748204971,
+          "truth": 151.83849122807018
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 119.20535929326195,
+          "truth": 92.45203557312244
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 52.14303550290494,
+          "truth": 21.220210600375175
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 110.58253256520824,
+          "truth": 184.6897027972026
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 175.83573282992353,
+          "truth": 336.3614285714279
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 143.00654422361652,
+          "truth": 121.49287008253818
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 62.58063584390806,
+          "truth": 62.6768461538461
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 96.72388272890166,
+          "truth": 129.2504397233203
+        }
+      ]
+    },
+    "compound_tyretemp+race_all": {
+      "n": 24,
+      "n_fallback_v2": 2,
+      "mae_ms": 53.4,
+      "median_abs_ms": 30.0,
+      "bias_ms": -38.6,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 55.96391385961488,
+          "truth": 205.22119780219833
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 151.48485680534338,
+          "truth": 154.65672727272786
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 75.89676710860485,
+          "truth": 109.79314950980395
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 73.14009458017343,
+          "truth": 167.7167878787886
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 109.17372586683177,
+          "truth": 168.51203676470587
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 105.5955897541895,
+          "truth": 110.89932598039235
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 120.60119760271108,
+          "truth": 90.35779220779247
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 120.60119760271108,
+          "truth": 302.61566666666596
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 126.50225492546944,
+          "truth": 130.98171929824568
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 125.42415211714814,
+          "truth": 120.00198475437588
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 114.63092183323839,
+          "truth": 178.12943956043912
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 102.78441141083422,
+          "truth": 83.35345717234254
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 102.78441141083422,
+          "truth": 105.89969117647111
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 125.03223918092598,
+          "truth": 95.92117661596957
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 149.5411838486316,
+          "truth": 332.71094405594397
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 73.25322386030356,
+          "truth": 53.12167630700773
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 91.04989665918494,
+          "truth": 151.83849122807018
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 122.30578673534819,
+          "truth": 92.45203557312244
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 51.82276654612391,
+          "truth": 21.220210600375175
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 111.32457654530826,
+          "truth": 184.6897027972026
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 176.9981022602296,
+          "truth": 336.3614285714279
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 134.39345251292318,
+          "truth": 121.49287008253818
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 58.96666661642273,
+          "truth": 62.6768461538461
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 105.327839630589,
+          "truth": 129.2504397233203
+        }
+      ]
+    },
+    "compound_len+race_all": {
+      "n": 24,
+      "n_fallback_v2": 2,
+      "mae_ms": 43.9,
+      "median_abs_ms": 32.5,
+      "bias_ms": -33.0,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 55.96391385961488,
+          "truth": 205.22119780219833
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 151.48485680534338,
+          "truth": 154.65672727272786
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 75.62174162621365,
+          "truth": 109.79314950980395
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 92.70063864445251,
+          "truth": 167.7167878787886
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 102.77931894745667,
+          "truth": 168.51203676470587
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 82.90655930809938,
+          "truth": 110.89932598039235
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 98.32055719670738,
+          "truth": 90.35779220779247
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 204.79663849626223,
+          "truth": 302.61566666666596
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 99.0564221421186,
+          "truth": 130.98171929824568
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 95.73050741801994,
+          "truth": 120.00198475437588
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 182.60170106635132,
+          "truth": 178.12943956043912
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 130.42475349743071,
+          "truth": 83.35345717234254
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 131.5403355494046,
+          "truth": 105.89969117647111
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 97.7011571466774,
+          "truth": 95.92117661596957
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 183.5394031813667,
+          "truth": 332.71094405594397
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 56.69644821307048,
+          "truth": 53.12167630700773
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 88.54539173474448,
+          "truth": 151.83849122807018
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 98.11373151256758,
+          "truth": 92.45203557312244
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 54.31052884634614,
+          "truth": 21.220210600375175
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 139.2556479469862,
+          "truth": 184.6897027972026
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 226.590427240938,
+          "truth": 336.3614285714279
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 123.28241921124248,
+          "truth": 121.49287008253818
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 57.9596972701011,
+          "truth": 62.6768461538461
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 87.33127426810364,
+          "truth": 129.2504397233203
+        }
+      ]
+    },
+    "compound_latg+race_current": {
+      "n": 24,
+      "n_fallback_v2": 2,
+      "mae_ms": 54.6,
+      "median_abs_ms": 38.6,
+      "bias_ms": -33.8,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 55.96391385961488,
+          "truth": 205.22119780219833
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 151.48485680534338,
+          "truth": 154.65672727272786
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 92.70865028131311,
+          "truth": 109.79314950980395
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 92.70865028131311,
+          "truth": 167.7167878787886
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 98.91245851523757,
+          "truth": 168.51203676470587
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 67.25172641432961,
+          "truth": 110.89932598039235
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 188.6681256182288,
+          "truth": 90.35779220779247
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 179.4224851835861,
+          "truth": 302.61566666666596
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 132.68135828099005,
+          "truth": 130.98171929824568
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 132.4442605622212,
+          "truth": 120.00198475437588
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 119.2859155908659,
+          "truth": 178.12943956043912
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 109.01381544431841,
+          "truth": 83.35345717234254
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 108.89683155608103,
+          "truth": 105.89969117647111
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 118.12754338897078,
+          "truth": 95.92117661596957
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 143.76787987494475,
+          "truth": 332.71094405594397
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 68.16655823214899,
+          "truth": 53.12167630700773
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 86.80155444739322,
+          "truth": 151.83849122807018
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 119.92804209032991,
+          "truth": 92.45203557312244
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 62.40358499948243,
+          "truth": 21.220210600375175
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 120.42065424367217,
+          "truth": 184.6897027972026
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 180.27395052364005,
+          "truth": 336.3614285714279
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 123.33112627388705,
+          "truth": 121.49287008253818
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 52.22892622259305,
+          "truth": 62.6768461538461
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 93.19109757441372,
+          "truth": 129.2504397233203
+        }
+      ]
+    }
+  },
+  "wear_rate_pct": {
+    "v2": {
+      "n": 24,
+      "n_fallback_v2": 0,
+      "mae_ms": 0.337,
+      "median_abs_ms": 0.266,
+      "bias_ms": -0.012,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 2.1562033983294513,
+          "truth": 2.427035714285714
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 1.8636928896938834,
+          "truth": 1.616535714285714
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 1.2773736103039985,
+          "truth": 1.5341029411764706
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 2.229075344480011,
+          "truth": 1.9396750000000005
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 2.2554407455026806,
+          "truth": 2.053015625
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 1.2414342070072721,
+          "truth": 1.529985294117647
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 2.051805958089108,
+          "truth": 1.971892857142857
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 2.070286284280089,
+          "truth": 3.3018055555555565
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 2.3919302744341473,
+          "truth": 1.7613947368421043
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 1.7079087723542652,
+          "truth": 1.6064772727272727
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 1.7358049305282455,
+          "truth": 1.7009107142857143
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 1.516332400914057,
+          "truth": 1.0913749999999998
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 1.1032457398491478,
+          "truth": 1.0316874999999999
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 1.0202625748210268,
+          "truth": 1.32196875
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 1.3496415335127956,
+          "truth": 2.1809583333333333
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 2.146709706270429,
+          "truth": 1.3696583333333328
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 1.461786016057385,
+          "truth": 1.7219624999999996
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 1.530181406829766,
+          "truth": 1.5171521739130445
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 1.2625004630523637,
+          "truth": 0.9211374999999997
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 1.186545706381767,
+          "truth": 1.0828333333333335
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 1.1687046694352876,
+          "truth": 1.8985000000000003
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 1.5903994234719945,
+          "truth": 1.608776315789474
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 1.3641853065513545,
+          "truth": 0.8964519230769228
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 1.7116656115866136,
+          "truth": 1.5997395833333325
+        }
+      ]
+    },
+    "current_live": {
+      "n": 24,
+      "n_fallback_v2": 0,
+      "mae_ms": 0.487,
+      "median_abs_ms": 0.445,
+      "bias_ms": 0.06,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 1.7081481380788122,
+          "truth": 2.427035714285714
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 2.4249967035606836,
+          "truth": 1.616535714285714
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 2.0061454261890885,
+          "truth": 1.5341029411764706
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 1.521895097934339,
+          "truth": 1.9396750000000005
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 2.2554407455026806,
+          "truth": 2.053015625
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 2.052586947371816,
+          "truth": 1.529985294117647
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 2.051805958089108,
+          "truth": 1.971892857142857
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 1.912882967199067,
+          "truth": 3.3018055555555565
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 2.673688506087061,
+          "truth": 1.7613947368421043
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 1.7079087723542652,
+          "truth": 1.6064772727272727
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 1.7358049305282455,
+          "truth": 1.7009107142857143
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 1.7225437128625873,
+          "truth": 1.0913749999999998
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 1.1032457398491478,
+          "truth": 1.0316874999999999
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 0.9687210997057777,
+          "truth": 1.32196875
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 1.2837513465749018,
+          "truth": 2.1809583333333333
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 2.521060054331005,
+          "truth": 1.3696583333333328
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 1.3434399773225225,
+          "truth": 1.7219624999999996
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 1.3963626747112141,
+          "truth": 1.5171521739130445
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 1.560885545118316,
+          "truth": 0.9211374999999997
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 1.186545706381767,
+          "truth": 1.0828333333333335
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 1.0748001369627393,
+          "truth": 1.8985000000000003
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 1.5903994234719945,
+          "truth": 1.608776315789474
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 1.6142557596974234,
+          "truth": 0.8964519230769228
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 1.7116656115866136,
+          "truth": 1.5997395833333325
+        }
+      ]
+    },
+    "compound": {
+      "n": 24,
+      "n_fallback_v2": 2,
+      "mae_ms": 0.379,
+      "median_abs_ms": 0.301,
+      "bias_ms": 0.077,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 2.1562033983294513,
+          "truth": 2.427035714285714
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 1.8636928896938834,
+          "truth": 1.616535714285714
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 1.3793205309158274,
+          "truth": 1.5341029411764706
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 1.3793205309158274,
+          "truth": 1.9396750000000005
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 1.6146897755978613,
+          "truth": 2.053015625
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 1.4817246246311078,
+          "truth": 1.529985294117647
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 1.8344362406528352,
+          "truth": 1.971892857142857
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 1.8344362406528352,
+          "truth": 3.3018055555555565
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 2.011507251565586,
+          "truth": 1.7613947368421043
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 2.011507251565586,
+          "truth": 1.6064772727272727
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 2.2392521927373212,
+          "truth": 1.7009107142857143
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 1.9503950395015284,
+          "truth": 1.0913749999999998
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 1.9503950395015284,
+          "truth": 1.0316874999999999
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 1.7410468574952462,
+          "truth": 1.32196875
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 1.8496594180693233,
+          "truth": 2.1809583333333333
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 1.3666173993300887,
+          "truth": 1.3696583333333328
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 1.5124990980109394,
+          "truth": 1.7219624999999996
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 1.6953832465994274,
+          "truth": 1.5171521739130445
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 1.3771502339553003,
+          "truth": 0.9211374999999997
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 1.7195390343926313,
+          "truth": 1.0828333333333335
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 1.9501068906874395,
+          "truth": 1.8985000000000003
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 1.6520689916615712,
+          "truth": 1.608776315789474
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 1.3115459916111656,
+          "truth": 0.8964519230769228
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 1.648171627123814,
+          "truth": 1.5997395833333325
+        }
+      ]
+    },
+    "compound+race_current": {
+      "n": 24,
+      "n_fallback_v2": 2,
+      "mae_ms": 0.321,
+      "median_abs_ms": 0.259,
+      "bias_ms": 0.028,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 2.1562033983294513,
+          "truth": 2.427035714285714
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 1.8636928896938834,
+          "truth": 1.616535714285714
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 1.3793205309158274,
+          "truth": 1.5341029411764706
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 1.3793205309158274,
+          "truth": 1.9396750000000005
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 2.029516175872023,
+          "truth": 2.053015625
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 1.7261251495862915,
+          "truth": 1.529985294117647
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 1.9243686460194305,
+          "truth": 1.971892857142857
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 1.909594588320604,
+          "truth": 3.3018055555555565
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 2.1579807208425064,
+          "truth": 1.7613947368421043
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 1.8516979196609307,
+          "truth": 1.6064772727272727
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 2.0109882121498375,
+          "truth": 1.7009107142857143
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 1.7334972862394278,
+          "truth": 1.0913749999999998
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 1.4991458064866903,
+          "truth": 1.0316874999999999
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 1.331880785946619,
+          "truth": 1.32196875
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 1.6356541713725323,
+          "truth": 2.1809583333333333
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 1.6038058882375774,
+          "truth": 1.3696583333333328
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 1.5147586980028143,
+          "truth": 1.7219624999999996
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 1.6478068280126035,
+          "truth": 1.5171521739130445
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 1.3882198835140123,
+          "truth": 0.9211374999999997
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 1.3793504519482906,
+          "truth": 1.0828333333333335
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 1.5830492821445512,
+          "truth": 1.8985000000000003
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 1.663613847034628,
+          "truth": 1.608776315789474
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 1.2903364872775178,
+          "truth": 0.8964519230769228
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 1.6921560131989148,
+          "truth": 1.5997395833333325
+        }
+      ]
+    },
+    "compound+race_all": {
+      "n": 24,
+      "n_fallback_v2": 2,
+      "mae_ms": 0.335,
+      "median_abs_ms": 0.29,
+      "bias_ms": 0.021,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 2.1562033983294513,
+          "truth": 2.427035714285714
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 1.8636928896938834,
+          "truth": 1.616535714285714
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 1.3793205309158274,
+          "truth": 1.5341029411764706
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 1.3793205309158274,
+          "truth": 1.9396750000000005
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 2.029516175872023,
+          "truth": 2.053015625
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 1.870353595863562,
+          "truth": 1.529985294117647
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 1.9243686460194305,
+          "truth": 1.971892857142857
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 1.9454206719845386,
+          "truth": 3.3018055555555565
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 2.1579807208425064,
+          "truth": 1.7613947368421043
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 1.9583020489408272,
+          "truth": 1.6064772727272727
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 2.0109882121498375,
+          "truth": 1.7009107142857143
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 1.6661581970467232,
+          "truth": 1.0913749999999998
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 1.4999976740310963,
+          "truth": 1.0316874999999999
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 1.331880785946619,
+          "truth": 1.32196875
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 1.4121136999966024,
+          "truth": 2.1809583333333333
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 1.6038058882375774,
+          "truth": 1.3696583333333328
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 1.6274406057763557,
+          "truth": 1.7219624999999996
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 1.6478068280126035,
+          "truth": 1.5171521739130445
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 1.3882198835140123,
+          "truth": 0.9211374999999997
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 1.2708277703789677,
+          "truth": 1.0828333333333335
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 1.3983073872833813,
+          "truth": 1.8985000000000003
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 1.663613847034628,
+          "truth": 1.608776315789474
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 1.3044428617758508,
+          "truth": 0.8964519230769228
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 1.6921560131989148,
+          "truth": 1.5997395833333325
+        }
+      ]
+    },
+    "compound_temp+race_all": {
+      "n": 24,
+      "n_fallback_v2": 2,
+      "mae_ms": 0.345,
+      "median_abs_ms": 0.279,
+      "bias_ms": 0.026,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 2.1562033983294513,
+          "truth": 2.427035714285714
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 1.8636928896938834,
+          "truth": 1.616535714285714
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 1.418387257634217,
+          "truth": 1.5341029411764706
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 1.4618442780495686,
+          "truth": 1.9396750000000005
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 1.8210639107990692,
+          "truth": 2.053015625
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 1.5267583591851936,
+          "truth": 1.529985294117647
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 2.0594731205004506,
+          "truth": 1.971892857142857
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 1.9444981647681185,
+          "truth": 3.3018055555555565
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 2.3132647614506654,
+          "truth": 1.7613947368421043
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 2.0412010345041667,
+          "truth": 1.6064772727272727
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 1.9880552242616372,
+          "truth": 1.7009107142857143
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 1.6674737475155907,
+          "truth": 1.0913749999999998
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 1.498485576440422,
+          "truth": 1.0316874999999999
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 1.3426594137495496,
+          "truth": 1.32196875
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 1.3667618380094362,
+          "truth": 2.1809583333333333
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 1.7000352323636543,
+          "truth": 1.3696583333333328
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 1.6570071477938864,
+          "truth": 1.7219624999999996
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 1.6873235293639561,
+          "truth": 1.5171521739130445
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 1.4135289136458844,
+          "truth": 0.9211374999999997
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 1.2699956663444336,
+          "truth": 1.0828333333333335
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 1.396955925048219,
+          "truth": 1.8985000000000003
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 1.683446576562732,
+          "truth": 1.608776315789474
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 1.3337757984659218,
+          "truth": 0.8964519230769228
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 1.6870639912114502,
+          "truth": 1.5997395833333325
+        }
+      ]
+    },
+    "compound_tyretemp+race_all": {
+      "n": 24,
+      "n_fallback_v2": 2,
+      "mae_ms": 0.343,
+      "median_abs_ms": 0.294,
+      "bias_ms": 0.096,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 2.1562033983294513,
+          "truth": 2.427035714285714
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 1.8636928896938834,
+          "truth": 1.616535714285714
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 1.6770321651548956,
+          "truth": 1.5341029411764706
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 1.4716260244244643,
+          "truth": 1.9396750000000005
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 2.1325390443558208,
+          "truth": 2.053015625
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 1.639130763187798,
+          "truth": 1.529985294117647
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 2.3720943996173673,
+          "truth": 1.971892857142857
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 2.3486802625984056,
+          "truth": 3.3018055555555565
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 2.5182794793629593,
+          "truth": 1.7613947368421043
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 2.445482095190747,
+          "truth": 1.6064772727272727
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 1.5453381006950722,
+          "truth": 1.7009107142857143
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 1.4825079237010024,
+          "truth": 1.0913749999999998
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 1.4392893802645383,
+          "truth": 1.0316874999999999
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 1.5224913740330581,
+          "truth": 1.32196875
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 1.5805977124553923,
+          "truth": 2.1809583333333333
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 1.685899973075025,
+          "truth": 1.3696583333333328
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 1.7145531630344981,
+          "truth": 1.7219624999999996
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 1.6657335234422164,
+          "truth": 1.5171521739130445
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 1.4129843206008814,
+          "truth": 0.9211374999999997
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 1.2655339287983847,
+          "truth": 1.0828333333333335
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 1.3914181780268975,
+          "truth": 1.8985000000000003
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 1.6666848360466069,
+          "truth": 1.608776315789474
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 1.300614877604306,
+          "truth": 0.8964519230769228
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 1.6842233910920523,
+          "truth": 1.5997395833333325
+        }
+      ]
+    },
+    "compound_len+race_all": {
+      "n": 24,
+      "n_fallback_v2": 2,
+      "mae_ms": 0.304,
+      "median_abs_ms": 0.232,
+      "bias_ms": 0.04,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 2.1562033983294513,
+          "truth": 2.427035714285714
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 1.8636928896938834,
+          "truth": 1.616535714285714
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 1.4414381711746198,
+          "truth": 1.5341029411764706
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 1.7144821456982817,
+          "truth": 1.9396750000000005
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 1.7143243356881723,
+          "truth": 2.053015625
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 1.3899167055537789,
+          "truth": 1.529985294117647
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 1.731994754566616,
+          "truth": 1.971892857142857
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 2.9036981362544494,
+          "truth": 3.3018055555555565
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 1.8047591322298715,
+          "truth": 1.7613947368421043
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 1.7568960479589097,
+          "truth": 1.6064772727272727
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 2.502206543987746,
+          "truth": 1.7009107142857143
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 1.956915153411341,
+          "truth": 1.0913749999999998
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 2.0141970913228033,
+          "truth": 1.0316874999999999
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 1.3297920311435643,
+          "truth": 1.32196875
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 1.7990495445151278,
+          "truth": 2.1809583333333333
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 1.150205922315184,
+          "truth": 1.3696583333333328
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 1.5406311185839179,
+          "truth": 1.7219624999999996
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 1.2917797947941225,
+          "truth": 1.5171521739130445
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 1.1008433257660786,
+          "truth": 0.9211374999999997
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 1.5137746832235037,
+          "truth": 1.0828333333333335
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 1.7264894744383115,
+          "truth": 1.8985000000000003
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 1.568238672734485,
+          "truth": 1.608776315789474
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 1.3239820647938951,
+          "truth": 0.8964519230769228
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 1.3613648333249875,
+          "truth": 1.5997395833333325
+        }
+      ]
+    },
+    "compound_latg+race_current": {
+      "n": 24,
+      "n_fallback_v2": 2,
+      "mae_ms": 0.329,
+      "median_abs_ms": 0.295,
+      "bias_ms": 0.062,
+      "rows": [
+        {
+          "track": "Shanghai",
+          "in_lap": 16,
+          "pred": 2.1562033983294513,
+          "truth": 2.427035714285714
+        },
+        {
+          "track": "Shanghai",
+          "in_lap": 34,
+          "pred": 1.8636928896938834,
+          "truth": 1.616535714285714
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 20,
+          "pred": 1.7412989185866357,
+          "truth": 1.5341029411764706
+        },
+        {
+          "track": "Suzuka",
+          "in_lap": 40,
+          "pred": 1.7412989185866357,
+          "truth": 1.9396750000000005
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 18,
+          "pred": 2.069232518270659,
+          "truth": 2.053015625
+        },
+        {
+          "track": "Sakhir (Bahrain)",
+          "in_lap": 37,
+          "pred": 1.3723590050213867,
+          "truth": 1.529985294117647
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 10,
+          "pred": 2.3102937428193946,
+          "truth": 1.971892857142857
+        },
+        {
+          "track": "Jeddah",
+          "in_lap": 34,
+          "pred": 2.0943441124096327,
+          "truth": 3.3018055555555565
+        },
+        {
+          "track": "Miami",
+          "in_lap": 10,
+          "pred": 2.3580270005293134,
+          "truth": 1.7613947368421043
+        },
+        {
+          "track": "Miami",
+          "in_lap": 33,
+          "pred": 2.1215932485926805,
+          "truth": 1.6064772727272727
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 16,
+          "pred": 1.8827420795974823,
+          "truth": 1.7009107142857143
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 32,
+          "pred": 1.7183292053772459,
+          "truth": 1.0913749999999998
+        },
+        {
+          "track": "Montreal",
+          "in_lap": 52,
+          "pred": 1.5665961921511131,
+          "truth": 1.0316874999999999
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 38,
+          "pred": 1.4840125015408174,
+          "truth": 1.32196875
+        },
+        {
+          "track": "Monaco",
+          "in_lap": 64,
+          "pred": 1.612727600080941,
+          "truth": 2.1809583333333333
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 10,
+          "pred": 1.4129480375983496,
+          "truth": 1.3696583333333328
+        },
+        {
+          "track": "Catalunya",
+          "in_lap": 43,
+          "pred": 1.3870006634620322,
+          "truth": 1.7219624999999996
+        },
+        {
+          "track": "Austria",
+          "in_lap": 25,
+          "pred": 1.6015110746319419,
+          "truth": 1.5171521739130445
+        },
+        {
+          "track": "Silverstone",
+          "in_lap": 9,
+          "pred": 1.3719369997523785,
+          "truth": 0.9211374999999997
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 44,
+          "pred": 1.4011761355398726,
+          "truth": 1.0828333333333335
+        },
+        {
+          "track": "Hungaroring",
+          "in_lap": 59,
+          "pred": 1.5528726581430727,
+          "truth": 1.8985000000000003
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 21,
+          "pred": 1.5117153460858082,
+          "truth": 1.608776315789474
+        },
+        {
+          "track": "Zandvoort",
+          "in_lap": 43,
+          "pred": 1.2623045827528416,
+          "truth": 0.8964519230769228
+        },
+        {
+          "track": "Monza",
+          "in_lap": 16,
+          "pred": 1.5677303197143018,
+          "truth": 1.5997395833333325
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,428 @@
+"""Latest race brief for radio questions. Written every lap, including quiet ones."""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+from telemetry.lap_builder import find_backend_dir
+from telemetry.pit_window_radio import advance_window_radio
+from telemetry.radio_importance import (
+    copy_radio_memory,
+    gap_closed_ms,
+    observed_driver_controls,
+    push_gap_sample,
+    score_importance,
+    select_call,
+    track_importance,
+)
+
+NOTE_LIMIT = 8
+
+
+def brief_path() -> Path:
+    return find_backend_dir() / "models" / "phase4" / "race_brief.json"
+
+
+def empty_brief() -> dict[str, Any]:
+    return {
+        "updated_utc": None,
+        "session_uid": None,
+        "vehicle_idx": None,
+        "lap": None,
+        "live_lap": None,
+        "action": None,
+        "decision_reason": None,
+        "confidence": None,
+        "importance": 0,
+        "radio_code": "quiet",
+        "radio_line": "",
+        "speak": False,
+        "reasons": [],
+        "pace": {},
+        "tyres": {},
+        "fuel": {},
+        "gaps": {},
+        "repairs": [],
+        "driver_controls": observed_driver_controls(None),
+        "predictions": {},
+        "strategy": {},
+        "forecast": {},
+        "track": {},
+        "gap_history": [],
+        "driver_notes": [],
+        "last_spoken": None,
+        "window_radio": {},
+        "radio_memory": {"topics": {}},
+        "position": None,
+        "lead_since": None,
+    }
+
+
+def read_brief(path: Optional[Path] = None) -> dict[str, Any]:
+    target = path or brief_path()
+    base = empty_brief()
+    if not target.exists():
+        return base
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return base
+    if not isinstance(data, dict):
+        return base
+    base.update(data)
+    if not isinstance(base.get("driver_notes"), list):
+        base["driver_notes"] = []
+    if not isinstance(base.get("gap_history"), list):
+        base["gap_history"] = []
+    return base
+
+
+def write_brief(payload: dict[str, Any], path: Optional[Path] = None) -> Path:
+    target = path or brief_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=True), encoding="utf-8")
+    tmp.replace(target)
+    return target
+
+
+def clear_brief(path: Optional[Path] = None) -> Path:
+    return write_brief(empty_brief(), path)
+
+
+def rewind_brief(lap: int, path: Optional[Path] = None) -> dict[str, Any]:
+    """After a flashback to the lap after ``lap``: forget every later lap, keep the driver's notes."""
+    brief = read_brief(path)
+    history = [h for h in brief["gap_history"] if isinstance(h, dict) and int(h.get("lap", 0)) <= lap]
+    spoken = brief.get("last_spoken")
+    if isinstance(spoken, dict) and int(spoken.get("lap") or 0) > lap:
+        spoken = None
+    memory = copy_radio_memory(brief.get("radio_memory"))
+    topics = {
+        code: row
+        for code, row in memory["topics"].items()
+        if not isinstance(row, dict) or int(row.get("lap") or 0) <= lap
+    }
+    lead_since = brief.get("lead_since")
+    if lead_since is not None and int(lead_since) > lap:
+        lead_since = None
+    if brief.get("lap") is not None and int(brief["lap"]) > lap:
+        kept = {k: brief.get(k) for k in ("session_uid", "vehicle_idx", "driver_notes", "driver_controls")}
+        brief = {**empty_brief(), **kept}
+        topics = {}
+        lead_since = None
+    brief["gap_history"] = history
+    brief["last_spoken"] = spoken
+    brief["radio_memory"] = {"topics": topics}
+    brief["lead_since"] = lead_since
+    brief["updated_utc"] = _now()
+    write_brief(brief, path)
+    return brief
+
+
+def _position(value: Any) -> Optional[int]:
+    if value is None or value == "":
+        return None
+    try:
+        pos = int(value)
+    except (TypeError, ValueError):
+        return None
+    return pos if pos >= 1 else None
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def append_note(text: str, path: Optional[Path] = None) -> dict[str, Any]:
+    clean = " ".join(str(text or "").split())
+    if not clean:
+        raise ValueError("text required")
+    brief = read_brief(path)
+    notes = [n for n in (brief.get("driver_notes") or []) if isinstance(n, dict)]
+    notes.append({"utc": _now(), "text": clean[:500]})
+    brief["driver_notes"] = notes[-NOTE_LIMIT:]
+    brief["updated_utc"] = _now()
+    write_brief(brief, path)
+    return brief
+
+
+def plan_radio(
+    previous: dict[str, Any],
+    *,
+    lap: int,
+    live_lap: int,
+    session_uid: Any = None,
+    vehicle_idx: Any = None,
+    action: Optional[str] = None,
+    decision_reason: Optional[str] = None,
+    confidence: Optional[float] = None,
+    delta_previous_ms: Optional[float] = None,
+    pace_delta_ms: Optional[float] = None,
+    wear_delta: Optional[float] = None,
+    tyre_age: Optional[float] = None,
+    gap_ahead_ms: Optional[float] = None,
+    gap_behind_ms: Optional[float] = None,
+    gap_leader_ms: Optional[float] = None,
+    repair_reasons: Optional[list[str]] = None,
+    driver_controls: Optional[dict[str, Any]] = None,
+    pace: Optional[dict[str, Any]] = None,
+    tyres: Optional[dict[str, Any]] = None,
+    fuel: Optional[dict[str, Any]] = None,
+    predictions: Optional[dict[str, Any]] = None,
+    strategy: Optional[dict[str, Any]] = None,
+    forecast: Optional[dict[str, Any]] = None,
+    pitted: bool = False,
+    window_tick: bool = True,
+    position: Optional[int] = None,
+) -> dict[str, Any]:
+    """Merge this lap into a brief. Does not write the file."""
+    history = push_gap_sample(
+        previous.get("gap_history") or [],
+        lap,
+        gap_ahead_ms,
+        gap_behind_ms,
+    )
+    repairs = list(repair_reasons or [])
+    urgent_stop = bool(
+        isinstance(strategy, dict)
+        and (
+            strategy.get("mandatory_stop")
+            or strategy.get("call_reason") in ("mandatory", "only_option")
+        )
+    )
+    # A green-flag window is the driver's choice. The threshold must not turn it
+    # into a priority-5 "box this lap" and drown the window call.
+    radio_action = action
+    if action == "BOX" and isinstance(strategy, dict) and not urgent_stop and not repairs:
+        radio_action = "STAY_OUT"
+    end_position = _position(position)
+    prev_position = _position(previous.get("position"))
+    if end_position == 1 and prev_position not in (None, 1) and not pitted:
+        lead_since: Optional[int] = int(lap)
+    elif end_position == 1 and previous.get("lead_since") is not None:
+        try:
+            lead_since = int(previous["lead_since"])
+        except (TypeError, ValueError):
+            lead_since = None
+    else:
+        lead_since = None
+    margin = None
+    if isinstance(forecast, dict) and forecast.get("available"):
+        try:
+            margin = float(forecast["fuel_margin_laps"])
+        except (KeyError, TypeError, ValueError):
+            margin = None
+    scored = score_importance(
+        action=radio_action,
+        delta_previous_ms=delta_previous_ms,
+        pace_delta_ms=pace_delta_ms,
+        wear_delta=wear_delta,
+        tyre_age=tyre_age,
+        gap_ahead_ms=gap_ahead_ms,
+        gap_ahead_closed_ms=gap_closed_ms(history, "ahead_ms"),
+        gap_behind_ms=gap_behind_ms,
+        gap_behind_gained_ms=gap_closed_ms(history, "behind_ms"),
+        repair_reasons=repairs,
+        position=end_position,
+        lead_since=lead_since,
+        lap=int(lap),
+        pitted=bool(pitted),
+        fuel_margin_laps=margin,
+    )
+    hits = [hit for hit in (scored.get("reasons") or []) if isinstance(hit, dict)]
+    critical = any(int(hit.get("score") or 0) >= 5 for hit in hits)
+    window_radio = previous.get("window_radio") if isinstance(previous.get("window_radio"), dict) else {}
+    window_event = None
+    window_next = window_radio
+    if window_tick and not critical:
+        window_event, window_next = advance_window_radio(
+            window_radio,
+            strategy=strategy,
+            live_lap=int(live_lap),
+            pitted=bool(pitted),
+        )
+        if window_event:
+            phase = str(window_event.get("phase") or "")
+            window = window_event.get("window") if isinstance(window_event.get("window"), dict) else None
+            far = False
+            if phase == "approaching" and isinstance(window, dict):
+                try:
+                    far = int(window["first"]) >= int(live_lap) + 3
+                except (KeyError, TypeError, ValueError):
+                    far = False
+            hits.append(
+                {
+                    "score": 4,
+                    "code": f"pit_window:{phase}",
+                    "priority_code": "pit_window_far" if far else "pit_window_now",
+                    "line": window_event.get("line") or "",
+                    "token": phase,
+                }
+            )
+    memory = copy_radio_memory(previous.get("radio_memory"))
+    chosen, speak = select_call(hits, memory, int(lap))
+    if window_event and not (speak and str(chosen.get("code") or "").startswith("pit_window:")):
+        window_radio_out = window_radio
+    else:
+        window_radio_out = window_next
+    importance = {
+        "score": int(chosen.get("score") or 0),
+        "code": str(chosen.get("code") or "quiet"),
+        "line": str(chosen.get("line") or ""),
+        "reasons": hits,
+    }
+    last_spoken = previous.get("last_spoken")
+    if speak:
+        last_spoken = {"code": importance["code"], "score": importance["score"], "lap": int(lap)}
+    notes = [n for n in (previous.get("driver_notes") or []) if isinstance(n, dict)]
+    controls = driver_controls if driver_controls is not None else previous.get("driver_controls")
+    if not isinstance(controls, dict):
+        controls = observed_driver_controls(None)
+    return {
+        "updated_utc": _now(),
+        "session_uid": None if session_uid is None else str(session_uid),
+        "vehicle_idx": vehicle_idx,
+        "lap": int(lap),
+        "live_lap": int(live_lap),
+        "action": action,
+        "decision_reason": decision_reason,
+        "confidence": confidence,
+        "importance": importance["score"],
+        "radio_code": importance["code"],
+        "radio_line": importance["line"],
+        "speak": speak,
+        "reasons": importance["reasons"],
+        "pace": pace or {},
+        "tyres": tyres or {},
+        "fuel": fuel or {},
+        "gaps": {
+            "ahead_ms": gap_ahead_ms,
+            "behind_ms": gap_behind_ms,
+            "leader_ms": gap_leader_ms,
+            "ahead_closed_ms": gap_closed_ms(history, "ahead_ms"),
+            "behind_gained_ms": gap_closed_ms(history, "behind_ms"),
+        },
+        "repairs": list(repair_reasons or []),
+        "driver_controls": controls,
+        "predictions": predictions or {},
+        "strategy": strategy or {},
+        "forecast": forecast or {},
+        # Track status is set by plan_track_radio, never by a lap: carry it over.
+        "track": previous.get("track") if isinstance(previous.get("track"), dict) else {},
+        "gap_history": history,
+        "driver_notes": notes,
+        "last_spoken": last_spoken,
+        "window_radio": window_radio_out,
+        "radio_memory": memory,
+        "position": end_position,
+        "lead_since": lead_since,
+    }
+
+
+def plan_track_radio(
+    previous: dict[str, Any],
+    event: Any,
+    *,
+    session_uid: Any = None,
+    vehicle_idx: Any = None,
+) -> Optional[dict[str, Any]]:
+    """Merge a track status event (``track_status.TrackEvent``) into a brief. Does not write the file.
+
+    Always speaks: the score is fixed and ``speak_allowed`` is not consulted. No call is made
+    here. ``action`` is cleared because the last call was made on a green lap and is stale;
+    the next completed lap (or a later strategy step) sets it again.
+    """
+    importance = track_importance(getattr(event, "kind", ""))
+    if importance is None:
+        return None
+    brief = {**empty_brief(), **previous}
+    prev_track = previous.get("track") if isinstance(previous.get("track"), dict) else {}
+    live_lap = getattr(event, "lap", None)
+    since = prev_track.get("since_lap")
+    if event.kind in ("sc_deployed", "vsc_deployed", "red_flag"):
+        since = live_lap
+    elif event.kind == "restart":
+        since = None
+    track = {
+        "phase": event.phase,
+        "kind": event.kind,
+        "lap": live_lap,
+        "since_lap": since,
+        "session_time": getattr(event, "session_time", None),
+        "updated_utc": _now(),
+    }
+    done = brief.get("lap")
+    if done is None:
+        done = max(0, int(live_lap) - 1) if live_lap else 0
+    brief.update(
+        {
+            "updated_utc": _now(),
+            "session_uid": brief.get("session_uid") if session_uid is None else str(session_uid),
+            "vehicle_idx": brief.get("vehicle_idx") if vehicle_idx is None else vehicle_idx,
+            "lap": int(done),
+            "live_lap": int(live_lap) if live_lap else brief.get("live_lap") or int(done) + 1,
+            "action": None,
+            "decision_reason": f"Track status: {event.phase}",
+            "confidence": None,
+            "importance": importance["score"],
+            "radio_code": importance["code"],
+            "radio_line": importance["line"],
+            "speak": True,
+            "reasons": importance["reasons"],
+            # The green-lap plan says "box this lap" or not; under a track status that is stale.
+            # Repairs, forecast, gaps and driver notes stay: they are still true.
+            "strategy": {},
+            "track": track,
+            "last_spoken": {"code": importance["code"], "score": importance["score"], "lap": int(done)},
+        }
+    )
+    return brief
+
+
+def plan_track_decision(
+    previous: dict[str, Any],
+    decision: dict[str, Any],
+    *,
+    session_uid: Any = None,
+    vehicle_idx: Any = None,
+) -> dict[str, Any]:
+    """Merge a safety car / VSC strategy decision (``sc_strategy``) into a brief. Does not write the file.
+
+    BOX and STAY_OUT become the brief action. STAND_BY and "unavailable" speak but leave the
+    action empty: there is no call to repeat when the driver asks. ``track`` is not touched.
+    """
+    from telemetry.sc_strategy import BOX, STAY_OUT, brief_decision, decision_line
+
+    brief = {**empty_brief(), **previous}
+    action = decision.get("action") if decision.get("available") else None
+    action = action if action in (BOX, STAY_OUT) else None
+    line = decision_line(decision)
+    reason = decision.get("reason")
+    code = f"track:decision:{action or 'stand_by'}"
+    done = brief.get("lap") or 0
+    brief.update(
+        {
+            "updated_utc": _now(),
+            "session_uid": brief.get("session_uid") if session_uid is None else str(session_uid),
+            "vehicle_idx": brief.get("vehicle_idx") if vehicle_idx is None else vehicle_idx,
+            "action": action,
+            "decision_reason": f"Track status: {reason}" if reason else "Track status",
+            "confidence": None,
+            "importance": 5,
+            "radio_code": code,
+            "radio_line": line,
+            "speak": True,
+            "reasons": [{"score": 5, "code": code, "line": line}],
+            "strategy": brief_decision(decision),
+            "last_spoken": {"code": code, "score": 5, "lap": int(done)},
+        }
+    )
+    return brief
+
+
+def commit_radio(brief: dict[str, Any], path: Optional[Path] = None) -> dict[str, Any]:
+    write_brief(brief, path)
+    return brief

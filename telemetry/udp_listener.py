@@ -7,10 +7,12 @@ import threading
 import time
 from typing import TYPE_CHECKING, Optional, Tuple
 
-from telemetry.parser import parse_f1_packet
+from telemetry.live_diagnostics import JsonlLog, MotionExProbe, default_log_root, diagnostics_enabled
+from telemetry.parser import PACKET_ID_MOTION_EX, parse_f1_packet
 from telemetry.state import TelemetryState
 
 if TYPE_CHECKING:
+    from telemetry.mysql_sink import TelemetryMysqlSink
     from telemetry.pg_sink import TelemetryPgSink
 
 
@@ -24,8 +26,10 @@ class UdpTelemetryListener:
         host: str = "0.0.0.0",
         port: int = 20777,
         pg_sink: Optional["TelemetryPgSink"] = None,
+        mysql_sink: Optional["TelemetryMysqlSink"] = None,
     ) -> None:
         self._state = state
+        self._mysql_sink = mysql_sink
         self._pg_sink = pg_sink
         self._host = host
         self._port = port
@@ -39,6 +43,10 @@ class UdpTelemetryListener:
         self._last_packet_bytes = 0
         self._last_received_at: Optional[float] = None
         self._bind_error: Optional[str] = None
+        self._packet_lock = threading.Lock()
+        self._last_by_id: dict[int, tuple[float, bytes]] = {}
+        motion_log = JsonlLog(default_log_root()) if diagnostics_enabled() else None
+        self._motion_ex = MotionExProbe(motion_log)
 
     def get_status(self) -> dict[str, object]:
         src = self._last_source
@@ -53,6 +61,18 @@ class UdpTelemetryListener:
             "last_received_at": self._last_received_at,
             "bind_error": self._bind_error,
         }
+
+    def parser_debug_snapshot(self) -> dict[str, object]:
+        from telemetry.parser_debug import build_snapshot
+
+        with self._packet_lock:
+            packets = {pid: (ts, bytes(raw)) for pid, (ts, raw) in self._last_by_id.items()}
+        status = self.get_status()
+        return build_snapshot(
+            packets,
+            listening=bool(status["listening"]),
+            packet_count=int(status["packet_count"]),
+        )
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
@@ -106,6 +126,15 @@ class UdpTelemetryListener:
             self._last_source = (str(address[0]), int(address[1]))
             self._last_packet_bytes = len(packet)
             self._last_received_at = time.time()
+            if len(packet) > 6:
+                with self._packet_lock:
+                    self._last_by_id[int(packet[6])] = (self._last_received_at, bytes(packet))
+
+            if len(packet) > 6 and int(packet[6]) == PACKET_ID_MOTION_EX:
+                try:
+                    self._state.note_motion_ex(self._motion_ex.observe(packet))
+                except Exception:
+                    logger.exception("motion ex diagnostic failed")
 
             if self._packet_counter == 1 or self._packet_counter % 50 == 0:
                 logger.info(
@@ -122,5 +151,7 @@ class UdpTelemetryListener:
             if telemetry is not None:
                 self._parsed_counter += 1
                 self._state.update(telemetry)
+                if self._mysql_sink is not None:
+                    self._mysql_sink.offer(telemetry)
                 if self._pg_sink is not None:
                     self._pg_sink.offer(telemetry)

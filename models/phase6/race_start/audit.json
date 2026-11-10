@@ -1,0 +1,1268 @@
+{
+  "rules": [
+    "off",
+    "standing_start",
+    "first_two_laps"
+  ],
+  "n_races": 15,
+  "excluded_laps": [
+    {
+      "track": "Zandvoort",
+      "session_uid": "-6556677989076561486",
+      "rule": "standing_start",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Zandvoort",
+      "session_uid": "-6556677989076561486",
+      "rule": "first_two_laps",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Zandvoort",
+      "session_uid": "-6556677989076561486",
+      "rule": "first_two_laps",
+      "lap": 2,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    },
+    {
+      "track": "Melbourne",
+      "session_uid": "-4715357987510556745",
+      "rule": "standing_start",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Melbourne",
+      "session_uid": "-4715357987510556745",
+      "rule": "first_two_laps",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Melbourne",
+      "session_uid": "-4715357987510556745",
+      "rule": "first_two_laps",
+      "lap": 2,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    },
+    {
+      "track": "Shanghai",
+      "session_uid": "-4697599036954504297",
+      "rule": "standing_start",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Shanghai",
+      "session_uid": "-4697599036954504297",
+      "rule": "first_two_laps",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Shanghai",
+      "session_uid": "-4697599036954504297",
+      "rule": "first_two_laps",
+      "lap": 2,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    },
+    {
+      "track": "Monaco",
+      "session_uid": "-4673527392356552328",
+      "rule": "standing_start",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Monaco",
+      "session_uid": "-4673527392356552328",
+      "rule": "first_two_laps",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Monaco",
+      "session_uid": "-4673527392356552328",
+      "rule": "first_two_laps",
+      "lap": 2,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    },
+    {
+      "track": "Catalunya",
+      "session_uid": "-2501946464933704248",
+      "rule": "standing_start",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Catalunya",
+      "session_uid": "-2501946464933704248",
+      "rule": "first_two_laps",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Catalunya",
+      "session_uid": "-2501946464933704248",
+      "rule": "first_two_laps",
+      "lap": 2,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    },
+    {
+      "track": "Jeddah",
+      "session_uid": "-1614456595997852986",
+      "rule": "standing_start",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Jeddah",
+      "session_uid": "-1614456595997852986",
+      "rule": "first_two_laps",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Jeddah",
+      "session_uid": "-1614456595997852986",
+      "rule": "first_two_laps",
+      "lap": 2,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    },
+    {
+      "track": "Hungaroring",
+      "session_uid": "104959715054854725",
+      "rule": "standing_start",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Hungaroring",
+      "session_uid": "104959715054854725",
+      "rule": "first_two_laps",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Hungaroring",
+      "session_uid": "104959715054854725",
+      "rule": "first_two_laps",
+      "lap": 2,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    },
+    {
+      "track": "Spa",
+      "session_uid": "1188892817753959727",
+      "rule": "standing_start",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Spa",
+      "session_uid": "1188892817753959727",
+      "rule": "standing_start",
+      "lap": 14,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": true
+    },
+    {
+      "track": "Spa",
+      "session_uid": "1188892817753959727",
+      "rule": "first_two_laps",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Spa",
+      "session_uid": "1188892817753959727",
+      "rule": "first_two_laps",
+      "lap": 2,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    },
+    {
+      "track": "Spa",
+      "session_uid": "1188892817753959727",
+      "rule": "first_two_laps",
+      "lap": 14,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": true
+    },
+    {
+      "track": "Spa",
+      "session_uid": "1188892817753959727",
+      "rule": "first_two_laps",
+      "lap": 15,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    },
+    {
+      "track": "Suzuka",
+      "session_uid": "2370231410238204587",
+      "rule": "standing_start",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Suzuka",
+      "session_uid": "2370231410238204587",
+      "rule": "first_two_laps",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Suzuka",
+      "session_uid": "2370231410238204587",
+      "rule": "first_two_laps",
+      "lap": 2,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    },
+    {
+      "track": "Austria",
+      "session_uid": "2765523246234102676",
+      "rule": "standing_start",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Austria",
+      "session_uid": "2765523246234102676",
+      "rule": "first_two_laps",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Austria",
+      "session_uid": "2765523246234102676",
+      "rule": "first_two_laps",
+      "lap": 2,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    },
+    {
+      "track": "Silverstone",
+      "session_uid": "5640539975200582069",
+      "rule": "standing_start",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Silverstone",
+      "session_uid": "5640539975200582069",
+      "rule": "first_two_laps",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Silverstone",
+      "session_uid": "5640539975200582069",
+      "rule": "first_two_laps",
+      "lap": 2,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    },
+    {
+      "track": "Montreal",
+      "session_uid": "6150552979700733157",
+      "rule": "standing_start",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Montreal",
+      "session_uid": "6150552979700733157",
+      "rule": "first_two_laps",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Montreal",
+      "session_uid": "6150552979700733157",
+      "rule": "first_two_laps",
+      "lap": 2,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    },
+    {
+      "track": "Monza",
+      "session_uid": "6911927446674222524",
+      "rule": "standing_start",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Monza",
+      "session_uid": "6911927446674222524",
+      "rule": "first_two_laps",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Monza",
+      "session_uid": "6911927446674222524",
+      "rule": "first_two_laps",
+      "lap": 2,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    },
+    {
+      "track": "Sakhir (Bahrain)",
+      "session_uid": "6954570820955283546",
+      "rule": "standing_start",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Sakhir (Bahrain)",
+      "session_uid": "6954570820955283546",
+      "rule": "first_two_laps",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Sakhir (Bahrain)",
+      "session_uid": "6954570820955283546",
+      "rule": "first_two_laps",
+      "lap": 2,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    },
+    {
+      "track": "Miami",
+      "session_uid": "7953282041055238750",
+      "rule": "standing_start",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Miami",
+      "session_uid": "7953282041055238750",
+      "rule": "first_two_laps",
+      "lap": 1,
+      "source": "event",
+      "lap_in_stint": 1,
+      "is_outlap": false
+    },
+    {
+      "track": "Miami",
+      "session_uid": "7953282041055238750",
+      "rule": "first_two_laps",
+      "lap": 2,
+      "source": "lap_after_start",
+      "lap_in_stint": 2,
+      "is_outlap": false
+    }
+  ],
+  "stints": [
+    {
+      "track": "Zandvoort",
+      "session_uid": "-6556677989076561486",
+      "stint_id": 1,
+      "first_lap": 1,
+      "last_lap": 21,
+      "slope_ms": {
+        "off": 166.2,
+        "standing_start": 166.2,
+        "first_two_laps": 167.4
+      },
+      "n_clean": {
+        "off": 19,
+        "standing_start": 19,
+        "first_two_laps": 18
+      }
+    },
+    {
+      "track": "Zandvoort",
+      "session_uid": "-6556677989076561486",
+      "stint_id": 3,
+      "first_lap": 23,
+      "last_lap": 43,
+      "slope_ms": {
+        "off": 121.5,
+        "standing_start": 121.5,
+        "first_two_laps": 121.5
+      },
+      "n_clean": {
+        "off": 18,
+        "standing_start": 18,
+        "first_two_laps": 18
+      }
+    },
+    {
+      "track": "Zandvoort",
+      "session_uid": "-6556677989076561486",
+      "stint_id": 5,
+      "first_lap": 45,
+      "last_lap": 72,
+      "slope_ms": {
+        "off": 62.7,
+        "standing_start": 62.7,
+        "first_two_laps": 62.7
+      },
+      "n_clean": {
+        "off": 26,
+        "standing_start": 26,
+        "first_two_laps": 26
+      }
+    },
+    {
+      "track": "Melbourne",
+      "session_uid": "-4715357987510556745",
+      "stint_id": 1,
+      "first_lap": 1,
+      "last_lap": 29,
+      "slope_ms": {
+        "off": 75.0,
+        "standing_start": 75.0,
+        "first_two_laps": 85.6
+      },
+      "n_clean": {
+        "off": 28,
+        "standing_start": 28,
+        "first_two_laps": 27
+      }
+    },
+    {
+      "track": "Melbourne",
+      "session_uid": "-4715357987510556745",
+      "stint_id": 3,
+      "first_lap": 31,
+      "last_lap": 58,
+      "slope_ms": {
+        "off": 66.5,
+        "standing_start": 66.5,
+        "first_two_laps": 66.5
+      },
+      "n_clean": {
+        "off": 26,
+        "standing_start": 26,
+        "first_two_laps": 26
+      }
+    },
+    {
+      "track": "Shanghai",
+      "session_uid": "-4697599036954504297",
+      "stint_id": 1,
+      "first_lap": 1,
+      "last_lap": 16,
+      "slope_ms": {
+        "off": 46.8,
+        "standing_start": 104.0,
+        "first_two_laps": 128.8
+      },
+      "n_clean": {
+        "off": 15,
+        "standing_start": 14,
+        "first_two_laps": 13
+      }
+    },
+    {
+      "track": "Shanghai",
+      "session_uid": "-4697599036954504297",
+      "stint_id": 3,
+      "first_lap": 18,
+      "last_lap": 34,
+      "slope_ms": {
+        "off": 205.2,
+        "standing_start": 205.2,
+        "first_two_laps": 205.2
+      },
+      "n_clean": {
+        "off": 14,
+        "standing_start": 14,
+        "first_two_laps": 14
+      }
+    },
+    {
+      "track": "Shanghai",
+      "session_uid": "-4697599036954504297",
+      "stint_id": 5,
+      "first_lap": 36,
+      "last_lap": 51,
+      "slope_ms": {
+        "off": 154.7,
+        "standing_start": 154.7,
+        "first_two_laps": 154.7
+      },
+      "n_clean": {
+        "off": 11,
+        "standing_start": 11,
+        "first_two_laps": 11
+      }
+    },
+    {
+      "track": "Shanghai",
+      "session_uid": "-4697599036954504297",
+      "stint_id": 7,
+      "first_lap": 53,
+      "last_lap": 56,
+      "slope_ms": {
+        "off": null,
+        "standing_start": null,
+        "first_two_laps": null
+      },
+      "n_clean": {
+        "off": 2,
+        "standing_start": 2,
+        "first_two_laps": 2
+      }
+    },
+    {
+      "track": "Monaco",
+      "session_uid": "-4673527392356552328",
+      "stint_id": 1,
+      "first_lap": 1,
+      "last_lap": 37,
+      "slope_ms": {
+        "off": 71.2,
+        "standing_start": 87.4,
+        "first_two_laps": 85.5
+      },
+      "n_clean": {
+        "off": 37,
+        "standing_start": 36,
+        "first_two_laps": 35
+      }
+    },
+    {
+      "track": "Monaco",
+      "session_uid": "-4673527392356552328",
+      "stint_id": 3,
+      "first_lap": 39,
+      "last_lap": 63,
+      "slope_ms": {
+        "off": 95.9,
+        "standing_start": 95.9,
+        "first_two_laps": 95.9
+      },
+      "n_clean": {
+        "off": 23,
+        "standing_start": 23,
+        "first_two_laps": 23
+      }
+    },
+    {
+      "track": "Monaco",
+      "session_uid": "-4673527392356552328",
+      "stint_id": 5,
+      "first_lap": 65,
+      "last_lap": 78,
+      "slope_ms": {
+        "off": 332.7,
+        "standing_start": 332.7,
+        "first_two_laps": 332.7
+      },
+      "n_clean": {
+        "off": 12,
+        "standing_start": 12,
+        "first_two_laps": 12
+      }
+    },
+    {
+      "track": "Catalunya",
+      "session_uid": "-2501946464933704248",
+      "stint_id": 1,
+      "first_lap": 1,
+      "last_lap": 10,
+      "slope_ms": {
+        "off": 42.0,
+        "standing_start": 234.5,
+        "first_two_laps": 248.1
+      },
+      "n_clean": {
+        "off": 8,
+        "standing_start": 7,
+        "first_two_laps": 6
+      }
+    },
+    {
+      "track": "Catalunya",
+      "session_uid": "-2501946464933704248",
+      "stint_id": 3,
+      "first_lap": 12,
+      "last_lap": 43,
+      "slope_ms": {
+        "off": 53.1,
+        "standing_start": 53.1,
+        "first_two_laps": 53.1
+      },
+      "n_clean": {
+        "off": 30,
+        "standing_start": 30,
+        "first_two_laps": 30
+      }
+    },
+    {
+      "track": "Catalunya",
+      "session_uid": "-2501946464933704248",
+      "stint_id": 5,
+      "first_lap": 45,
+      "last_lap": 66,
+      "slope_ms": {
+        "off": 151.8,
+        "standing_start": 151.8,
+        "first_two_laps": 151.8
+      },
+      "n_clean": {
+        "off": 19,
+        "standing_start": 19,
+        "first_two_laps": 19
+      }
+    },
+    {
+      "track": "Jeddah",
+      "session_uid": "-1614456595997852986",
+      "stint_id": 1,
+      "first_lap": 1,
+      "last_lap": 10,
+      "slope_ms": {
+        "off": 83.8,
+        "standing_start": 190.1,
+        "first_two_laps": 153.9
+      },
+      "n_clean": {
+        "off": 9,
+        "standing_start": 8,
+        "first_two_laps": 7
+      }
+    },
+    {
+      "track": "Jeddah",
+      "session_uid": "-1614456595997852986",
+      "stint_id": 3,
+      "first_lap": 12,
+      "last_lap": 34,
+      "slope_ms": {
+        "off": 90.4,
+        "standing_start": 90.4,
+        "first_two_laps": 90.4
+      },
+      "n_clean": {
+        "off": 21,
+        "standing_start": 21,
+        "first_two_laps": 21
+      }
+    },
+    {
+      "track": "Jeddah",
+      "session_uid": "-1614456595997852986",
+      "stint_id": 5,
+      "first_lap": 36,
+      "last_lap": 46,
+      "slope_ms": {
+        "off": 302.6,
+        "standing_start": 302.6,
+        "first_two_laps": 302.6
+      },
+      "n_clean": {
+        "off": 9,
+        "standing_start": 9,
+        "first_two_laps": 9
+      }
+    },
+    {
+      "track": "Jeddah",
+      "session_uid": "-1614456595997852986",
+      "stint_id": 7,
+      "first_lap": 48,
+      "last_lap": 50,
+      "slope_ms": {
+        "off": null,
+        "standing_start": null,
+        "first_two_laps": null
+      },
+      "n_clean": {
+        "off": 1,
+        "standing_start": 1,
+        "first_two_laps": 1
+      }
+    },
+    {
+      "track": "Hungaroring",
+      "session_uid": "104959715054854725",
+      "stint_id": 1,
+      "first_lap": 1,
+      "last_lap": 19,
+      "slope_ms": {
+        "off": 51.5,
+        "standing_start": 51.5,
+        "first_two_laps": 69.2
+      },
+      "n_clean": {
+        "off": 17,
+        "standing_start": 17,
+        "first_two_laps": 16
+      }
+    },
+    {
+      "track": "Hungaroring",
+      "session_uid": "104959715054854725",
+      "stint_id": 3,
+      "first_lap": 21,
+      "last_lap": 22,
+      "slope_ms": {
+        "off": null,
+        "standing_start": null,
+        "first_two_laps": null
+      },
+      "n_clean": {
+        "off": 0,
+        "standing_start": 0,
+        "first_two_laps": 0
+      }
+    },
+    {
+      "track": "Hungaroring",
+      "session_uid": "104959715054854725",
+      "stint_id": 5,
+      "first_lap": 24,
+      "last_lap": 44,
+      "slope_ms": {
+        "off": 135.9,
+        "standing_start": 135.9,
+        "first_two_laps": 135.9
+      },
+      "n_clean": {
+        "off": 19,
+        "standing_start": 19,
+        "first_two_laps": 19
+      }
+    },
+    {
+      "track": "Hungaroring",
+      "session_uid": "104959715054854725",
+      "stint_id": 7,
+      "first_lap": 46,
+      "last_lap": 59,
+      "slope_ms": {
+        "off": 184.7,
+        "standing_start": 184.7,
+        "first_two_laps": 184.7
+      },
+      "n_clean": {
+        "off": 12,
+        "standing_start": 12,
+        "first_two_laps": 12
+      }
+    },
+    {
+      "track": "Hungaroring",
+      "session_uid": "104959715054854725",
+      "stint_id": 9,
+      "first_lap": 61,
+      "last_lap": 70,
+      "slope_ms": {
+        "off": 336.4,
+        "standing_start": 336.4,
+        "first_two_laps": 336.4
+      },
+      "n_clean": {
+        "off": 7,
+        "standing_start": 7,
+        "first_two_laps": 7
+      }
+    },
+    {
+      "track": "Spa",
+      "session_uid": "1188892817753959727",
+      "stint_id": 1,
+      "first_lap": 1,
+      "last_lap": 12,
+      "slope_ms": {
+        "off": 124.7,
+        "standing_start": 218.9,
+        "first_two_laps": 213.3
+      },
+      "n_clean": {
+        "off": 11,
+        "standing_start": 10,
+        "first_two_laps": 9
+      }
+    },
+    {
+      "track": "Spa",
+      "session_uid": "1188892817753959727",
+      "stint_id": 2,
+      "first_lap": 14,
+      "last_lap": 44,
+      "slope_ms": {
+        "off": 85.7,
+        "standing_start": 85.7,
+        "first_two_laps": 88.9
+      },
+      "n_clean": {
+        "off": 29,
+        "standing_start": 29,
+        "first_two_laps": 28
+      }
+    },
+    {
+      "track": "Suzuka",
+      "session_uid": "2370231410238204587",
+      "stint_id": 1,
+      "first_lap": 1,
+      "last_lap": 20,
+      "slope_ms": {
+        "off": 126.6,
+        "standing_start": 151.6,
+        "first_two_laps": 171.3
+      },
+      "n_clean": {
+        "off": 19,
+        "standing_start": 18,
+        "first_two_laps": 17
+      }
+    },
+    {
+      "track": "Suzuka",
+      "session_uid": "2370231410238204587",
+      "stint_id": 3,
+      "first_lap": 22,
+      "last_lap": 40,
+      "slope_ms": {
+        "off": 109.8,
+        "standing_start": 109.8,
+        "first_two_laps": 109.8
+      },
+      "n_clean": {
+        "off": 17,
+        "standing_start": 17,
+        "first_two_laps": 17
+      }
+    },
+    {
+      "track": "Suzuka",
+      "session_uid": "2370231410238204587",
+      "stint_id": 5,
+      "first_lap": 42,
+      "last_lap": 53,
+      "slope_ms": {
+        "off": 167.7,
+        "standing_start": 167.7,
+        "first_two_laps": 167.7
+      },
+      "n_clean": {
+        "off": 10,
+        "standing_start": 10,
+        "first_two_laps": 10
+      }
+    },
+    {
+      "track": "Austria",
+      "session_uid": "2765523246234102676",
+      "stint_id": 1,
+      "first_lap": 1,
+      "last_lap": 11,
+      "slope_ms": {
+        "off": -63.1,
+        "standing_start": -63.1,
+        "first_two_laps": -174.0
+      },
+      "n_clean": {
+        "off": 9,
+        "standing_start": 9,
+        "first_two_laps": 8
+      }
+    },
+    {
+      "track": "Austria",
+      "session_uid": "2765523246234102676",
+      "stint_id": 3,
+      "first_lap": 13,
+      "last_lap": 25,
+      "slope_ms": {
+        "off": 41.5,
+        "standing_start": 41.5,
+        "first_two_laps": 41.5
+      },
+      "n_clean": {
+        "off": 10,
+        "standing_start": 10,
+        "first_two_laps": 10
+      }
+    },
+    {
+      "track": "Austria",
+      "session_uid": "2765523246234102676",
+      "stint_id": 5,
+      "first_lap": 27,
+      "last_lap": 53,
+      "slope_ms": {
+        "off": 92.5,
+        "standing_start": 92.5,
+        "first_two_laps": 92.5
+      },
+      "n_clean": {
+        "off": 22,
+        "standing_start": 22,
+        "first_two_laps": 22
+      }
+    },
+    {
+      "track": "Austria",
+      "session_uid": "2765523246234102676",
+      "stint_id": 7,
+      "first_lap": 55,
+      "last_lap": 71,
+      "slope_ms": {
+        "off": 229.7,
+        "standing_start": 229.7,
+        "first_two_laps": 229.7
+      },
+      "n_clean": {
+        "off": 14,
+        "standing_start": 14,
+        "first_two_laps": 14
+      }
+    },
+    {
+      "track": "Silverstone",
+      "session_uid": "5640539975200582069",
+      "stint_id": 1,
+      "first_lap": 1,
+      "last_lap": 9,
+      "slope_ms": {
+        "off": -163.2,
+        "standing_start": -53.8,
+        "first_two_laps": -38.0
+      },
+      "n_clean": {
+        "off": 8,
+        "standing_start": 7,
+        "first_two_laps": 6
+      }
+    },
+    {
+      "track": "Silverstone",
+      "session_uid": "5640539975200582069",
+      "stint_id": 3,
+      "first_lap": 11,
+      "last_lap": 52,
+      "slope_ms": {
+        "off": 21.2,
+        "standing_start": 21.2,
+        "first_two_laps": 21.2
+      },
+      "n_clean": {
+        "off": 40,
+        "standing_start": 40,
+        "first_two_laps": 40
+      }
+    },
+    {
+      "track": "Montreal",
+      "session_uid": "6150552979700733157",
+      "stint_id": 1,
+      "first_lap": 1,
+      "last_lap": 15,
+      "slope_ms": {
+        "off": 232.4,
+        "standing_start": 232.4,
+        "first_two_laps": 238.9
+      },
+      "n_clean": {
+        "off": 14,
+        "standing_start": 14,
+        "first_two_laps": 13
+      }
+    },
+    {
+      "track": "Montreal",
+      "session_uid": "6150552979700733157",
+      "stint_id": 3,
+      "first_lap": 17,
+      "last_lap": 31,
+      "slope_ms": {
+        "off": 178.1,
+        "standing_start": 178.1,
+        "first_two_laps": 178.1
+      },
+      "n_clean": {
+        "off": 14,
+        "standing_start": 14,
+        "first_two_laps": 14
+      }
+    },
+    {
+      "track": "Montreal",
+      "session_uid": "6150552979700733157",
+      "stint_id": 5,
+      "first_lap": 33,
+      "last_lap": 51,
+      "slope_ms": {
+        "off": 83.4,
+        "standing_start": 83.4,
+        "first_two_laps": 83.4
+      },
+      "n_clean": {
+        "off": 18,
+        "standing_start": 18,
+        "first_two_laps": 18
+      }
+    },
+    {
+      "track": "Montreal",
+      "session_uid": "6150552979700733157",
+      "stint_id": 7,
+      "first_lap": 53,
+      "last_lap": 70,
+      "slope_ms": {
+        "off": 105.9,
+        "standing_start": 105.9,
+        "first_two_laps": 105.9
+      },
+      "n_clean": {
+        "off": 16,
+        "standing_start": 16,
+        "first_two_laps": 16
+      }
+    },
+    {
+      "track": "Monza",
+      "session_uid": "6911927446674222524",
+      "stint_id": 1,
+      "first_lap": 1,
+      "last_lap": 16,
+      "slope_ms": {
+        "off": -30.1,
+        "standing_start": 26.7,
+        "first_two_laps": 59.5
+      },
+      "n_clean": {
+        "off": 15,
+        "standing_start": 14,
+        "first_two_laps": 13
+      }
+    },
+    {
+      "track": "Monza",
+      "session_uid": "6911927446674222524",
+      "stint_id": 3,
+      "first_lap": 18,
+      "last_lap": 43,
+      "slope_ms": {
+        "off": 129.3,
+        "standing_start": 129.3,
+        "first_two_laps": 129.3
+      },
+      "n_clean": {
+        "off": 23,
+        "standing_start": 23,
+        "first_two_laps": 23
+      }
+    },
+    {
+      "track": "Monza",
+      "session_uid": "6911927446674222524",
+      "stint_id": 5,
+      "first_lap": 45,
+      "last_lap": 53,
+      "slope_ms": {
+        "off": 254.2,
+        "standing_start": 254.2,
+        "first_two_laps": 254.2
+      },
+      "n_clean": {
+        "off": 3,
+        "standing_start": 3,
+        "first_two_laps": 3
+      }
+    },
+    {
+      "track": "Sakhir (Bahrain)",
+      "session_uid": "6954570820955283546",
+      "stint_id": 1,
+      "first_lap": 1,
+      "last_lap": 18,
+      "slope_ms": {
+        "off": 141.8,
+        "standing_start": 198.9,
+        "first_two_laps": 188.2
+      },
+      "n_clean": {
+        "off": 17,
+        "standing_start": 16,
+        "first_two_laps": 15
+      }
+    },
+    {
+      "track": "Sakhir (Bahrain)",
+      "session_uid": "6954570820955283546",
+      "stint_id": 3,
+      "first_lap": 20,
+      "last_lap": 37,
+      "slope_ms": {
+        "off": 168.5,
+        "standing_start": 168.5,
+        "first_two_laps": 168.5
+      },
+      "n_clean": {
+        "off": 16,
+        "standing_start": 16,
+        "first_two_laps": 16
+      }
+    },
+    {
+      "track": "Sakhir (Bahrain)",
+      "session_uid": "6954570820955283546",
+      "stint_id": 5,
+      "first_lap": 39,
+      "last_lap": 57,
+      "slope_ms": {
+        "off": 110.9,
+        "standing_start": 110.9,
+        "first_two_laps": 110.9
+      },
+      "n_clean": {
+        "off": 17,
+        "standing_start": 17,
+        "first_two_laps": 17
+      }
+    },
+    {
+      "track": "Miami",
+      "session_uid": "7953282041055238750",
+      "stint_id": 1,
+      "first_lap": 1,
+      "last_lap": 10,
+      "slope_ms": {
+        "off": 344.2,
+        "standing_start": 344.2,
+        "first_two_laps": 232.9
+      },
+      "n_clean": {
+        "off": 8,
+        "standing_start": 8,
+        "first_two_laps": 7
+      }
+    },
+    {
+      "track": "Miami",
+      "session_uid": "7953282041055238750",
+      "stint_id": 2,
+      "first_lap": 11,
+      "last_lap": 33,
+      "slope_ms": {
+        "off": 131.0,
+        "standing_start": 131.0,
+        "first_two_laps": 131.0
+      },
+      "n_clean": {
+        "off": 19,
+        "standing_start": 19,
+        "first_two_laps": 19
+      }
+    },
+    {
+      "track": "Miami",
+      "session_uid": "7953282041055238750",
+      "stint_id": 3,
+      "first_lap": 34,
+      "last_lap": 57,
+      "slope_ms": {
+        "off": 120.0,
+        "standing_start": 120.0,
+        "first_two_laps": 120.0
+      },
+      "n_clean": {
+        "off": 22,
+        "standing_start": 22,
+        "first_two_laps": 22
+      }
+    }
+  ],
+  "checks": {
+    "standing_start_removed_non_start_laps": [],
+    "stints_changed_by_standing_start": 9,
+    "changed_stints_all_contain_a_start_lap": true,
+    "start_sources": [
+      "event"
+    ]
+  }
+}

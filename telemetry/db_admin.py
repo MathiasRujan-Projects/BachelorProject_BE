@@ -1,20 +1,40 @@
 """
-Manual DB test rows (UI): insert one dummy row per telemetry table,
-identifiable by TEST_SESSION_UID.  Updated for the new PostgreSQL schema.
+Manual DB test rows (UI): insert one dummy row per Timescale table,
+identifiable by TEST_SESSION_UID. Uses F1_PG_* via the shared pool (not MySQL).
 """
 from __future__ import annotations
 
 import json
 from typing import Any, Dict, List, Tuple
 
-# PostgreSQL BIGINT max is 9_223_372_036_854_775_807 (signed int64).
-# The original MySQL value exceeded that; this value stays safely below the limit
-# while remaining unlikely to collide with real F1 game session UIDs.
-TEST_SESSION_UID = 9_001_316_388_671_140_904
+# Negative: game session_uid is unsigned, so this cannot collide.
+# Must fit PostgreSQL signed BIGINT (the old MySQL uid overflowed).
+TEST_SESSION_UID = -13_163_883_671
+# Earlier UI seeds used this uid; delete_test_rows() still removes its rows.
+_LEGACY_TEST_SESSION_UIDS = (9_001_316_388_671_140_904,)
+
 # Dedicated catalog row so the UI test never collides with a real circuit slug
 # (uq_track_slug). Track 27 is Imola in the game; slug "monza" is the real Monza.
 TEST_TRACK_ID = 32767
 TEST_TRACK_SLUG = "ui-test-track"
+TEST_TEAM_ID = 1
+TEST_TEAM_NAME = "Test Team"
+TEST_DRIVER_ID = 20
+TEST_DRIVER_NAME = "Test Driver (UI seed)"
+
+_FACT_TABLES = (
+    "driver_input",
+    "tyre_state",
+    "strategy_state",
+    "race_state",
+    "car_motion",
+    "session_condition",
+    "session_event",
+    "car_damage",
+    "car_setup",
+    "setup_adjust",
+    "session_participant",
+)
 
 
 def insert_test_rows() -> Tuple[bool, str, List[str]]:
@@ -22,17 +42,21 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
     Insert one representative row per table (ordered to satisfy FK constraints).
     Returns (ok, message, list_of_table_names_inserted).
     """
-    from telemetry.pg_pool import get_pool
+    try:
+        from telemetry.pg_pool import get_pool
+    except ImportError:
+        return False, "psycopg non installato", []
 
     su = TEST_SESSION_UID
     st = 12345.678
     fid = 424242
-    vid = 0
+    vid = 21
     inserted: List[str] = []
 
     try:
         with get_pool().connection() as conn:
             with conn.cursor() as cur:
+                _delete_test_session(cur, su)
 
                 # ── Layer 1: reference entities ──────────────────────────────
                 cur.execute(
@@ -46,14 +70,14 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
                 cur.execute(
                     "INSERT INTO team (team_id, name) VALUES (%s, %s)"
                     " ON CONFLICT (team_id) DO NOTHING",
-                    (1, "Test Team"),
+                    (TEST_TEAM_ID, TEST_TEAM_NAME),
                 )
                 inserted.append("team")
 
                 cur.execute(
                     "INSERT INTO driver (driver_id, name, nationality) VALUES (%s, %s, %s)"
-                    " ON CONFLICT (driver_id) DO UPDATE SET name = EXCLUDED.name",
-                    (20, "Test Driver (UI seed)", 21),
+                    " ON CONFLICT (driver_id) DO NOTHING",
+                    (TEST_DRIVER_ID, TEST_DRIVER_NAME, 21),
                 )
                 inserted.append("driver")
 
@@ -61,10 +85,11 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
                 cur.execute(
                     "INSERT INTO session"
                     " (session_uid, track_id, session_type, total_laps_configured,"
+                    "  game_version, primary_vehicle_idx,"
                     "  first_seen_at, last_seen_at, first_session_time, last_session_time)"
-                    " VALUES (%s, %s, %s, %s, now(), now(), %s, %s)"
+                    " VALUES (%s, %s, %s, %s, %s, %s, now(), now(), %s, %s)"
                     " ON CONFLICT (session_uid) DO NOTHING",
-                    (su, TEST_TRACK_ID, 10, 63, st, st),
+                    (su, TEST_TRACK_ID, 10, 63, 2025, vid, st, st),
                 )
                 inserted.append("session")
 
@@ -74,7 +99,7 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
                     "  display_name, ai_controlled, first_seen_at, last_updated_at)"
                     " VALUES (%s, %s, %s, %s, %s, %s, %s, now(), now())"
                     " ON CONFLICT (session_uid, vehicle_idx) DO NOTHING",
-                    (su, vid, 20, 1, 99, "Test Driver (UI seed)", False),
+                    (su, vid, TEST_DRIVER_ID, TEST_TEAM_ID, 99, TEST_DRIVER_NAME, False),
                 )
                 inserted.append("session_participant")
 
@@ -227,7 +252,7 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
                     " (session_uid, vehicle_idx, other_vehicle_idx,"
                     "  session_time, frame_id, lap_number, event_type, event_details)"
                     " VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb)",
-                    (su, 0, 5, st, fid, 12, "FTLP",
+                    (su, vid, 5, st, fid, 12, "FTLP",
                      json.dumps({"test_seed": True, "lap_time_s": 97.21})),
                 )
                 inserted.append("session_event")
@@ -242,28 +267,33 @@ def insert_test_rows() -> Tuple[bool, str, List[str]]:
 
 def delete_test_rows() -> Tuple[bool, str, Dict[str, int]]:
     """
-    Delete all rows belonging to TEST_SESSION_UID.
-    FK ON DELETE CASCADE from `session` handles all child tables automatically;
-    track/driver/team are left in place (they may belong to real sessions too).
+    Delete all rows belonging to the UI test session(s).
+    FK ON DELETE CASCADE from `session` handles all child tables;
+    track/driver/team are removed only when they still carry the test names.
     """
-    from telemetry.pg_pool import get_pool
+    try:
+        from telemetry.pg_pool import get_pool
+    except ImportError:
+        return False, "psycopg non installato", {}
 
     counts: Dict[str, int] = {}
     try:
         with get_pool().connection() as conn:
             with conn.cursor() as cur:
-                # Cascading delete: removes session_participant, all hypertable rows, etc.
-                cur.execute(
-                    "DELETE FROM session WHERE session_uid = %s",
-                    (TEST_SESSION_UID,),
-                )
-                counts["session (cascade)"] = cur.rowcount
+                for uid in (TEST_SESSION_UID, *_LEGACY_TEST_SESSION_UIDS):
+                    for table, n in _delete_test_session(cur, uid).items():
+                        counts[table] = counts.get(table, 0) + n
 
-                # Clean up reference rows that were created specifically for the test
-                cur.execute("DELETE FROM driver WHERE driver_id = 20 AND name = 'Test Driver (UI seed)'")
+                cur.execute(
+                    "DELETE FROM driver WHERE driver_id = %s AND name = %s",
+                    (TEST_DRIVER_ID, TEST_DRIVER_NAME),
+                )
                 counts["driver"] = cur.rowcount
 
-                cur.execute("DELETE FROM team WHERE team_id = 1 AND name = 'Test Team'")
+                cur.execute(
+                    "DELETE FROM team WHERE team_id = %s AND name = %s",
+                    (TEST_TEAM_ID, TEST_TEAM_NAME),
+                )
                 counts["team"] = cur.rowcount
 
                 cur.execute(
@@ -278,3 +308,14 @@ def delete_test_rows() -> Tuple[bool, str, Dict[str, int]]:
 
     total = sum(counts.values())
     return True, f"Removed {total} rows (session_uid={TEST_SESSION_UID})", counts
+
+
+def _delete_test_session(cur: Any, session_uid: int) -> Dict[str, int]:
+    counts: Dict[str, int] = {}
+    for table in _FACT_TABLES:
+        cur.execute(f"SELECT COUNT(*) FROM {table} WHERE session_uid = %s", (session_uid,))
+        counts[table] = int(cur.fetchone()[0])
+    cur.execute("SELECT COUNT(*) FROM session WHERE session_uid = %s", (session_uid,))
+    counts["session"] = int(cur.fetchone()[0])
+    cur.execute("DELETE FROM session WHERE session_uid = %s", (session_uid,))
+    return counts

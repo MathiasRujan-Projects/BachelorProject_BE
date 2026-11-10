@@ -1,0 +1,12 @@
+{
+  "note": "Sessions recorded before session.game_version was stored. Game version confirmed by the driver on 2026-10-20; not verifiable from stored telemetry (F1 26-only packet fields are not persisted). Applied only where session.game_version IS NULL.",
+  "sessions": {
+    "-4715357987510556745": {"track": "Melbourne", "game_version": 2026, "source": "user confirmed 2026-10-20"},
+    "-4697599036954504297": {"track": "Shanghai", "game_version": 2026, "source": "user confirmed 2026-10-20"},
+    "2370231410238204587": {"track": "Suzuka", "game_version": 2026, "source": "user confirmed 2026-10-20"},
+    "6954570820955283546": {"track": "Sakhir (Bahrain)", "game_version": 2026, "source": "user confirmed 2026-10-20"},
+    "-1614456595997852986": {"track": "Jeddah", "game_version": 2026, "source": "user confirmed 2026-10-20"},
+    "7953282041055238750": {"track": "Miami", "game_version": 2026, "source": "user confirmed 2026-10-20"},
+    "6150552979700733157": {"track": "Montreal", "game_version": 2026, "source": "user confirmed 2026-10-20"}
+  }
+}

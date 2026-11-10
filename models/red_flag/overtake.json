@@ -1,0 +1,8 @@
+{
+  "intercept": -5.530016460883797,
+  "slope": 10.279497744820215,
+  "close_gap_s": 1.0,
+  "n_pairs": 1906,
+  "n_passes": 288,
+  "version": "ovt_v1"
+}

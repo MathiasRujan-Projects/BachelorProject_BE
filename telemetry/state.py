@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import math
+from collections import deque
 from copy import deepcopy
 from threading import Lock
 from typing import Any, Dict, List
+
+from telemetry.setup_advisor import classify_frame, summarize
 
 
 DEFAULT_TELEMETRY: Dict[str, Any] = {
@@ -83,11 +86,24 @@ DEFAULT_TELEMETRY: Dict[str, Any] = {
     "car_motion": {},
     "session_data": {},
     "events": {},
+    # Last EVENTS_RECENT_MAX event packets, oldest first. "events" keeps only the newest,
+    # so an SCAR / RDFL can be overwritten by a COLL or PENA before anyone reads it.
+    "events_recent": [],
     "car_damage": {},
     "car_setup": {},
     "participants": [],
     "cars_compounds": [],
+    "car_setup": {},
+    "wheel": {},
 }
+
+
+EVENTS_RECENT_MAX = 32
+# ~20 s of Motion Ex + telemetry at 20 Hz. Used by the setup advisor only.
+SETUP_SAMPLE_MAX = 400
+
+# Merged into tyre_data above, or recorder-only (one car per packet, whole-race history).
+_NOT_LIVE_STATE = frozenset({"tyre_status", "tyre_wear_partial", "session_history", "final_classification"})
 
 
 class TelemetryState:
@@ -97,6 +113,9 @@ class TelemetryState:
         self._capture_active = False
         self._capture_samples: List[Dict[str, float]] = []
         self._last_capture_point: Dict[str, float] | None = None
+        self._setup_flags: deque = deque(maxlen=SETUP_SAMPLE_MAX)
+        self._setup_session: Any = None
+        self._motion_ex: Dict[str, Any] = {}
 
     @staticmethod
     def _merge_tyre_data(existing: Dict[str, Any], incoming: Dict[str, Any]) -> Dict[str, Any]:
@@ -119,7 +138,7 @@ class TelemetryState:
             if isinstance(tw, dict):
                 tyre_patch.update(tw)
 
-            data = {k: v for k, v in data.items() if k not in ("tyre_status", "tyre_wear_partial")}
+            data = {k: v for k, v in data.items() if k not in _NOT_LIVE_STATE}
             if tyre_patch:
                 merged = self._merge_tyre_data(self._latest.get("tyre_data") or {}, tyre_patch)
                 st = data.get("session_time")
@@ -146,7 +165,19 @@ class TelemetryState:
                 data = {k: v for k, v in data.items() if k != "car_setup_live"}
                 data = {**data, "car_setup": merged_setup}
 
+            incoming_event = data.get("events")
+            if isinstance(incoming_event, dict) and incoming_event.get("event_type"):
+                recent = list(self._latest.get("events_recent") or [])
+                recent.append(deepcopy(incoming_event))
+                data = {**data, "events_recent": recent[-EVENTS_RECENT_MAX:]}
+
+            incoming_uid = data.get("session_uid", self._latest.get("session_uid"))
+            if incoming_uid != self._setup_session:
+                self._setup_flags.clear()
+                self._setup_session = incoming_uid
+
             self._latest.update(data)
+            self._record_setup_frame(data)
             position = data.get("position")
             if isinstance(position, dict):
                 x = float(position.get("x", 0.0))
@@ -223,6 +254,53 @@ class TelemetryState:
         self._capture_samples.append(point)
         self._last_capture_point = point
 
+    def _record_setup_frame(self, data: Dict[str, Any]) -> None:
+        """Classify this tick when both driver inputs and Motion Ex wheel slip are present."""
+        if "driver_inputs" not in data and "wheel" not in data:
+            return
+        di = data.get("driver_inputs") if isinstance(data.get("driver_inputs"), dict) else self._latest.get("driver_inputs")
+        wheel = data.get("wheel") if isinstance(data.get("wheel"), dict) else self._latest.get("wheel")
+        if not isinstance(di, dict) or not isinstance(wheel, dict):
+            return
+        ratio = wheel.get("slip_ratio")
+        if not isinstance(ratio, list) or len(ratio) < 4:
+            return
+        throttle = di.get("throttle")
+        brake = di.get("brake")
+        steer = di.get("steer")
+        speed = di.get("speed", self._latest.get("speed"))
+        try:
+            throttle_f = float(throttle)
+            brake_f = float(brake)
+            steer_f = float(steer if steer is not None else 0.0)
+            speed_f = float(speed)
+            sr = [float(x) for x in ratio[:4]]
+        except (TypeError, ValueError):
+            return
+        if throttle is None or brake is None or speed is None:
+            return
+        # F1 wheel slip is a small ratio / angle. Huge values mean a layout mismatch, not a car problem.
+        if any(abs(x) > 5.0 for x in sr):
+            return
+        angle = wheel.get("slip_angle")
+        sa = None
+        if isinstance(angle, list) and len(angle) >= 4:
+            try:
+                sa = [float(x) for x in angle[:4]]
+            except (TypeError, ValueError):
+                sa = None
+            if sa is not None and any(abs(x) > 5.0 for x in sa):
+                sa = None
+        self._setup_flags.append(classify_frame(throttle_f, brake_f, steer_f, speed_f, sr, sa))
+
+    def note_motion_ex(self, summary: Dict[str, Any]) -> None:
+        """Compact packet-13 summary for /telemetry. Not a per-packet log."""
+        with self._lock:
+            self._motion_ex = dict(summary)
+
     def get_latest(self) -> Dict[str, Any]:
         with self._lock:
-            return deepcopy(self._latest)
+            out = deepcopy(self._latest)
+            out["setup_evidence"] = summarize(list(self._setup_flags))
+            out["motion_ex"] = deepcopy(self._motion_ex)
+            return out

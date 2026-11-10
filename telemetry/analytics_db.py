@@ -65,6 +65,18 @@ WEATHER_NAMES: Dict[int, str] = {
     5: "Storm",
 }
 
+# Old MySQL-era table names still used by callers map onto the Timescale tables.
+_PG_TABLES = {
+    "driver_inputs": "driver_input",
+    "driver_input": "driver_input",
+    "tyre_data": "tyre_state",
+    "tyre_state": "tyre_state",
+    "strategy_data": "strategy_state",
+    "strategy_state": "strategy_state",
+    "race_state": "race_state",
+    "car_motion": "car_motion",
+}
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -118,6 +130,27 @@ def _downsample(
     if bucket is not None:
         out.append(bucket)
     return out
+
+
+def _merge_frames(
+    rows: Sequence[Dict[str, Any]], names: Sequence[str], time_key: str = "session_time"
+) -> List[Dict[str, Any]]:
+    """One complete sample per timestamp: tyre_state stores each packet as its own
+    partial row (and wear only every other frame), so rows are merged and the last
+    known value of every column is carried forward before downsampling."""
+    merged: List[Dict[str, Any]] = []
+    last: Dict[str, Any] = dict.fromkeys(names)
+    for row in rows:
+        if merged and merged[-1][time_key] == row[time_key]:
+            cur = merged[-1]
+        else:
+            cur = dict(last)
+            merged.append(cur)
+        for k, v in row.items():
+            if v is not None:
+                cur[k] = v
+        last = cur
+    return merged
 
 
 def _coerce_point(row: Dict[str, Any]) -> Dict[str, Any]:
@@ -338,7 +371,27 @@ def list_sessions(limit: int = 50) -> List[Dict[str, Any]]:
                     FROM driver_input
                     GROUP BY session_uid
                 ) d ON d.session_uid = s.session_uid
-                ORDER BY s.last_seen_at DESC
+                UNION ALL
+                -- Telemetry recorded before its session row existed (orphans) stays listable.
+                SELECT
+                    d.session_uid,
+                    d.t0,
+                    d.t1,
+                    d.cnt,
+                    NULL, NULL, NULL,
+                    d.last_created,
+                    NULL, NULL, NULL
+                FROM (
+                    SELECT session_uid, COUNT(*) AS cnt,
+                           MIN(session_time) AS t0, MAX(session_time) AS t1,
+                           MAX(created_at) AS last_created
+                    FROM driver_input
+                    GROUP BY session_uid
+                ) d
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM session s WHERE s.session_uid = d.session_uid
+                )
+                ORDER BY 8 DESC NULLS LAST
                 LIMIT %s
                 """,
                 (limit,),
@@ -366,25 +419,57 @@ def list_sessions(limit: int = 50) -> List[Dict[str, Any]]:
             return sessions
 
 
+_ORPHAN_TABLES = (
+    "recommendations",
+    "session_summary",
+    "setup_adjust",
+    "car_setup",
+    "session_event",
+    "car_damage",
+    "car_motion",
+    "strategy_state",
+    "tyre_state",
+    "race_state",
+    "driver_input",
+    "session_condition",
+    "session_participant",
+)
+
+
 def delete_session(session_uid: int) -> Optional[Dict[str, Any]]:
     """
     Delete one session and all child telemetry (FK ON DELETE CASCADE).
+    Telemetry without a session row (orphans) is deleted table by table.
     Track / driver / team catalog rows are kept.
-    Returns None if the session_uid does not exist.
+    Returns None if the session_uid is not stored anywhere.
     """
     with get_pool().connection() as conn:
-        conn.autocommit = True
         with conn.cursor() as cur:
-            cur.execute(
-                "DELETE FROM session WHERE session_uid = %s",
-                (session_uid,),
-            )
-            deleted = int(cur.rowcount or 0)
-    if deleted < 1:
-        return None
+            cur.execute("SELECT COUNT(*) FROM driver_input WHERE session_uid = %s", (session_uid,))
+            samples = int(cur.fetchone()[0])
+            cur.execute("SELECT 1 FROM session WHERE session_uid = %s LIMIT 1", (session_uid,))
+            has_session = cur.fetchone() is not None
+            if not has_session and samples == 0:
+                cur.execute("SELECT 1 FROM race_state WHERE session_uid = %s LIMIT 1", (session_uid,))
+                if cur.fetchone() is None:
+                    return None
+            if has_session:
+                cur.execute("DELETE FROM session WHERE session_uid = %s", (session_uid,))
+            else:
+                cur.execute(
+                    """
+                    DELETE FROM lap_feature
+                    WHERE lap_id IN (SELECT lap_id FROM lap WHERE session_uid = %s)
+                    """,
+                    (session_uid,),
+                )
+                cur.execute("DELETE FROM lap WHERE session_uid = %s", (session_uid,))
+                for table in _ORPHAN_TABLES:
+                    cur.execute(f"DELETE FROM {table} WHERE session_uid = %s", (session_uid,))
+        conn.commit()
     return {
         "ok": True,
-        "deleted": deleted,
+        "deleted": samples,
         "session_uid": session_uid_to_api_str(session_uid),
     }
 
@@ -481,20 +566,31 @@ def _fetch_table_series(
     table: str,
     columns: Sequence[str],
     max_points: int,
+    t_min: Optional[float] = None,
+    t_max: Optional[float] = None,
 ) -> List[Dict[str, Any]]:
+    pg_table = _PG_TABLES.get(table)
+    if not pg_table:
+        raise ValueError(f"unknown analytics table: {table}")
     cols_sql = ", ".join(["session_time", *columns])
+    where = "WHERE session_uid = %s AND vehicle_idx = %s"
+    params: List[Any] = [session_uid, vehicle_idx]
+    if t_min is not None:
+        where += " AND session_time >= %s"
+        params.append(t_min)
+    if t_max is not None:
+        where += " AND session_time <= %s"
+        params.append(t_max)
     with get_pool().connection() as conn:
         conn.autocommit = True
         with conn.cursor() as cur:
             cur.execute(
-                f"SELECT {cols_sql} FROM {table}"
-                " WHERE session_uid = %s AND vehicle_idx = %s"
-                " ORDER BY session_time ASC",
-                (session_uid, vehicle_idx),
+                f"SELECT {cols_sql} FROM {pg_table} {where} ORDER BY session_time ASC",
+                tuple(params),
             )
             raw = cur.fetchall()
     names = ["session_time", *columns]
-    rows = [dict(zip(names, r)) for r in raw]
+    rows = _merge_frames([dict(zip(names, r)) for r in raw], names)
     return _downsample(rows, max_points)
 
 
@@ -502,13 +598,19 @@ def _fetch_table_series(
 # Public analytics functions
 # ---------------------------------------------------------------------------
 
-def get_driver_inputs(session_uid: int, vehicle_idx: int, max_points: int) -> Dict[str, Any]:
+def get_driver_inputs(
+    session_uid: int,
+    vehicle_idx: int,
+    max_points: int,
+    t_min: Optional[float] = None,
+    t_max: Optional[float] = None,
+) -> Dict[str, Any]:
     cols = (
         "speed", "throttle", "brake", "steer", "clutch",
         "gear", "engine_rpm", "drs", "suggested_gear", "frame_id",
     )
     vid, auto = resolve_vehicle_idx(session_uid, vehicle_idx)
-    rows = _fetch_table_series(session_uid, vid, "driver_input", cols, max_points)
+    rows = _fetch_table_series(session_uid, vid, "driver_input", cols, max_points, t_min, t_max)
     series, t0 = _rows_to_relative_t(rows)
     return {
         "session_uid": session_uid_to_api_str(session_uid),
@@ -595,6 +697,142 @@ def get_car_motion(session_uid: int, vehicle_idx: int, max_points: int) -> Dict[
         "vehicle_idx_auto": auto,
         "time_origin_session_time": t0,
         "points": series,
+    }
+
+
+_SAFETY_CAR_PERIODS = {1: "safety_car", 2: "virtual_safety_car", 3: "formation_safety_car"}
+_PERIOD_LABELS = {
+    "safety_car": "Safety car",
+    "virtual_safety_car": "Virtual safety car",
+    "formation_safety_car": "Formation lap",
+    "red_flag": "Red flag",
+    "yellow": "Yellow flag",
+}
+_PENALTY_LABELS = {
+    0: "Drive-through",
+    1: "Stop-go",
+    2: "Grid penalty",
+    4: "Time penalty",
+    5: "Warning",
+    6: "Disqualified",
+    10: "Lap invalidated",
+    11: "Previous lap invalidated",
+    17: "Black flag",
+}
+
+
+def _lap_at(laps: Sequence[Tuple[int, float, float]], t: float) -> Optional[int]:
+    for lap, start, end in laps:
+        if start <= t <= end:
+            return lap
+    return None
+
+
+def _collapse_periods(
+    samples: Sequence[Tuple[float, int]],
+    kinds: Dict[int, str],
+    session_end: float,
+) -> List[Dict[str, Any]]:
+    periods: List[Dict[str, Any]] = []
+    status, start = 0, 0.0
+    for t, s in [*samples, (session_end, 0)]:
+        s = int(s or 0)
+        if s == status:
+            continue
+        if status in kinds and t > start:
+            periods.append({"kind": kinds[status], "start": start, "end": t})
+        status, start = s, t
+    return periods
+
+
+def build_race_events(
+    safety_car: Sequence[Tuple[float, int]],
+    events: Sequence[Tuple[float, str, Optional[int], Optional[Dict[str, Any]]]],
+    laps: Sequence[Tuple[int, float, float]],
+    player_idx: int,
+    session_end: float,
+    sector_flags: Sequence[Tuple[float, int]] = (),
+) -> Dict[str, List[Dict[str, Any]]]:
+    """Shaded periods (safety car, yellow, red flag) and point markers in session_time.
+
+    A red flag runs until the next lights out: the game skips the stoppage itself,
+    so session_time jumps forward and there is no telemetry in between.
+    """
+    periods: List[Dict[str, Any]] = _collapse_periods(safety_car, _SAFETY_CAR_PERIODS, session_end)
+    yellow = [(t, 3 if int(flag or 0) >= 3 else 0) for t, flag in sector_flags]
+    periods.extend(_collapse_periods(yellow, {3: "yellow"}, session_end))
+
+    lights_out = sorted(t for t, code, _, _ in events if code == "LGOT")
+    markers: List[Dict[str, Any]] = []
+    for t, code, vehicle, details in sorted(events, key=lambda e: e[0]):
+        if code == "RDFL":
+            end = next((x for x in lights_out if x > t), session_end)
+            periods.append({"kind": "red_flag", "start": t, "end": end})
+        elif code == "LGOT":
+            restart = any(p["kind"] == "red_flag" and abs(float(p["end"]) - t) < 0.05 for p in periods)
+            markers.append(
+                {
+                    "kind": "restart" if restart else "lights_out",
+                    "t": t,
+                    "label": "Restart" if restart else "Lights out",
+                }
+            )
+        elif code == "CHQF":
+            markers.append({"kind": "chequered", "t": t, "label": "Chequered flag"})
+        elif code == "PENA" and vehicle == player_idx:
+            label = _PENALTY_LABELS.get(int((details or {}).get("penalty_type", -1)))
+            if label:
+                markers.append({"kind": "penalty", "t": t, "label": label})
+
+    for item in periods:
+        item["lap"] = _lap_at(laps, item["start"])
+        item["label"] = _PERIOD_LABELS.get(str(item["kind"]), str(item["kind"]).replace("_", " ").title())
+    for item in markers:
+        item["lap"] = _lap_at(laps, item["t"])
+    periods.sort(key=lambda p: p["start"])
+    return {"periods": periods, "markers": markers}
+
+
+def get_race_events(session_uid: int, vehicle_idx: int) -> Dict[str, Any]:
+    vid, auto = resolve_vehicle_idx(session_uid, vehicle_idx)
+    with get_pool().connection() as conn:
+        conn.autocommit = True
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT session_time, safety_car_status, "
+                "GREATEST(sector1_flag, sector2_flag, sector3_flag) "
+                "FROM session_condition "
+                "WHERE session_uid = %s ORDER BY session_time, created_at",
+                (session_uid,),
+            )
+            condition_rows = cur.fetchall()
+            safety_car = [(float(t), int(s or 0)) for t, s, _ in condition_rows]
+            sector_flags = [(float(t), int(f or 0)) for t, _, f in condition_rows]
+            cur.execute(
+                "SELECT session_time, event_type, vehicle_idx, event_details FROM session_event "
+                "WHERE session_uid = %s AND event_type IN ('RDFL', 'LGOT', 'CHQF', 'PENA') "
+                "ORDER BY session_time",
+                (session_uid,),
+            )
+            events = [(float(t), code, v, d) for t, code, v, d in cur.fetchall()]
+            cur.execute(
+                "SELECT lap_number, session_time_start, session_time_end FROM lap "
+                "WHERE session_uid = %s AND vehicle_idx = %s AND session_time_start IS NOT NULL "
+                "ORDER BY lap_number",
+                (session_uid, vid),
+            )
+            laps = [(int(n), float(a), float(b)) for n, a, b in cur.fetchall() if b is not None]
+            cur.execute(
+                "SELECT MAX(session_time) FROM race_state WHERE session_uid = %s AND vehicle_idx = %s",
+                (session_uid, vid),
+            )
+            end = cur.fetchone()[0]
+    session_end = float(end) if end is not None else (safety_car[-1][0] if safety_car else 0.0)
+    return {
+        "session_uid": session_uid_to_api_str(session_uid),
+        "vehicle_idx": vid,
+        "vehicle_idx_auto": auto,
+        **build_race_events(safety_car, events, laps, vid, session_end, sector_flags),
     }
 
 

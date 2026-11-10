@@ -9,9 +9,9 @@ from typing import Any
 
 from dotenv import load_dotenv
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import Body, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from telemetry.analytics_db import (
     compute_corpus_ml_readiness,
@@ -20,6 +20,7 @@ from telemetry.analytics_db import (
     delete_session,
     get_car_motion,
     get_driver_inputs,
+    get_race_events,
     get_race_state,
     get_session_header_meta,
     get_strategy_data,
@@ -27,6 +28,12 @@ from telemetry.analytics_db import (
     list_sessions,
 )
 from telemetry.db_admin import delete_test_rows, insert_test_rows
+from telemetry.live_message_feed import publish_live_message, read_live_messages
+from telemetry.race_brief import append_note, read_brief
+from telemetry.radio_clips import render_wav as render_radio_wav, shared as radio_clips
+from telemetry.radio_voice import RadioVoiceError, connect_realtime, phrase_reply
+from telemetry.test_race import commit_test_lap, public_test_race
+from telemetry.mysql_sink import TelemetryMysqlSink, create_mysql_sink_from_env
 from telemetry.pg_pool import close_pool
 from telemetry.pg_sink import TelemetryPgSink, create_pg_sink_from_env
 from telemetry.parser import session_uid_to_pg
@@ -45,6 +52,7 @@ logger = logging.getLogger("app")
 app = FastAPI(title="F1 2025 Telemetry Bridge")
 TRACK_MODELS_DIR = _BACKEND_DIR / "track-models"
 TRACK_IMAGES_DIR = _BACKEND_DIR / "track-images"
+TRACK_IMAGE_DIRS = (TRACK_IMAGES_DIR, _BACKEND_DIR.parent / "Frontend" / "TrackImages")
 TRACK_MAP_CONFIGS_DIR = _BACKEND_DIR / "track-map-configs"
 app.add_middleware(
     CORSMiddleware,
@@ -55,8 +63,9 @@ app.add_middleware(
 )
 
 telemetry_state = TelemetryState()
+mysql_sink: TelemetryMysqlSink | None = create_mysql_sink_from_env()
 pg_sink: TelemetryPgSink | None = create_pg_sink_from_env()
-udp_listener = UdpTelemetryListener(telemetry_state, port=20777, pg_sink=pg_sink)
+udp_listener = UdpTelemetryListener(telemetry_state, port=20777, mysql_sink=mysql_sink, pg_sink=pg_sink)
 
 
 @app.on_event("startup")
@@ -67,6 +76,8 @@ async def on_startup() -> None:
 @app.on_event("shutdown")
 async def on_shutdown() -> None:
     udp_listener.stop()
+    if mysql_sink is not None:
+        mysql_sink.stop()
     if pg_sink is not None:
         pg_sink.stop()
     close_pool()
@@ -75,6 +86,12 @@ async def on_shutdown() -> None:
 @app.get("/telemetry")
 async def get_telemetry() -> dict[str, Any]:
     return telemetry_state.get_latest()
+
+
+@app.get("/api/parser-debug")
+async def api_parser_debug() -> dict[str, Any]:
+    """Latest player-car fields with the byte offset the parser reads."""
+    return udp_listener.parser_debug_snapshot()
 
 
 @app.get("/api/udp/status")
@@ -86,6 +103,156 @@ async def api_udp_status() -> dict[str, Any]:
     status["latest_frame_id"] = int(latest.get("frame_identifier") or 0)
     status["latest_speed"] = int(latest.get("speed") or 0)
     return status
+
+
+@app.get("/api/db/recording-status")
+async def api_db_recording_status() -> dict[str, Any]:
+    """Whether live telemetry is currently being written to Postgres (header REC LED)."""
+    if pg_sink is None:
+        return {"enabled": False, "recording": False, "state": "disabled"}
+    status = pg_sink.get_status()
+    latest = telemetry_state.get_latest()
+    game_live = int(latest.get("session_uid") or 0) != 0
+    age = status["last_write_age_s"]
+    err_age = status["last_error_age_s"]
+    recording = status["connected"] and age is not None and age < 5.0
+    if not status["worker_alive"]:
+        state = "stopped"
+    elif not status["connected"] or (err_age is not None and err_age < 5.0 and not recording):
+        state = "error"
+    elif recording:
+        state = "recording"
+    elif game_live:
+        state = "stalled"
+    else:
+        state = "idle"
+    status.update({"recording": recording, "state": state, "game_data_live": game_live})
+    return status
+
+
+@app.get("/api/race-engineer/test-race")
+async def api_race_engineer_test_race() -> dict[str, Any]:
+    """Fifteen scripted laps. The importance gate decides which laps open the radio."""
+    return public_test_race()
+
+
+@app.post("/api/race-engineer/test-race/lap")
+async def api_race_engineer_test_lap(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """Point the engineer brief at one lap of the 15-lap test."""
+    try:
+        lap = int(payload.get("lap"))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="lap required") from exc
+    try:
+        return await asyncio.to_thread(commit_test_lap, lap)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/race-engineer/messages")
+async def api_race_engineer_messages() -> dict[str, Any]:
+    """Latest Live Race Engineer messages (file feed; no DB)."""
+    return read_live_messages()
+
+
+@app.get("/api/race-engineer/brief")
+async def api_race_engineer_brief() -> dict[str, Any]:
+    """Current call and figures. Updated on quiet laps too, so questions stay fresh."""
+    return read_brief()
+
+
+def _clean_text(value: Any) -> str:
+    return " ".join(str(value or "").split())
+
+
+def _publish_exchange(driver: str, engineer: str, *, kind: str, speak: bool) -> dict[str, Any]:
+    brief = read_brief()
+    lap = int(brief.get("lap") or 0)
+    lines = []
+    if driver:
+        lines.append({"who": "driver", "text": driver})
+    if engineer:
+        lines.append({"who": "engineer", "text": engineer})
+    publish_live_message(
+        lap_number=lap,
+        live_lap=int(brief.get("live_lap") or lap),
+        text=engineer or driver,
+        action=brief.get("action"),
+        session_uid=brief.get("session_uid"),
+        vehicle_idx=brief.get("vehicle_idx"),
+        kind=kind,
+        speak=speak,
+        importance=int(brief.get("importance") or 0),
+        lines=lines,
+    )
+    feed = read_live_messages()
+    messages = feed.get("messages") if isinstance(feed.get("messages"), list) else []
+    last = messages[-1] if messages else {}
+    return {
+        "driver": driver,
+        "engineer": engineer,
+        "lap": lap,
+        "emitted_utc": last.get("emitted_utc") if isinstance(last, dict) else None,
+    }
+
+
+@app.post("/api/race-engineer/ask")
+async def api_race_engineer_ask(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """Driver question. Answered from the current brief, on a quiet lap the same as a loud one."""
+    text = _clean_text(payload.get("text"))
+    if not text:
+        raise HTTPException(status_code=400, detail="text required")
+    try:
+        brief = await asyncio.to_thread(append_note, text)
+        engineer = await asyncio.to_thread(phrase_reply, text, brief)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _publish_exchange(text, engineer, kind="question", speak=True)
+
+
+@app.post("/api/race-engineer/exchange")
+async def api_race_engineer_exchange(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """Record a voice turn that the Realtime session already spoke."""
+    driver = _clean_text(payload.get("driver"))
+    engineer = _clean_text(payload.get("engineer"))
+    if not driver and not engineer:
+        raise HTTPException(status_code=400, detail="driver or engineer text required")
+    if driver:
+        await asyncio.to_thread(append_note, driver)
+    return _publish_exchange(driver, engineer, kind="voice", speak=False)
+
+
+@app.get("/api/radio/status")
+async def api_radio_status() -> dict[str, Any]:
+    """Whether the recorded ElevenLabs radio can play (no API key involved)."""
+    return await asyncio.to_thread(radio_clips().status)
+
+
+@app.post("/api/radio/render")
+async def api_radio_render(payload: dict[str, Any] = Body(...)) -> Response:
+    """WAV of recorded radio lines: {"plan": [{"message": "PIT_002"}, {"template": "GAP_AHEAD", "values": {"gap": 2.4}}]}."""
+    wav = await asyncio.to_thread(render_radio_wav, payload.get("plan"))
+    if wav is None:
+        raise HTTPException(status_code=404, detail="recorded radio line not available")
+    return Response(content=wav, media_type="audio/wav")
+
+
+@app.post("/api/race-engineer/realtime/connect")
+async def api_race_engineer_realtime(request: Request) -> Response:
+    """Browser SDP offer in, SDP answer out. The API key stays in Backend/.env."""
+    raw = (await request.body()).decode("utf-8", errors="replace")
+    sdp = raw
+    if raw.lstrip().startswith("{"):
+        try:
+            body = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=400, detail="SDP offer required") from exc
+        sdp = str(body.get("sdp") or "") if isinstance(body, dict) else ""
+    try:
+        answer = await asyncio.to_thread(connect_realtime, sdp)
+    except RadioVoiceError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from exc
+    return Response(content=answer, media_type="application/sdp")
 
 
 @app.post("/api/db/test-insert")
@@ -105,7 +272,7 @@ async def api_db_test_insert() -> dict[str, Any]:
 
 @app.get("/sessions")
 async def analytics_list_sessions(limit: int = 50) -> dict[str, Any]:
-    """Distinct telemetry sessions (from driver_inputs) for analytics UI."""
+    """Distinct telemetry sessions (from Timescale session / driver_input) for analytics UI."""
 
     def run() -> list[dict[str, Any]]:
         return list_sessions(limit=limit)
@@ -119,8 +286,8 @@ async def analytics_list_sessions(limit: int = 50) -> dict[str, Any]:
 
 
 @app.delete("/sessions/{session_uid}")
-async def sessions_delete(session_uid: str) -> dict[str, Any]:
-    """Remove one session and all cascaded telemetry rows."""
+async def analytics_delete_session(session_uid: str) -> dict[str, Any]:
+    """Delete one stored session and every telemetry row attached to it."""
     uid = _parse_session_uid(session_uid)
 
     def run() -> dict[str, Any] | None:
@@ -129,7 +296,7 @@ async def sessions_delete(session_uid: str) -> dict[str, Any]:
     try:
         result = await asyncio.to_thread(run)
     except Exception as exc:
-        logger.exception("session delete failed")
+        logger.exception("Delete session failed")
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="Session not found")
@@ -154,11 +321,15 @@ async def session_driver_inputs(
         description="Car index; -1 = auto (most samples in driver_inputs for this session).",
     ),
     max_points: int = 8000,
+    t_min: float | None = Query(None, description="Inclusive session_time lower bound, seconds."),
+    t_max: float | None = Query(None, description="Inclusive session_time upper bound, seconds."),
 ) -> dict[str, Any]:
     uid = _parse_session_uid(session_uid)
+    if t_min is not None and t_max is not None and t_min > t_max:
+        raise HTTPException(status_code=400, detail="t_min is after t_max")
 
     def run() -> dict[str, Any]:
-        return get_driver_inputs(uid, vehicle_idx, max_points)
+        return get_driver_inputs(uid, vehicle_idx, max_points, t_min, t_max)
 
     try:
         return await asyncio.to_thread(run)
@@ -218,6 +389,23 @@ async def session_race_state(
         return await asyncio.to_thread(run)
     except Exception as exc:
         logger.exception("race-state failed")
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.get("/session/{session_uid}/race-events")
+async def session_race_events(
+    session_uid: str,
+    vehicle_idx: int = Query(-1, ge=-1, le=23),
+) -> dict[str, Any]:
+    uid = _parse_session_uid(session_uid)
+
+    def run() -> dict[str, Any]:
+        return get_race_events(uid, vehicle_idx)
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:
+        logger.exception("race-events failed")
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
@@ -326,25 +514,22 @@ def _track_map_config_path(track_slug: str) -> Path:
 
 
 def _resolve_track_image_path(track_slug: str, image_file: str | None = None) -> Path | None:
-    if image_file:
-        candidate = TRACK_IMAGES_DIR / image_file
-        if candidate.is_file():
-            return candidate
-
     slug = track_slug.lower()
     title = slug.replace("_", " ").title().replace(" ", "")
-    candidates = [
-        TRACK_IMAGES_DIR / f"{image_file}" if image_file else None,
-        TRACK_IMAGES_DIR / f"{slug}.webp",
-        TRACK_IMAGES_DIR / f"{slug}.png",
-        TRACK_IMAGES_DIR / f"{slug.title()}.webp",
-        TRACK_IMAGES_DIR / f"{slug.title()}.png",
-        TRACK_IMAGES_DIR / f"{title}.webp",
-        TRACK_IMAGES_DIR / f"{title}.png",
+    names = [image_file] if image_file else []
+    names += [
+        f"{slug}.webp",
+        f"{slug}.png",
+        f"{slug.title()}.webp",
+        f"{slug.title()}.png",
+        f"{title}.webp",
+        f"{title}.png",
     ]
-    for candidate in candidates:
-        if candidate and candidate.is_file():
-            return candidate
+    for directory in TRACK_IMAGE_DIRS:
+        for name in names:
+            candidate = directory / name
+            if candidate.is_file():
+                return candidate
     return None
 
 
@@ -373,16 +558,32 @@ async def get_track_image(track_slug: str) -> FileResponse:
 async def list_track_map_configs() -> dict[str, Any]:
     TRACK_MAP_CONFIGS_DIR.mkdir(parents=True, exist_ok=True)
     tracks: list[dict[str, Any]] = []
+    seen: set[str] = set()
     for path in sorted(TRACK_MAP_CONFIGS_DIR.glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         slug = str(data.get("track_slug") or path.stem)
+        seen.add(slug)
         tracks.append(
             {
                 "track_slug": slug,
                 "track_name": str(data.get("track_name") or slug),
                 "demo_lap_time_ms": int(data.get("demo_lap_time_ms") or 90000),
-                "track_length_m": float(data.get("track_length_m") or 0) or None,
                 "calibrated": bool(data.get("calibrated")),
+                "track_length_m": float(data.get("track_length_m") or 0) or None,
+            }
+        )
+    for path in sorted(TRACK_MODELS_DIR.glob("*.json")):
+        slug = path.stem
+        if slug in seen:
+            continue
+        data = json.loads(path.read_text(encoding="utf-8"))
+        tracks.append(
+            {
+                "track_slug": slug,
+                "track_name": str(data.get("track_name") or slug),
+                "demo_lap_time_ms": 90000,
+                "calibrated": False,
+                "track_length_m": float(data.get("track_length_m") or 0) or None,
             }
         )
     return {"tracks": tracks}

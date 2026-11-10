@@ -1,0 +1,133 @@
+"""Competitive pit window announcements: phases, silence, and radio priority."""
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+BACKEND = Path(__file__).resolve().parents[1]
+if str(BACKEND) not in sys.path:
+    sys.path.insert(0, str(BACKEND))
+
+from telemetry.pit_window_radio import advance_window_radio, contiguous_band  # noqa: E402
+from telemetry.race_brief import plan_radio  # noqa: E402
+from telemetry.radio_clips import window_clips  # noqa: E402
+from telemetry.radio_orchestrator import orchestrate  # noqa: E402
+
+
+def _strategy(first: int, last: int, target: int, compound: str = "C5", reason: str = "in_or_before_window", mandatory: bool = False):
+    return {
+        "available": True,
+        "pit_window": {"first_lap": first, "last_lap": last, "laps": list(range(first, last + 1))},
+        "target_lap": target,
+        "recommended_compound": compound,
+        "recommended_tyre": {"C5": "softs", "C4": "mediums", "C3": "hards"}.get(compound),
+        "call_reason": reason,
+        "mandatory_stop": mandatory,
+        "call": "BOX" if reason in ("mandatory", "only_option", "window_closing") else "STAY_OUT",
+    }
+
+
+class BandTests(unittest.TestCase):
+    def test_a_hole_is_not_spoken_as_a_legal_lap(self) -> None:
+        self.assertEqual(contiguous_band([18, 19, 20, 24, 25], 19), (18, 20))
+        self.assertEqual(contiguous_band([18, 19, 20, 24, 25], 24), (24, 25))
+
+
+class PhaseTests(unittest.TestCase):
+    def test_open_close_expire_and_recalculate(self) -> None:
+        state: dict = {}
+        event, state = advance_window_radio(state, strategy=_strategy(18, 22, 20), live_lap=16, pitted=False)
+        self.assertEqual(event["phase"], "approaching")
+        self.assertIn("Opens lap 18", event["line"])
+        self.assertIn("Target lap 20", event["line"])
+
+        again, state = advance_window_radio(state, strategy=_strategy(18, 22, 20), live_lap=17, pitted=False)
+        self.assertIsNone(again)
+
+        shifted, state = advance_window_radio(state, strategy=_strategy(19, 23, 21), live_lap=17, pitted=False)
+        self.assertIsNone(shifted)
+
+        opened, state = advance_window_radio(state, strategy=_strategy(18, 22, 20), live_lap=18, pitted=False)
+        self.assertEqual(opened["phase"], "open")
+        self.assertIn("Box when ready", opened["line"])
+
+        target, state = advance_window_radio(state, strategy=_strategy(18, 22, 20), live_lap=20, pitted=False)
+        self.assertEqual(target["phase"], "target")
+
+        stayed, state = advance_window_radio(state, strategy=_strategy(21, 25, 23, compound="C4"), live_lap=21, pitted=False)
+        self.assertEqual(stayed["phase"], "staying_out")
+
+        updated, state = advance_window_radio(state, strategy=_strategy(21, 26, 24, compound="C4"), live_lap=22, pitted=False)
+        self.assertEqual(updated["phase"], "open")
+
+        closing, state = advance_window_radio(state, strategy=_strategy(21, 26, 24, compound="C4"), live_lap=26, pitted=False)
+        self.assertEqual(closing["phase"], "closing")
+
+        expired, state = advance_window_radio(state, strategy=_strategy(21, 26, 24, compound="C4"), live_lap=27, pitted=False)
+        self.assertEqual(expired["phase"], "expired")
+        self.assertEqual(state, {})
+
+    def test_a_large_move_is_a_strategy_update(self) -> None:
+        _, state = advance_window_radio({}, strategy=_strategy(18, 22, 20), live_lap=16, pitted=False)
+        event, state = advance_window_radio(state, strategy=_strategy(18, 28, 26), live_lap=16, pitted=False)
+        self.assertEqual(event["phase"], "strategy_update")
+        self.assertIn("New target lap 26", event["line"])
+        again, _state = advance_window_radio(state, strategy=_strategy(18, 28, 26), live_lap=17, pitted=False)
+        self.assertIsNone(again)
+
+    def test_mandatory_and_a_pit_stop_do_not_use_the_window(self) -> None:
+        event, _state = advance_window_radio(
+            {}, strategy=_strategy(18, 22, 20, reason="mandatory", mandatory=True), live_lap=22, pitted=False
+        )
+        self.assertIsNone(event)
+        event, state = advance_window_radio({"announced": "open", "first": 18, "last": 22, "target": 20}, strategy=_strategy(18, 22, 20), live_lap=19, pitted=True)
+        self.assertIsNone(event)
+        self.assertEqual(state, {})
+
+
+class RadioPriorityTests(unittest.TestCase):
+    def _plan(self, **kwargs):
+        return plan_radio({}, lap=15, live_lap=16, action="STAY_OUT", strategy=_strategy(18, 22, 20), **kwargs)
+
+    def test_the_window_is_spoken_once_and_damage_outranks_it(self) -> None:
+        first = self._plan()
+        self.assertEqual(first["radio_code"], "pit_window:approaching")
+        self.assertTrue(first["speak"])
+        self.assertEqual(first["importance"], 4)
+        second = plan_radio(first, lap=16, live_lap=17, action="STAY_OUT", strategy=_strategy(18, 22, 20))
+        self.assertFalse(second["speak"])
+        damage = plan_radio(
+            {},
+            lap=15,
+            live_lap=16,
+            action="BOX",
+            repair_reasons=["Front wing"],
+            strategy=_strategy(18, 22, 20),
+        )
+        self.assertTrue(damage["radio_code"].startswith("repair:"))
+        self.assertEqual(damage["importance"], 5)
+
+    def test_a_mandatory_stop_stays_a_box_call(self) -> None:
+        brief = plan_radio(
+            {},
+            lap=21,
+            live_lap=22,
+            action="BOX",
+            strategy=_strategy(18, 22, 22, reason="mandatory", mandatory=True),
+        )
+        self.assertEqual(brief["radio_code"], "box")
+        self.assertEqual(brief["importance"], 5)
+
+    def test_clips_assemble_laps_and_the_compound(self) -> None:
+        brief = self._plan()
+        clips = window_clips(brief)
+        self.assertEqual(clips[0]["template"], "WINDOW_APPROACHING")
+        self.assertEqual(clips[0]["values"], {"opens": 18, "closes": 22, "target": 20})
+        plan = orchestrate(brief, kind="lap_radio")
+        self.assertEqual(plan["planner"], "rules")
+        self.assertEqual(plan["clips"], clips)
+
+
+if __name__ == "__main__":
+    unittest.main()

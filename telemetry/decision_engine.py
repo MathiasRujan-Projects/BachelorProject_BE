@@ -1,0 +1,571 @@
+"""
+PHASE 4 — Decision Engine.
+
+Consumes Race State + numeric ML predictions. Emits one action.
+Never trains a model. Never reads L+1.
+
+CLI is on ``telemetry.decision_replay``. This module is pure decision logic.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import asdict, dataclass, field
+from typing import Any, Optional, Sequence
+
+from telemetry.ml_models import ENGINE_MODEL, FEATURE_COLUMNS
+from telemetry.race_state import LapSnapshot, is_green_lap
+
+ENGINE_VERSION = "phase4_de_v1"
+
+ACTIONS: tuple[str, ...] = (
+    "STAY_OUT",
+    "BOX",
+    "PUSH",
+    "MANAGE_TYRES",
+    "MANAGE_FUEL",
+    "ATTACK",
+    "DEFEND",
+    "NO_ACTION",
+    "NOT_AVAILABLE",
+)
+
+# A priori constants. Not fitted on the seven races.
+# Pit loss ~18 s is the PHASE 2.1 typical clean stop (inlap+box), not a per-race fit.
+DEFAULT_PIT_LOSS_MS = 18_000.0
+TYRE_AGE_BOX_START = 12.0
+WEAR_BOX_THRESHOLD = 2.0
+WEAR_MANAGE_THRESHOLD = 2.0
+EARLY_STINT_LAPS = 4
+PUSH_MARGIN_MS = 250.0
+FUEL_SPIKE_RATIO = 1.12
+ATTACK_GAP_MS = 1_000.0
+TIE_MARGIN = 0.25
+MIN_MODE_SCORE = 0.15
+
+# Score weights. Locked before looking at replay tallies. Not grid-searched.
+DEFAULT_WEIGHTS: dict[str, float] = {
+    "box_tyre_benefit_age": 0.5,
+    "box_tyre_benefit_wear": 0.8,
+    "box_pit_loss": 1.5,
+    "box_position_risk": 0.4,
+    "stay_reference": 0.0,
+    "push_pace": 1.0,
+    "manage_tyre": 1.0,
+    "manage_fuel": 1.0,
+    "attack_close": 1.0,
+    "attack_pace": 0.5,
+    "defend_lead": 1.0,
+    "defend_gap": 0.5,
+}
+
+
+@dataclass(frozen=True)
+class EngineConfig:
+    weights: dict[str, float] = field(default_factory=lambda: dict(DEFAULT_WEIGHTS))
+    pit_loss_ms: float = DEFAULT_PIT_LOSS_MS
+    tyre_age_box_start: float = TYRE_AGE_BOX_START
+    wear_box_threshold: float = WEAR_BOX_THRESHOLD
+    wear_manage_threshold: float = WEAR_MANAGE_THRESHOLD
+    early_stint_laps: int = EARLY_STINT_LAPS
+    push_margin_ms: float = PUSH_MARGIN_MS
+    fuel_spike_ratio: float = FUEL_SPIKE_RATIO
+    attack_gap_ms: float = ATTACK_GAP_MS
+    tie_margin: float = TIE_MARGIN
+    min_mode_score: float = MIN_MODE_SCORE
+    version: str = ENGINE_VERSION
+
+
+@dataclass
+class Predictions:
+    next_lap_time_ms: Optional[float] = None
+    next_wear_delta: Optional[float] = None
+    next_fuel_kg: Optional[float] = None
+    naive_next_lap_time_ms: Optional[float] = None
+    naive_next_wear_delta: Optional[float] = None
+    naive_next_fuel_kg: Optional[float] = None
+    model_name: str = ENGINE_MODEL
+    train_mae: dict[str, Optional[float]] = field(default_factory=dict)
+    raw: dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_bundle_output(cls, payload: dict[str, Any]) -> "Predictions":
+        return cls(
+            next_lap_time_ms=_f(payload.get("next_lap_time_ms")),
+            next_wear_delta=_f(payload.get("next_wear_delta")),
+            next_fuel_kg=_f(payload.get("next_fuel_kg")),
+            naive_next_lap_time_ms=_f(payload.get("next_lap_time_ms__naive_previous")),
+            naive_next_wear_delta=_f(payload.get("next_wear_delta__naive_previous")),
+            naive_next_fuel_kg=_f(payload.get("next_fuel_kg__naive_previous")),
+            model_name=str(payload.get("model_name") or ENGINE_MODEL),
+            train_mae={
+                "next_lap_time_ms": _f(payload.get("next_lap_time_ms__train_mae")),
+                "next_wear_delta": _f(payload.get("next_wear_delta__train_mae")),
+                "next_fuel_kg": _f(payload.get("next_fuel_kg__train_mae")),
+            },
+            raw=payload,
+        )
+
+
+@dataclass
+class GapContext:
+    avg_delta_to_front_ms: Optional[float] = None
+    avg_delta_to_leader_ms: Optional[float] = None
+
+
+def _f(v: Any) -> Optional[float]:
+    if v is None:
+        return None
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(x) or math.isinf(x):
+        return None
+    return x
+
+
+def _finite(v: Optional[float]) -> bool:
+    return v is not None and not math.isnan(v) and not math.isinf(v)
+
+
+def input_quality(features: dict[str, Optional[float]]) -> float:
+    present = 0
+    for col in FEATURE_COLUMNS:
+        if _finite(features.get(col)):
+            present += 1
+    return present / len(FEATURE_COLUMNS) if FEATURE_COLUMNS else 0.0
+
+
+def pred_quality_from_mae(mae: Optional[float], scale: float) -> float:
+    """1 / (1 + MAE/scale). Not a probability. Large MAE → low value."""
+    if mae is None or not _finite(mae) or scale <= 0:
+        return 0.5
+    return 1.0 / (1.0 + max(0.0, float(mae)) / scale)
+
+
+def prediction_quality(pred: Predictions) -> float:
+    parts = [
+        pred_quality_from_mae(pred.train_mae.get("next_lap_time_ms"), 1000.0),
+        pred_quality_from_mae(pred.train_mae.get("next_wear_delta"), 0.5),
+        pred_quality_from_mae(pred.train_mae.get("next_fuel_kg"), 0.15),
+    ]
+    return sum(parts) / len(parts)
+
+
+def completeness_ratio(state: dict[str, Any]) -> float:
+    comp = (state.get("data_quality") or {}).get("completeness") or {}
+    ratio = comp.get("ratio")
+    if _finite(_f(ratio)):
+        return float(ratio)
+    return 0.0
+
+
+def applicable_actions(
+    current: LapSnapshot,
+    pred: Predictions,
+    gaps: GapContext,
+    cfg: Optional[EngineConfig] = None,
+) -> list[str]:
+    cfg = cfg or EngineConfig()
+    if not is_green_lap(current):
+        return ["NOT_AVAILABLE"]
+    out: list[str] = ["STAY_OUT", "NO_ACTION"]
+    age = current.tyre_age_at_start
+    lis = current.lap_in_stint
+    if (
+        age is not None
+        and lis is not None
+        and int(lis) >= cfg.early_stint_laps
+        and pred.next_wear_delta is not None
+    ):
+        out.append("BOX")
+    out.extend(["PUSH", "MANAGE_TYRES"])
+    if current.fuel_consumed_kg is not None or pred.next_fuel_kg is not None:
+        out.append("MANAGE_FUEL")
+    pos = current.end_position
+    if pos is not None and int(pos) > 1:
+        out.append("ATTACK")
+    if pos is not None:
+        out.append("DEFEND")
+    # Preserve documented order, unique.
+    ordered = [a for a in ACTIONS if a in set(out)]
+    return ordered
+
+
+def _score_box(current: LapSnapshot, pred: Predictions, cfg: EngineConfig) -> dict[str, float]:
+    age = float(current.tyre_age_at_start or 0.0)
+    wear = float(pred.next_wear_delta) if _finite(pred.next_wear_delta) else 0.0
+    pos = int(current.end_position) if current.end_position is not None else 99
+    w = cfg.weights
+    tyre_benefit_age = w["box_tyre_benefit_age"] * max(0.0, age - cfg.tyre_age_box_start) / 10.0
+    tyre_benefit_wear = w["box_tyre_benefit_wear"] * max(0.0, wear - cfg.wear_box_threshold)
+    pit_loss = -w["box_pit_loss"] * (cfg.pit_loss_ms / DEFAULT_PIT_LOSS_MS)
+    position_risk = -w["box_position_risk"] * (1.0 if pos == 1 else 0.0)
+    total = tyre_benefit_age + tyre_benefit_wear + pit_loss + position_risk
+    return {
+        "tyre_benefit_age": tyre_benefit_age,
+        "tyre_benefit_wear": tyre_benefit_wear,
+        "pit_loss": pit_loss,
+        "position_risk": position_risk,
+        "expected_gain": tyre_benefit_age + tyre_benefit_wear,
+        "total": total,
+    }
+
+
+def strategy_usable(strategy: Optional[dict[str, Any]]) -> bool:
+    return bool(strategy and strategy.get("available") and strategy.get("box_now_vs_stay_s") is not None)
+
+
+def _score_box_strategy(strategy: dict[str, Any]) -> dict[str, float]:
+    """Seconds gained by boxing this lap vs the best plan that stays out (PHASE 5 simulator).
+
+    BOX can only win when the simulator calls box this lap (``pit_window.decide``).
+    """
+    gain = -float(strategy["box_now_vs_stay_s"])
+    total = gain if strategy.get("box_this_lap") else min(gain, 0.0)
+    return {"box_now_gain_s": gain, "total": total}
+
+
+def _score_stay(cfg: EngineConfig) -> dict[str, float]:
+    """Stay is the reference. Track position is kept; no pit loss."""
+    total = cfg.weights["stay_reference"]
+    return {
+        "expected_pace": 0.0,
+        "track_position_value": 0.0,
+        "tyre_degradation_cost": 0.0,
+        "total": total,
+    }
+
+
+def _score_push(current: LapSnapshot, pred: Predictions, cfg: EngineConfig) -> dict[str, float]:
+    current_t = _f(current.lap_time_ms)
+    roll = _f(current.rolling_mean_3_lap_ms)
+    pred_t = pred.next_lap_time_ms
+    ref = roll if roll is not None else current_t
+    pace_margin = 0.0
+    if ref is not None and pred_t is not None:
+        pace_margin = (ref - pred_t) / 1000.0
+    # Positive when predicted faster than recent pace by more than the margin.
+    adjusted = pace_margin - (cfg.push_margin_ms / 1000.0)
+    total = cfg.weights["push_pace"] * adjusted
+    wear_cost = 0.0
+    if _finite(pred.next_wear_delta) and pred.next_wear_delta > cfg.wear_manage_threshold:
+        wear_cost = -0.5 * (pred.next_wear_delta - cfg.wear_manage_threshold)
+        total += wear_cost
+    return {
+        "expected_pace_benefit_s": pace_margin,
+        "wear_cost": wear_cost,
+        "total": total,
+    }
+
+
+def _score_manage_tyres(current: LapSnapshot, pred: Predictions, cfg: EngineConfig) -> dict[str, float]:
+    wear = pred.next_wear_delta
+    cur = _f(current.wear_delta_avg)
+    age = float(current.tyre_age_at_start or 0.0)
+    signal = 0.0
+    if _finite(wear):
+        signal = float(wear) - cfg.wear_manage_threshold
+    elif _finite(cur):
+        signal = float(cur) - cfg.wear_manage_threshold
+    if age >= 15:
+        signal += 0.3
+    total = cfg.weights["manage_tyre"] * signal
+    return {"recent_degradation": cur, "predicted_degradation": wear, "total": total}
+
+
+def _score_manage_fuel(
+    current: LapSnapshot,
+    pred: Predictions,
+    cfg: EngineConfig,
+    features: Optional[dict[str, Optional[float]]] = None,
+) -> dict[str, float]:
+    recent = None
+    if features:
+        recent = _f(features.get("recent_fuel_mean_kg"))
+    if recent is None:
+        recent = _f(current.fuel_consumed_kg)
+    pred_f = pred.next_fuel_kg
+    ratio = None
+    if _finite(pred_f) and _finite(recent) and recent and recent > 0:
+        ratio = float(pred_f) / float(recent)
+    signal = 0.0
+    if ratio is not None:
+        signal = ratio - cfg.fuel_spike_ratio
+    total = cfg.weights["manage_fuel"] * signal
+    return {"predicted_over_current_ratio": ratio, "total": total}
+
+
+def _score_attack(current: LapSnapshot, pred: Predictions, gaps: GapContext, cfg: EngineConfig) -> dict[str, float]:
+    pos = int(current.end_position) if current.end_position is not None else 99
+    gap = gaps.avg_delta_to_front_ms
+    close = 0.0
+    if _finite(gap) and pos > 1:
+        close = max(0.0, (cfg.attack_gap_ms - float(gap)) / cfg.attack_gap_ms)
+    pace = 0.0
+    cur_t = _f(current.lap_time_ms)
+    if cur_t is not None and pred.next_lap_time_ms is not None:
+        pace = max(0.0, (cur_t - pred.next_lap_time_ms) / 1000.0)
+    total = cfg.weights["attack_close"] * close + cfg.weights["attack_pace"] * pace
+    if pos <= 1:
+        total = -1.0
+    return {
+        "gap_to_front_ms": gap,
+        "close_component": close,
+        "pace_component": pace,
+        "total": total,
+    }
+
+
+def _score_defend(current: LapSnapshot, gaps: GapContext, cfg: EngineConfig) -> dict[str, float]:
+    pos = int(current.end_position) if current.end_position is not None else 99
+    lead = 1.0 if pos == 1 else 0.0
+    gap_lead = gaps.avg_delta_to_leader_ms
+    gap_comp = 0.0
+    if pos == 1 and _finite(gaps.avg_delta_to_front_ms):
+        # P1: a tiny "front" gap is not interpreted as a car ahead.
+        gap_comp = 0.0
+    elif _finite(gap_lead) and pos > 1:
+        gap_comp = 0.0
+    gained = current.positions_gained
+    lost = 0.0
+    if gained is not None and int(gained) < 0:
+        lost = 0.4
+    total = cfg.weights["defend_lead"] * lead + cfg.weights["defend_gap"] * gap_comp + lost
+    return {"is_leader": lead, "positions_gained": gained, "total": total}
+
+
+def _score_no_action() -> dict[str, float]:
+    return {"total": 0.0}
+
+
+def score_actions(
+    current: LapSnapshot,
+    pred: Predictions,
+    gaps: GapContext,
+    cfg: EngineConfig,
+    applicable: Sequence[str],
+    features: Optional[dict[str, Optional[float]]] = None,
+) -> dict[str, dict[str, float]]:
+    scores: dict[str, dict[str, float]] = {}
+    for action in applicable:
+        if action == "BOX":
+            scores[action] = _score_box(current, pred, cfg)
+        elif action == "STAY_OUT":
+            scores[action] = _score_stay(cfg)
+        elif action == "PUSH":
+            scores[action] = _score_push(current, pred, cfg)
+        elif action == "MANAGE_TYRES":
+            scores[action] = _score_manage_tyres(current, pred, cfg)
+        elif action == "MANAGE_FUEL":
+            scores[action] = _score_manage_fuel(current, pred, cfg, features)
+        elif action == "ATTACK":
+            scores[action] = _score_attack(current, pred, gaps, cfg)
+        elif action == "DEFEND":
+            scores[action] = _score_defend(current, gaps, cfg)
+        elif action == "NO_ACTION":
+            scores[action] = _score_no_action()
+        elif action == "NOT_AVAILABLE":
+            scores[action] = {"total": 0.0}
+    return scores
+
+
+def _pick_action(scores: dict[str, dict[str, float]], cfg: EngineConfig) -> tuple[str, str]:
+    if "NOT_AVAILABLE" in scores and len(scores) == 1:
+        return "NOT_AVAILABLE", "lap is not green; race-pace actions are not applicable"
+
+    box_total = scores.get("BOX", {}).get("total")
+    stay_total = scores.get("STAY_OUT", {}).get("total", 0.0)
+    if box_total is not None and box_total > stay_total and box_total > 0:
+        return "BOX", "BOX score beat STAY_OUT reference after pit-loss penalty"
+
+    mode_keys = [k for k in scores if k not in ("BOX", "NOT_AVAILABLE")]
+    ranked = sorted(mode_keys, key=lambda k: scores[k].get("total", 0.0), reverse=True)
+    if not ranked:
+        return "NO_ACTION", "no applicable mode"
+    best = ranked[0]
+    best_s = scores[best].get("total", 0.0)
+    second_s = scores[ranked[1]].get("total", 0.0) if len(ranked) > 1 else None
+
+    if best in ("PUSH", "MANAGE_TYRES", "MANAGE_FUEL", "ATTACK", "DEFEND") and best_s < cfg.min_mode_score:
+        return "STAY_OUT", f"best mode {best} below min_mode_score ({best_s:.3f})"
+    if best == "NO_ACTION":
+        return "STAY_OUT", "NO_ACTION was top; default STAY_OUT on green lap"
+    if second_s is not None and abs(best_s - second_s) < cfg.tie_margin and best != "STAY_OUT":
+        if "STAY_OUT" in scores:
+            return "STAY_OUT", f"tie-margin between {best} and {ranked[1]}; prefer STAY_OUT"
+    return best, f"highest score among applicable modes ({best_s:.3f})"
+
+
+def _confidence(
+    state: dict[str, Any],
+    features: dict[str, Optional[float]],
+    pred: Predictions,
+    scores: dict[str, dict[str, float]],
+    action: str,
+) -> tuple[float, dict[str, float]]:
+    state_q = completeness_ratio(state)
+    in_q = input_quality(features)
+    pred_q = prediction_quality(pred)
+    totals = [s.get("total", 0.0) for a, s in scores.items() if a != "NOT_AVAILABLE"]
+    totals_sorted = sorted(totals, reverse=True)
+    if len(totals_sorted) >= 2:
+        margin = min(1.0, abs(totals_sorted[0] - totals_sorted[1]) / 1.0)
+    elif action == "NOT_AVAILABLE":
+        margin = 1.0
+    else:
+        margin = 0.0
+    parts = {
+        "race_state_completeness": state_q,
+        "input_feature_fraction": in_q,
+        "prediction_mae_quality": pred_q,
+        "action_score_margin": margin,
+    }
+    conf = sum(parts.values()) / len(parts)
+    return conf, parts
+
+
+def decide(
+    *,
+    state: dict[str, Any],
+    current: LapSnapshot,
+    features: dict[str, Optional[float]],
+    predictions: Predictions,
+    gaps: Optional[GapContext] = None,
+    config: Optional[EngineConfig] = None,
+    strategy: Optional[dict[str, Any]] = None,
+    setup: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    """Decision at lap L. Must not be given L+1 snapshots.
+
+    ``strategy`` is the compact PHASE 5 simulator output (``strategy_sim.brief_strategy``).
+    When usable, BOX is scored as the time gained by boxing this lap instead of the
+    PHASE 4 age/wear heuristic. Without it the PHASE 4 behaviour is unchanged.
+    """
+    cfg = config or EngineConfig()
+    gaps = gaps or GapContext()
+    applicable = applicable_actions(current, predictions, gaps, cfg)
+    use_strategy = strategy_usable(strategy) and is_green_lap(current)
+    # Strategy must not bypass the early-stint guard. Dumping the start compound
+    # on lap 3 is what produced first-BOX calls four laps before a real stop.
+    stint_ok = current.lap_in_stint is not None and int(current.lap_in_stint) >= cfg.early_stint_laps
+    if use_strategy and "BOX" not in applicable and stint_ok:
+        applicable = [a for a in ACTIONS if a in set(applicable) | {"BOX"}]
+    scores = score_actions(current, predictions, gaps, cfg, applicable, features)
+    if use_strategy and "BOX" in applicable:
+        scores["BOX"] = _score_box_strategy(strategy)  # type: ignore[arg-type]
+    action, reason = _pick_action(scores, cfg)
+    if action == "BOX" and use_strategy:
+        reason = f"strategy: box now gains {scores['BOX']['total']:.1f}s over staying out"
+    conf, conf_parts = _confidence(state, features, predictions, scores, action)
+    ranked = sorted(
+        ((a, s.get("total", 0.0)) for a, s in scores.items()),
+        key=lambda kv: kv[1],
+        reverse=True,
+    )
+    alternatives = [
+        {"action": a, "total": t} for a, t in ranked if a != action
+    ]
+    na_reason = None
+    if action == "NOT_AVAILABLE":
+        na_reason = reason
+    items = _decision_items(action, reason, conf, strategy, setup, current.lap_number)
+    return {
+        "engine_version": cfg.version,
+        "action": action,
+        "reason": reason,
+        "not_available_reason": na_reason,
+        "confidence": conf,
+        "confidence_parts": conf_parts,
+        "confidence_is_probability": False,
+        "scores": scores,
+        "alternatives": alternatives,
+        "applicable": applicable,
+        "predictions": {
+            "model_name": predictions.model_name,
+            "next_lap_time_ms": predictions.next_lap_time_ms,
+            "next_wear_delta": predictions.next_wear_delta,
+            "next_fuel_kg": predictions.next_fuel_kg,
+            "naive_next_lap_time_ms": predictions.naive_next_lap_time_ms,
+            "naive_next_wear_delta": predictions.naive_next_wear_delta,
+            "naive_next_fuel_kg": predictions.naive_next_fuel_kg,
+            "train_mae": predictions.train_mae,
+        },
+        "weights": dict(cfg.weights),
+        "pit_loss_ms": cfg.pit_loss_ms,
+        "box_source": "phase5_strategy_sim" if use_strategy else "phase4_heuristic",
+        "strategy": strategy if strategy else None,
+        "setup": setup if setup else None,
+        "items": items,
+        "lap_number": current.lap_number,
+        "session_uid": str(current.session_uid),
+    }
+
+
+# Lower number is more urgent. Setup never outranks BOX / NOT_AVAILABLE.
+PRIORITY_CRITICAL = 1
+PRIORITY_STRATEGY = 2
+PRIORITY_CAR = 3
+PRIORITY_SETUP = 4
+PRIORITY_MODE = 5
+
+
+def _decision_items(
+    action: str,
+    reason: str,
+    confidence: float,
+    strategy: Optional[dict[str, Any]],
+    setup: Optional[dict[str, Any]],
+    lap_number: Optional[int] = None,
+) -> list[dict[str, Any]]:
+    """Prioritised list of what the engineer wants, independent of radio."""
+    if action == "BOX":
+        kind, priority = "strategy", PRIORITY_STRATEGY
+    elif action == "NOT_AVAILABLE":
+        kind, priority = "critical", PRIORITY_CRITICAL
+    elif action in ("PUSH", "MANAGE_TYRES", "MANAGE_FUEL", "ATTACK", "DEFEND"):
+        kind, priority = "mode", PRIORITY_MODE
+    else:
+        kind, priority = "strategy", PRIORITY_STRATEGY
+    items = [
+        {
+            "type": kind,
+            "action": action,
+            "reason": reason,
+            "confidence": confidence,
+            "priority": priority,
+            "lap": lap_number,
+            "evidence": {"strategy": strategy} if kind == "strategy" and strategy else {},
+        }
+    ]
+    if setup and setup.get("action"):
+        items.append(
+            {
+                "type": "setup",
+                "action": setup["action"],
+                "reason": setup.get("reason"),
+                "confidence": setup.get("confidence"),
+                "priority": PRIORITY_SETUP,
+                "lap": lap_number,
+                "evidence": setup.get("evidence") or {},
+                "control": setup.get("control"),
+                "delta": setup.get("delta"),
+                "from_value": setup.get("from_value"),
+                "to_value": setup.get("to_value"),
+            }
+        )
+    items.sort(key=lambda row: int(row["priority"]))
+    return items
+
+
+def always_stay_out(current: LapSnapshot) -> str:
+    """Decision-engine baseline. Does not use ML or historical pits."""
+    if not is_green_lap(current):
+        return "NOT_AVAILABLE"
+    return "STAY_OUT"
+
+
+def config_public_dict(cfg: Optional[EngineConfig] = None) -> dict[str, Any]:
+    c = cfg or EngineConfig()
+    d = asdict(c)
+    return d

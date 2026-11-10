@@ -1,0 +1,176 @@
+{
+  "protocol": "chronological one race ahead; race R predicted from races first seen before R",
+  "n_stops": 18,
+  "pit_loss_v1": {
+    "mae_ms": 2098.739394118552,
+    "bias_ms": 342.61448777286245
+  },
+  "fixed_18s": {
+    "mae_ms": 2906.088236260814,
+    "bias_ms": -2715.331810694004
+  },
+  "rows": [
+    {
+      "session_uid": "-4715357987510556745",
+      "track": "Melbourne",
+      "in_lap": 30,
+      "actual_ms": 20358.575742815054,
+      "pred_ms": 18000.0,
+      "pred_reliability": "default",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "-4697599036954504297",
+      "track": "Shanghai",
+      "in_lap": 34,
+      "actual_ms": 24174.50111954713,
+      "pred_ms": 20358.575742815054,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "track": "Suzuka",
+      "in_lap": 20,
+      "actual_ms": 22268.655764318886,
+      "pred_ms": 22266.538431181092,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "6954570820955283546",
+      "track": "Sakhir (Bahrain)",
+      "in_lap": 18,
+      "actual_ms": 23995.290399509802,
+      "pred_ms": 22267.24420889369,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "6954570820955283546",
+      "track": "Sakhir (Bahrain)",
+      "in_lap": 37,
+      "actual_ms": 23679.643904411758,
+      "pred_ms": 22267.24420889369,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "-1614456595997852986",
+      "track": "Jeddah",
+      "in_lap": 34,
+      "actual_ms": 18557.828082251086,
+      "pred_ms": 22662.219542844196,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "7953282041055238750",
+      "track": "Miami",
+      "in_lap": 33,
+      "actual_ms": 18360.675530912282,
+      "pred_ms": 21841.17266856789,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "6150552979700733157",
+      "track": "Montreal",
+      "in_lap": 16,
+      "actual_ms": 18587.184318681306,
+      "pred_ms": 21261.258963291002,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "6150552979700733157",
+      "track": "Montreal",
+      "in_lap": 32,
+      "actual_ms": 16900.601368557138,
+      "pred_ms": 21261.258963291002,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "6150552979700733157",
+      "track": "Montreal",
+      "in_lap": 52,
+      "actual_ms": 17382.590801341576,
+      "pred_ms": 21261.258963291002,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "-4673527392356552328",
+      "track": "Monaco",
+      "in_lap": 38,
+      "actual_ms": 19652.619494056984,
+      "pred_ms": 20734.485675739,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "-4673527392356552328",
+      "track": "Monaco",
+      "in_lap": 64,
+      "actual_ms": 22320.70620154662,
+      "pred_ms": 20734.485675739,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "104959715054854725",
+      "track": "Hungaroring",
+      "in_lap": 44,
+      "actual_ms": 20781.621339590245,
+      "pred_ms": 20757.140564855417,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "104959715054854725",
+      "track": "Hungaroring",
+      "in_lap": 59,
+      "actual_ms": 18886.151546786525,
+      "pred_ms": 20757.140564855417,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "-6556677989076561486",
+      "track": "Zandvoort",
+      "in_lap": 21,
+      "actual_ms": 20123.983136563416,
+      "pred_ms": 20645.02387429353,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "-6556677989076561486",
+      "track": "Zandvoort",
+      "in_lap": 43,
+      "actual_ms": 21501.18050826894,
+      "pred_ms": 20645.02387429353,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "6911927446674222524",
+      "track": "Monza",
+      "in_lap": 16,
+      "actual_ms": 23137.231319169936,
+      "pred_ms": 20661.480724779543,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    },
+    {
+      "session_uid": "6911927446674222524",
+      "track": "Monza",
+      "in_lap": 43,
+      "actual_ms": 22206.932014163394,
+      "pred_ms": 20661.480724779543,
+      "pred_reliability": "fallback",
+      "fixed_ms": 18000.0
+    }
+  ]
+}
