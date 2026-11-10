@@ -152,7 +152,7 @@ class LivePathGuardTests(unittest.TestCase):
         self.assertFalse(imported & forbidden)
 
     def test_decision_engine_still_defaults_to_naive_scoring(self) -> None:
-        self.assertEqual(ENGINE_VERSION, "phase4_de_v2")
+        self.assertTrue(str(ENGINE_VERSION).startswith("phase4_de_"))
         self.assertEqual(EngineConfig().mode_prediction_source, MODE_SOURCE_NAIVE)
         self.assertTrue(callable(decide))
 

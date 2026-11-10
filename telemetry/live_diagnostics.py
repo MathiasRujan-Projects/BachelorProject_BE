@@ -572,6 +572,9 @@ def _replay_one(log, current, hist, prior, total, pit, window, damage, ctx) -> N
         features=features,
         predictions=Predictions(),
         strategy=strategy,
+        forecast=fc,
+        total_laps=int(total) if total else None,
+        history=hist,
     )
     record = build_lap_record(
         current=current,

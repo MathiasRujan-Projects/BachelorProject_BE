@@ -12,6 +12,8 @@ if str(BACKEND) not in sys.path:
 
 from telemetry.decision_engine import (  # noqa: E402
     ENGINE_VERSION,
+    MODE_RULES_LEGACY,
+    MODE_RULES_V3,
     MODE_SOURCE_NAIVE,
     MODE_SOURCE_RIDGE,
     EngineConfig,
@@ -19,7 +21,9 @@ from telemetry.decision_engine import (  # noqa: E402
     Predictions,
     always_stay_out,
     applicable_actions,
+    count_valid_wear_obs,
     decide,
+    fuel_to_finish,
     pred_quality_from_mae,
 )
 from telemetry.ml_models import FEATURE_COLUMNS, extract_features  # noqa: E402
@@ -78,8 +82,21 @@ def _pred(**kwargs) -> Predictions:
     return Predictions(**base)  # type: ignore[arg-type]
 
 
-def _decide(current: LapSnapshot, pred: Predictions, gaps=None, config=None, strategy=None) -> dict:
-    hist = [current]
+def _hist(n: int, **kwargs) -> list[LapSnapshot]:
+    return [_s(i, **kwargs) for i in range(1, n + 1)]
+
+
+def _decide(
+    current: LapSnapshot,
+    pred: Predictions,
+    gaps=None,
+    config=None,
+    strategy=None,
+    forecast=None,
+    total_laps=None,
+    history=None,
+) -> dict:
+    hist = history if history is not None else [current]
     state = build_race_state(current, hist)
     feats = extract_features(current, hist)
     return decide(
@@ -90,6 +107,9 @@ def _decide(current: LapSnapshot, pred: Predictions, gaps=None, config=None, str
         gaps=gaps,
         config=config,
         strategy=strategy,
+        forecast=forecast,
+        total_laps=total_laps,
+        history=hist,
     )
 
 
@@ -207,58 +227,47 @@ class ModeScoringTests(unittest.TestCase):
         self.assertLess(ridge["scores"]["PUSH"]["total"], 0)
         self.assertNotEqual(ridge["action"], "PUSH")
 
-    def test_attack_uses_naive_previous_pace_not_ridge(self) -> None:
-        cur = _s(10, tyre_age_at_start=8, lap_in_stint=10, end_position=4, lap_time_ms=80_000)
+    def test_attack_uses_observed_stint_trend_not_ridge(self) -> None:
+        cur = _s(
+            10,
+            tyre_age_at_start=8,
+            lap_in_stint=10,
+            end_position=4,
+            lap_time_ms=79_600,
+            pace_delta_from_stint_baseline_ms=-400.0,
+            delta_previous_lap_ms=-200.0,
+        )
         pred = _pred(
             next_lap_time_ms=70_000.0,
-            naive_next_lap_time_ms=80_000.0,
+            naive_next_lap_time_ms=79_600.0,
             next_wear_delta=1.0,
             naive_next_wear_delta=1.0,
         )
         gaps = GapContext(avg_delta_to_front_ms=200.0)
         d = _decide(cur, pred, gaps=gaps)
-        self.assertEqual(d["scores"]["ATTACK"]["pace_source"], "naive_previous")
-        self.assertAlmostEqual(d["scores"]["ATTACK"]["pace_component"], 0.0)
+        self.assertEqual(d["scores"]["ATTACK"]["pace_source"], "observed_stint_baseline")
+        self.assertAlmostEqual(d["scores"]["ATTACK"]["pace_component"], 0.4)
+        self.assertNotEqual(d["scores"]["ATTACK"]["pace_source"], "ridge")
         self.assertGreater(d["scores"]["ATTACK"]["close_component"], 0.5)
         self.assertEqual(d["action"], "ATTACK")
-        ridge = _decide(cur, pred, gaps=gaps, config=EngineConfig(mode_prediction_source=MODE_SOURCE_RIDGE))
-        self.assertEqual(ridge["scores"]["ATTACK"]["pace_source"], "ridge")
-        self.assertAlmostEqual(ridge["scores"]["ATTACK"]["pace_component"], 10.0)
 
     def test_manage_tyres_uses_naive_previous_wear_not_ridge(self) -> None:
-        cur = _s(10, tyre_age_at_start=8, lap_in_stint=10, wear_delta_avg=1.2)
+        hist = _hist(10, wear_delta_avg=1.2)
+        cur = hist[-1]
         pred = _pred(
             next_wear_delta=0.4,
             naive_next_wear_delta=3.5,
             next_lap_time_ms=80_100.0,
             naive_next_lap_time_ms=80_000.0,
         )
-        d = _decide(cur, pred)
+        d = _decide(cur, pred, history=hist)
         self.assertEqual(d["scores"]["MANAGE_TYRES"]["wear_source"], "naive_previous")
         self.assertAlmostEqual(d["scores"]["MANAGE_TYRES"]["predicted_degradation"], 3.5)
         self.assertEqual(d["action"], "MANAGE_TYRES")
-        ridge = _decide(cur, pred, config=EngineConfig(mode_prediction_source=MODE_SOURCE_RIDGE))
+        ridge = _decide(cur, pred, config=EngineConfig(mode_prediction_source=MODE_SOURCE_RIDGE), history=hist)
         self.assertEqual(ridge["scores"]["MANAGE_TYRES"]["wear_source"], "ridge")
         self.assertAlmostEqual(ridge["scores"]["MANAGE_TYRES"]["predicted_degradation"], 0.4)
         self.assertNotEqual(ridge["action"], "MANAGE_TYRES")
-
-    def test_manage_fuel_uses_naive_rolling_not_ridge(self) -> None:
-        cur = _s(10, tyre_age_at_start=8, lap_in_stint=10, fuel_consumed_kg=1.2)
-        pred = _pred(
-            next_fuel_kg=1.10,
-            naive_next_fuel_kg=1.2,
-            naive_rolling_next_fuel_kg=1.80,
-            next_wear_delta=1.0,
-            naive_next_wear_delta=1.0,
-        )
-        d = _decide(cur, pred)
-        self.assertEqual(d["scores"]["MANAGE_FUEL"]["fuel_source"], "naive_rolling")
-        self.assertAlmostEqual(d["scores"]["MANAGE_FUEL"]["predicted_over_current_ratio"], 1.5)
-        self.assertEqual(d["action"], "MANAGE_FUEL")
-        ridge = _decide(cur, pred, config=EngineConfig(mode_prediction_source=MODE_SOURCE_RIDGE))
-        self.assertEqual(ridge["scores"]["MANAGE_FUEL"]["fuel_source"], "ridge")
-        self.assertLess(ridge["scores"]["MANAGE_FUEL"]["predicted_over_current_ratio"], 1.0)
-        self.assertNotEqual(ridge["action"], "MANAGE_FUEL")
 
     def test_ridge_predictions_remain_in_diagnostics(self) -> None:
         cur = _s(10)
@@ -356,6 +365,218 @@ class ModeScoringTests(unittest.TestCase):
         self.assertEqual(d["action"], "BOX")
         self.assertEqual(d["box_source"], "phase4_heuristic")
         self.assertGreater(d["scores"]["BOX"]["tyre_benefit_wear"], 0)
+
+
+class DrivingModeTests(unittest.TestCase):
+    def test_fuel_surplus_does_not_call_manage_fuel(self) -> None:
+        hist = _hist(10, tyre_age_at_start=8)
+        d = _decide(hist[-1], _pred(), total_laps=50, history=hist)
+        ft = d["predictions"]["scoring_inputs"]["fuel_to_finish"]
+        self.assertTrue(ft["available"])
+        self.assertGreater(ft["conservative_margin_laps"], 0.5)
+        self.assertNotIn("MANAGE_FUEL", d["applicable"])
+        self.assertNotEqual(d["action"], "MANAGE_FUEL")
+
+    def test_fuel_deficit_calls_manage_fuel(self) -> None:
+        hist = _hist(10, tyre_age_at_start=8)
+        d = _decide(hist[-1], _pred(), total_laps=70, history=hist)
+        ft = d["predictions"]["scoring_inputs"]["fuel_to_finish"]
+        self.assertTrue(ft["available"])
+        self.assertLess(ft["conservative_margin_laps"], 0.5)
+        self.assertIn("MANAGE_FUEL", d["applicable"])
+        self.assertEqual(d["action"], "MANAGE_FUEL")
+        self.assertEqual(d["scores"]["MANAGE_FUEL"]["fuel_source"], "observed_fuel_to_finish")
+        self.assertGreaterEqual(ft["n_fuel_obs"], 3)
+
+    def test_marginal_fuel_is_eligible(self) -> None:
+        hist = _hist(10, tyre_age_at_start=8)
+        d = _decide(hist[-1], _pred(), total_laps=59, history=hist)
+        ft = d["predictions"]["scoring_inputs"]["fuel_to_finish"]
+        self.assertTrue(ft["available"])
+        self.assertLess(ft["conservative_margin_laps"], 0.5)
+        self.assertGreater(ft["conservative_margin_laps"], -1.0)
+        self.assertIn("MANAGE_FUEL", d["applicable"])
+        self.assertEqual(d["action"], "MANAGE_FUEL")
+
+    def test_missing_race_distance_does_not_invent_fuel_call(self) -> None:
+        cur = _s(10, tyre_age_at_start=8, lap_in_stint=10)
+        d = _decide(cur, _pred(), total_laps=None)
+        ft = d["predictions"]["scoring_inputs"]["fuel_to_finish"]
+        self.assertFalse(ft["available"])
+        self.assertEqual(ft["reason"], "missing_race_distance")
+        self.assertNotIn("MANAGE_FUEL", d["applicable"])
+        self.assertNotEqual(d["action"], "MANAGE_FUEL")
+        zero = _decide(cur, _pred(), total_laps=0)
+        self.assertEqual(zero["predictions"]["scoring_inputs"]["fuel_to_finish"]["reason"], "missing_race_distance")
+        self.assertNotIn("MANAGE_FUEL", zero["applicable"])
+
+    def test_missing_consumption_does_not_invent_fuel_call(self) -> None:
+        cur = _s(10, tyre_age_at_start=8, lap_in_stint=10, fuel_consumed_kg=None)
+        d = _decide(cur, _pred(), total_laps=70, history=[cur])
+        ft = d["predictions"]["scoring_inputs"]["fuel_to_finish"]
+        self.assertFalse(ft["available"])
+        self.assertEqual(ft["reason"], "missing_consumption_rate")
+        self.assertNotIn("MANAGE_FUEL", d["applicable"])
+        self.assertNotEqual(d["action"], "MANAGE_FUEL")
+
+    def test_phase5_forecast_fuel_surplus_and_deficit(self) -> None:
+        cur = _s(10, tyre_age_at_start=8, lap_in_stint=10)
+        surplus = _decide(
+            cur,
+            _pred(),
+            forecast={"available": True, "fuel_margin_laps": 8.0},
+            total_laps=70,
+        )
+        self.assertEqual(surplus["predictions"]["scoring_inputs"]["fuel_to_finish"]["source"], "phase5_forecast")
+        self.assertNotIn("MANAGE_FUEL", surplus["applicable"])
+        deficit = _decide(
+            cur,
+            _pred(),
+            forecast={"available": True, "fuel_margin_laps": -1.0},
+            total_laps=50,
+        )
+        self.assertEqual(deficit["action"], "MANAGE_FUEL")
+        self.assertEqual(deficit["scores"]["MANAGE_FUEL"]["fuel_source"], "phase5_forecast")
+
+    def test_legacy_manage_fuel_keeps_spike_ratio(self) -> None:
+        cur = _s(10, tyre_age_at_start=8, lap_in_stint=10, fuel_consumed_kg=1.2)
+        pred = _pred(naive_rolling_next_fuel_kg=1.80, next_fuel_kg=1.10)
+        d = _decide(cur, pred, config=EngineConfig(mode_rules=MODE_RULES_LEGACY))
+        self.assertEqual(d["scores"]["MANAGE_FUEL"]["fuel_source"], "naive_rolling")
+        self.assertAlmostEqual(d["scores"]["MANAGE_FUEL"]["predicted_over_current_ratio"], 1.5)
+        self.assertEqual(d["action"], "MANAGE_FUEL")
+
+    def test_attack_observed_trend_ignores_ridge(self) -> None:
+        cur = _s(
+            10,
+            tyre_age_at_start=8,
+            lap_in_stint=10,
+            end_position=4,
+            lap_time_ms=79_600,
+            pace_delta_from_stint_baseline_ms=-400.0,
+            delta_previous_lap_ms=-200.0,
+        )
+        pred = _pred(next_lap_time_ms=70_000.0, naive_next_lap_time_ms=79_600.0)
+        gaps = GapContext(avg_delta_to_front_ms=200.0)
+        ridge = _decide(cur, pred, gaps=gaps, config=EngineConfig(mode_prediction_source=MODE_SOURCE_RIDGE))
+        self.assertEqual(ridge["scores"]["ATTACK"]["pace_source"], "observed_stint_baseline")
+        self.assertAlmostEqual(ridge["scores"]["ATTACK"]["pace_component"], 0.4)
+        self.assertNotEqual(ridge["scores"]["ATTACK"]["pace_source"], "ridge")
+
+    def test_attack_flyer_does_not_count_as_overtaking_pace(self) -> None:
+        cur = _s(
+            10,
+            tyre_age_at_start=8,
+            lap_in_stint=10,
+            end_position=4,
+            lap_time_ms=79_200,
+            pace_delta_from_stint_baseline_ms=-400.0,
+            delta_previous_lap_ms=-900.0,
+        )
+        gaps = GapContext(avg_delta_to_front_ms=200.0)
+        d = _decide(cur, _pred(naive_next_lap_time_ms=79_200.0), gaps=gaps)
+        self.assertEqual(d["scores"]["ATTACK"]["pace_source"], "single_lap_flyer")
+        self.assertAlmostEqual(d["scores"]["ATTACK"]["pace_component"], 0.0)
+        self.assertGreater(d["scores"]["ATTACK"]["close_component"], 0.5)
+        self.assertEqual(d["action"], "ATTACK")
+
+    def test_noisy_lap_times_do_not_create_attack_pace(self) -> None:
+        cur = _s(
+            8,
+            tyre_age_at_start=6,
+            lap_in_stint=8,
+            end_position=4,
+            lap_time_ms=80_040,
+            pace_delta_from_stint_baseline_ms=-80.0,
+            delta_previous_lap_ms=-40.0,
+        )
+        gaps = GapContext(avg_delta_to_front_ms=200.0)
+        d = _decide(cur, _pred(), gaps=gaps)
+        self.assertEqual(d["scores"]["ATTACK"]["pace_source"], "observed_stint_baseline")
+        self.assertAlmostEqual(d["scores"]["ATTACK"]["pace_component"], 0.0)
+        self.assertGreater(d["scores"]["ATTACK"]["close_component"], 0.5)
+
+    def test_attack_keeps_position_and_gap_conditions(self) -> None:
+        leader = _s(10, end_position=1, lap_in_stint=10, pace_delta_from_stint_baseline_ms=-400.0)
+        acts = applicable_actions(leader, _pred(), GapContext(avg_delta_to_front_ms=200.0))
+        self.assertNotIn("ATTACK", acts)
+        far = _s(
+            10,
+            tyre_age_at_start=8,
+            lap_in_stint=10,
+            end_position=4,
+            pace_delta_from_stint_baseline_ms=-400.0,
+            delta_previous_lap_ms=-200.0,
+        )
+        d = _decide(far, _pred(), gaps=GapContext(avg_delta_to_front_ms=5_000.0))
+        self.assertAlmostEqual(d["scores"]["ATTACK"]["close_component"], 0.0)
+        self.assertGreater(d["scores"]["ATTACK"]["pace_component"], 0.0)
+        self.assertNotEqual(d["action"], "ATTACK")
+
+    def test_early_stint_tyres_need_enough_wear_observations(self) -> None:
+        short = _hist(2, wear_delta_avg=3.5)
+        d_short = _decide(short[-1], _pred(naive_next_wear_delta=3.5), history=short)
+        self.assertEqual(count_valid_wear_obs(short[-1], short), 2)
+        self.assertNotIn("MANAGE_TYRES", d_short["applicable"])
+        self.assertNotEqual(d_short["action"], "MANAGE_TYRES")
+        enough = _hist(3, wear_delta_avg=3.5)
+        d_ok = _decide(enough[-1], _pred(naive_next_wear_delta=3.5), history=enough)
+        self.assertGreaterEqual(count_valid_wear_obs(enough[-1], enough), 3)
+        self.assertIn("MANAGE_TYRES", d_ok["applicable"])
+        self.assertEqual(d_ok["action"], "MANAGE_TYRES")
+
+    def test_urgent_tyre_wear_bypasses_observation_guard(self) -> None:
+        cur = _s(1, tyre_age_at_start=0, lap_in_stint=1, wear_delta_avg=5.0)
+        d = _decide(cur, _pred(naive_next_wear_delta=1.2), history=[cur])
+        self.assertEqual(count_valid_wear_obs(cur, [cur]), 1)
+        self.assertIn("MANAGE_TYRES", d["applicable"])
+        self.assertEqual(d["scores"]["MANAGE_TYRES"]["wear_source"], "observed_urgent_wear")
+        self.assertEqual(d["action"], "MANAGE_TYRES")
+
+    def test_phase5_box_still_wins_under_v3_rules(self) -> None:
+        hist = _hist(20, tyre_age_at_start=22, lap_in_stint=20, wear_delta_avg=3.5)
+        cur = hist[-1]
+        strategy = {"available": True, "box_this_lap": True, "box_now_vs_stay_s": -4.0}
+        d = _decide(
+            cur,
+            _pred(naive_next_wear_delta=3.5, next_wear_delta=3.5),
+            strategy=strategy,
+            forecast={"available": True, "fuel_margin_laps": -2.0},
+            total_laps=70,
+            history=hist,
+        )
+        self.assertEqual(d["action"], "BOX")
+        self.assertEqual(d["box_source"], "phase5_strategy_sim")
+        self.assertEqual(d["engine_version"], ENGINE_VERSION)
+        self.assertEqual(EngineConfig().mode_rules, MODE_RULES_V3)
+
+    def test_early_fuel_samples_are_not_projected(self) -> None:
+        hist = _hist(2, tyre_age_at_start=1)
+        d = _decide(hist[-1], _pred(), total_laps=70, history=hist)
+        ft = d["predictions"]["scoring_inputs"]["fuel_to_finish"]
+        self.assertFalse(ft["available"])
+        self.assertEqual(ft["reason"], "insufficient_consumption_samples")
+        self.assertNotIn("MANAGE_FUEL", d["applicable"])
+
+    def test_critical_remaining_fuel_bypasses_observation_guard(self) -> None:
+        cur = _s(1, tyre_age_at_start=0, lap_in_stint=1, fuel_at_end_kg=1.5, fuel_consumed_kg=1.2)
+        d = _decide(cur, _pred(), total_laps=50, history=[cur])
+        ft = d["predictions"]["scoring_inputs"]["fuel_to_finish"]
+        self.assertTrue(ft["available"])
+        self.assertEqual(ft["source"], "observed_fuel_to_finish_critical")
+        self.assertIn("MANAGE_FUEL", d["applicable"])
+        self.assertEqual(d["action"], "MANAGE_FUEL")
+
+    def test_fuel_to_finish_helper_documents_reserve(self) -> None:
+        hist = _hist(5, fuel_at_end_kg=13.2, fuel_consumed_kg=1.2)
+        cfg = EngineConfig()
+        out = fuel_to_finish(hist[-1], cfg, {"recent_fuel_mean_kg": 1.2}, None, 20, hist)
+        self.assertEqual(out["source"], "observed_fuel_to_finish")
+        expected = 13.2 / 1.2 - 15 - cfg.fuel_reserve_laps
+        self.assertAlmostEqual(out["conservative_margin_laps"], expected)
+        self.assertEqual(cfg.fuel_rate_safety, 1.00)
+        self.assertEqual(cfg.fuel_reserve_laps, 0.5)
+        self.assertEqual(cfg.fuel_min_obs, 3)
 
 
 if __name__ == "__main__":

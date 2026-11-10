@@ -13,17 +13,20 @@ CLI is on ``telemetry.decision_replay``. This module is pure decision logic.
 from __future__ import annotations
 
 import math
+import statistics
 from dataclasses import asdict, dataclass, field
 from typing import Any, Optional, Sequence
 
-from telemetry.ml_models import ENGINE_MODEL, FEATURE_COLUMNS
+from telemetry.ml_models import ENGINE_MODEL, FEATURE_COLUMNS, is_usable_for_degradation
 from telemetry.race_state import LapSnapshot, is_green_lap
 
-ENGINE_VERSION = "phase4_de_v2"
+ENGINE_VERSION = "phase4_de_v3"
 
 # Live default. "ridge" is offline comparison only (decision_replay --compare-scoring).
 MODE_SOURCE_NAIVE = "naive"
 MODE_SOURCE_RIDGE = "ridge"
+MODE_RULES_V3 = "v3"
+MODE_RULES_LEGACY = "legacy_v2"
 
 ACTIONS: tuple[str, ...] = (
     "STAY_OUT",
@@ -46,7 +49,21 @@ WEAR_MANAGE_THRESHOLD = 2.0
 EARLY_STINT_LAPS = 4
 PUSH_MARGIN_MS = 250.0
 FUEL_SPIKE_RATIO = 1.12
+# Fuel-to-finish. Observed early-stint burn already overstates remaining-race
+# consumption (full tank, start laps), so the rate is not inflated. A 0.5-lap
+# reserve covers measurement noise. Call only if the conservative margin is
+# below this threshold. Not fitted on replay tallies.
+FUEL_RATE_SAFETY = 1.00
+FUEL_RESERVE_LAPS = 0.5
+FUEL_CALL_MARGIN_LAPS = 0.5
+FUEL_MIN_OBS = 3
+FUEL_CRITICAL_LAPS_LEFT = 2.0
 ATTACK_GAP_MS = 1_000.0
+ATTACK_TREND_MS = 150.0
+ATTACK_FLYER_MS = 800.0
+ATTACK_MIN_STINT_LAPS = 3
+MANAGE_TYRES_MIN_WEAR_OBS = 3
+MANAGE_TYRES_URGENT_WEAR = 4.0
 TIE_MARGIN = 0.25
 MIN_MODE_SCORE = 0.15
 
@@ -81,6 +98,17 @@ class EngineConfig:
     tie_margin: float = TIE_MARGIN
     min_mode_score: float = MIN_MODE_SCORE
     mode_prediction_source: str = MODE_SOURCE_NAIVE
+    mode_rules: str = MODE_RULES_V3
+    fuel_rate_safety: float = FUEL_RATE_SAFETY
+    fuel_reserve_laps: float = FUEL_RESERVE_LAPS
+    fuel_call_margin_laps: float = FUEL_CALL_MARGIN_LAPS
+    fuel_min_obs: int = FUEL_MIN_OBS
+    fuel_critical_laps_left: float = FUEL_CRITICAL_LAPS_LEFT
+    attack_trend_ms: float = ATTACK_TREND_MS
+    attack_flyer_ms: float = ATTACK_FLYER_MS
+    attack_min_stint_laps: int = ATTACK_MIN_STINT_LAPS
+    manage_tyres_min_wear_obs: int = MANAGE_TYRES_MIN_WEAR_OBS
+    manage_tyres_urgent_wear: float = MANAGE_TYRES_URGENT_WEAR
     version: str = ENGINE_VERSION
 
 
@@ -144,6 +172,203 @@ def _mode_source(cfg: EngineConfig) -> str:
     if src not in (MODE_SOURCE_NAIVE, MODE_SOURCE_RIDGE):
         raise ValueError(f"unknown mode_prediction_source: {cfg.mode_prediction_source!r}")
     return src
+
+
+def _mode_rules(cfg: EngineConfig) -> str:
+    rules = (cfg.mode_rules or MODE_RULES_V3).strip().lower()
+    if rules not in (MODE_RULES_V3, MODE_RULES_LEGACY):
+        raise ValueError(f"unknown mode_rules: {cfg.mode_rules!r}")
+    return rules
+
+
+def count_valid_wear_obs(current: LapSnapshot, history: Optional[Sequence[LapSnapshot]]) -> int:
+    """Usable tyre-degradation samples in the current stint at or before L."""
+    hist = [s for s in (history or (current,)) if s.lap_number <= current.lap_number]
+    if current.stint_id is None:
+        members = [s for s in hist if s.vehicle_idx == current.vehicle_idx]
+    else:
+        members = [s for s in hist if s.stint_id == current.stint_id]
+    n = 0
+    for s in members:
+        if is_usable_for_degradation(s, hist):
+            n += 1
+    return n
+
+
+def manage_tyres_applicable(
+    current: LapSnapshot,
+    cfg: EngineConfig,
+    history: Optional[Sequence[LapSnapshot]] = None,
+) -> bool:
+    if _mode_rules(cfg) == MODE_RULES_LEGACY:
+        return True
+    wear = _f(current.wear_delta_avg)
+    if wear is not None and wear >= cfg.manage_tyres_urgent_wear:
+        return True
+    return count_valid_wear_obs(current, history) >= int(cfg.manage_tyres_min_wear_obs)
+
+
+def _green_fuel_samples(
+    current: LapSnapshot, history: Optional[Sequence[LapSnapshot]]
+) -> list[float]:
+    vals: list[float] = []
+    for s in history or (current,):
+        if s.lap_number > current.lap_number:
+            continue
+        if not is_green_lap(s):
+            continue
+        v = _f(s.fuel_consumed_kg)
+        if v is not None and v > 0:
+            vals.append(float(v))
+    return vals
+
+
+def fuel_to_finish(
+    current: LapSnapshot,
+    cfg: EngineConfig,
+    features: Optional[dict[str, Optional[float]]] = None,
+    forecast: Optional[dict[str, Any]] = None,
+    total_laps: Optional[int] = None,
+    history: Optional[Sequence[LapSnapshot]] = None,
+) -> dict[str, Any]:
+    """Conservative laps of fuel after the current completed lap.
+
+    Prefer Phase 5 ``fuel_margin_laps`` when the forecast is available. Otherwise
+    use remaining fuel, the median green-lap consumption so far, and configured
+    race distance. Missing race distance or consumption does not invent a
+    save-fuel call. Opening-lap burn is not projected to the flag until enough
+    samples exist, unless remaining fuel is already critically low.
+    """
+    fuel = _f(current.fuel_at_end_kg)
+    samples = _green_fuel_samples(current, history)
+    n_obs = len(samples)
+    if n_obs >= 1:
+        rate = float(statistics.median(samples))
+        rate_source = "median_green_fuel" if n_obs >= int(cfg.fuel_min_obs) else "mean_or_median_green_fuel"
+    else:
+        rate = _f(features.get("recent_fuel_mean_kg")) if features else None
+        if rate is None:
+            rate = _f(current.fuel_consumed_kg)
+        rate_source = "recent_or_current"
+    laps_remaining = None
+    if total_laps is not None and int(total_laps) > 0:
+        laps_remaining = max(0, int(total_laps) - int(current.lap_number))
+    fc = forecast if isinstance(forecast, dict) else {}
+    fc_margin = _f(fc.get("fuel_margin_laps")) if fc.get("available") else None
+    if fc_margin is not None:
+        conservative = float(fc_margin) - float(cfg.fuel_reserve_laps)
+        return {
+            "available": True,
+            "source": "phase5_forecast",
+            "remaining_fuel_kg": fuel,
+            "rate_kg": rate,
+            "rate_source": rate_source,
+            "n_fuel_obs": n_obs,
+            "laps_remaining": laps_remaining,
+            "nominal_margin_laps": float(fc_margin),
+            "conservative_margin_laps": conservative,
+            "reason": None,
+        }
+    if laps_remaining is None:
+        return {
+            "available": False,
+            "source": "unavailable",
+            "remaining_fuel_kg": fuel,
+            "rate_kg": rate,
+            "rate_source": rate_source,
+            "n_fuel_obs": n_obs,
+            "laps_remaining": None,
+            "nominal_margin_laps": None,
+            "conservative_margin_laps": None,
+            "reason": "missing_race_distance",
+        }
+    if laps_remaining <= 0:
+        return {
+            "available": False,
+            "source": "unavailable",
+            "remaining_fuel_kg": fuel,
+            "rate_kg": rate,
+            "rate_source": rate_source,
+            "n_fuel_obs": n_obs,
+            "laps_remaining": laps_remaining,
+            "nominal_margin_laps": None,
+            "conservative_margin_laps": None,
+            "reason": "race_complete",
+        }
+    if fuel is None:
+        return {
+            "available": False,
+            "source": "unavailable",
+            "remaining_fuel_kg": None,
+            "rate_kg": rate,
+            "rate_source": rate_source,
+            "n_fuel_obs": n_obs,
+            "laps_remaining": laps_remaining,
+            "nominal_margin_laps": None,
+            "conservative_margin_laps": None,
+            "reason": "missing_remaining_fuel",
+        }
+    if rate is None or rate <= 0:
+        return {
+            "available": False,
+            "source": "unavailable",
+            "remaining_fuel_kg": fuel,
+            "rate_kg": rate,
+            "rate_source": rate_source,
+            "n_fuel_obs": n_obs,
+            "laps_remaining": laps_remaining,
+            "nominal_margin_laps": None,
+            "conservative_margin_laps": None,
+            "reason": "missing_consumption_rate",
+        }
+    fuel_laps_left = float(fuel) / float(rate)
+    critical = fuel_laps_left < float(cfg.fuel_critical_laps_left)
+    if n_obs < int(cfg.fuel_min_obs) and not critical:
+        return {
+            "available": False,
+            "source": "unavailable",
+            "remaining_fuel_kg": fuel,
+            "rate_kg": float(rate),
+            "rate_source": rate_source,
+            "n_fuel_obs": n_obs,
+            "laps_remaining": laps_remaining,
+            "nominal_margin_laps": None,
+            "conservative_margin_laps": None,
+            "reason": "insufficient_consumption_samples",
+        }
+    rate_adj = float(rate) * float(cfg.fuel_rate_safety)
+    nominal = fuel_laps_left - float(laps_remaining)
+    conservative = float(fuel) / rate_adj - float(laps_remaining) - float(cfg.fuel_reserve_laps)
+    return {
+        "available": True,
+        "source": "observed_fuel_to_finish_critical" if critical and n_obs < int(cfg.fuel_min_obs) else "observed_fuel_to_finish",
+        "remaining_fuel_kg": fuel,
+        "rate_kg": float(rate),
+        "rate_source": rate_source,
+        "rate_adj_kg": rate_adj,
+        "n_fuel_obs": n_obs,
+        "laps_remaining": laps_remaining,
+        "nominal_margin_laps": nominal,
+        "conservative_margin_laps": conservative,
+        "reason": None,
+    }
+
+
+def _attack_observed_pace(current: LapSnapshot, cfg: EngineConfig) -> tuple[float, str]:
+    """Causal stint-baseline trend. A single flyer does not count as overtaking pace."""
+    lis = current.lap_in_stint
+    if lis is None or int(lis) < int(cfg.attack_min_stint_laps):
+        return 0.0, "insufficient_prior_laps"
+    baseline_delta = _f(current.pace_delta_from_stint_baseline_ms)
+    if baseline_delta is None:
+        return 0.0, "insufficient_prior_laps"
+    advantage_ms = -float(baseline_delta)
+    if advantage_ms < float(cfg.attack_trend_ms):
+        return 0.0, "observed_stint_baseline"
+    prev = _f(current.delta_previous_lap_ms)
+    if prev is not None and float(prev) <= -float(cfg.attack_flyer_ms):
+        return 0.0, "single_lap_flyer"
+    return max(0.0, advantage_ms / 1000.0), "observed_stint_baseline"
 
 
 def _mode_pace_ms(
@@ -267,6 +492,10 @@ def applicable_actions(
     pred: Predictions,
     gaps: GapContext,
     cfg: Optional[EngineConfig] = None,
+    history: Optional[Sequence[LapSnapshot]] = None,
+    features: Optional[dict[str, Optional[float]]] = None,
+    forecast: Optional[dict[str, Any]] = None,
+    total_laps: Optional[int] = None,
 ) -> list[str]:
     cfg = cfg or EngineConfig()
     if not is_green_lap(current):
@@ -281,14 +510,22 @@ def applicable_actions(
         and pred.next_wear_delta is not None
     ):
         out.append("BOX")
-    out.extend(["PUSH", "MANAGE_TYRES"])
-    if (
-        current.fuel_consumed_kg is not None
-        or pred.next_fuel_kg is not None
-        or pred.naive_rolling_next_fuel_kg is not None
-        or pred.naive_next_fuel_kg is not None
-    ):
-        out.append("MANAGE_FUEL")
+    out.append("PUSH")
+    if manage_tyres_applicable(current, cfg, history):
+        out.append("MANAGE_TYRES")
+    if _mode_rules(cfg) == MODE_RULES_LEGACY:
+        if (
+            current.fuel_consumed_kg is not None
+            or pred.next_fuel_kg is not None
+            or pred.naive_rolling_next_fuel_kg is not None
+            or pred.naive_next_fuel_kg is not None
+        ):
+            out.append("MANAGE_FUEL")
+    else:
+        fuel = fuel_to_finish(current, cfg, features, forecast, total_laps, history)
+        if fuel.get("available") and fuel.get("conservative_margin_laps") is not None:
+            if float(fuel["conservative_margin_laps"]) < float(cfg.fuel_call_margin_laps):
+                out.append("MANAGE_FUEL")
     pos = current.end_position
     if pos is not None and int(pos) > 1:
         out.append("ATTACK")
@@ -380,6 +617,14 @@ def _score_push(current: LapSnapshot, pred: Predictions, cfg: EngineConfig) -> d
 def _score_manage_tyres(current: LapSnapshot, pred: Predictions, cfg: EngineConfig) -> dict[str, Any]:
     wear, wear_source = _mode_wear_delta(current, pred, cfg, allow_observed=True)
     cur = _f(current.wear_delta_avg)
+    if (
+        _mode_rules(cfg) == MODE_RULES_V3
+        and cur is not None
+        and float(cur) >= float(cfg.manage_tyres_urgent_wear)
+        and (wear is None or float(cur) > float(wear))
+    ):
+        wear = float(cur)
+        wear_source = "observed_urgent_wear"
     age = float(current.tyre_age_at_start or 0.0)
     signal = 0.0
     if _finite(wear):
@@ -400,24 +645,43 @@ def _score_manage_fuel(
     pred: Predictions,
     cfg: EngineConfig,
     features: Optional[dict[str, Optional[float]]] = None,
+    forecast: Optional[dict[str, Any]] = None,
+    total_laps: Optional[int] = None,
+    history: Optional[Sequence[LapSnapshot]] = None,
 ) -> dict[str, Any]:
-    recent = None
-    if features:
-        recent = _f(features.get("recent_fuel_mean_kg"))
-    if recent is None:
-        recent = _f(current.fuel_consumed_kg)
-    pred_f, fuel_source = _mode_fuel_kg(current, pred, cfg, features)
-    ratio = None
-    if _finite(pred_f) and _finite(recent) and recent and recent > 0:
-        ratio = float(pred_f) / float(recent)
+    if _mode_rules(cfg) == MODE_RULES_LEGACY:
+        recent = None
+        if features:
+            recent = _f(features.get("recent_fuel_mean_kg"))
+        if recent is None:
+            recent = _f(current.fuel_consumed_kg)
+        pred_f, fuel_source = _mode_fuel_kg(current, pred, cfg, features)
+        ratio = None
+        if _finite(pred_f) and _finite(recent) and recent and recent > 0:
+            ratio = float(pred_f) / float(recent)
+        signal = 0.0
+        if ratio is not None:
+            signal = ratio - cfg.fuel_spike_ratio
+        return {
+            "predicted_over_current_ratio": ratio,
+            "fuel_source": fuel_source,
+            "total": cfg.weights["manage_fuel"] * signal,
+        }
+    assessment = fuel_to_finish(current, cfg, features, forecast, total_laps, history)
+    margin = assessment.get("conservative_margin_laps")
+    shortfall = None
     signal = 0.0
-    if ratio is not None:
-        signal = ratio - cfg.fuel_spike_ratio
-    total = cfg.weights["manage_fuel"] * signal
+    if assessment.get("available") and _finite(_f(margin)):
+        shortfall = float(cfg.fuel_call_margin_laps) - float(margin)
+        if shortfall > 0:
+            signal = shortfall
     return {
-        "predicted_over_current_ratio": ratio,
-        "fuel_source": fuel_source,
-        "total": total,
+        "fuel_source": assessment.get("source"),
+        "fuel_to_finish": assessment,
+        "conservative_margin_laps": margin,
+        "shortfall_laps": shortfall,
+        "predicted_over_current_ratio": None,
+        "total": cfg.weights["manage_fuel"] * signal,
     }
 
 
@@ -427,11 +691,14 @@ def _score_attack(current: LapSnapshot, pred: Predictions, gaps: GapContext, cfg
     close = 0.0
     if _finite(gap) and pos > 1:
         close = max(0.0, (cfg.attack_gap_ms - float(gap)) / cfg.attack_gap_ms)
-    pace = 0.0
-    cur_t = _f(current.lap_time_ms)
-    pred_t, pace_source = _mode_pace_ms(current, pred, cfg)
-    if cur_t is not None and pred_t is not None:
-        pace = max(0.0, (cur_t - pred_t) / 1000.0)
+    if _mode_rules(cfg) == MODE_RULES_LEGACY:
+        pace = 0.0
+        cur_t = _f(current.lap_time_ms)
+        pred_t, pace_source = _mode_pace_ms(current, pred, cfg)
+        if cur_t is not None and pred_t is not None:
+            pace = max(0.0, (cur_t - pred_t) / 1000.0)
+    else:
+        pace, pace_source = _attack_observed_pace(current, cfg)
     total = cfg.weights["attack_close"] * close + cfg.weights["attack_pace"] * pace
     if pos <= 1:
         total = -1.0
@@ -473,6 +740,9 @@ def score_actions(
     cfg: EngineConfig,
     applicable: Sequence[str],
     features: Optional[dict[str, Optional[float]]] = None,
+    forecast: Optional[dict[str, Any]] = None,
+    total_laps: Optional[int] = None,
+    history: Optional[Sequence[LapSnapshot]] = None,
 ) -> dict[str, dict[str, Any]]:
     scores: dict[str, dict[str, Any]] = {}
     for action in applicable:
@@ -485,7 +755,9 @@ def score_actions(
         elif action == "MANAGE_TYRES":
             scores[action] = _score_manage_tyres(current, pred, cfg)
         elif action == "MANAGE_FUEL":
-            scores[action] = _score_manage_fuel(current, pred, cfg, features)
+            scores[action] = _score_manage_fuel(
+                current, pred, cfg, features, forecast, total_laps, history
+            )
         elif action == "ATTACK":
             scores[action] = _score_attack(current, pred, gaps, cfg)
         elif action == "DEFEND":
@@ -562,25 +834,41 @@ def decide(
     config: Optional[EngineConfig] = None,
     strategy: Optional[dict[str, Any]] = None,
     setup: Optional[dict[str, Any]] = None,
+    forecast: Optional[dict[str, Any]] = None,
+    total_laps: Optional[int] = None,
+    history: Optional[Sequence[LapSnapshot]] = None,
 ) -> dict[str, Any]:
     """Decision at lap L. Must not be given L+1 snapshots.
 
     ``strategy`` is the compact PHASE 5 simulator output (``strategy_sim.brief_strategy``).
     When usable, BOX is scored as the time gained by boxing this lap instead of the
     PHASE 4 age/wear heuristic. Without it the PHASE 4 behaviour is unchanged.
+
+    ``forecast`` is the compact Phase 5 outlook (``brief_forecast``). MANAGE_FUEL
+    uses it for fuel-to-finish when present. ``history`` must be laps ``<= L``.
     """
     cfg = config or EngineConfig()
     _mode_source(cfg)
+    _mode_rules(cfg)
     gaps = gaps or GapContext()
-    applicable = applicable_actions(current, predictions, gaps, cfg)
+    hist = [s for s in (history or (current,)) if s.lap_number <= current.lap_number]
+    applicable = applicable_actions(
+        current, predictions, gaps, cfg, hist, features, forecast, total_laps
+    )
     scoring_inputs = mode_scoring_inputs(current, predictions, cfg, features)
+    scoring_inputs["fuel_to_finish"] = fuel_to_finish(
+        current, cfg, features, forecast, total_laps, hist
+    )
+    scoring_inputs["wear_obs"] = count_valid_wear_obs(current, hist)
     use_strategy = strategy_usable(strategy) and is_green_lap(current)
     # Strategy must not bypass the early-stint guard. Dumping the start compound
     # on lap 3 is what produced first-BOX calls four laps before a real stop.
     stint_ok = current.lap_in_stint is not None and int(current.lap_in_stint) >= cfg.early_stint_laps
     if use_strategy and "BOX" not in applicable and stint_ok:
         applicable = [a for a in ACTIONS if a in set(applicable) | {"BOX"}]
-    scores = score_actions(current, predictions, gaps, cfg, applicable, features)
+    scores = score_actions(
+        current, predictions, gaps, cfg, applicable, features, forecast, total_laps, hist
+    )
     if use_strategy and "BOX" in applicable:
         scores["BOX"] = _score_box_strategy(strategy)  # type: ignore[arg-type]
     action, reason = _pick_action(scores, cfg)

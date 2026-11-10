@@ -23,6 +23,8 @@ from typing import Any, Optional, Sequence
 
 from telemetry.decision_engine import (
     ENGINE_VERSION,
+    MODE_RULES_LEGACY,
+    MODE_RULES_V3,
     MODE_SOURCE_NAIVE,
     MODE_SOURCE_RIDGE,
     EngineConfig,
@@ -90,11 +92,23 @@ def _sample_from_current(current: LapSnapshot, features: dict[str, Optional[floa
     )
 
 
+def load_total_laps_map(conn) -> dict[int, int]:
+    out: dict[int, int] = {}
+    with conn.cursor() as cur:
+        cur.execute("SELECT session_uid, total_laps_configured FROM session")
+        for uid, total in cur.fetchall():
+            if uid is None or total is None:
+                continue
+            out[int(uid)] = int(total)
+    return out
+
+
 def replay_car(
     history: Sequence[LapSnapshot],
     bundle,
     gap_map: dict[tuple[int, int, int], GapContext],
     config: Optional[EngineConfig] = None,
+    total_laps: Optional[int] = None,
 ) -> list[dict[str, Any]]:
     """Walk laps in order. Future laps are not passed into state/features/engine."""
     ordered = sorted(history, key=lambda s: s.lap_number)
@@ -121,6 +135,8 @@ def replay_car(
             predictions=predictions,
             gaps=gaps,
             config=config,
+            total_laps=total_laps,
+            history=prefix,
         )
         if "evaluation" in decision:
             raise AssertionError("decision payload must not contain evaluation")
@@ -138,9 +154,11 @@ def replay_all(
     gap_map: dict[tuple[int, int, int], GapContext],
     config: Optional[EngineConfig] = None,
     only_session: Optional[int] = None,
+    total_laps_map: Optional[dict[int, int]] = None,
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     grouped = group_by_car(snapshots)
+    totals = total_laps_map or {}
     for (uid, vid) in sorted(grouped):
         if only_session is not None and uid != only_session:
             continue
@@ -148,7 +166,15 @@ def replay_all(
         if fold is None:
             logger.warning("no LORO bundle for session %s; skip", uid)
             continue
-        rows.extend(replay_car(grouped[(uid, vid)], fold.bundle, gap_map, config))
+        rows.extend(
+            replay_car(
+                grouped[(uid, vid)],
+                fold.bundle,
+                gap_map,
+                config,
+                total_laps=totals.get(uid),
+            )
+        )
     return rows
 
 
@@ -171,8 +197,16 @@ def compare_mode_scoring(
     Does not write Phase 4 metrics or PHASE_4_VALIDATION.md. BOX remains the
     Phase 4 heuristic because this replay does not pass a Phase 5 strategy.
     """
-    ridge_cfg = EngineConfig(mode_prediction_source=MODE_SOURCE_RIDGE, version="phase4_de_v1")
-    naive_cfg = EngineConfig(mode_prediction_source=MODE_SOURCE_NAIVE, version=ENGINE_VERSION)
+    ridge_cfg = EngineConfig(
+        mode_prediction_source=MODE_SOURCE_RIDGE,
+        mode_rules=MODE_RULES_LEGACY,
+        version="phase4_de_v1",
+    )
+    naive_cfg = EngineConfig(
+        mode_prediction_source=MODE_SOURCE_NAIVE,
+        mode_rules=MODE_RULES_LEGACY,
+        version="phase4_de_v2",
+    )
     ridge_rows = replay_all(snapshots, folds_by_session, gap_map, ridge_cfg, only_session)
     naive_rows = replay_all(snapshots, folds_by_session, gap_map, naive_cfg, only_session)
     ridge_by = {_row_key(r): r for r in ridge_rows}
@@ -217,6 +251,94 @@ def compare_mode_scoring(
             "No remaining-race-time counterfactual is computed; action-frequency change is not a strategy improvement.",
             "Naive previous lap time equals current lap_time_ms, so ATTACK pace vs current is typically 0.",
             "Naive rolling fuel typically equals recent_fuel_mean_kg, so MANAGE_FUEL ratio is typically ~1.",
+        ],
+    }
+
+
+def compare_driving_modes(
+    snapshots: Sequence[LapSnapshot],
+    folds_by_session: dict[int, Any],
+    gap_map: dict[tuple[int, int, int], GapContext],
+    total_laps_map: Optional[dict[int, int]] = None,
+    only_session: Optional[int] = None,
+) -> dict[str, Any]:
+    """Replay naive-scored v2 mode rules vs v3 fuel-to-finish / observed ATTACK / tyre-obs guard."""
+    before_cfg = EngineConfig(
+        mode_prediction_source=MODE_SOURCE_NAIVE,
+        mode_rules=MODE_RULES_LEGACY,
+        version="phase4_de_v2",
+    )
+    after_cfg = EngineConfig(
+        mode_prediction_source=MODE_SOURCE_NAIVE,
+        mode_rules=MODE_RULES_V3,
+        version=ENGINE_VERSION,
+    )
+    before_rows = replay_all(
+        snapshots, folds_by_session, gap_map, before_cfg, only_session, total_laps_map
+    )
+    after_rows = replay_all(
+        snapshots, folds_by_session, gap_map, after_cfg, only_session, total_laps_map
+    )
+    before_by = {_row_key(r): r for r in before_rows}
+    after_by = {_row_key(r): r for r in after_rows}
+    keys = sorted(set(before_by) & set(after_by))
+    changed: list[dict[str, Any]] = []
+    transition: Counter[tuple[str, str]] = Counter()
+    fuel_on: list[dict[str, Any]] = []
+    attack_on: list[dict[str, Any]] = []
+    tyres_off: list[dict[str, Any]] = []
+    box_changed = 0
+    for k in keys:
+        a = before_by[k]
+        b = after_by[k]
+        ra = str(a.get("action"))
+        na = str(b.get("action"))
+        rec = {
+            "session_uid": k[0],
+            "vehicle_idx": k[2],
+            "lap_number": k[1],
+            "track": b.get("track"),
+            "before_action": ra,
+            "after_action": na,
+        }
+        if ra != na:
+            transition[(ra, na)] += 1
+            changed.append(rec)
+        if na == "MANAGE_FUEL":
+            fuel_on.append(rec)
+        if na == "ATTACK" and ra != "ATTACK":
+            attack_on.append(rec)
+        if ra == "MANAGE_TYRES" and na != "MANAGE_TYRES":
+            tyres_off.append(rec)
+        if (ra == "BOX") != (na == "BOX"):
+            box_changed += 1
+    before_counts = _action_counts(before_rows)
+    after_counts = _action_counts(after_rows)
+    return {
+        "n_evaluated_laps": len(keys),
+        "before_engine_version": before_cfg.version,
+        "after_engine_version": after_cfg.version,
+        "before_action_counts": before_counts,
+        "after_action_counts": after_counts,
+        "n_changed_decisions": len(changed),
+        "action_transitions": {f"{a}->{b}": n for (a, b), n in sorted(transition.items())},
+        "n_manage_fuel_after": int(after_counts.get("MANAGE_FUEL", 0)),
+        "n_attack_after": int(after_counts.get("ATTACK", 0)),
+        "n_manage_tyres_before": int(before_counts.get("MANAGE_TYRES", 0)),
+        "n_manage_tyres_after": int(after_counts.get("MANAGE_TYRES", 0)),
+        "n_manage_tyres_suppressed": len(tyres_off),
+        "n_attack_newly_activated": len(attack_on),
+        "n_box_action_changed": box_changed,
+        "box_count_delta": int(after_counts.get("BOX", 0)) - int(before_counts.get("BOX", 0)),
+        "manage_fuel_sample": fuel_on[:30],
+        "attack_new_sample": attack_on[:30],
+        "manage_tyres_suppressed_sample": tyres_off[:30],
+        "changed_sample": changed[:50],
+        "notes": [
+            "Causal replay: features and history use only laps <= L. LORO bundle excludes the test session.",
+            "Phase 5 strategy is not passed, so BOX is the Phase 4 heuristic.",
+            "MANAGE_FUEL uses configured session total_laps and median green-lap fuel; Phase 5 forecast is not fitted here.",
+            "Action-frequency change is not a remaining-race-time improvement.",
         ],
     }
 
@@ -641,10 +763,15 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="Replay Ridge-scored vs naive-scored modes; does not overwrite Phase 4 artifacts.",
     )
     p.add_argument(
+        "--compare-driving-modes",
+        action="store_true",
+        help="Replay legacy v2 mode rules vs v3 fuel-to-finish / ATTACK trend / tyre-obs guard.",
+    )
+    p.add_argument(
         "--output-dir",
         type=Path,
         default=None,
-        help="With --compare-scoring, write replay_naive_vs_ridge.json here.",
+        help="Write isolated replay comparison JSON here. Does not touch models/phase4/metrics.json.",
     )
     p.add_argument("-v", "--verbose", action="store_true")
     return p.parse_args(argv)
@@ -667,19 +794,27 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     conn = connect()
     try:
         gap_map = load_gap_map(conn)
+        total_laps_map = load_total_laps_map(conn)
     finally:
         conn.close()
     only = None if args.all_races else args.session_uid
-    if args.compare_scoring:
+    if args.compare_scoring or args.compare_driving_modes:
         if args.write_report or args.write_artifacts:
-            logger.error("--compare-scoring refuses --write-report/--write-artifacts")
+            logger.error("comparison flags refuse --write-report/--write-artifacts")
             return 2
-        comparison = compare_mode_scoring(snaps, folds_by_session, gap_map, only_session=only)
+        if args.compare_driving_modes:
+            comparison = compare_driving_modes(
+                snaps, folds_by_session, gap_map, total_laps_map, only_session=only
+            )
+            out_name = "replay_driving_modes_v2_vs_v3.json"
+        else:
+            comparison = compare_mode_scoring(snaps, folds_by_session, gap_map, only_session=only)
+            out_name = "replay_naive_vs_ridge.json"
         print(json.dumps(to_jsonable(comparison), indent=2))
         if args.output_dir is not None:
             out_dir = Path(args.output_dir)
             out_dir.mkdir(parents=True, exist_ok=True)
-            path = out_dir / "replay_naive_vs_ridge.json"
+            path = out_dir / out_name
             path.write_text(json.dumps(to_jsonable(comparison), indent=2), encoding="utf-8")
             logger.info("wrote %s", path)
         return 0

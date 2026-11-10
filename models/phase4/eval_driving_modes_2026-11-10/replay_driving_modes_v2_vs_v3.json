@@ -1,0 +1,1182 @@
+{
+  "n_evaluated_laps": 1167,
+  "before_engine_version": "phase4_de_v2",
+  "after_engine_version": "phase4_de_v3",
+  "before_action_counts": {
+    "DEFEND": 543,
+    "PUSH": 87,
+    "STAY_OUT": 278,
+    "NOT_AVAILABLE": 163,
+    "MANAGE_TYRES": 62,
+    "ATTACK": 31,
+    "BOX": 3
+  },
+  "after_action_counts": {
+    "DEFEND": 502,
+    "PUSH": 70,
+    "STAY_OUT": 241,
+    "NOT_AVAILABLE": 163,
+    "MANAGE_FUEL": 99,
+    "ATTACK": 58,
+    "MANAGE_TYRES": 31,
+    "BOX": 3
+  },
+  "n_changed_decisions": 195,
+  "action_transitions": {
+    "ATTACK->MANAGE_FUEL": 3,
+    "DEFEND->MANAGE_FUEL": 11,
+    "DEFEND->STAY_OUT": 33,
+    "MANAGE_TYRES->ATTACK": 2,
+    "MANAGE_TYRES->DEFEND": 1,
+    "MANAGE_TYRES->MANAGE_FUEL": 6,
+    "MANAGE_TYRES->STAY_OUT": 22,
+    "PUSH->ATTACK": 2,
+    "PUSH->MANAGE_FUEL": 7,
+    "PUSH->STAY_OUT": 8,
+    "STAY_OUT->ATTACK": 26,
+    "STAY_OUT->DEFEND": 2,
+    "STAY_OUT->MANAGE_FUEL": 72
+  },
+  "n_manage_fuel_after": 99,
+  "n_attack_after": 58,
+  "n_manage_tyres_before": 62,
+  "n_manage_tyres_after": 31,
+  "n_manage_tyres_suppressed": 31,
+  "n_attack_newly_activated": 30,
+  "n_box_action_changed": 0,
+  "box_count_delta": 0,
+  "manage_fuel_sample": [
+    {
+      "session_uid": "-2501946464933704248",
+      "vehicle_idx": 21,
+      "lap_number": 3,
+      "track": "Catalunya",
+      "before_action": "DEFEND",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "vehicle_idx": 21,
+      "lap_number": 4,
+      "track": "Catalunya",
+      "before_action": "DEFEND",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "vehicle_idx": 21,
+      "lap_number": 5,
+      "track": "Catalunya",
+      "before_action": "DEFEND",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "vehicle_idx": 21,
+      "lap_number": 7,
+      "track": "Catalunya",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "vehicle_idx": 21,
+      "lap_number": 14,
+      "track": "Catalunya",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 5,
+      "track": "Madrid",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 6,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 20,
+      "track": "Madrid",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 3,
+      "track": "Spa",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 5,
+      "track": "Spa",
+      "before_action": "DEFEND",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 6,
+      "track": "Spa",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 7,
+      "track": "Spa",
+      "before_action": "DEFEND",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 8,
+      "track": "Spa",
+      "before_action": "DEFEND",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 3,
+      "track": "Suzuka",
+      "before_action": "DEFEND",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 4,
+      "track": "Suzuka",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 5,
+      "track": "Suzuka",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 6,
+      "track": "Suzuka",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 7,
+      "track": "Suzuka",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 8,
+      "track": "Suzuka",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 9,
+      "track": "Suzuka",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 10,
+      "track": "Suzuka",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 11,
+      "track": "Suzuka",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 12,
+      "track": "Suzuka",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 13,
+      "track": "Suzuka",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 14,
+      "track": "Suzuka",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 15,
+      "track": "Suzuka",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 16,
+      "track": "Suzuka",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 17,
+      "track": "Suzuka",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 18,
+      "track": "Suzuka",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 24,
+      "track": "Suzuka",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    }
+  ],
+  "attack_new_sample": [
+    {
+      "session_uid": "-2501946464933704248",
+      "vehicle_idx": 21,
+      "lap_number": 40,
+      "track": "Catalunya",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 40,
+      "track": "Madrid",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 53,
+      "track": "Madrid",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 55,
+      "track": "Madrid",
+      "before_action": "PUSH",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 56,
+      "track": "Madrid",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 4,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 5,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 6,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 7,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 8,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 9,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 11,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 12,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "2700679692537707",
+      "vehicle_idx": 21,
+      "lap_number": 2,
+      "track": "Austria",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "2700679692537707",
+      "vehicle_idx": 21,
+      "lap_number": 3,
+      "track": "Austria",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "2765523246234102676",
+      "vehicle_idx": 21,
+      "lap_number": 33,
+      "track": "Austria",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "2765523246234102676",
+      "vehicle_idx": 21,
+      "lap_number": 36,
+      "track": "Austria",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "2765523246234102676",
+      "vehicle_idx": 21,
+      "lap_number": 37,
+      "track": "Austria",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "2765523246234102676",
+      "vehicle_idx": 21,
+      "lap_number": 38,
+      "track": "Austria",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "2765523246234102676",
+      "vehicle_idx": 21,
+      "lap_number": 39,
+      "track": "Austria",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "2765523246234102676",
+      "vehicle_idx": 21,
+      "lap_number": 40,
+      "track": "Austria",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "2765523246234102676",
+      "vehicle_idx": 21,
+      "lap_number": 41,
+      "track": "Austria",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "2765523246234102676",
+      "vehicle_idx": 21,
+      "lap_number": 42,
+      "track": "Austria",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "2765523246234102676",
+      "vehicle_idx": 21,
+      "lap_number": 44,
+      "track": "Austria",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "5640539975200582069",
+      "vehicle_idx": 21,
+      "lap_number": 29,
+      "track": "Silverstone",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "6150552979700733157",
+      "vehicle_idx": 21,
+      "lap_number": 4,
+      "track": "Montreal",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "6150552979700733157",
+      "vehicle_idx": 21,
+      "lap_number": 5,
+      "track": "Montreal",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "6150552979700733157",
+      "vehicle_idx": 21,
+      "lap_number": 6,
+      "track": "Montreal",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "6954570820955283546",
+      "vehicle_idx": 21,
+      "lap_number": 3,
+      "track": "Sakhir (Bahrain)",
+      "before_action": "PUSH",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "6954570820955283546",
+      "vehicle_idx": 21,
+      "lap_number": 4,
+      "track": "Sakhir (Bahrain)",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    }
+  ],
+  "manage_tyres_suppressed_sample": [
+    {
+      "session_uid": "-1614456595997852986",
+      "vehicle_idx": 21,
+      "lap_number": 38,
+      "track": "Jeddah",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "vehicle_idx": 21,
+      "lap_number": 7,
+      "track": "Catalunya",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 1,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 2,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 6,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 7,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 8,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 9,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 10,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 11,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 12,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 13,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 19,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 21,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 24,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 25,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 29,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 1,
+      "track": "Suzuka",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 9,
+      "track": "Suzuka",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 16,
+      "track": "Suzuka",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 17,
+      "track": "Suzuka",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "vehicle_idx": 21,
+      "lap_number": 18,
+      "track": "Suzuka",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "2700679692537707",
+      "vehicle_idx": 21,
+      "lap_number": 2,
+      "track": "Austria",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "2700679692537707",
+      "vehicle_idx": 21,
+      "lap_number": 3,
+      "track": "Austria",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "2700679692537707",
+      "vehicle_idx": 21,
+      "lap_number": 15,
+      "track": "Austria",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "DEFEND"
+    },
+    {
+      "session_uid": "2700679692537707",
+      "vehicle_idx": 21,
+      "lap_number": 29,
+      "track": "Austria",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "6954570820955283546",
+      "vehicle_idx": 21,
+      "lap_number": 1,
+      "track": "Sakhir (Bahrain)",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "6954570820955283546",
+      "vehicle_idx": 21,
+      "lap_number": 2,
+      "track": "Sakhir (Bahrain)",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "6954570820955283546",
+      "vehicle_idx": 21,
+      "lap_number": 32,
+      "track": "Sakhir (Bahrain)",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "6954570820955283546",
+      "vehicle_idx": 21,
+      "lap_number": 34,
+      "track": "Sakhir (Bahrain)",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    }
+  ],
+  "changed_sample": [
+    {
+      "session_uid": "-1614456595997852986",
+      "vehicle_idx": 21,
+      "lap_number": 38,
+      "track": "Jeddah",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "vehicle_idx": 21,
+      "lap_number": 3,
+      "track": "Catalunya",
+      "before_action": "DEFEND",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "vehicle_idx": 21,
+      "lap_number": 4,
+      "track": "Catalunya",
+      "before_action": "DEFEND",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "vehicle_idx": 21,
+      "lap_number": 5,
+      "track": "Catalunya",
+      "before_action": "DEFEND",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "vehicle_idx": 21,
+      "lap_number": 6,
+      "track": "Catalunya",
+      "before_action": "DEFEND",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "vehicle_idx": 21,
+      "lap_number": 7,
+      "track": "Catalunya",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "vehicle_idx": 21,
+      "lap_number": 14,
+      "track": "Catalunya",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-2501946464933704248",
+      "vehicle_idx": 21,
+      "lap_number": 40,
+      "track": "Catalunya",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 1,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 2,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 5,
+      "track": "Madrid",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 6,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 7,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 8,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 9,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 10,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 11,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 12,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 13,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 19,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 20,
+      "track": "Madrid",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 21,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 24,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 25,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 29,
+      "track": "Madrid",
+      "before_action": "MANAGE_TYRES",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 40,
+      "track": "Madrid",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 53,
+      "track": "Madrid",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 55,
+      "track": "Madrid",
+      "before_action": "PUSH",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "-401192628050706849",
+      "vehicle_idx": 21,
+      "lap_number": 56,
+      "track": "Madrid",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "-4673527392356552328",
+      "vehicle_idx": 21,
+      "lap_number": 4,
+      "track": "Monaco",
+      "before_action": "DEFEND",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-4673527392356552328",
+      "vehicle_idx": 21,
+      "lap_number": 6,
+      "track": "Monaco",
+      "before_action": "DEFEND",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-4673527392356552328",
+      "vehicle_idx": 21,
+      "lap_number": 8,
+      "track": "Monaco",
+      "before_action": "DEFEND",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-4673527392356552328",
+      "vehicle_idx": 21,
+      "lap_number": 10,
+      "track": "Monaco",
+      "before_action": "DEFEND",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "-4673527392356552328",
+      "vehicle_idx": 21,
+      "lap_number": 12,
+      "track": "Monaco",
+      "before_action": "DEFEND",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 4,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 5,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 6,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 7,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 8,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 9,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 11,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "104959715054854725",
+      "vehicle_idx": 21,
+      "lap_number": 12,
+      "track": "Hungaroring",
+      "before_action": "STAY_OUT",
+      "after_action": "ATTACK"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 1,
+      "track": "Spa",
+      "before_action": "STAY_OUT",
+      "after_action": "DEFEND"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 3,
+      "track": "Spa",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 5,
+      "track": "Spa",
+      "before_action": "DEFEND",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 6,
+      "track": "Spa",
+      "before_action": "STAY_OUT",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 7,
+      "track": "Spa",
+      "before_action": "DEFEND",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 8,
+      "track": "Spa",
+      "before_action": "DEFEND",
+      "after_action": "MANAGE_FUEL"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 9,
+      "track": "Spa",
+      "before_action": "DEFEND",
+      "after_action": "STAY_OUT"
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "vehicle_idx": 21,
+      "lap_number": 10,
+      "track": "Spa",
+      "before_action": "DEFEND",
+      "after_action": "STAY_OUT"
+    }
+  ],
+  "notes": [
+    "Causal replay: features and history use only laps <= L. LORO bundle excludes the test session.",
+    "Phase 5 strategy is not passed, so BOX is the Phase 4 heuristic.",
+    "MANAGE_FUEL uses configured session total_laps and median green-lap fuel; Phase 5 forecast is not fitted here.",
+    "Action-frequency change is not a remaining-race-time improvement."
+  ]
+}
