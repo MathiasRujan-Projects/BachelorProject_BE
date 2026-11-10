@@ -1,0 +1,65 @@
+{
+  "source_session_uid": -2501946464933704248,
+  "source_session_uid_str": "-2501946464933704248",
+  "track": "Catalunya",
+  "total_laps": 66,
+  "n_laps": 66,
+  "n_green": 59,
+  "n_inlap": 4,
+  "n_sc_flag": 3,
+  "start_fuel_kg": 79.3,
+  "start_compound": 17,
+  "track_temperature": 38.31818181818182,
+  "air_temperature": 25.636363636363637,
+  "fuel_burn_kg": 1.1559999999999988,
+  "wear_rate_by_compound": {
+    "16": 1.15,
+    "17": 2.3832500000000003,
+    "18": 1.6904999999999992,
+    "19": 1.377999999999999
+  },
+  "slope_ms_by_compound": {
+    "16": 45.0,
+    "17": 444.45908333333284,
+    "18": 173.3125789473684,
+    "19": 53.12167630700773
+  },
+  "base_corrected_ms_by_compound": {
+    "16": 82000.0,
+    "17": 75393.12366666668,
+    "18": 76441.1182368421,
+    "19": 77113.28395939933
+  },
+  "residual_sd_ms": 1617.3517524147628,
+  "residual_mad_ms": 268.4441618465062,
+  "throttle_mean": 0.7442123690614334,
+  "heavy_brake_mean": 0.06961341858615687,
+  "coasting_mean": 0.019938477068394432,
+  "steering_rms_mean": 0.20557865938407435,
+  "fallbacks": [
+    "slope for compound 16 used assumed 45 ms/lap (insufficient clean laps)",
+    "base pace for compound 16 used 82s (no fuel-corrected green laps)",
+    "non-Catalunya races (19 sessions) used only as unused reserve; Barcelona sample was sufficient for C4/C3/C2 wear and C4 pace"
+  ],
+  "learned": [
+    "Barcelona green-lap fuel-corrected intercept and age slope by compound (OLS, n_stint-limited)",
+    "median per-lap wear_delta by compound on green laps",
+    "median green fuel_consumed_kg",
+    "lap-time residual SD around the compound age line",
+    "driver-input means from lap_feature on non-pit laps",
+    "total_laps_configured=66 from session metadata (matches recorded max_lap=66; full GP, not 50%)"
+  ],
+  "assumed": [
+    "FUEL_EFFECT_MS_PER_KG=30 (same production Phase 5 assumption; circular with the simulator)",
+    "style wear_scale and pace_offset for B/C/D (not identified from throttle vs wear)",
+    "SC lap-time \u00d71.38 and wear \u00d70.45 (not enough Barcelona SC green-pace pairs to fit)",
+    "in-lap + pit-loss and out-lap +1800 ms",
+    "traffic gap noise independent of tyre state"
+  ],
+  "limitations": [
+    "Single Barcelona race (session -2501946464933704248); circuit effects are not cross-validated",
+    "Recorded 66 laps vs configured 66; generator uses configured 66",
+    "Historical pits include a wing change (lap 10) and SC stop (lap 43); those are NOT cloned",
+    "Sector times are not stored on LapSnapshot; thirds of lap time are synthetic splits"
+  ]
+}
