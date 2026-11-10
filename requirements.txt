@@ -7,3 +7,5 @@ psycopg[binary]
 numpy
 pillow
 scikit-learn>=1.4
+imageio-ffmpeg==0.6.0
+certifi

@@ -7,7 +7,8 @@ import threading
 import time
 from typing import TYPE_CHECKING, Optional, Tuple
 
-from telemetry.parser import parse_f1_packet
+from telemetry.live_diagnostics import JsonlLog, MotionExProbe, default_log_root, diagnostics_enabled
+from telemetry.parser import PACKET_ID_MOTION_EX, parse_f1_packet
 from telemetry.state import TelemetryState
 
 if TYPE_CHECKING:
@@ -44,6 +45,8 @@ class UdpTelemetryListener:
         self._bind_error: Optional[str] = None
         self._packet_lock = threading.Lock()
         self._last_by_id: dict[int, tuple[float, bytes]] = {}
+        motion_log = JsonlLog(default_log_root()) if diagnostics_enabled() else None
+        self._motion_ex = MotionExProbe(motion_log)
 
     def get_status(self) -> dict[str, object]:
         src = self._last_source
@@ -126,6 +129,12 @@ class UdpTelemetryListener:
             if len(packet) > 6:
                 with self._packet_lock:
                     self._last_by_id[int(packet[6])] = (self._last_received_at, bytes(packet))
+
+            if len(packet) > 6 and int(packet[6]) == PACKET_ID_MOTION_EX:
+                try:
+                    self._state.note_motion_ex(self._motion_ex.observe(packet))
+                except Exception:
+                    logger.exception("motion ex diagnostic failed")
 
             if self._packet_counter == 1 or self._packet_counter % 50 == 0:
                 logger.info(

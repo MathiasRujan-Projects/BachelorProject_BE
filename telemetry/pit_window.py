@@ -214,11 +214,16 @@ def decide(
     lap: int,
     total_laps: int,
     calibration: Optional[Calibration],
+    previous_call: Optional[str] = None,
 ) -> dict[str, Any]:
     """Pit window and the call at the end of ``lap``.
 
     ``curve`` only holds feasible options, so a missing NO_STOP means the race
     cannot be finished without another stop.
+
+    ``previous_call`` is last lap's window call (BOX / STAY_OUT). Once BOX has
+    fired, it is held while staying out is still predicted to cost time, so a
+    0.1 s jitter around the threshold cannot retract the call.
     """
     now = lap + 1
     threshold = None if calibration is None else calibration.box_threshold_ms
@@ -265,6 +270,8 @@ def decide(
     option, cost = dc
     out.update(delay_cost_ms=cost, best_delay_option=option if option == NO_STOP else int(option))
     if cost > out["box_threshold_ms"]:
+        out.update(call="BOX", reason="window_closing")
+    elif previous_call == "BOX" and cost > 0:
         out.update(call="BOX", reason="window_closing")
     else:
         out.update(call="STAY_OUT", reason="no_stop" if best_key == NO_STOP else "in_or_before_window")
@@ -315,3 +322,31 @@ def load_active(directory: Optional[Path] = None) -> Optional[Calibration]:
     cal = Calibration.from_json(json.loads(path.read_text(encoding="utf-8")))
     cal.version = version
     return cal
+
+
+def load_for_model(engineer_model: Optional[str], directory: Optional[Path] = None) -> Optional[Calibration]:
+    """Calibration fitted on the same degradation model the engineer is about to run.
+
+    The promoted file is used when it matches. Otherwise a version folder whose
+    ``engineer_model`` equals ``engineer_model`` is returned (latest name wins).
+    A mismatch is not patched with the active file: that would box against a
+    threshold fitted on different predictions. None → uncalibrated fallback.
+    """
+    d = directory or models_dir()
+    active = load_active(d)
+    if engineer_model is None:
+        return active
+    if active is not None and active.engineer_model in (None, engineer_model):
+        return active
+    matches: list[Calibration] = []
+    for path in sorted(d.glob("*/calibration.json")):
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if raw.get("engineer_model") != engineer_model:
+            continue
+        cal = Calibration.from_json(raw)
+        cal.version = path.parent.name
+        matches.append(cal)
+    return matches[-1] if matches else None

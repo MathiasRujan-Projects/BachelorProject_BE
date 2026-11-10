@@ -1,0 +1,74 @@
+{
+  "source": "opponent_lap + session_condition",
+  "n_stops": 145,
+  "summary": {
+    "min_lap_share": 0.5,
+    "periods": {
+      "green": {
+        "n": 127,
+        "cost_s": {
+          "p10": 16.924,
+          "p25": 18.024,
+          "p50": 20.292,
+          "p75": 21.881,
+          "p90": 24.98
+        }
+      },
+      "vsc": {
+        "n": 0
+      },
+      "sc": {
+        "n": 18,
+        "cost_s": {
+          "p10": 8.257,
+          "p25": 9.081,
+          "p50": 11.416,
+          "p75": 12.884,
+          "p90": 15.242
+        },
+        "ratio": {
+          "p10": 0.475,
+          "p25": 0.522,
+          "p50": 0.656,
+          "p75": 0.74,
+          "p90": 0.851
+        },
+        "ratio_n": 18
+      }
+    },
+    "circuits": {
+      "Baku (Azerbaijan)": {
+        "green": {
+          "n": 20,
+          "median_s": 17.4
+        },
+        "sc": {
+          "n": 17,
+          "median_s": 11.24
+        }
+      },
+      "Madrid": {
+        "green": {
+          "n": 45,
+          "median_s": 21.16
+        },
+        "sc": {
+          "n": 1,
+          "median_s": 15.82
+        }
+      },
+      "Singapore": {
+        "green": {
+          "n": 14,
+          "median_s": 27.3
+        }
+      },
+      "Texas": {
+        "green": {
+          "n": 48,
+          "median_s": 18.2
+        }
+      }
+    }
+  }
+}

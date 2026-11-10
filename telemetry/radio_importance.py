@@ -15,15 +15,38 @@ from telemetry.decision_engine import (
 )
 
 SPEAK_AT = 4
+# A score of 5 may be said again on a later lap (the driver has not acted yet).
+# It is not said again on the same lap: the in-lap pulse re-scores every few seconds.
+LEAD_LAPS = 2
+# Same driving instruction is not said again until the stint has moved on.
+MODE_GAP = 6
+_MODES = {"push", "manage_tyres", "manage_fuel", "attack", "defend", "pace_hold", "pace_drop"}
+PACE_DROP_MS = 800
+PACE_OFF_STINT_MS = 400
+AHEAD_RANGE_MS = 1_500
+DEFEND_RANGE_MS = 5_000
 
 # Lower index wins when two rules share a score.
+# Critical, then a pit call that is happening now, then a one-lap fact that would
+# otherwise be lost, then a driving mode, then a pit window that is still laps away.
 _PRIORITY = (
     "repair",
     "box",
     "tyres_limit",
-    "behind_close",
-    "window",
+    "fuel_critical",
+    "pit_window_now",
+    "position_lead",
     "pace_hold",
+    "push",
+    "attack",
+    "defend",
+    "manage_tyres",
+    "manage_fuel",
+    "ahead_close",
+    "behind_close",
+    "pace_drop",
+    "pit_window_far",
+    "window",
     "behind_gain",
     "manage_watch",
     "pace_noise",
@@ -227,6 +250,25 @@ def project_margin(question: str, brief: dict[str, Any]) -> Optional[dict[str, A
     }
 
 
+def gap_band(ms: float) -> str:
+    """Coarse gap bucket. A smaller bucket is a closer car."""
+    seconds = ms / 1000.0
+    if seconds <= 0.8:
+        return "0.8"
+    if seconds <= 1.5:
+        return "1.5"
+    if seconds <= 2.5:
+        return "2.5"
+    return "3.5"
+
+
+def _tighter(new: Any, old: Any) -> bool:
+    try:
+        return float(new) < float(old)
+    except (TypeError, ValueError):
+        return False
+
+
 def score_importance(
     *,
     action: Optional[str],
@@ -239,6 +281,11 @@ def score_importance(
     gap_behind_ms: Optional[float] = None,
     gap_behind_gained_ms: Optional[float] = None,
     repair_reasons: Sequence[str] = (),
+    position: Optional[int] = None,
+    lead_since: Optional[int] = None,
+    lap: Optional[int] = None,
+    pitted: bool = False,
+    fuel_margin_laps: Optional[float] = None,
 ) -> dict[str, Any]:
     """Highest firing rule. Score 0 means nothing worth noting."""
     act = (action or "").upper()
@@ -253,12 +300,13 @@ def score_importance(
                 "line": "Box this lap. " + ". ".join(repairs) + ".",
             }
         )
-    if act == "BOX":
+    if act == "BOX" and not pitted:
         hits.append(
             {
                 "score": 5,
                 "code": "box",
                 "line": "Box, box. This is the stop.",
+                "token": "box",
             }
         )
     if (
@@ -268,6 +316,7 @@ def score_importance(
         and tyre_age >= TYRE_AGE_BOX_START
         and act != "BOX"
         and not repairs
+        and not pitted
     ):
         hits.append(
             {
@@ -277,6 +326,7 @@ def score_importance(
                     f"Tyres are past the cut. Age {int(tyre_age)}, "
                     f"wear plus {wear_delta:.1f} a lap."
                 ),
+                "token": "limit",
             }
         )
     if (
@@ -290,6 +340,7 @@ def score_importance(
                 "score": 4,
                 "code": "behind_close",
                 "line": f"Car behind is closing. Gap is {_secs(gap_behind_ms)} seconds.",
+                "token": gap_band(gap_behind_ms),
             }
         )
     pit = float(DEFAULT_PIT_LOSS_MS)
@@ -304,6 +355,7 @@ def score_importance(
                 "score": 4,
                 "code": "window",
                 "line": f"Pit window is close. Gap ahead is {_secs(gap_ahead_ms)} seconds.",
+                "token": gap_band(gap_ahead_ms),
             }
         )
     pace_holding = pace_delta_ms is not None and pace_delta_ms <= 120
@@ -322,6 +374,7 @@ def score_importance(
                 "score": 4,
                 "code": "pace_hold",
                 "line": "Pace is holding with this wear. We can wait on the stop.",
+                "token": "hold",
             }
         )
     if (
@@ -355,6 +408,118 @@ def score_importance(
                 "line": "Tyres are wearing and the pace is slipping. Still staying out.",
             }
         )
+    if fuel_margin_laps is not None and fuel_margin_laps < 0 and not pitted:
+        hits.append(
+            {
+                "score": 5,
+                "code": "fuel_critical",
+                "line": "Fuel is critical. Save fuel now.",
+                "token": "critical",
+            }
+        )
+    elif act == "MANAGE_FUEL" and not pitted:
+        hits.append(
+            {
+                "score": 4,
+                "code": "manage_fuel",
+                "line": "Fuel saving now.",
+                "token": "MANAGE_FUEL",
+            }
+        )
+    if act == "PUSH" and not pitted:
+        hits.append(
+            {
+                "score": 4,
+                "code": "push",
+                "line": "Push now. Maximum pace.",
+                "token": "PUSH",
+            }
+        )
+    if act == "MANAGE_TYRES" and not pitted:
+        hits.append(
+            {
+                "score": 4,
+                "code": "manage_tyres",
+                "line": "Protect these tyres.",
+                "token": "MANAGE_TYRES",
+            }
+        )
+    if (
+        act == "ATTACK"
+        and not pitted
+        and gap_ahead_ms is not None
+        and 0 < gap_ahead_ms <= AHEAD_RANGE_MS
+    ):
+        hits.append(
+            {
+                "score": 4,
+                "code": "attack",
+                "line": f"Car ahead is within range. Gap ahead is {_secs(gap_ahead_ms)} seconds.",
+                "token": "ATTACK",
+            }
+        )
+    if act == "DEFEND" and not pitted and (gap_behind_ms is None or 0 < gap_behind_ms <= DEFEND_RANGE_MS):
+        if gap_behind_ms is not None:
+            defend_line = f"Defend your position. Gap behind is {_secs(gap_behind_ms)} seconds."
+        else:
+            defend_line = "Defend your position."
+        hits.append(
+            {
+                "score": 4,
+                "code": "defend",
+                "line": defend_line,
+                "token": "DEFEND",
+            }
+        )
+    lead_open = (
+        not pitted
+        and position == 1
+        and lead_since is not None
+        and lap is not None
+        and 0 <= int(lap) - int(lead_since) < LEAD_LAPS
+    )
+    if lead_open:
+        hits.append(
+            {
+                "score": 4,
+                "code": "position_lead",
+                "line": "Manage the gap. No extra push.",
+                "token": "lead",
+            }
+        )
+    if (
+        not pitted
+        and position not in (None, 1)
+        and gap_ahead_ms is not None
+        and 0 < gap_ahead_ms <= AHEAD_RANGE_MS
+        and gap_ahead_closed_ms is not None
+        and gap_ahead_closed_ms >= 200
+        and act != "BOX"
+    ):
+        hits.append(
+            {
+                "score": 4,
+                "code": "ahead_close",
+                "line": f"The gap ahead is closing. Gap ahead is {_secs(gap_ahead_ms)} seconds.",
+                "token": gap_band(gap_ahead_ms),
+            }
+        )
+    if (
+        not pitted
+        and delta_previous_ms is not None
+        and delta_previous_ms >= PACE_DROP_MS
+        and pace_delta_ms is not None
+        and pace_delta_ms >= PACE_OFF_STINT_MS
+        and act not in ("BOX", "NOT_AVAILABLE")
+    ):
+        hits.append(
+            {
+                "score": 4,
+                "code": "pace_drop",
+                "line": "More pace is required.",
+                "token": "drop",
+            }
+        )
     if delta_previous_ms is not None and 50 <= delta_previous_ms <= 200:
         hits.append(
             {
@@ -368,7 +533,7 @@ def score_importance(
         return {"score": 0, "code": "quiet", "line": "", "reasons": []}
 
     def rank(hit: dict[str, Any]) -> tuple[int, int]:
-        code = str(hit["code"]).split(":", 1)[0]
+        code = str(hit.get("priority_code") or str(hit["code"]).split(":", 1)[0])
         try:
             pri = _PRIORITY.index(code)
         except ValueError:
@@ -384,8 +549,39 @@ def score_importance(
     }
 
 
+# Race-control calls. Always spoken: a transition is a new fact, so the "same reason" rule
+# below does not apply (two safety cars in one race must both open the radio).
+# Wording stays inside what the watcher knows. No box / stay-out call is made here.
+TRACK_SCORE = 5
+TRACK_LINES: dict[str, str] = {
+    "sc_deployed": "Safety car deployed. Stand by.",
+    "vsc_deployed": "Virtual safety car. Stand by.",
+    "sc_ending": "Safety car in this lap.",
+    "restart": "Green flag.",
+    "red_flag": "Red flag.",
+}
+
+
+def track_importance(kind: str) -> Optional[dict[str, Any]]:
+    """Score, code and line for a track status event. None for an unknown kind."""
+    line = TRACK_LINES.get(str(kind))
+    if line is None:
+        return None
+    code = f"track:{kind}"
+    return {
+        "score": TRACK_SCORE,
+        "code": code,
+        "line": line,
+        "reasons": [{"score": TRACK_SCORE, "code": code, "line": line}],
+    }
+
+
 def speak_allowed(importance: dict[str, Any], last_spoken: Optional[dict[str, Any]]) -> bool:
-    """Speak a new 4 or 5. The same reason does not open the radio again."""
+    """Speak a new 4 or 5. The same reason does not open the radio again.
+
+    This compares only the previous call. The live brief uses ``select_call``, which
+    remembers each topic on its own so one gap warning cannot mute a later push.
+    """
     score = int(importance.get("score") or 0)
     if score < SPEAK_AT:
         return False
@@ -397,3 +593,85 @@ def speak_allowed(importance: dict[str, Any], last_spoken: Optional[dict[str, An
     if code != prev_code:
         return True
     return score > prev_score
+
+
+def empty_radio_memory() -> dict[str, Any]:
+    return {"topics": {}}
+
+
+def copy_radio_memory(previous: Any) -> dict[str, Any]:
+    raw = previous if isinstance(previous, dict) else {}
+    topics = raw.get("topics") if isinstance(raw.get("topics"), dict) else {}
+    kept: dict[str, Any] = {}
+    for code, row in topics.items():
+        if isinstance(row, dict):
+            kept[str(code)] = dict(row)
+    return {"topics": kept}
+
+
+def _sort_key(hit: dict[str, Any]) -> tuple[int, int]:
+    code = str(hit.get("priority_code") or str(hit.get("code") or "").split(":", 1)[0])
+    try:
+        pri = _PRIORITY.index(code)
+    except ValueError:
+        pri = len(_PRIORITY)
+    return (-int(hit.get("score") or 0), pri)
+
+
+def _call_is_new(hit: dict[str, Any], memory: dict[str, Any], lap: Optional[int]) -> bool:
+    """True when this hit is new information, not a repeat of the same fact."""
+    score = int(hit.get("score") or 0)
+    if score < SPEAK_AT:
+        return False
+    code = str(hit.get("code") or "")
+    topics = memory.get("topics") if isinstance(memory.get("topics"), dict) else {}
+    prev = topics.get(code)
+    if not isinstance(prev, dict) or not prev.get("armed"):
+        if code in _MODES and isinstance(prev, dict):
+            try:
+                if lap is not None and int(lap) - int(prev.get("lap")) < MODE_GAP:
+                    return False
+            except (TypeError, ValueError):
+                pass
+        return True
+    if score >= 5:
+        try:
+            return lap is not None and int(lap) > int(prev.get("lap"))
+        except (TypeError, ValueError):
+            return False
+    if code in ("behind_close", "ahead_close", "window") and _tighter(hit.get("token"), prev.get("token")):
+        return True
+    return False
+
+
+def select_call(
+    hits: Sequence[dict[str, Any]],
+    memory: dict[str, Any],
+    lap: Optional[int],
+) -> tuple[dict[str, Any], bool]:
+    """The call to store, and whether the radio opens.
+
+    The highest new fact is spoken. A fact that is still true but unchanged stays
+    in the brief (so the log shows it) and does not open the radio. Memory is updated
+    in place: topics that stopped are disarmed, and the spoken topic is armed.
+    """
+    usable = [hit for hit in hits if isinstance(hit, dict) and hit.get("code")]
+    topics = memory.setdefault("topics", {})
+    fired = {str(hit.get("code")) for hit in usable}
+    for code, row in topics.items():
+        if isinstance(row, dict) and code not in fired:
+            row["armed"] = False
+    if not usable:
+        return {"score": 0, "code": "quiet", "line": "", "reasons": []}, False
+    ordered = sorted(usable, key=_sort_key)
+    chosen = next((hit for hit in ordered if _call_is_new(hit, memory, lap)), None)
+    speak = chosen is not None
+    display = chosen if chosen is not None else ordered[0]
+    if speak and chosen is not None:
+        topics[str(chosen.get("code"))] = {
+            "lap": None if lap is None else int(lap),
+            "token": chosen.get("token"),
+            "armed": True,
+            "score": int(chosen.get("score") or 0),
+        }
+    return display, speak

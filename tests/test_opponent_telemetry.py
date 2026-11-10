@@ -135,7 +135,8 @@ class PlayerDatasetUnchangedTests(unittest.TestCase):
         self.assertNotIn("session_history", state.get_latest())
 
     def test_player_pipeline_never_reads_opponent_tables(self) -> None:
-        allowed = {"opponent_telemetry.py", "opponent_validation.py", "pg_sink.py"}
+        # sc_pit_loss and overtake_model are offline analyses (they call load_opponent_laps explicitly).
+        allowed = {"opponent_telemetry.py", "opponent_validation.py", "pg_sink.py", "sc_pit_loss.py", "overtake_model.py"}
         pattern = re.compile(r"opponent_(lap|stint|result|participant|telemetry)|all_car_lap")
         offenders = [
             p.name for p in (BACKEND / "telemetry").glob("*.py")

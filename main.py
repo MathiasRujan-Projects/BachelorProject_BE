@@ -28,6 +28,7 @@ from telemetry.analytics_db import (
 from telemetry.db_admin import delete_test_rows, insert_test_rows
 from telemetry.live_message_feed import publish_live_message, read_live_messages
 from telemetry.race_brief import append_note, read_brief
+from telemetry.radio_clips import render_wav as render_radio_wav, shared as radio_clips
 from telemetry.radio_voice import RadioVoiceError, connect_realtime, phrase_reply
 from telemetry.test_race import commit_test_lap, public_test_race
 from telemetry.mysql_sink import TelemetryMysqlSink, create_mysql_sink_from_env
@@ -214,6 +215,21 @@ async def api_race_engineer_exchange(payload: dict[str, Any] = Body(...)) -> dic
     if driver:
         await asyncio.to_thread(append_note, driver)
     return _publish_exchange(driver, engineer, kind="voice", speak=False)
+
+
+@app.get("/api/radio/status")
+async def api_radio_status() -> dict[str, Any]:
+    """Whether the recorded ElevenLabs radio can play (no API key involved)."""
+    return await asyncio.to_thread(radio_clips().status)
+
+
+@app.post("/api/radio/render")
+async def api_radio_render(payload: dict[str, Any] = Body(...)) -> Response:
+    """WAV of recorded radio lines: {"plan": [{"message": "PIT_002"}, {"template": "GAP_AHEAD", "values": {"gap": 2.4}}]}."""
+    wav = await asyncio.to_thread(render_radio_wav, payload.get("plan"))
+    if wav is None:
+        raise HTTPException(status_code=404, detail="recorded radio line not available")
+    return Response(content=wav, media_type="audio/wav")
 
 
 @app.post("/api/race-engineer/realtime/connect")

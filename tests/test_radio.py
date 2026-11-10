@@ -104,6 +104,73 @@ class ImportanceTests(unittest.TestCase):
         self.assertEqual(gap_behind_ms(tel), 7000)
         self.assertIsNone(gap_behind_ms({"cars_progress": []}))
 
+    def test_push_is_spoken_once_and_does_not_repeat_next_lap(self) -> None:
+        first = plan_radio({}, lap=14, live_lap=15, action="PUSH")
+        self.assertTrue(first["speak"])
+        self.assertEqual(first["radio_code"], "push")
+        self.assertEqual(first["radio_line"], "Push now. Maximum pace.")
+        second = plan_radio(first, lap=15, live_lap=16, action="PUSH")
+        self.assertFalse(second["speak"])
+        self.assertEqual(second["radio_code"], "push")
+
+    def test_manage_is_not_repeated_across_a_one_lap_tie(self) -> None:
+        first = plan_radio({}, lap=2, live_lap=3, action="MANAGE_TYRES")
+        self.assertTrue(first["speak"])
+        self.assertEqual(first["radio_code"], "manage_tyres")
+        quiet = plan_radio(first, lap=3, live_lap=4, action="STAY_OUT")
+        self.assertFalse(quiet["speak"])
+        back = plan_radio(quiet, lap=4, live_lap=5, action="MANAGE_TYRES")
+        self.assertFalse(back["speak"])
+
+    def test_the_same_gap_band_stays_quiet_until_the_car_is_closer(self) -> None:
+        brief = plan_radio({}, lap=1, live_lap=2, action="STAY_OUT", gap_behind_ms=3400)
+        brief = plan_radio(brief, lap=2, live_lap=3, action="STAY_OUT", gap_behind_ms=2900)
+        self.assertTrue(brief["speak"])
+        self.assertEqual(brief["radio_code"], "behind_close")
+        held = plan_radio(brief, lap=3, live_lap=4, action="STAY_OUT", gap_behind_ms=2700)
+        self.assertFalse(held["speak"])
+        self.assertEqual(held["radio_code"], "behind_close")
+        closer = plan_radio(held, lap=4, live_lap=5, action="STAY_OUT", gap_behind_ms=700)
+        self.assertTrue(closer["speak"])
+        self.assertEqual(closer["radio_code"], "behind_close")
+
+    def test_a_push_is_not_muted_by_an_earlier_gap_warning(self) -> None:
+        brief = plan_radio({}, lap=1, live_lap=2, action="STAY_OUT", gap_behind_ms=3200)
+        brief = plan_radio(brief, lap=2, live_lap=3, action="STAY_OUT", gap_behind_ms=2700)
+        self.assertEqual(brief["radio_code"], "behind_close")
+        pushed = plan_radio(brief, lap=3, live_lap=4, action="PUSH", gap_behind_ms=2500)
+        self.assertTrue(pushed["speak"])
+        self.assertEqual(pushed["radio_code"], "push")
+
+    def test_a_far_pit_window_waits_while_a_new_push_is_said(self) -> None:
+        strategy = {
+            "available": True,
+            "pit_window": {"first_lap": 24, "last_lap": 24, "laps": [24]},
+            "target_lap": 24,
+            "recommended_tyre": "softs",
+            "call_reason": "in_or_before_window",
+            "call": "STAY_OUT",
+        }
+        first = plan_radio({}, lap=14, live_lap=15, action="PUSH", strategy=strategy)
+        self.assertEqual(first["radio_code"], "push")
+        self.assertTrue(first["speak"])
+        nxt = plan_radio(first, lap=15, live_lap=16, action="STAY_OUT", strategy=strategy)
+        self.assertTrue(nxt["speak"])
+        self.assertEqual(nxt["radio_code"], "pit_window:approaching")
+
+    def test_taking_the_lead_is_one_call(self) -> None:
+        brief = plan_radio({}, lap=7, live_lap=8, action="STAY_OUT", position=2)
+        lead = plan_radio(brief, lap=8, live_lap=9, action="STAY_OUT", position=1)
+        self.assertTrue(lead["speak"])
+        self.assertEqual(lead["radio_code"], "position_lead")
+        again = plan_radio(lead, lap=9, live_lap=10, action="STAY_OUT", position=1)
+        self.assertFalse(again["speak"])
+
+    def test_a_tenth_is_still_not_worth_saying(self) -> None:
+        brief = plan_radio({}, lap=4, live_lap=5, action="STAY_OUT", delta_previous_ms=120, pace_delta_ms=80)
+        self.assertFalse(brief["speak"])
+        self.assertLess(brief["importance"], 4)
+
     def test_gap_history_measures_time_gained(self) -> None:
         history = []
         for lap, behind in ((1, 7400), (2, 7200), (3, 7000)):

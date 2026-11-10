@@ -207,6 +207,7 @@ def format_race_engineer_message(
         f"Next fuel:             {next_fuel}",
         "",
         *_strategy_lines(strategy, forecast),
+        *_setup_lines(decision.get("setup") if isinstance(decision.get("setup"), dict) else None),
         "RECOMMENDATION",
         f"-> {rec}",
         "",
@@ -241,6 +242,14 @@ def _tyre_lines(s: dict[str, Any]) -> list[str]:
         parts.append(f"rejoin P{game['rejoin_position']}" + (f" ({lost:+d})" if lost is not None else ""))
     if parts:
         lines.append(f"Game estimate:         {', '.join(parts)}   (game, not used in the plan)")
+    rejoin = s.get("rejoin") if isinstance(s.get("rejoin"), dict) else None
+    if rejoin and rejoin.get("rejoin_expected") is not None:
+        worst = rejoin.get("rejoin_worst")
+        extra = f", worst P{int(worst)}" if worst is not None and int(worst) != int(rejoin["rejoin_expected"]) else ""
+        lines.append(
+            f"Rejoin if box now:     P{int(rejoin['rejoin_expected'])}{extra}"
+            f"   (field gaps, not in plan cost)"
+        )
     inputs = s.get("inputs") or {}
     if inputs:
         model, fresh = s.get("next_stint_model"), s.get("fresh_pace_model")
@@ -269,6 +278,12 @@ def _window_lines(s: dict[str, Any]) -> list[str]:
         lines.append(f"Staying out costs:     {float(cost):+.1f} s   ({basis})")
     if s.get("mandatory_stop") and s.get("last_feasible_stop_lap") is not None:
         lines.append(f"Mandatory stop:        by lap {s['last_feasible_stop_lap']} (two-compound rule)")
+    window = s.get("pit_window") if isinstance(s.get("pit_window"), dict) else None
+    if window and window.get("first_lap") is not None and window.get("last_lap") is not None:
+        lines.append(
+            f"Competitive window:    laps {window['first_lap']}-{window['last_lap']}"
+            f", target {_na(s.get('target_lap'))}, {_na(s.get('recommended_tyre') or s.get('recommended_compound'))}"
+        )
     return lines
 
 
@@ -280,9 +295,15 @@ def _strategy_lines(strategy: Optional[dict[str, Any]], forecast: Optional[dict[
     lines = ["STRATEGY  (PHASE 5 simulator, model estimates)"]
     if s.get("available"):
         alt_loss = s.get("alternative_loss_s")
+        choice = (
+            s.get("box_this_lap")
+            and s.get("call_reason") == "window_closing"
+            and not s.get("mandatory_stop")
+        )
+        box_text = "driver's choice inside the window" if choice else ("YES" if s.get("box_this_lap") else "no")
         lines += [
             f"Plan:                  {_na(s.get('plan'))}",
-            f"Box this lap:          {'YES' if s.get('box_this_lap') else 'no'}"
+            f"Box this lap:          {box_text}"
             f"   (box now vs stay {_na(s.get('box_now_vs_stay_s'), lambda v: f'{float(v):+.1f} s')})",
         ]
         lines += _window_lines(s)
@@ -317,6 +338,20 @@ def _strategy_lines(strategy: Optional[dict[str, Any]], forecast: Optional[dict[
         lines.append(f"Fuel margin:           {_fmt_float(f.get('fuel_margin_laps'), 1)} laps")
     lines.append("")
     return lines
+
+
+def _setup_lines(setup: Optional[dict[str, Any]]) -> list[str]:
+    """In-race MFD suggestion. Empty when the advisor has no persistent evidence."""
+    if not setup or not setup.get("action"):
+        return []
+    quality = setup.get("evidence_quality") or "uncertain"
+    return [
+        "SETUP  (observed telemetry; not applied to the car)",
+        f"Adjust:                {_na(setup.get('line') or setup.get('action'))}",
+        f"Why:                   {_na(setup.get('reason'))}",
+        f"Evidence:              {quality}",
+        "",
+    ]
 
 
 def observed_repair_reasons(car_damage: Optional[dict[str, Any]]) -> list[str]:

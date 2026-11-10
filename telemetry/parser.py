@@ -18,6 +18,7 @@ PACKET_ID_FINAL_CLASSIFICATION = 8
 PACKET_ID_CAR_DAMAGE = 10
 PACKET_ID_SESSION_HISTORY = 11
 PACKET_ID_TYRE_SETS = 12
+PACKET_ID_MOTION_EX = 13
 PACKET_ID_CAR_TELEMETRY_2 = 16
 
 CAR_TELEMETRY_2_CAR_SIZE = 10
@@ -307,6 +308,46 @@ def _parse_motion(packet: bytes, player_car_index: int, layout: UdpLayout) -> Op
         "position": {"x": round(float(pos_x), 3), "z": round(float(pos_z), 3)},
         "cars": cars,
         "car_motion": car_motion,
+    }
+
+
+# PacketMotionExData (id 13): player-only extras after the header. Arrays are RL, RR, FL, FR.
+# Offsets: susp pos/vel/acc (0/16/32), wheel speed (48), slip ratio (64), slip angle (80).
+_MOTION_EX_WHEEL_SPEED = 48
+_MOTION_EX_SLIP_RATIO = 64
+_MOTION_EX_SLIP_ANGLE = 80
+_MOTION_EX_MIN = PACKET_HEADER_SIZE + 96
+# Published F1 26 PacketMotionExData (header + the struct in the 2026 UDP spec). Not enforced.
+PUBLISHED_F1_26_MOTION_EX_BYTES = 273
+
+
+def motion_ex_assumed_layout() -> Dict[str, int]:
+    """Offsets the live parser reads. A capture must confirm these; see live_diagnostics."""
+    return {
+        "header_bytes": PACKET_HEADER_SIZE,
+        "wheel_speed": _MOTION_EX_WHEEL_SPEED,
+        "slip_ratio": _MOTION_EX_SLIP_RATIO,
+        "slip_angle": _MOTION_EX_SLIP_ANGLE,
+        "min_packet_bytes": _MOTION_EX_MIN,
+        "published_f1_26_bytes": PUBLISHED_F1_26_MOTION_EX_BYTES,
+    }
+
+
+def _parse_motion_ex(packet: bytes) -> Optional[Dict[str, Any]]:
+    """Wheel slip / speed for the player car. Missing or short packets → None (no invented values)."""
+    if len(packet) < _MOTION_EX_MIN:
+        return None
+    base = PACKET_HEADER_SIZE
+
+    def four(offset: int) -> List[float]:
+        return [round(float(x), 5) for x in struct.unpack_from("<4f", packet, base + offset)]
+
+    return {
+        "wheel": {
+            "speed": four(_MOTION_EX_WHEEL_SPEED),
+            "slip_ratio": four(_MOTION_EX_SLIP_RATIO),
+            "slip_angle": four(_MOTION_EX_SLIP_ANGLE),
+        }
     }
 
 
@@ -1307,6 +1348,8 @@ def parse_f1_packet(packet: bytes) -> Optional[Dict[str, Any]]:
         parsed = _parse_car_telemetry_2(packet, player_car_index, layout)
     elif packet_id == PACKET_ID_TYRE_SETS:
         parsed = _parse_tyre_sets(packet, player_car_index, layout)
+    elif packet_id == PACKET_ID_MOTION_EX:
+        parsed = _parse_motion_ex(packet)
     elif packet_id == PACKET_ID_SESSION_HISTORY:
         parsed = _parse_session_history(packet, layout)
     elif packet_id == PACKET_ID_FINAL_CLASSIFICATION:
