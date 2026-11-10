@@ -1,0 +1,280 @@
+{
+  "n_races_loaded": 20,
+  "n_races_excluded": 0,
+  "excluded": [],
+  "n_development_uids_locked": 20,
+  "n_training_eval_races": 20,
+  "n_player_laps": 1167,
+  "n_green_laps": 1002,
+  "n_player_snapshots": 1167,
+  "n_snapshots_loaded_all_cars": 1167,
+  "races": [
+    {
+      "session_uid": "13731386086198994871",
+      "track": "Melbourne",
+      "first_seen_at": "2026-09-02T17:48:33.792194+00:00",
+      "n_green": 55,
+      "n_player_laps": 58,
+      "n_player_snapshots": 58,
+      "compounds": [
+        "C4",
+        "C3"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "13749145036755047319",
+      "track": "Shanghai",
+      "first_seen_at": "2026-09-03T19:25:13.545756+00:00",
+      "n_green": 45,
+      "n_player_laps": 56,
+      "n_player_snapshots": 56,
+      "compounds": [
+        "Intermediate",
+        "C4",
+        "C3"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "2370231410238204587",
+      "track": "Suzuka",
+      "first_seen_at": "2026-09-06T16:50:48.062738+00:00",
+      "n_green": 46,
+      "n_player_laps": 53,
+      "n_player_snapshots": 53,
+      "compounds": [
+        "C3",
+        "C2"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "6954570820955283546",
+      "track": "Sakhir (Bahrain)",
+      "first_seen_at": "2026-09-07T16:40:09.387994+00:00",
+      "n_green": 50,
+      "n_player_laps": 57,
+      "n_player_snapshots": 57,
+      "compounds": [
+        "C3",
+        "C2"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "16832287477711698630",
+      "track": "Jeddah",
+      "first_seen_at": "2026-09-10T18:48:00.528200+00:00",
+      "n_green": 40,
+      "n_player_laps": 50,
+      "n_player_snapshots": 50,
+      "compounds": [
+        "C5",
+        "C4"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "7953282041055238750",
+      "track": "Miami",
+      "first_seen_at": "2026-09-21T09:22:41.826495+00:00",
+      "n_green": 50,
+      "n_player_laps": 57,
+      "n_player_snapshots": 57,
+      "compounds": [
+        "C5",
+        "C4"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "6150552979700733157",
+      "track": "Montreal",
+      "first_seen_at": "2026-09-21T13:30:59.978399+00:00",
+      "n_green": 63,
+      "n_player_laps": 70,
+      "n_player_snapshots": 70,
+      "compounds": [
+        "C5",
+        "C4"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "13773216681352999288",
+      "track": "Monaco",
+      "first_seen_at": "2026-09-29T16:21:01.469906+00:00",
+      "n_green": 73,
+      "n_player_laps": 78,
+      "n_player_snapshots": 78,
+      "compounds": [
+        "C5",
+        "C4",
+        "C3"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "15944797608775847368",
+      "track": "Catalunya",
+      "first_seen_at": "2026-09-29T23:22:58.653275+00:00",
+      "n_green": 58,
+      "n_player_laps": 66,
+      "n_player_snapshots": 66,
+      "compounds": [
+        "C4",
+        "C3",
+        "C2"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "2765523246234102676",
+      "track": "Austria",
+      "first_seen_at": "2026-09-30T11:22:42.203016+00:00",
+      "n_green": 58,
+      "n_player_laps": 71,
+      "n_player_snapshots": 71,
+      "compounds": [
+        "Intermediate",
+        "C4",
+        "C3"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "5640539975200582069",
+      "track": "Silverstone",
+      "first_seen_at": "2026-09-30T15:31:23.789292+00:00",
+      "n_green": 48,
+      "n_player_laps": 52,
+      "n_player_snapshots": 52,
+      "compounds": [
+        "C3",
+        "C1"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "1188892817753959727",
+      "track": "Spa",
+      "first_seen_at": "2026-10-04T21:15:44.346078+00:00",
+      "n_green": 40,
+      "n_player_laps": 43,
+      "n_player_snapshots": 43,
+      "compounds": [
+        "C3",
+        "C2"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "104959715054854725",
+      "track": "Hungaroring",
+      "first_seen_at": "2026-10-05T14:14:52.599733+00:00",
+      "n_green": 57,
+      "n_player_laps": 70,
+      "n_player_snapshots": 70,
+      "compounds": [
+        "C5",
+        "C4",
+        "C3"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "11890066084632990130",
+      "track": "Zandvoort",
+      "first_seen_at": "2026-10-06T15:29:31.678443+00:00",
+      "n_green": 65,
+      "n_player_laps": 72,
+      "n_player_snapshots": 72,
+      "compounds": [
+        "C4",
+        "C2"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "6911927446674222524",
+      "track": "Monza",
+      "first_seen_at": "2026-10-08T13:50:05.844616+00:00",
+      "n_green": 42,
+      "n_player_laps": 53,
+      "n_player_snapshots": 53,
+      "compounds": [
+        "C5",
+        "C4"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "18045551445658844767",
+      "track": "Madrid",
+      "first_seen_at": "2026-10-22T15:58:49.085811+00:00",
+      "n_green": 46,
+      "n_player_laps": 57,
+      "n_player_snapshots": 57,
+      "compounds": [
+        "C4",
+        "C3"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "2310468762733347611",
+      "track": "Baku (Azerbaijan)",
+      "first_seen_at": "2026-11-02T03:51:28.390397+00:00",
+      "n_green": 40,
+      "n_player_laps": 51,
+      "n_player_snapshots": 51,
+      "compounds": [
+        "C5",
+        "C4",
+        "C3"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "14252171118127136493",
+      "track": "Singapore",
+      "first_seen_at": "2026-11-02T14:35:19.740026+00:00",
+      "n_green": 52,
+      "n_player_laps": 62,
+      "n_player_snapshots": 62,
+      "compounds": [
+        "C5",
+        "C4"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "7796124525553599275",
+      "track": "Texas",
+      "first_seen_at": "2026-11-02T16:52:18.567184+00:00",
+      "n_green": 49,
+      "n_player_laps": 56,
+      "n_player_snapshots": 56,
+      "compounds": [
+        "C4",
+        "C3"
+      ],
+      "eligible": true
+    },
+    {
+      "session_uid": "2700679692537707",
+      "track": "Austria",
+      "first_seen_at": "2026-11-03T17:53:12.440451+00:00",
+      "n_green": 25,
+      "n_player_laps": 35,
+      "n_player_snapshots": 35,
+      "compounds": [
+        "C5",
+        "C4",
+        "C3"
+      ],
+      "eligible": true
+    }
+  ]
+}

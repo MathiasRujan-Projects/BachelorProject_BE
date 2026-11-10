@@ -1,0 +1,43 @@
+{
+  "schema_version": "personalized_ml_v1",
+  "phase5_baseline": "phase5_v2",
+  "note": "Features at lap L use telemetry through completed lap L only.",
+  "behavior": {
+    "window": "last 3 green laps of the current stint through L",
+    "throttle_full_pct": "mean pct_full_throttle",
+    "brake_heavy_pct": "mean pct_heavy_brake",
+    "coast_pct": "mean pct_coasting",
+    "steer_rms": "mean steering_smoothness_rms (rad/s)",
+    "intensity": "DNA intensity mix of throttle and heavy brake",
+    "pace_cv": "coefficient of variation of recent green lap times",
+    "wear_delta_pct": "mean observed per-lap wear in the window",
+    "missing_behavior": "1 if the window has no driver-input rows"
+  },
+  "historical_profile": {
+    "source": "reconstructed with driver_dna.build_profile from earlier eligible races",
+    "min_races": 5,
+    "max_races": 7,
+    "selection": "most recent 5\u20137 eligible earlier races; never the stored seven-race JSON",
+    "features": [
+      "aggressiveness",
+      "smoothness",
+      "consistency",
+      "tyre_management",
+      "racecraft",
+      "adaptability"
+    ],
+    "archetype_label_used": false
+  },
+  "targets": {
+    "pace": "mean lap time over horizon h (ms / lap); residual = true - phase5",
+    "wear": "wear_end_pct at L+h; residual = true - phase5"
+  },
+  "model": {
+    "type": "Ridge residual correction",
+    "alpha": 10.0,
+    "preprocessing": "median impute + StandardScaler fit on earlier races only",
+    "pace_clip_ms": 800.0,
+    "wear_clip_pct": 1.5,
+    "fallback": "correction = 0 (or B for D when profile history is missing)"
+  }
+}

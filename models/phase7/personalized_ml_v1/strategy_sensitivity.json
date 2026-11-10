@@ -1,0 +1,28 @@
+{
+  "box_threshold_ms_reference": 1311.10202390817,
+  "note": "Offline scale check only. 10-lap remaining cost uses 10 \u00d7 h=1 correction. This is not a production pit-window replay and is not a BOX label.",
+  "n": 718,
+  "approaches": {
+    "B": {
+      "mean_h1_correction_ms": -11.029861009698138,
+      "mean_abs_h1_correction_ms": 366.6402836440935,
+      "mean_10lap_cost_delta_ms": -110.29861009698153,
+      "frac_10lap_abs_gt_box": 0.7799442896935933,
+      "n_10lap_abs_gt_box": 560
+    },
+    "C": {
+      "mean_h1_correction_ms": 22.248091560701727,
+      "mean_abs_h1_correction_ms": 229.23978939442523,
+      "mean_10lap_cost_delta_ms": 222.4809156070173,
+      "frac_10lap_abs_gt_box": 0.5264623955431755,
+      "n_10lap_abs_gt_box": 378
+    },
+    "D": {
+      "mean_h1_correction_ms": 277.3311718205407,
+      "mean_abs_h1_correction_ms": 531.2483850542009,
+      "mean_10lap_cost_delta_ms": 2773.311718205407,
+      "frac_10lap_abs_gt_box": 0.8649025069637883,
+      "n_10lap_abs_gt_box": 621
+    }
+  }
+}
