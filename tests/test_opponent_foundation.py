@@ -328,6 +328,7 @@ class FieldSnapshotTests(unittest.TestCase):
         snap = snapshot_from_telemetry(
             {
                 "session_time": 20.0,
+                "cars_progress_session_time": 20.0,
                 "player_car_index": PLAYER,
                 "participants": [{"vehicle_idx": 7, "your_telemetry": 0, "ai_controlled": 0, "team_id": 1, "driver_id": 2}],
                 "cars_progress": [{"index": 7, "position": 3, "result_status": 2, "position_source": "udp", "delta_source": "udp", "delta_to_leader_ms": 900}],
@@ -424,6 +425,103 @@ class FieldSnapshotTests(unittest.TestCase):
         car = snap["cars"][0]
         self.assertIsNone(car["tyre_wear"])
         self.assertEqual(car["evidence"]["tyre_wear"]["category"], EVIDENCE_UNAVAILABLE)
+
+
+class GapPathTests(unittest.TestCase):
+    def _lap_packet(self, *, leader_delta: int = 0, other_delta: int = 1500, t: float = 30.0) -> bytes:
+        size = LAYOUT_2026.lap_data_size
+        body = bytearray(size * LAYOUT_2026.max_cars + 2)
+        for idx, pos, delta in ((0, 1, leader_delta), (3, 2, other_delta)):
+            off = idx * size
+            body[off + 32] = pos
+            body[off + 33] = 4
+            body[off + 45] = 2
+            struct.pack_into("<H", body, off + 17, delta)
+            struct.pack_into("<f", body, off + 24, 8000.0 - idx * 50.0)
+        return _header(2, t=t, frame=30) + bytes(body)
+
+    def test_fresh_udp_gap_survives_state_and_snapshot(self) -> None:
+        state = TelemetryState()
+        state.update(parse_f1_packet(self._lap_packet()))
+        latest = state.get_latest()
+        self.assertEqual(latest["cars_progress_session_time"], 30.0)
+        raw = next(r for r in latest["cars_progress"] if r["index"] == 3)
+        self.assertEqual(raw["delta_source"], "observed_udp")
+        self.assertEqual(raw["delta_to_leader_ms"], 1500)
+        leader = next(r for r in latest["cars_progress"] if r["index"] == 0)
+        self.assertEqual((leader["delta_to_leader_ms"], leader["delta_source"]), (0, "observed_udp"))
+        snap = snapshot_from_telemetry(latest)
+        car = next(c for c in snap["cars"] if c["vehicle_idx"] == 3)
+        self.assertEqual(car["gap_source"], "observed_udp")
+        self.assertTrue(car["gap_usable"])
+        self.assertEqual(car["strategy_gap_to_leader_ms"], 1500)
+        self.assertEqual(car["delta_to_car_in_front_ms"], 0)
+
+    def test_number_without_provenance_is_not_relabelled_observed(self) -> None:
+        snap = snapshot_from_telemetry(
+            {
+                "session_time": 12.0,
+                "cars_progress_session_time": 12.0,
+                "player_car_index": PLAYER,
+                "cars_progress": [
+                    {
+                        "index": 4,
+                        "position": 3,
+                        "result_status": 2,
+                        "delta_to_leader_ms": 2200,
+                        "delta_to_car_in_front_ms": 400,
+                    }
+                ],
+            }
+        )
+        car = snap["cars"][0]
+        self.assertEqual(car["gap_source"], "unavailable")
+        self.assertEqual(car["position_source"], "unavailable")
+        self.assertFalse(car["gap_usable"])
+        self.assertIsNone(car["strategy_gap_to_leader_ms"])
+        self.assertEqual(car["delta_to_leader_ms"], 2200)
+
+    def test_stale_observed_gap_is_not_strategy_eligible(self) -> None:
+        snap = snapshot_from_telemetry(
+            {
+                "session_time": 40.0,
+                "cars_progress_session_time": 10.0,
+                "player_car_index": PLAYER,
+                "cars_progress": [
+                    {
+                        "index": 4,
+                        "position": 2,
+                        "result_status": 2,
+                        "position_source": "observed_udp",
+                        "delta_source": "observed_udp",
+                        "delta_to_leader_ms": 800,
+                        "delta_to_car_in_front_ms": 800,
+                    }
+                ],
+            }
+        )
+        car = snap["cars"][0]
+        self.assertEqual(car["gap_source"], "observed_udp")
+        self.assertEqual(car["evidence"]["progress"]["category"], EVIDENCE_STALE)
+        self.assertFalse(car["gap_usable"])
+        self.assertIsNone(car["strategy_gap_to_leader_ms"])
+
+    def test_new_session_does_not_keep_the_previous_grid(self) -> None:
+        state = TelemetryState()
+        state.update(parse_f1_packet(self._lap_packet()))
+        state.update({"session_uid": UID_B, "session_time": 1.0, "session": {"session_type": 15, "total_laps": 5, "track_id": 19}})
+        latest = state.get_latest()
+        self.assertEqual(latest["session_uid"], UID_B)
+        self.assertEqual(latest["cars_progress"], [])
+        self.assertIsNone(latest.get("cars_progress_session_time"))
+
+    def test_player_index_change_does_not_drop_the_grid(self) -> None:
+        state = TelemetryState()
+        state.update(parse_f1_packet(self._lap_packet()))
+        state.update({"session_uid": UID, "session_time": 31.0, "player_car_index": 0})
+        latest = state.get_latest()
+        self.assertEqual(latest["player_car_index"], 0)
+        self.assertEqual(next(r for r in latest["cars_progress"] if r["index"] == 3)["delta_source"], "observed_udp")
 
 
 class IsolationTests(unittest.TestCase):

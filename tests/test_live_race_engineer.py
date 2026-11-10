@@ -379,6 +379,33 @@ class InLapPulseTests(unittest.TestCase):
         third = pulser.maybe_emit(emit=False)
         self.assertIsNotNone(third)
 
+    def test_moderate_wing_on_a_short_race_does_not_box(self) -> None:
+        from telemetry.live_race_engineer import InLapPulser
+        from telemetry.race_engineer_message import format_inlap_race_engineer_message, repair_box_reasons
+
+        tel = {
+            "session_uid": 99,
+            "player_car_index": 21,
+            "lap": {"current_lap_num": 2},
+            "session": {"track_name": "Mexico", "total_laps": 5},
+            "pit_loss_s": 20.855,
+            "car_damage": {"front_wing_damage": 27, "rear_wing_damage": 0, "floor_damage": 0},
+            "race_state": {"position": 3},
+        }
+        self.assertEqual(
+            repair_box_reasons(tel["car_damage"], total_laps=5, live_lap=2, pit_loss_s=20.855),
+            [],
+        )
+        msg = format_inlap_race_engineer_message(live_lap=2, telemetry=tel, last_decision={"action": "STAY_OUT"})
+        self.assertIn("-> STAY OUT", msg)
+        pulser = InLapPulser(interval_s=20.0, fetch=lambda: tel, clock=lambda: 0.0, pit_loss_s=20.855)
+        pulser.last_decision = {"action": "STAY_OUT"}
+        emitted = pulser.maybe_emit(emit=False)
+        self.assertEqual(emitted.decision.get("action"), "STAY_OUT")
+        spoken = " ".join(emitted.radio.get("lines") or [])
+        self.assertNotIn("Box, box", spoken)
+        self.assertNotIn("Front wing 27%", spoken)
+
     def test_no_damage_keeps_last_de_action(self) -> None:
         from telemetry.race_engineer_message import format_inlap_race_engineer_message
 

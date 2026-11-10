@@ -1086,12 +1086,21 @@ def decide(
     scoring_inputs["wear_obs"] = count_valid_wear_obs(current, hist)
     use_strategy = strategy_usable(strategy) and is_green_lap(current)
     critical_tyre = critical_tyre_condition(current, cfg) and is_green_lap(current)
-    safety_box = strategy_safety_box(strategy)
+    safety_box = strategy_safety_box(strategy) and bool(strategy and strategy.get("box_this_lap"))
+    # A real mandatory/repair call with no legal stay-out plan has no
+    # box_now_vs_stay_s. That missing comparison must not be read as "ignore it".
+    regulatory_only = (
+        is_green_lap(current)
+        and safety_box
+        and isinstance(strategy, dict)
+        and strategy.get("available")
+        and strategy.get("box_now_vs_stay_s") is None
+    )
     # Optional Phase 5 BOX must not bypass the early-stint guard (start-compound
     # dumps). Mandatory / repair / cliff BOX may, because those are safety paths.
     stint_ok = current.lap_in_stint is not None and int(current.lap_in_stint) >= cfg.early_stint_laps
     can_box = pit_entry_before_finish(current, total_laps)
-    if use_strategy and can_box and "BOX" not in applicable and (stint_ok or safety_box):
+    if (use_strategy or regulatory_only) and can_box and "BOX" not in applicable and (stint_ok or safety_box):
         applicable = [a for a in ACTIONS if a in set(applicable) | {"BOX"}]
     if not can_box:
         applicable = [a for a in applicable if a != "BOX"]
@@ -1100,10 +1109,17 @@ def decide(
     )
     if use_strategy and "BOX" in applicable:
         scores["BOX"] = _score_box_strategy(strategy)  # type: ignore[arg-type]
+    elif regulatory_only and "BOX" in applicable:
+        scores["BOX"] = {"regulatory_stop": 1.0, "total": 1.0}
     elif critical_tyre and "BOX" in applicable:
         scores["BOX"] = _score_box_critical(current, cfg)
     action, reason = _pick_action(scores, cfg)
-    if action == "BOX" and use_strategy:
+    if action == "BOX" and regulatory_only:
+        reason = (
+            "strategy safety BOX "
+            f"({strategy.get('call_reason') or 'mandatory/repair'}): no legal stay-out plan"
+        )
+    elif action == "BOX" and use_strategy:
         reason = f"strategy: box now gains {scores['BOX']['total']:.1f}s over staying out"
         if safety_box:
             reason = f"strategy safety BOX ({strategy.get('call_reason') or 'mandatory/repair'}): " + reason
@@ -1128,7 +1144,7 @@ def decide(
     if action == "NOT_AVAILABLE":
         na_reason = reason
     items = _decision_items(action, reason, conf, strategy, setup, current.lap_number)
-    if use_strategy:
+    if use_strategy or regulatory_only:
         box_source = "phase5_strategy_sim"
     elif critical_tyre:
         box_source = "phase4_critical_tyre"

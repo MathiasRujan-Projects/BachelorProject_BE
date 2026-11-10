@@ -137,6 +137,11 @@ class LapLogTests(unittest.TestCase):
         )
         self.assertEqual(record["lap"], 16)
         self.assertEqual(record["stint"]["lap_in_stint"], 12)
+        from telemetry.live_diagnostics import one_line
+
+        line = one_line(record)
+        self.assertIn("stint 1 ", line)
+        self.assertIn("lap_in_stint 12", line)
         self.assertEqual(record["compound"]["tyre_age"], 11)
         self.assertEqual(record["degradation"]["phase4_source"], "learned")
         self.assertEqual(record["degradation"]["observed_source"], "telemetry")

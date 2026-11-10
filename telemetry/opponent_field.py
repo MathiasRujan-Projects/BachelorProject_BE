@@ -342,10 +342,20 @@ def snapshot_from_telemetry(telemetry: Optional[Mapping[str, Any]]) -> Dict[str,
 
         raw_leader = _int(row.get("delta_to_leader_ms"))
         raw_front = _int(row.get("delta_to_car_in_front_ms"))
-        gap_usable = (
-            delta_src in _USABLE_GAPS
-            and evidence["progress"]["category"] in (EVIDENCE_OBSERVED, EVIDENCE_SIMULATED)
-            and raw_leader is not None
+        # A raw number without a source stays unavailable. An observed UDP gap is
+        # strategy-eligible only while the lap-data sample has a session clock and
+        # is inside the freshness window. Estimates stay labelled and unused.
+        progress_fresh = (
+            evidence["progress"]["category"] == EVIDENCE_OBSERVED
+            and _num(progress_t) is not None
+            and _num(now) is not None
+        )
+        gap_usable = raw_leader is not None and (
+            (delta_src == GAP_OBSERVED and progress_fresh)
+            or (
+                delta_src == GAP_SIMULATED
+                and evidence["progress"]["category"] == EVIDENCE_SIMULATED
+            )
         )
         cars.append(
             {
