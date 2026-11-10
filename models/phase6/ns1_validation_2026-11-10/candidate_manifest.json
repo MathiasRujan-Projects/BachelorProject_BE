@@ -1,0 +1,120 @@
+{
+  "created_utc": "2026-11-10 03:39 UTC",
+  "validation_name": "ns1_validation_2026-11-10",
+  "benchmark_commit": "4224a7d3dcaca9ac1ae5c3d33f3965a7ff6bf5f1",
+  "protocol": "locked_development",
+  "candidate": "ns1",
+  "baseline": "phase5_v2",
+  "algorithm": {
+    "version": "ns1",
+    "candidate": "compound+race_current",
+    "engineer_model": "ns1",
+    "curve": "log(slope_ms) = a + b * softness; slope = exp(.) * race_factor",
+    "features": [
+      "intercept",
+      "softness"
+    ],
+    "coef": [
+      3.205816509888421,
+      0.4152753273032417
+    ],
+    "ranges": [
+      [
+        1.0,
+        1.0
+      ],
+      [
+        1.0,
+        5.0
+      ]
+    ],
+    "n0_laps": 62.95138838637031,
+    "n_stints": 40,
+    "train_session_uids": [
+      "-1614456595997852986",
+      "-2501946464933704248",
+      "-4673527392356552328",
+      "-4697599036954504297",
+      "-4715357987510556745",
+      "-6556677989076561486",
+      "104959715054854725",
+      "1188892817753959727",
+      "2370231410238204587",
+      "2765523246234102676",
+      "5640539975200582069",
+      "6150552979700733157",
+      "6911927446674222524",
+      "6954570820955283546",
+      "7953282041055238750"
+    ],
+    "softness_clip": "clip each feature to the trained range; no extrapolation",
+    "fresh_pace": "unchanged phase5_v2 (fp1 not part of this candidate)",
+    "wear": "unchanged phase5_v2",
+    "model_json_sha256": "31dae6e1ef673512c025f9884d16b773bf7920c845483e6a341c2cbc8ac11d6d",
+    "next_stint_py_sha256": "b500e0aa4227a4ec5a3c83a054d6fb000588093d12bde59b3dbc7fbf5c5f4d09",
+    "strategy_sim_engineer_model_name": "ns1"
+  },
+  "exploratory_development_result": {
+    "source": "models/phase6/strategy_benchmark_2026-11-10",
+    "independent_confirmation": false,
+    "matched_races": 5,
+    "matched_stints": 10,
+    "baseline_matched_calibrated_mean_regret_s": 6.63,
+    "ns1_matched_calibrated_mean_regret_s": 4.81,
+    "paired_mean_diff_s": -1.82,
+    "slope_mae_v2_ms": 81.0,
+    "slope_mae_ns1_ms": 57.3,
+    "invalid_plans": 0,
+    "note": "Exploratory in-sample confirmation on the development corpus. Not an independent validation result. Do not retune ns1 against these numbers."
+  },
+  "cutoff": {
+    "rule": "session_uid in frozen development set, or first_seen_at <= cutoff",
+    "first_seen_at_inclusive": null,
+    "development_session_uids": [
+      "-1614456595997852986",
+      "-2501946464933704248",
+      "-401192628050706849",
+      "-4194572955582415123",
+      "-4673527392356552328",
+      "-4697599036954504297",
+      "-4715357987510556745",
+      "-6556677989076561486",
+      "104959715054854725",
+      "1188892817753959727",
+      "2310468762733347611",
+      "2370231410238204587",
+      "2700679692537707",
+      "2765523246234102676",
+      "5640539975200582069",
+      "6150552979700733157",
+      "6911927446674222524",
+      "6954570820955283546",
+      "7796124525553599275",
+      "7953282041055238750"
+    ],
+    "n_development_sessions": 20
+  },
+  "locked_calibrations": {
+    "directory": "C:\\Users\\mathi\\Desktop\\BachelorProject\\Backend\\models\\phase6\\ns1_validation_2026-11-10\\dev_calibration",
+    "phase5_v2": {
+      "engineer_model": "phase5_v2",
+      "version": "locked_dev_phase5_v2",
+      "box_threshold_ms": 1311.10202390817,
+      "ready": true,
+      "n_train_sessions": 10
+    },
+    "ns1": {
+      "engineer_model": "ns1",
+      "version": "locked_dev_ns1",
+      "box_threshold_ms": 1253.0809229747392,
+      "ready": true,
+      "n_train_sessions": 10
+    }
+  },
+  "promotion": {
+    "attempted": false,
+    "next_stint_active_exists": false,
+    "pit_window_active": "v1"
+  },
+  "fp1_included": false
+}

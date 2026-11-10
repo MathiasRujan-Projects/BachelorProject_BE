@@ -1,0 +1,83 @@
+{
+  "registered_utc": "2026-11-10 03:39 UTC",
+  "candidate": "ns1",
+  "protocol": "locked_development",
+  "not_tuned_on": "strategy_benchmark_2026-11-10 matched 5-race result (mean \u0394 \u22121.82 s). Thresholds were chosen from pit-loss/window scale and safety, not by maximising that slice.",
+  "mandatory_safety": [
+    {
+      "id": "no_invalid_plans",
+      "rule": "invalid_plans == 0 for baseline and ns1"
+    },
+    {
+      "id": "calibration_identity",
+      "rule": "ns1 calibration.engineer_model == 'ns1'; baseline == 'phase5_v2'"
+    },
+    {
+      "id": "no_v1_reuse",
+      "rule": "ns1 must not load models/phase6/pit_window/v1 or active.json"
+    },
+    {
+      "id": "no_promotion",
+      "rule": "next_stint/active.json stays absent; pit_window/active.json stays v1"
+    },
+    {
+      "id": "no_session_leak",
+      "rule": "validation session_uid not in ns1 or calibration train_session_uids"
+    },
+    {
+      "id": "frozen_hash",
+      "rule": "ns1 model.json and next_stint.py sha256 match the candidate manifest"
+    },
+    {
+      "id": "matched_states",
+      "rule": "baseline and ns1 scored on identical replay laps / stints"
+    },
+    {
+      "id": "no_cheapest_now_mix",
+      "rule": "matched-calibrated comparison is unavailable when the ns1 threshold is missing; no silent fallback"
+    }
+  ],
+  "statistical_evidence": [
+    {
+      "id": "slope_mae",
+      "rule": "ns1 next-stint slope MAE <= phase5_v2"
+    },
+    {
+      "id": "mean_regret",
+      "rule": "ns1 mean judge-priced regret < phase5_v2"
+    },
+    {
+      "id": "median_regret",
+      "rule": "ns1 median judge-priced regret < phase5_v2"
+    },
+    {
+      "id": "race_sign",
+      "rule": "races where ns1 is better >= races where it is worse (paired total regret)"
+    },
+    {
+      "id": "severe_regression",
+      "rule": "no stint with ns1 \u2212 v2 judge regret > 15 s"
+    },
+    {
+      "id": "p90_regret",
+      "rule": "ns1 p90 judge-priced regret <= phase5_v2"
+    },
+    {
+      "id": "window_stability",
+      "rule": "ns1 calibrated flicker_flips_total <= baseline + 2"
+    }
+  ],
+  "minimum_to_run_procedure": {
+    "new_f1_26_races_with_measured_dry_stop": 1,
+    "locked_ns1_calibration_with_threshold": true,
+    "locked_phase5_v2_calibration_with_threshold": true
+  },
+  "preferred_to_interpret": {
+    "new_measured_dry_transitions": 12,
+    "new_circuits": 6,
+    "new_races": 10,
+    "note": "These counts do not guarantee statistical significance. They reduce the chance that one weekend dominates."
+  },
+  "decision_rule": "Mandatory safety must all pass. Mean and median regret plus no severe regression are required before considering promotion. This file is confirmatory, not a p-value test. Promotion remains a manual step.",
+  "judge_limitations": "Judge-priced regret is a simulation metric using observed tyre OLS. It is not measured real-world race-time improvement."
+}
