@@ -94,6 +94,7 @@ def build_snapshot(
                 "strategy_gap_to_leader_ms": car.get("strategy_gap_to_leader_ms"),
                 "strategy_gap_to_car_in_front_ms": car.get("strategy_gap_to_car_in_front_ms"),
                 "last_lap_time_ms": car.get("last_lap_time_ms"),
+                "current_lap_num": car.get("current_lap_num"),
                 "compound_actual": car.get("compound_actual"),
                 "tyre_age_laps": car.get("tyre_age_laps"),
                 "pit_status": car.get("pit_status"),

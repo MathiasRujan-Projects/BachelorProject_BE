@@ -77,6 +77,7 @@ from telemetry.next_stint import load_excluding as load_next_stint_excluding
 from telemetry.pit_window import load_for_model as load_pit_window
 from telemetry.setup_advisor import SetupAdvisor
 from telemetry.snapshot_recorder import SnapshotRecorder, capture_decision_snapshot
+from telemetry.shadow_strategy_worker import ShadowStrategyWorker
 from telemetry.race_engineer_message import (
     PRED_UNAVAILABLE,
     format_inlap_race_engineer_message,
@@ -863,6 +864,7 @@ class LiveOrchestrator:
     rewound_to: Optional[int] = None
     # Off unless the live process enables it. Does not change the decision or the radio.
     snapshot_recorder: SnapshotRecorder = field(default_factory=SnapshotRecorder)
+    shadow_worker: Optional[ShadowStrategyWorker] = None
 
     def update_field(self, telemetry: Optional[dict[str, Any]]) -> None:
         """Keep the gaps, last laps and tyres of every car from one live poll. Never raises."""
@@ -1007,6 +1009,22 @@ class LiveOrchestrator:
                 logger.info("decision snapshot lap %s: %s", lap_number, status)
         except Exception:
             logger.exception("decision snapshot failed for lap %s", lap_number)
+        if self.shadow_worker is not None:
+            try:
+                self.shadow_worker.submit(
+                    {
+                        "telemetry": self.last_telemetry,
+                        "session_uid": getattr(self.source, "session_uid", None),
+                        "completed_lap": lap_number,
+                        "player_lap_time_ms": current.lap_time_ms,
+                        "forecast": fc,
+                        "pit_loss": self.pit_loss if isinstance(self.pit_loss, dict) else None,
+                        "decision_action": decision.get("action") if isinstance(decision, dict) else None,
+                        "total_laps": total,
+                    }
+                )
+            except Exception:
+                logger.exception("shadow strategy schedule failed for lap %s", lap_number)
         message = format_race_engineer_message(
             processed_lap=lap_number,
             state=state,
@@ -1347,6 +1365,7 @@ def run_loop(
         interval_s=max(1.0, float(live_pulse_s)),
         fetch=lambda: fetch_live_telemetry(telemetry_url),
     )
+    shadow_worker = ShadowStrategyWorker(diag_log.root if diag_log is not None else default_log_root())
 
     watcher = TrackStatusWatcher()
 
@@ -1387,6 +1406,7 @@ def run_loop(
             from telemetry.lap_builder import connect as pg_connect
 
             orch.snapshot_recorder = SnapshotRecorder(connect=pg_connect, enabled=True)
+            orch.shadow_worker = shadow_worker
             if from_lap is not None and orch.last_processed_lap is None:
                 orch.progress.set(uid, vid, from_lap)
                 logger.info("from-lap: last_processed_lap=%s", from_lap)
