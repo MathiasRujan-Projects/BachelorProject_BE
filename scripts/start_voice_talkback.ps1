@@ -1,4 +1,4 @@
-Set-Location C:\Users\mathi\Desktop\BachelorProject\Backend
+Set-Location (Join-Path $PSScriptRoot "..")
 $env:TALKBACK_PTT_KEY = "RIGHT_CTRL"
 $env:TALKBACK_STT = "auto"
 $env:TALKBACK_STT_DEVICE = "cpu"
