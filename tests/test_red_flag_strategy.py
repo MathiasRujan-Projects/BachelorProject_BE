@@ -223,7 +223,13 @@ class LiveFlowTests(unittest.TestCase):
                 decider=orch.track_decision,
                 red_decider=orch.red_flag_decision,
             )
-        self.assertEqual([p["text"] for p in published], ["Red flag.", "Box, box. C3. 70% to hold P3 or better."])
+        self.assertEqual(
+            [p["text"] for p in published],
+            [
+                "Red flag.",
+                "Box, box. C3. 70% to hold P3 or better. Check tyre selection on the MFD and confirm the stop.",
+            ],
+        )
         orch.track_decision.assert_not_called()
         orch.red_flag_decision.assert_called_once()
 

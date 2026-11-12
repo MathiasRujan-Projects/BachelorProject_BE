@@ -44,6 +44,7 @@ from telemetry.lap_builder import (
     process_session_txn as upsert_laps,
 )
 from telemetry.live_message_feed import clear_live_messages, publish_live_message
+from telemetry.pit_instruction import append_box_reminder
 from telemetry.radio_orchestrator import orchestrate
 from telemetry.race_brief import (
     clear_brief,
@@ -569,6 +570,14 @@ def publish_radio(radio: Optional[dict[str, Any]], *, kind: str) -> None:
         plan = orchestrate(radio, kind=kind)
         # When GPT chose the lines, the box shows what is actually said.
         spoken = plan["text"] if plan["planner"] == "gpt" and plan["text"] else line
+        spoken = append_box_reminder(spoken, radio)
+        clips = list(plan.get("clips") or [])
+        try:
+            from telemetry.phase9_radio import supplement_box_clips
+
+            clips.extend(supplement_box_clips(radio))
+        except Exception:
+            logger.exception("phase 9 pit clips were not added")
         publish_live_message(
             lap_number=lap,
             live_lap=int(radio.get("live_lap") or lap),
@@ -581,7 +590,7 @@ def publish_radio(radio: Optional[dict[str, Any]], *, kind: str) -> None:
             importance=int(radio.get("importance") or 0),
             speak=True,
             lines=[{"who": "engineer", "text": spoken}],
-            clips=plan["clips"],
+            clips=clips,
             planner=plan["planner"],
         )
     except Exception:
@@ -774,6 +783,7 @@ class InLapPulser:
     last_decision: Optional[dict[str, Any]] = None
     pit_loss_s: Optional[float] = None
     _last_emit_at: Optional[float] = None
+    _cues: Any = None
 
     def maybe_emit(self, *, emit: bool = True) -> Optional[ProcessResult]:
         now = self.clock()
@@ -832,7 +842,35 @@ class InLapPulser:
             logger.exception("in-lap radio score failed")
         if emit:
             publish_radio(result.radio, kind="damage")
+            _publish_race_cue(self, telemetry)
         return result
+
+
+def _publish_race_cue(pulser: InLapPulser, telemetry: dict[str, Any]) -> None:
+    """One pre-recorded start or final-lap line. Skipped when the MP3 is not on disk."""
+    try:
+        from telemetry.phase9_radio import RaceCues, load_available
+
+        if pulser._cues is None:
+            pulser._cues = RaceCues()
+        cue = pulser._cues.consider(telemetry)
+        if cue is None or cue.clip_id not in load_available():
+            return
+        publish_live_message(
+            lap_number=cue.lap,
+            live_lap=cue.lap,
+            text=cue.text,
+            session_uid=telemetry.get("session_uid"),
+            vehicle_idx=telemetry.get("player_car_index"),
+            kind="lap_radio",
+            importance=4,
+            speak=True,
+            lines=[{"who": "engineer", "text": cue.text}],
+            clips=[{"message": cue.clip_id}],
+            planner="phase9",
+        )
+    except Exception:
+        logger.exception("race cue was not published")
 
 
 @dataclass

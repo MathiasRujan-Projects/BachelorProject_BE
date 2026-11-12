@@ -337,9 +337,13 @@ class LiveFlowTests(unittest.TestCase):
 
     def test_stand_by_first_then_the_call(self) -> None:
         published, brief = self._run(_orch(_source(15), 15), [snap(0), snap(1)])
+        compound = brief["strategy"]["plan"].split()[-1].rstrip(",")
         self.assertEqual(
             [p["text"] for p in published],
-            ["Safety car deployed. Stand by.", f"Box, box. {brief['strategy']['plan'].split()[-1].rstrip(',')}."],
+            [
+                "Safety car deployed. Stand by.",
+                f"Box, box. {compound}. Check tyre selection on the MFD and confirm the stop.",
+            ],
         )
         self.assertTrue(all(p["kind"] == "track" for p in published))
         self.assertEqual(brief["action"], "BOX")

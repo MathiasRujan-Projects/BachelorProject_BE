@@ -15,4 +15,5 @@ models/phase4/live_messages.json
 models/phase4/race_brief.json
 models/**/*.tmp
 logs/live_validation/
+logs/voice_talkback/
 .fastf1_cache/

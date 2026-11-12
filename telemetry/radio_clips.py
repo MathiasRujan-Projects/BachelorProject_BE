@@ -196,6 +196,7 @@ class RadioClips:
             ledger = extra_lines.ledger_path(self.root)
             stamp = (ledger.stat().st_mtime_ns, ledger.stat().st_size) if ledger.is_file() else None
             if stamp == self._ledger_stamp:
+                self._register_phase9()
                 return
             self._ledger_stamp = stamp
             for stale in [k for k, v in self._engine.message_entries.items() if v.get("generated")]:
@@ -214,6 +215,18 @@ class RadioClips:
             self._cache.clear()
         except Exception:
             logger.exception("could not read the list of recorded extra lines")
+        self._register_phase9()
+
+    def _register_phase9(self) -> None:
+        if self._engine is None:
+            return
+        try:
+            from telemetry.phase9_radio import register_clips
+
+            if register_clips(self._engine):
+                self._cache.clear()
+        except Exception:
+            logger.exception("phase 9 radio clips were not registered")
 
     def generated_lines(self) -> list[dict[str, Any]]:
         """Extra recorded lines that can play now: [{"id", "priority", "text", "category"}]."""

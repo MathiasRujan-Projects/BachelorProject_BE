@@ -137,6 +137,7 @@ class TelemetryState:
 
     def update(self, data: Dict[str, Any]) -> None:
         with self._lock:
+            had_session = isinstance(data.get("session"), dict) or isinstance(data.get("session_data"), dict)
             tyre_patch: Dict[str, Any] = {}
             if "tyre_data" in data:
                 tyre_patch.update(data["tyre_data"])
@@ -246,6 +247,19 @@ class TelemetryState:
                     if packet_key not in data:
                         self._latest.pop(key, None)
             self._latest.update(data)
+            if had_session and data.get("session_time") is not None:
+                self._latest["weather_session_time"] = data.get("session_time")
+            if (uid_changed or flashback) and not had_session:
+                # A lap packet from a new session must not keep the previous forecast.
+                session = dict(self._latest.get("session") or {})
+                session.pop("weather_forecast", None)
+                session.pop("forecast_accuracy", None)
+                self._latest["session"] = session
+                stored = dict(self._latest.get("session_data") or {})
+                for key in ("weather", "track_temperature", "air_temperature"):
+                    stored.pop(key, None)
+                self._latest["session_data"] = stored
+                self._latest.pop("weather_session_time", None)
             self._record_setup_frame(data)
             position = data.get("position")
             if isinstance(position, dict):
