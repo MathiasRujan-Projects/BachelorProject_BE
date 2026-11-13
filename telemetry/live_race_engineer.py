@@ -23,8 +23,10 @@ Postgres. In-lap analysis polls GET /telemetry.
 
 Session recovery stays in this module. A missing telemetry packet is not a
 new session and not a flashback. A red flag, a restart and a real session
-change are. Phase 5 remains the only BOX/STAY_OUT authority: a skipped lap
-is not decided.
+change are. Once a poll names a non-zero session_uid and a known circuit,
+that identity is recorded once with the session lifecycle. A missing packet
+or a zero uid is not. Phase 5 remains the only BOX/STAY_OUT authority: a
+skipped lap is not decided.
 """
 from __future__ import annotations
 
@@ -100,6 +102,7 @@ from telemetry.strategy_model import fit_prior, forecast
 from telemetry.red_flag_strategy import decide_under_red_flag
 from telemetry.red_flag_strategy import unavailable as red_unavailable
 from telemetry.track_position import Car, cars_from_progress
+from telemetry.session_lifecycle import known_circuit, note_authoritative_udp_session
 from telemetry.track_status import TrackEvent, TrackStatusWatcher, is_telemetry_gap
 from telemetry.live_diagnostics import (
     JsonlLog,
@@ -318,6 +321,49 @@ def resolve_watch_target(
     else:
         vid = default_vehicle_idx
     return uid, vid
+
+
+def note_live_session(
+    telemetry: Optional[dict[str, Any]],
+    noted: Optional[tuple[int, int]] = None,
+) -> Optional[tuple[int, int]]:
+    """Record one authoritative UDP session from the race-engineer poll.
+
+    Called beside the existing session switch. ``note_authoritative_udp_session``
+    runs once for a ``(session_uid, track_id)`` pair and again only when that
+    pair changes, not on every poll. A telemetry gap — no packet, or a missing
+    or zero ``session_uid`` — returns without calling.
+
+    The circuit comes from the session packet. When ``session_data`` carries a
+    ``session_uid``, it has to be this same session: a previous circuit left on
+    the snapshot is not applied to a new uid. An id outside the F1 26 list is
+    not a known track, so it is not recorded. ``track_name`` is passed through
+    and is not used to choose the circuit.
+    """
+    if is_telemetry_gap(telemetry) or not isinstance(telemetry, dict):
+        return noted
+    uid = to_pg_session_uid(telemetry.get("session_uid"))
+    if uid in (None, 0):
+        return noted
+    session_data = telemetry.get("session_data") if isinstance(telemetry.get("session_data"), dict) else {}
+    if "session_uid" in session_data:
+        packet_uid = to_pg_session_uid(session_data.get("session_uid"))
+        if packet_uid != uid:
+            return noted
+    session = telemetry.get("session") if isinstance(telemetry.get("session"), dict) else {}
+    circuit = known_circuit(session_data.get("track_id", session.get("track_id")))
+    if circuit is None:
+        return noted
+    track_id = circuit[0]
+    key = (int(uid), track_id)
+    if key == noted:
+        return noted
+    try:
+        note_authoritative_udp_session(uid, track_id, track_name=session.get("track_name"))
+    except Exception:
+        logger.exception("could not record authoritative session %s", uid)
+        return noted
+    return key
 
 
 class DbLapSource:
@@ -705,6 +751,49 @@ def _controls_preserving(telemetry: dict[str, Any], previous: dict[str, Any]) ->
     return controls
 
 
+def player_drs_ahead(telemetry: Optional[dict[str, Any]]) -> Optional[bool]:
+    """Player DRS open flag for the car ahead, or None when the snapshot has none.
+
+    The live poll already stores the open flag on ``driver_inputs.drs`` and on
+    each row of ``cars_telemetry[].drs`` (1 open, any other number closed). That
+    is the flag the battle rule uses as an entry condition. The car-status
+    DRS-allowed field is not parsed onto this snapshot, and the F1 26 overtake
+    flags are a different system, so neither is substituted. A missing flag is
+    None, which the brief treats as DRS not open.
+    """
+    if not isinstance(telemetry, dict):
+        return None
+
+    def _open(value: Any) -> Optional[bool]:
+        if value is None or value == "" or isinstance(value, bool):
+            return None
+        try:
+            return int(value) == 1
+        except (TypeError, ValueError):
+            return None
+
+    inputs = telemetry.get("driver_inputs")
+    if isinstance(inputs, dict) and "drs" in inputs:
+        return _open(inputs.get("drs"))
+    rows = telemetry.get("cars_telemetry")
+    if not isinstance(rows, list):
+        return None
+    try:
+        index = int(telemetry.get("player_car_index") or 0)
+    except (TypeError, ValueError):
+        index = 0
+    for row in rows:
+        if not isinstance(row, dict) or "drs" not in row:
+            continue
+        try:
+            if int(row.get("index")) != index:
+                continue
+        except (TypeError, ValueError):
+            continue
+        return _open(row.get("drs"))
+    return None
+
+
 def radio_from_completed(
     result: ProcessResult,
     gaps: GapContext,
@@ -736,6 +825,7 @@ def radio_from_completed(
         gap_ahead_ms=gaps.avg_delta_to_front_ms,
         gap_behind_ms=behind_ms,
         gap_leader_ms=gaps.avg_delta_to_leader_ms,
+        drs_ahead=player_drs_ahead(telemetry),
         repair_reasons=[],
         driver_controls=_controls_with_setup(telemetry, decision.get("setup")),
         pace=pace,
@@ -770,6 +860,7 @@ def radio_from_inlap(
         gap_ahead_ms=_num(rs.get("delta_to_car_in_front")),
         gap_behind_ms=gap_behind_ms(telemetry),
         gap_leader_ms=_num(rs.get("delta_to_leader")),
+        drs_ahead=player_drs_ahead(telemetry),
         tyre_age=_num(tyres.get("tyre_age_laps")),
         repair_reasons=repairs,
         driver_controls=_controls_preserving(telemetry, previous),
@@ -1763,6 +1854,9 @@ def run_loop(
     shadow_worker = ShadowStrategyWorker(diag_log.root if diag_log is not None else default_log_root())
 
     watcher = TrackStatusWatcher()
+    # Last (session_uid, track_id) handed to the session lifecycle. A later poll
+    # of the same pair does not call again.
+    noted_session: Optional[tuple[int, int]] = None
 
     def resolve_target(tel: Optional[dict[str, Any]]) -> tuple[Optional[int], int]:
         return resolve_watch_target(
@@ -1841,6 +1935,10 @@ def run_loop(
                 logger.info("from-lap: last_processed_lap=%s", from_lap)
             logger.info("watching session_uid=%s vehicle_idx=%s last_processed=%s",
                         uid, vid, orch.last_processed_lap)
+        # Beside the session switch above. A new authoritative session (non-zero
+        # uid and a known track) is recorded once. A repeat poll is not, and a
+        # missing or zero uid is not either.
+        noted_session = note_live_session(live, noted_session)
         orch.diag_log = diag_log
         loaded_now = False
         if bundle_uid != uid:
