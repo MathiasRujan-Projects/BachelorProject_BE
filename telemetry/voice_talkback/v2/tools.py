@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Optional
 
-from telemetry.voice_talkback.context import RaceContext
+from telemetry.prerace_strategy import load_snapshot
+from telemetry.voice_talkback.context import RaceContext, uid_key
 from telemetry.voice_talkback.v2.contract import ToolReport
 
 
@@ -221,6 +222,146 @@ def race_conditions(ctx: RaceContext) -> ToolReport:
     )
 
 
+def shadow_strategy_evidence(ctx: RaceContext) -> ToolReport:
+    """Phase 8 shadow strategy evidence: undercut/overcut/pit-rejoin shadow evaluations.
+    
+    This is read-only evidence from the shadow file, labeled as NOT a pit call.
+    Missing, stale, or other-session files => unavailable.
+    """
+    if ctx.shadow_state in ("missing", "other_session", "stale"):
+        return _report(
+            ctx,
+            "shadow_strategy_evidence",
+            available=False,
+            source=ctx.shadow_state,
+            error=f"shadow file is {ctx.shadow_state}",
+        )
+    
+    shadow = ctx.shadow_strategy or {}
+    rejoin = ctx.shadow_rejoin or {}
+    
+    available = bool(shadow or rejoin)
+    
+    return _report(
+        ctx,
+        "shadow_strategy_evidence",
+        available=available,
+        source="phase8_shadow" if available else "missing",
+        result={
+            "shadow_label": "NOT_A_PIT_CALL",
+            "shadow_state": ctx.shadow_state,
+            "recommendation": shadow.get("recommendation"),
+            "undercut_overcut": {
+                "feasible": shadow.get("feasible"),
+                "recommendation": shadow.get("recommendation"),
+                "traffic_high": shadow.get("traffic_high"),
+            } if shadow else None,
+            "rejoin": {
+                "status": rejoin.get("status"),
+                "predicted_rejoin_position": rejoin.get("predicted_rejoin_position"),
+                "evidence_quality": rejoin.get("evidence_quality"),
+                "pit_loss_reliability": rejoin.get("pit_loss_reliability"),
+            } if rejoin else None,
+        },
+        error=None if available else "no shadow strategy evidence available",
+    )
+
+
+def prerace_strategy_snapshot(ctx: RaceContext) -> ToolReport:
+    """Phase 10 pre-race strategy snapshot.
+    
+    This is read-only evidence from the saved snapshot file, never promoted to operational.
+    Missing file => unavailable. Identity mismatch => unavailable.
+    """
+    try:
+        data = load_snapshot()
+    except Exception as exc:
+        return _report(
+            ctx,
+            "prerace_strategy_snapshot",
+            available=False,
+            source="error",
+            error=f"snapshot load failed: {type(exc).__name__}",
+        )
+    
+    if not isinstance(data, dict) or not data:
+        return _report(
+            ctx,
+            "prerace_strategy_snapshot",
+            available=False,
+            source="missing",
+            error="prerace snapshot file does not exist or is empty",
+        )
+    
+    current = data.get("current") if isinstance(data.get("current"), dict) else {}
+    recommended = current.get("recommended") if isinstance(current.get("recommended"), dict) else {}
+    session = current.get("session") if isinstance(current.get("session"), dict) else {}
+    
+    if not current or not recommended:
+        return _report(
+            ctx,
+            "prerace_strategy_snapshot",
+            available=False,
+            source="missing",
+            error="no prerace plan in snapshot",
+        )
+    
+    # Validate identity: session_uid match
+    snapshot_uid = uid_key(session.get("session_uid"))
+    context_uid = uid_key(ctx.session_uid)
+    
+    # If context has no session_uid, identity cannot be verified
+    if context_uid in (None, "0"):
+        return _report(
+            ctx,
+            "prerace_strategy_snapshot",
+            available=False,
+            source="identity_unverified",
+            error="context session_uid missing; cannot verify snapshot identity",
+        )
+    
+    # If snapshot has no session_uid, identity cannot be verified
+    if snapshot_uid in (None, "0"):
+        return _report(
+            ctx,
+            "prerace_strategy_snapshot",
+            available=False,
+            source="identity_unverified",
+            error="snapshot session_uid missing; cannot verify identity",
+        )
+    
+    # If session_uid doesn't match, this is a different session
+    if snapshot_uid != context_uid:
+        return _report(
+            ctx,
+            "prerace_strategy_snapshot",
+            available=False,
+            source="other_session",
+            error=f"snapshot is for session {snapshot_uid}, context is {context_uid}",
+        )
+    
+    # Identity verified, return snapshot data
+    return _report(
+        ctx,
+        "prerace_strategy_snapshot",
+        available=True,
+        source="phase10_prerace",
+        result={
+            "operational_promoted": False,
+            "status": current.get("status"),
+            "version": current.get("version"),
+            "session_uid": session.get("session_uid"),
+            "recommended_stops": recommended.get("stops"),
+            "recommended_pit_laps": recommended.get("pit_laps"),
+            "recommended_compounds": recommended.get("compounds"),
+            "margin_to_next_ms": current.get("margin_to_next_ms"),
+            "tied": current.get("tied"),
+            "time_basis": current.get("time_basis"),
+        },
+        error=None,
+    )
+
+
 _TOOLS: tuple[Callable[[RaceContext], ToolReport], ...] = (
     current_race_state,
     operational_strategy,
@@ -232,6 +373,8 @@ _TOOLS: tuple[Callable[[RaceContext], ToolReport], ...] = (
     strategy_alternatives,
     degradation_estimate,
     race_conditions,
+    shadow_strategy_evidence,
+    prerace_strategy_snapshot,
 )
 
 
