@@ -1534,144 +1534,151 @@ def export_session(
     destination = final.with_name(f"{final.name}.partial-{os.getpid()}")
     _discard_staging(destination)
     destination.mkdir(parents=True)
-    names = [SCHEMA_FILENAME, MISMATCH_FILENAME, META_FILENAME]
-    if single_file:
-        names.append(PROCESSED_FILENAME)
-    if reconstruct:
-        names.append(RECONSTRUCT_FILENAME)
-    _prepare_dir(destination, names)
-    summary = connection_summary(dsn)
-    packed: list[tuple[str, dict[str, Any]]] = []
-    reports: list[dict[str, Any]] = []
-    profile_name = _normalise_profile(profile)
-    with _connect(connect, dsn) as conn:
-        ctx = conn.transaction() if hasattr(conn, "transaction") else None
-        if ctx is not None:
-            ctx.__enter__()
-        try:
-            with conn.cursor() as cur:
-                _execute(cur, "SET TRANSACTION READ ONLY")
-                loaded = _load_schema(cur)
-            schema, omitted = limit_schemas(loaded, schemas)
-            mismatch = build_mismatch(schema)
-            scoped = _apply_profile(session_tables(schema), profile_name)
-            chosen, absent = _choose_tables(scoped, tables)
-            missing_by_table: dict[str, list[str]] = {}
-            for item in mismatch["real_missing"]:
-                missing_by_table.setdefault(str(item.get("table")), []).append(str(item.get("column")))
-            grouped = schema.column_map()
-            cursor_index = 0
-            (destination / TABLES_DIRNAME).mkdir(parents=True, exist_ok=True)
-            single_handle = None
-            if single_file:
-                single_handle = (destination / (PROCESSED_FILENAME + ".partial")).open("w", encoding="utf-8")
-            try:
-                for item in chosen:
-                    columns = grouped[(item.schema, item.table)]
-                    cursor_index += 1
-                    gz_path = destination / TABLES_DIRNAME / f"{item.schema}.{item.table}.jsonl.gz"
-                    if gz_path.exists():
-                        raise ExportError(f"refusing to overwrite {gz_path}")
-                    partial_gz = gz_path.with_name(gz_path.name + ".partial")
-
-                    with gzip.open(partial_gz, "wt", encoding="utf-8") as gz_out:
-                        count, truncated = _stream_table(
-                            conn,
-                            schema,
-                            item,
-                            columns,
-                            session_uid,
-                            batch_size=batch_size,
-                            max_rows=max_rows,
-                            cursor_name=f"replay_export_{cursor_index}",
-                            write_row=lambda row, _gz=gz_out, _table=item.table, _schema=item.schema: _write_export_line(
-                                row,
-                                schema_name=_schema,
-                                table_name=_table,
-                                gz_out=_gz,
-                                single_handle=single_handle,
-                                packed=packed,
-                                reconstruct=reconstruct,
-                            ),
-                        )
-                    partial_gz.rename(gz_path)
-                    reports.append(
-                        _table_meta(
-                            item,
-                            name=item.table,
-                            present=True,
-                            columns=columns,
-                            row_count=count,
-                            truncated=truncated,
-                            missing_columns=missing_by_table.get(item.table, []),
-                        )
-                    )
-                for name in absent:
-                    reports.append(
-                        _table_meta(
-                            None,
-                            name=name,
-                            present=False,
-                            columns=(),
-                            row_count=0,
-                            truncated=False,
-                            missing_columns=[],
-                        )
-                    )
-            finally:
-                if single_handle is not None:
-                    single_handle.close()
-            schema_doc = schema_document(schema, connection=summary, omitted=omitted)
-        except Exception:
-            pending = sys.exc_info()
-            try:
-                if ctx is not None:
-                    ctx.__exit__(*pending)
-            finally:
-                _discard_staging(destination)
-            raise
-        else:
-            if ctx is not None:
-                ctx.__exit__(None, None, None)
     try:
+        names = [SCHEMA_FILENAME, MISMATCH_FILENAME, META_FILENAME]
         if single_file:
-            processed_path = destination / PROCESSED_FILENAME
-            partial_path = destination / (PROCESSED_FILENAME + ".partial")
-            if processed_path.exists():
-                partial_path.unlink(missing_ok=True)
-                raise ExportError(f"refusing to overwrite {processed_path}")
-            partial_path.rename(processed_path)
-        _write_json(destination / SCHEMA_FILENAME, schema_doc)
-        _write_json(destination / MISMATCH_FILENAME, mismatch)
-        meta = {
-            "replay_format_version": REPLAY_FORMAT_VERSION,
-            "kind": "processed_scenario_source",
-            "fidelity": Fidelity.PROCESSED.value,
-            "synthetic": False,
-            "session_uid": session_uid,
-            "source": "postgres",
-            "schema_file": SCHEMA_FILENAME,
-            "mismatch_file": MISMATCH_FILENAME,
-            "connection": summary,
-            "schemas": list(schemas),
-            "profile": profile_name,
-            "tables": reports,
-            "reconstruct_frames": RECONSTRUCT_FILENAME if reconstruct else None,
-            "notes": _NOTES,
-        }
+            names.append(PROCESSED_FILENAME)
         if reconstruct:
-            frames = build_reconstruct_frames(packed)
-            text = "".join(_dump_line(frame) + "\n" for frame in frames)
-            path = destination / RECONSTRUCT_FILENAME
-            partial = destination / (RECONSTRUCT_FILENAME + ".partial")
-            partial.write_text(text, encoding="utf-8")
-            partial.rename(path)
-        _write_json(destination / META_FILENAME, meta)
-        _commit_staging(destination, final, overwrite)
-    except Exception:
-        _discard_staging(destination)
-        raise
-    return meta
+            names.append(RECONSTRUCT_FILENAME)
+        _prepare_dir(destination, names)
+        summary = connection_summary(dsn)
+        packed: list[tuple[str, dict[str, Any]]] = []
+        reports: list[dict[str, Any]] = []
+        profile_name = _normalise_profile(profile)
+        with _connect(connect, dsn) as conn:
+            ctx = conn.transaction() if hasattr(conn, "transaction") else None
+            if ctx is not None:
+                ctx.__enter__()
+            try:
+                with conn.cursor() as cur:
+                    _execute(cur, "SET TRANSACTION READ ONLY")
+                    loaded = _load_schema(cur)
+                schema, omitted = limit_schemas(loaded, schemas)
+                mismatch = build_mismatch(schema)
+                scoped = _apply_profile(session_tables(schema), profile_name)
+                chosen, absent = _choose_tables(scoped, tables)
+                missing_by_table: dict[str, list[str]] = {}
+                for item in mismatch["real_missing"]:
+                    missing_by_table.setdefault(str(item.get("table")), []).append(str(item.get("column")))
+                grouped = schema.column_map()
+                cursor_index = 0
+                (destination / TABLES_DIRNAME).mkdir(parents=True, exist_ok=True)
+                single_handle = None
+                if single_file:
+                    single_handle = (destination / (PROCESSED_FILENAME + ".partial")).open("w", encoding="utf-8")
+                try:
+                    for item in chosen:
+                        columns = grouped[(item.schema, item.table)]
+                        cursor_index += 1
+                        gz_path = destination / TABLES_DIRNAME / f"{item.schema}.{item.table}.jsonl.gz"
+                        if gz_path.exists():
+                            raise ExportError(f"refusing to overwrite {gz_path}")
+                        partial_gz = gz_path.with_name(gz_path.name + ".partial")
+
+                        with gzip.open(partial_gz, "wt", encoding="utf-8") as gz_out:
+                            count, truncated = _stream_table(
+                                conn,
+                                schema,
+                                item,
+                                columns,
+                                session_uid,
+                                batch_size=batch_size,
+                                max_rows=max_rows,
+                                cursor_name=f"replay_export_{cursor_index}",
+                                write_row=lambda row, _gz=gz_out, _table=item.table, _schema=item.schema: _write_export_line(
+                                    row,
+                                    schema_name=_schema,
+                                    table_name=_table,
+                                    gz_out=_gz,
+                                    single_handle=single_handle,
+                                    packed=packed,
+                                    reconstruct=reconstruct,
+                                ),
+                            )
+                        partial_gz.rename(gz_path)
+                        reports.append(
+                            _table_meta(
+                                item,
+                                name=item.table,
+                                present=True,
+                                columns=columns,
+                                row_count=count,
+                                truncated=truncated,
+                                missing_columns=missing_by_table.get(item.table, []),
+                            )
+                        )
+                    for name in absent:
+                        reports.append(
+                            _table_meta(
+                                None,
+                                name=name,
+                                present=False,
+                                columns=(),
+                                row_count=0,
+                                truncated=False,
+                                missing_columns=[],
+                            )
+                        )
+                finally:
+                    if single_handle is not None:
+                        single_handle.close()
+                schema_doc = schema_document(schema, connection=summary, omitted=omitted)
+            except Exception:
+                pending = sys.exc_info()
+                try:
+                    if ctx is not None:
+                        ctx.__exit__(*pending)
+                finally:
+                    _discard_staging(destination)
+                raise
+            else:
+                if ctx is not None:
+                    ctx.__exit__(None, None, None)
+        try:
+            if single_file:
+                processed_path = destination / PROCESSED_FILENAME
+                partial_path = destination / (PROCESSED_FILENAME + ".partial")
+                if processed_path.exists():
+                    partial_path.unlink(missing_ok=True)
+                    raise ExportError(f"refusing to overwrite {processed_path}")
+                partial_path.rename(processed_path)
+            _write_json(destination / SCHEMA_FILENAME, schema_doc)
+            _write_json(destination / MISMATCH_FILENAME, mismatch)
+            meta = {
+                "replay_format_version": REPLAY_FORMAT_VERSION,
+                "kind": "processed_scenario_source",
+                "fidelity": Fidelity.PROCESSED.value,
+                "synthetic": False,
+                "session_uid": session_uid,
+                "source": "postgres",
+                "schema_file": SCHEMA_FILENAME,
+                "mismatch_file": MISMATCH_FILENAME,
+                "connection": summary,
+                "schemas": list(schemas),
+                "profile": profile_name,
+                "tables": reports,
+                "reconstruct_frames": RECONSTRUCT_FILENAME if reconstruct else None,
+                "notes": _NOTES,
+            }
+            if reconstruct:
+                frames = build_reconstruct_frames(packed)
+                text = "".join(_dump_line(frame) + "\n" for frame in frames)
+                path = destination / RECONSTRUCT_FILENAME
+                partial = destination / (RECONSTRUCT_FILENAME + ".partial")
+                partial.write_text(text, encoding="utf-8")
+                partial.rename(path)
+            _write_json(destination / META_FILENAME, meta)
+            _commit_staging(destination, final, overwrite)
+        except Exception:
+            _discard_staging(destination)
+            raise
+        return meta
+    finally:
+        # A successful commit renames this directory onto --out. Until that
+        # rename, the sibling still holds whatever this run wrote, including
+        # after a failed connection or a failed transaction commit.
+        if destination.exists():
+            _discard_staging(destination)
 
 
 def read_schema(

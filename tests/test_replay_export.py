@@ -401,6 +401,31 @@ class ExportTests(unittest.TestCase):
             self.assertFalse(list(parent.glob("session.partial-*")))
             self.assertFalse(list(parent.glob("session.replacing-*")))
 
+    def test_connect_and_commit_failures_delete_the_staging_directory(self) -> None:
+        import tempfile
+
+        class CommitFails(FakeConn):
+            def __exit__(self, exc_type, exc, tb) -> bool:
+                if exc_type is None:
+                    raise RuntimeError("commit failed")
+                return False
+
+        def down():
+            raise RuntimeError("cannot connect")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            out = parent / "session"
+            with self.assertRaises(RuntimeError):
+                export_session(7, out, connect=down)
+            self.assertFalse(out.exists())
+            self.assertEqual(list(parent.glob("session.partial-*")), [])
+            with self.assertRaises(RuntimeError):
+                export_session(7, out, connect=lambda: CommitFails(_dispatch))
+            self.assertFalse(out.exists())
+            self.assertEqual(list(parent.glob("session.partial-*")), [])
+            self.assertEqual(list(parent.glob("session.replacing-*")), [])
+
     def test_replay_min_skips_high_rate_tables_and_keeps_public(self) -> None:
         import tempfile
 
