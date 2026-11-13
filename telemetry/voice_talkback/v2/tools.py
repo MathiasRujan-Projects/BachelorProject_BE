@@ -5,8 +5,11 @@ A missing figure is reported as unavailable.
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any, Callable, Optional
 
+from telemetry.lap_builder import find_backend_dir
 from telemetry.voice_talkback.context import RaceContext
 from telemetry.voice_talkback.v2.contract import ToolReport
 
@@ -221,6 +224,124 @@ def race_conditions(ctx: RaceContext) -> ToolReport:
     )
 
 
+def shadow_strategy_evidence(ctx: RaceContext) -> ToolReport:
+    """Phase 8 shadow strategy evidence: undercut/overcut/pit-rejoin shadow evaluations.
+    
+    This is read-only evidence from the shadow file, labeled as NOT a pit call.
+    Missing, stale, or other-session files => unavailable.
+    """
+    if ctx.shadow_state in ("missing", "other_session", "stale"):
+        return _report(
+            ctx,
+            "shadow_strategy_evidence",
+            available=False,
+            source=ctx.shadow_state,
+            error=f"shadow file is {ctx.shadow_state}",
+        )
+    
+    shadow = ctx.shadow_strategy or {}
+    rejoin = ctx.shadow_rejoin or {}
+    
+    available = bool(shadow or rejoin)
+    
+    return _report(
+        ctx,
+        "shadow_strategy_evidence",
+        available=available,
+        source="phase8_shadow" if available else "missing",
+        result={
+            "shadow_label": "NOT_A_PIT_CALL",
+            "shadow_state": ctx.shadow_state,
+            "recommendation": shadow.get("recommendation"),
+            "undercut_overcut": {
+                "feasible": shadow.get("feasible"),
+                "recommendation": shadow.get("recommendation"),
+                "traffic_high": shadow.get("traffic_high"),
+            } if shadow else None,
+            "rejoin": {
+                "status": rejoin.get("status"),
+                "predicted_rejoin_position": rejoin.get("predicted_rejoin_position"),
+                "evidence_quality": rejoin.get("evidence_quality"),
+                "pit_loss_reliability": rejoin.get("pit_loss_reliability"),
+            } if rejoin else None,
+        },
+        error=None if available else "no shadow strategy evidence available",
+    )
+
+
+def prerace_strategy_snapshot(ctx: RaceContext) -> ToolReport:
+    """Phase 10 pre-race strategy snapshot.
+    
+    This is read-only evidence from the saved snapshot file, never promoted to operational.
+    Missing file => unavailable.
+    """
+    try:
+        snapshot_file = find_backend_dir() / "models" / "phase10" / "prerace_snapshot.json"
+    except Exception:
+        return _report(
+            ctx,
+            "prerace_strategy_snapshot",
+            available=False,
+            source="error",
+            error="cannot locate backend directory",
+        )
+    
+    if not snapshot_file.exists():
+        return _report(
+            ctx,
+            "prerace_strategy_snapshot",
+            available=False,
+            source="missing",
+            error="prerace snapshot file does not exist",
+        )
+    
+    try:
+        data = json.loads(snapshot_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return _report(
+            ctx,
+            "prerace_strategy_snapshot",
+            available=False,
+            source="error",
+            error=f"cannot read snapshot: {type(exc).__name__}",
+        )
+    
+    if not isinstance(data, dict):
+        return _report(
+            ctx,
+            "prerace_strategy_snapshot",
+            available=False,
+            source="error",
+            error="snapshot is not a valid dict",
+        )
+    
+    current = data.get("current") if isinstance(data.get("current"), dict) else {}
+    recommended = current.get("recommended") if isinstance(current.get("recommended"), dict) else {}
+    session = current.get("session") if isinstance(current.get("session"), dict) else {}
+    
+    available = bool(current and recommended)
+    
+    return _report(
+        ctx,
+        "prerace_strategy_snapshot",
+        available=available,
+        source="phase10_prerace" if available else "missing",
+        result={
+            "operational_promoted": False,
+            "status": current.get("status"),
+            "version": current.get("version"),
+            "session_uid": session.get("session_uid"),
+            "recommended_stops": recommended.get("stops"),
+            "recommended_pit_laps": recommended.get("pit_laps"),
+            "recommended_compounds": recommended.get("compounds"),
+            "margin_to_next_ms": current.get("margin_to_next_ms"),
+            "tied": current.get("tied"),
+            "time_basis": current.get("time_basis"),
+        },
+        error=None if available else "no prerace plan in snapshot",
+    )
+
+
 _TOOLS: tuple[Callable[[RaceContext], ToolReport], ...] = (
     current_race_state,
     operational_strategy,
@@ -232,6 +353,8 @@ _TOOLS: tuple[Callable[[RaceContext], ToolReport], ...] = (
     strategy_alternatives,
     degradation_estimate,
     race_conditions,
+    shadow_strategy_evidence,
+    prerace_strategy_snapshot,
 )
 
 
