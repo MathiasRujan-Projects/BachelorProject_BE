@@ -648,7 +648,12 @@ def drop_stale_queued_messages(
     return dropped
 
 
-def publish_radio(radio: Optional[dict[str, Any]], *, kind: str) -> None:
+def publish_radio(
+    radio: Optional[dict[str, Any]],
+    *,
+    kind: str,
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
     """Write the brief every time. Open the radio feed only when this lap should be spoken."""
     if not radio:
         return
@@ -668,7 +673,7 @@ def publish_radio(radio: Optional[dict[str, Any]], *, kind: str) -> None:
     logger.info("radio speak lap=%s importance=%s", lap, radio.get("importance"))
     try:
         conf = radio.get("confidence")
-        plan = orchestrate(radio, kind=kind)
+        plan = orchestrate(radio, kind=kind, clock=clock)
         # When GPT chose the lines, the box shows what is actually said.
         spoken = plan["text"] if plan["planner"] == "gpt" and plan["text"] else line
         spoken = append_box_reminder(spoken, radio)
@@ -1007,7 +1012,7 @@ class InLapPulser:
         except Exception:
             logger.exception("in-lap radio score failed")
         if emit:
-            publish_radio(result.radio, kind="damage")
+            publish_radio(result.radio, kind="damage", clock=self.clock)
             _publish_race_cue(self, telemetry)
         return result
 
@@ -1093,6 +1098,9 @@ class LiveOrchestrator:
     _abandon_before: Optional[int] = None
     _race_phase: str = "green"
     _interrupted_lap: Optional[int] = None
+    # Production leaves this as time.monotonic. Replay passes a session clock
+    # so the planner pause that follows a lap call uses the same reading.
+    clock: Callable[[], float] = field(default=time.monotonic, kw_only=True)
 
     def update_field(self, telemetry: Optional[dict[str, Any]]) -> None:
         """Keep the gaps, last laps and tyres of every car from one live poll. Never raises."""
@@ -1743,7 +1751,7 @@ class LiveOrchestrator:
                         )
                     except Exception:
                         logger.exception("radio score failed for lap %s", lap)
-                    publish_radio(result.radio, kind="lap_radio")
+                    publish_radio(result.radio, kind="lap_radio", clock=self.clock)
                     if lap == 1 and not self.opening_sent:
                         self.opening_sent = True
                         self._opening_lap(result)
@@ -1802,6 +1810,8 @@ def run_loop(
     telemetry_url: str = DEFAULT_TELEMETRY_URL,
     diagnose: Optional[bool] = None,
     max_polls: Optional[int] = None,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> int:
     set_race_start_rule(LIVE_RACE_START_RULE)
     logger.info("race-start laps in pace fits: %s", LIVE_RACE_START_RULE)
@@ -1823,6 +1833,7 @@ def run_loop(
     pulser = InLapPulser(
         interval_s=max(1.0, float(live_pulse_s)),
         fetch=lambda: fetch_live_telemetry(telemetry_url),
+        clock=clock,
     )
     shadow_worker = ShadowStrategyWorker(diag_log.root if diag_log is not None else default_log_root())
 
@@ -1867,7 +1878,7 @@ def run_loop(
                 pulser.last_decision = completed[-1].decision
             if once or (max_polls is not None and n_polls >= max_polls):
                 return 0
-            time.sleep(poll_interval)
+            sleep(poll_interval)
             continue
         uid, vid = resolve_target(live)
         if uid is None:
@@ -1878,7 +1889,7 @@ def run_loop(
             if once or (max_polls is not None and n_polls >= max_polls):
                 return 0
             n_polls += 1
-            time.sleep(poll_interval)
+            sleep(poll_interval)
             continue
         idle_logged = False
         replaced = False
@@ -1900,7 +1911,7 @@ def run_loop(
             src = (source_factory(uid, vid) if source_factory else DbLapSource(uid, vid))
             orch = LiveOrchestrator(
                 source=src, progress=progress, bundle=bundle, strategy_prior=prior, damage_cost=cost,
-                multistop_trace=True,
+                multistop_trace=True, clock=clock,
             )
             from telemetry.lap_builder import connect as pg_connect
 
@@ -2017,7 +2028,7 @@ def run_loop(
         pulser.maybe_emit(emit=True)
         if once or (max_polls is not None and n_polls >= max_polls):
             return 0
-        time.sleep(poll_interval)
+        sleep(poll_interval)
 
 
 def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
