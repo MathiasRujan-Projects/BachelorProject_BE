@@ -270,8 +270,8 @@ class RaceCues:
         lap = _live_lap(telemetry)
         if lap is None:
             return None
-        if self.last_lap is not None and lap < self.last_lap:
-            self.final_done = False
+        # Track lap progression but do not reset done flags on flashback.
+        # One-shot informational messages (start, final lap) should not repeat.
         self.last_lap = lap
         try:
             safety = int(session.get("safety_car_status") or 0)

@@ -78,13 +78,36 @@ class CueTests(unittest.TestCase):
         )
         self.assertIsNone(RaceCues().consider(done))
 
-    def test_flashback_can_announce_the_final_lap_again(self):
+    def test_flashback_does_not_repeat_final_lap(self):
+        """Final-lap is a one-shot informational message: not repeated after flashback."""
         cues = RaceCues()
-        cues.consider(_race(lap={"current_lap_num": 71}))
+        first = cues.consider(_race(lap={"current_lap_num": 71}))
+        self.assertEqual(first.kind, "final")
         self.assertIsNone(cues.consider(_race(lap={"current_lap_num": 71})))
+        # Flashback to lap 70
         cues.consider(_race(lap={"current_lap_num": 70}))
+        # Drive lap 71 again: final lap should NOT be announced again
         again = cues.consider(_race(lap={"current_lap_num": 71}))
-        self.assertEqual(again.kind, "final")
+        self.assertIsNone(again)
+
+    def test_new_session_allows_final_lap_again(self):
+        """Final lap suppressed after flashback within session, but new session resets."""
+        cues = RaceCues()
+        
+        # Session 1: final lap on lap 71
+        first = cues.consider(_race(session_uid=100, lap={"current_lap_num": 71}))
+        self.assertEqual(first.kind, "final")
+        
+        # Same session, same lap: silent
+        self.assertIsNone(cues.consider(_race(session_uid=100, lap={"current_lap_num": 71})))
+        
+        # Flashback within session 1: still silent
+        cues.consider(_race(session_uid=100, lap={"current_lap_num": 70}))
+        self.assertIsNone(cues.consider(_race(session_uid=100, lap={"current_lap_num": 71})))
+        
+        # Session 2 (new session_uid): final lap should be announced again
+        second = cues.consider(_race(session_uid=200, lap={"current_lap_num": 71}))
+        self.assertEqual(second.kind, "final", "new session allows final lap line")
 
     def test_same_session_picks_the_same_start_line(self):
         a = RaceCues().consider(_race(session={"session_type": 15, "total_laps": 71, "safety_car_status": 3}))
