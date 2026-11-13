@@ -532,6 +532,13 @@ def score_importance(
     if not hits:
         return {"score": 0, "code": "quiet", "line": "", "reasons": []}
 
+    from telemetry.battle_radio import obvious_battle
+
+    kept = [hit for hit in hits if not obvious_battle(hit.get("code"), gap_ahead_ms, gap_behind_ms)]
+    if not kept:
+        return {"score": 0, "code": "quiet", "line": "", "reasons": hits, "suppressed": "active_battle"}
+    hits = kept
+
     def rank(hit: dict[str, Any]) -> tuple[int, int]:
         code = str(hit.get("priority_code") or str(hit["code"]).split(":", 1)[0])
         try:

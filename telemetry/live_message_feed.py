@@ -5,13 +5,14 @@ The engineer process writes; FastAPI only reads. No new DB table.
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 from telemetry.lap_builder import find_backend_dir
 
-KEEP_MESSAGES = 20
+KEEP_MESSAGES = 40
 
 
 def live_messages_path() -> Path:
@@ -72,6 +73,13 @@ def publish_live_message(
     lines: Optional[list[dict[str, Any]]] = None,
     clips: Optional[list[dict[str, Any]]] = None,
     planner: Optional[str] = None,
+    event_id: Optional[str] = None,
+    source: Optional[str] = None,
+    playback: Optional[str] = None,
+    turn_id: Optional[str] = None,
+    priority: Optional[int] = None,
+    context: Optional[dict[str, Any]] = None,
+    dynamic: bool = False,
 ) -> Path:
     target = path or live_messages_path()
     feed = read_live_messages(target)
@@ -87,7 +95,15 @@ def publish_live_message(
         "importance": importance,
         "speak": True if speak is None else bool(speak),
         "lines": lines or [{"who": "engineer", "text": text}],
+        "event_id": event_id or uuid.uuid4().hex,
+        "source": source or "automatic",
+        "playback": playback or ("queued" if speak is not False else "shown"),
+        "turn_id": turn_id,
+        "priority": priority,
+        "dynamic": bool(dynamic),
     }
+    if context:
+        entry["context"] = context
     if clips:
         # Recorded radio lines that say this call (see telemetry.radio_clips).
         entry["clips"] = clips
@@ -104,6 +120,17 @@ def publish_live_message(
             if m.get("kind") != kind
             and not (kind == "in_lap" and "(in-lap" in str(m.get("text") or ""))
         ]
+    if event_id and any(m.get("event_id") == event_id for m in messages):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(feed, indent=2, ensure_ascii=True), encoding="utf-8")
+        return target
+    from telemetry.voice_talkback.audio_bus import logical_key
+
+    entry["logical_key"] = logical_key(entry)
+    if (entry.get("source") or "automatic") == "automatic" and any(
+        m.get("logical_key") == entry["logical_key"] for m in messages
+    ):
+        return target
     messages.append(entry)
     payload = {
         "updated_utc": now,
@@ -114,3 +141,19 @@ def publish_live_message(
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(payload, indent=2, ensure_ascii=True), encoding="utf-8")
     return target
+
+
+def update_playback(event_id: str, playback: str, path: Optional[Path] = None) -> bool:
+    target = path or live_messages_path()
+    feed = read_live_messages(target)
+    found = False
+    for message in feed.get("messages") or []:
+        if isinstance(message, dict) and message.get("event_id") == event_id:
+            message["playback"] = playback
+            found = True
+    if not found:
+        return False
+    feed["updated_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(feed, indent=2, ensure_ascii=True), encoding="utf-8")
+    return True

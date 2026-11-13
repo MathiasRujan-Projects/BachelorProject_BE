@@ -1021,6 +1021,21 @@ def load_profile(backend: Optional[Path] = None) -> dict[str, Any]:
     return data
 
 
+def _default_radio_ptt() -> dict[str, Any]:
+    from telemetry.voice_talkback.profile_radio import default_radio_ptt
+
+    return default_radio_ptt()
+
+
+def _default_conversation_version() -> dict[str, Any]:
+    return {
+        "value": "v1",
+        "allowed": ["v1", "v2"],
+        "status": "persisted",
+        "detail": "Selects the conversational answer path for typed and spoken questions. The Phase 5 pit call is unchanged.",
+    }
+
+
 def default_preferences() -> dict[str, Any]:
     return {
         "schema_version": PREFERENCES_SCHEMA,
@@ -1041,8 +1056,10 @@ def default_preferences() -> dict[str, Any]:
         "push_to_talk": {
             "enabled": False,
             "status": "persisted",
-            "detail": "Push-to-talk is implemented on the Live radio page. This dashboard stores the preference only.",
+            "detail": "Stored with the profile. Live push-to-talk follows Radio settings when that block is configured.",
         },
+        "radio_ptt": _default_radio_ptt(),
+        "race_engineer_conversation_version": _default_conversation_version(),
         "live_engineer_affected": False,
     }
 
@@ -1066,6 +1083,22 @@ def load_preferences(backend: Optional[Path] = None) -> dict[str, Any]:
     ptt = data.get("push_to_talk") if isinstance(data.get("push_to_talk"), dict) else {}
     if "enabled" in ptt:
         base["push_to_talk"]["enabled"] = bool(ptt["enabled"])
+    radio = data.get("radio_ptt") if isinstance(data.get("radio_ptt"), dict) else None
+    if radio:
+        try:
+            from telemetry.voice_talkback.profile_radio import normalize_radio_ptt
+
+            base["radio_ptt"] = normalize_radio_ptt(radio, base["radio_ptt"])
+            base["radio_ptt"]["configured"] = bool(radio.get("configured"))
+        except ValueError:
+            pass
+    from telemetry.voice_talkback.versioning import normalize_version
+
+    block = data.get("race_engineer_conversation_version")
+    if isinstance(block, str):
+        base["race_engineer_conversation_version"]["value"] = normalize_version(block)
+    elif isinstance(block, dict) and "value" in block:
+        base["race_engineer_conversation_version"]["value"] = normalize_version(block.get("value"))
     base["updated_utc"] = data.get("updated_utc") or base["updated_utc"]
     return base
 
@@ -1092,6 +1125,17 @@ def save_preferences(payload: dict[str, Any], *, backend: Optional[Path] = None)
             current["push_to_talk"]["enabled"] = ptt
         elif isinstance(ptt, dict) and "enabled" in ptt:
             current["push_to_talk"]["enabled"] = bool(ptt["enabled"])
+        if "radio_ptt" in payload:
+            from telemetry.voice_talkback.profile_radio import normalize_radio_ptt
+
+            current["radio_ptt"] = normalize_radio_ptt(payload.get("radio_ptt"), current.get("radio_ptt"))
+        if "race_engineer_conversation_version" in payload:
+            from telemetry.voice_talkback.versioning import normalize_version
+
+            raw = payload.get("race_engineer_conversation_version")
+            if isinstance(raw, dict):
+                raw = raw.get("value")
+            current["race_engineer_conversation_version"]["value"] = normalize_version(raw)
         current["updated_utc"] = _now()
         path = preferences_path(backend)
         _atomic_write_text(path, json.dumps(current, indent=2) + "\n")

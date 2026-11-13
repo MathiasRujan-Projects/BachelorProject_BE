@@ -103,6 +103,7 @@ from telemetry.live_diagnostics import (
     diagnostics_enabled,
     write_lap,
 )
+from telemetry.stint_timeline import stint_timeline
 from telemetry.strategy_sim import (
     brief_forecast,
     brief_strategy,
@@ -340,8 +341,9 @@ class DbLapSource:
         return self._rule_inputs
 
     def total_laps(self) -> Optional[int]:
-        if self._total_laps is None:
-            self._total_laps = session_total_laps(self.session_uid)
+        # Re-read each completed lap. A cached value would keep a short race's
+        # distance after the session packet is updated.
+        self._total_laps = session_total_laps(self.session_uid)
         return self._total_laps
 
     def wing_by_lap(self) -> dict[int, float]:
@@ -592,6 +594,12 @@ def publish_radio(radio: Optional[dict[str, Any]], *, kind: str) -> None:
             lines=[{"who": "engineer", "text": spoken}],
             clips=clips,
             planner=plan["planner"],
+            context={
+                "radio_code": radio.get("radio_code"),
+                "gap_ahead_ms": (radio.get("gaps") or {}).get("ahead_ms") if isinstance(radio.get("gaps"), dict) else None,
+                "gap_behind_ms": (radio.get("gaps") or {}).get("behind_ms") if isinstance(radio.get("gaps"), dict) else None,
+                "position": radio.get("position"),
+            },
         )
     except Exception:
         logger.exception("could not write radio message for UI")
@@ -903,6 +911,9 @@ class LiveOrchestrator:
     # Off unless the live process enables it. Does not change the decision or the radio.
     snapshot_recorder: SnapshotRecorder = field(default_factory=SnapshotRecorder)
     shadow_worker: Optional[ShadowStrategyWorker] = None
+    multistop_trace: bool = False
+    grid_position: Optional[int] = None
+    opening_sent: bool = False
 
     def update_field(self, telemetry: Optional[dict[str, Any]]) -> None:
         """Keep the gaps, last laps and tyres of every car from one live poll. Never raises."""
@@ -913,10 +924,22 @@ class LiveOrchestrator:
             uid = telemetry.get("session_uid")
             if uid != self.field_session:
                 self.field_laps, self.field_tyres, self.field_session = {}, {}, uid
+                self.grid_position = None
+                self.opening_sent = False
             rows = telemetry.get("cars_progress")
             self.field_cars = cars_from_progress(rows)
             idx = telemetry.get("player_car_index")
             self.field_player = int(idx) if idx is not None and idx != "" else None
+            session = telemetry.get("session") if isinstance(telemetry.get("session"), dict) else {}
+            try:
+                safety = int(session.get("safety_car_status") or -1)
+            except (TypeError, ValueError):
+                safety = -1
+            live_lap = current_live_lap(telemetry)
+            if self.grid_position is None and (safety == 3 or (live_lap is not None and live_lap < 1)):
+                grid = _position_of(telemetry.get("race_state"))
+                if grid:
+                    self.grid_position = grid
             for r in rows or []:
                 if not isinstance(r, dict):
                     continue
@@ -1014,7 +1037,7 @@ class LiveOrchestrator:
             logger.exception("setup advisor failed for lap %s", lap_number)
             setup_rec = None
         gaps = self.source.gap_for(lap_number)
-        total = self.source.total_laps() if hasattr(self.source, "total_laps") else None
+        total = self._race_distance()
         decision = decide(
             state=state,
             current=current,
@@ -1083,6 +1106,29 @@ class LiveOrchestrator:
             forecast=fc,
         )
 
+    def _race_distance(self) -> Optional[int]:
+        """Prefer the live session packet over the stored session row.
+
+        The database value is still the fallback. A stored distance is not
+        allowed to outlive a newer packet for the same session.
+        """
+        stored = self.source.total_laps() if hasattr(self.source, "total_laps") else None
+        session = (self.last_telemetry or {}).get("session")
+        session = session if isinstance(session, dict) else {}
+        try:
+            live = int(session.get("total_laps")) if session.get("total_laps") not in (None, "") else None
+        except (TypeError, ValueError):
+            live = None
+        if live is not None and live <= 0:
+            live = None
+        if live and stored and live != stored:
+            logger.warning(
+                "session packet total_laps=%s disagrees with stored total_laps=%s; using the packet",
+                live,
+                stored,
+            )
+        return live or stored
+
     def strategy_for(
         self, current: LapSnapshot, snaps: Sequence[LapSnapshot]
     ) -> tuple[Optional[dict[str, Any]], Optional[dict[str, Any]]]:
@@ -1091,7 +1137,7 @@ class LiveOrchestrator:
         if self.strategy_prior is None:
             return None, None
         try:
-            total = self.source.total_laps() if hasattr(self.source, "total_laps") else None
+            total = self._race_distance()
             fc = brief_forecast(forecast(current, snaps, self.strategy_prior, total_laps=total), total)
             if total is None:
                 return {"available": False, "reason": "total laps unknown"}, fc
@@ -1129,9 +1175,29 @@ class LiveOrchestrator:
                 weather=live_session.get("weather", getattr(current, "weather", None)),
             )
             brief = brief_strategy(sim)
+            try:
+                brief["timeline"] = stint_timeline(
+                    snaps,
+                    current.lap_number,
+                    brief,
+                    session_uid=getattr(current, "session_uid", None),
+                    total_laps=total,
+                )
+            except Exception:
+                logger.exception("stint timeline failed for lap %s", current.lap_number)
             self.last_strategy_state = sim.get("state") if isinstance(sim, dict) else None
             if brief.get("available") and brief.get("call"):
                 self.last_window_call = brief.get("call")
+            if self.multistop_trace:
+                try:
+                    from telemetry.prerace_strategy import trace_live
+
+                    pit_ms = None
+                    if isinstance(self.pit_loss, dict):
+                        pit_ms = self.pit_loss.get("pit_loss_ms")
+                    trace_live(current, snaps, self.strategy_prior, total, pit_ms, brief, self.last_telemetry)
+                except Exception:
+                    logger.exception("multi-stop trace failed for lap %s", current.lap_number)
             return brief, fc
         except Exception:
             logger.exception("strategy simulation failed for lap %s", current.lap_number)
@@ -1190,7 +1256,7 @@ class LiveOrchestrator:
             current = next((s for s in snaps if s.lap_number == last), None)
             if current is None:
                 return track_unavailable(period, f"lap {last} not built yet")
-            total = self.source.total_laps() if hasattr(self.source, "total_laps") else None
+            total = self._race_distance()
             wing = self.source.wing_by_lap() if hasattr(self.source, "wing_by_lap") else {}
             wing = {lap: pct for lap, pct in wing.items() if lap <= last}
             ctx: Optional[PitContext] = None
@@ -1243,7 +1309,7 @@ class LiveOrchestrator:
             current = next((s for s in snaps if s.lap_number == last), None)
             if current is None:
                 return red_unavailable(f"lap {last} not built yet")
-            total = self.source.total_laps() if hasattr(self.source, "total_laps") else None
+            total = self._race_distance()
             ctx: Optional[PitContext] = None
             if hasattr(self.source, "pit_context"):
                 try:
@@ -1266,6 +1332,31 @@ class LiveOrchestrator:
         except Exception:
             logger.exception("red flag decision failed")
             return red_unavailable("strategy failed")
+
+    def _opening_lap(self, result: ProcessResult) -> None:
+        """One line after the first racing lap, only when the grid position was actually seen."""
+        from telemetry.battle_radio import opening_lap_line
+
+        line = opening_lap_line(self.grid_position, _position_of(result.state))
+        if not line or not self.emit:
+            return
+        try:
+            publish_live_message(
+                lap_number=1,
+                live_lap=2,
+                text=line,
+                action="START",
+                session_uid=getattr(self.source, "session_uid", None),
+                vehicle_idx=getattr(self.source, "vehicle_idx", None),
+                kind="lap_radio",
+                importance=4,
+                speak=True,
+                dynamic=True,
+                lines=[{"who": "engineer", "text": line}],
+                source="automatic",
+            )
+        except Exception:
+            logger.exception("opening-lap radio was not published")
 
     def tick(self) -> list[ProcessResult]:
         """Process newly completed laps in order. Does not advance on failure.
@@ -1326,6 +1417,9 @@ class LiveOrchestrator:
                     except Exception:
                         logger.exception("radio score failed for lap %s", lap)
                     publish_radio(result.radio, kind="lap_radio")
+                    if lap == 1 and not self.opening_sent:
+                        self.opening_sent = True
+                        self._opening_lap(result)
             except Exception:
                 logger.exception(
                     "processing failed session=%s lap=%s; last_processed stays %s",
@@ -1439,7 +1533,8 @@ def run_loop(
             replaced = orch is not None
             src = (source_factory(uid, vid) if source_factory else DbLapSource(uid, vid))
             orch = LiveOrchestrator(
-                source=src, progress=progress, bundle=bundle, strategy_prior=prior, damage_cost=cost
+                source=src, progress=progress, bundle=bundle, strategy_prior=prior, damage_cost=cost,
+                multistop_trace=True,
             )
             from telemetry.lap_builder import connect as pg_connect
 

@@ -15,12 +15,13 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from telemetry.voice_talkback.arbiter import AudioArbiter, Generation, Token, is_critical_message
+from telemetry.voice_talkback.binding import ButtonRegistration
 from telemetry.voice_talkback.capture import MicUnavailable, WindowsMicrophone, pcm_peak, pcm_rms
 from telemetry.voice_talkback.config import TalkbackConfig, load_config
 from telemetry.voice_talkback.context import build_context, load_shadow_row, same_uid, uid_key
-from telemetry.voice_talkback.intents import classify
-from telemetry.voice_talkback.ptt import PushToTalk
-from telemetry.voice_talkback.query import Answer, answer
+from telemetry.voice_talkback.devices import match_controller, sample_controllers
+from telemetry.voice_talkback.modes import PttMachine
+from telemetry.voice_talkback.query import Answer
 from telemetry.voice_talkback.stt import SpeechRecognizer, Transcript
 
 logger = logging.getLogger("telemetry.voice_talkback.service")
@@ -39,6 +40,8 @@ class TalkbackService:
         capture: Any = None,
         feed_reader: Optional[Callable[[], dict]] = None,
         log_path: Optional[Path] = None,
+        feedback: Any = None,
+        controller_reader: Optional[Callable[[], list]] = None,
     ) -> None:
         self.config = config or load_config()
         self.context_provider = context_provider or self._live_context
@@ -49,6 +52,25 @@ class TalkbackService:
         self.capture = capture
         self.feed_reader = feed_reader or (lambda: {"messages": []})
         self.log_path = log_path
+        self.feedback = feedback
+        self.controller_reader = controller_reader or sample_controllers
+        self.registration = ButtonRegistration()
+        self.machine = PttMachine(self.config.mode, self.config.debounce_s, self.config.record_timeout_s)
+        self.mic_state = "closed"
+        self.wheel_connected = True
+        self._wheel_loss_logged = False
+        self._devices: list[dict[str, Any]] = []
+        self._device_at = 0.0
+        self._pending_config: Optional[TalkbackConfig] = None
+        self._close_reason: Optional[str] = None
+        self._radio_lock = threading.Lock()
+        self._state_lock = threading.Lock()
+        self._dialogue = None
+        self.control = None
+        self.publish_turns = False
+        self.feed_path = None
+        self.dialogue_path = None
+        self.version_reader = None
         self.gate = Generation()
         self.arbiter = AudioArbiter(self.player, self.gate) if self.player is not None else None
         self.dropped = 0
@@ -74,17 +96,27 @@ class TalkbackService:
     def submit_audio(self, pcm: bytes) -> bool:
         return self._enqueue({"kind": "audio", "pcm": pcm})
 
-    def start(self) -> None:
+    def start(self, control_port: Optional[int] = None) -> bool:
         self._prime_feed()
         self._stop.clear()
         if self.poller is not None and self.capture is not None:
             self._threads.append(self._spawn(self._ptt_loop, "talkback-ptt"))
         self._threads.append(self._spawn(self._work, "talkback-worker"))
         self._threads.append(self._spawn(self._watch, "talkback-radio"))
+        if control_port:
+            from telemetry.voice_talkback.control import ControlServer
+
+            self.control = ControlServer(self, control_port)
+            if not self.control.start():
+                self.stop(timeout=1.0)
+                return False
+        return True
 
     def stop(self, timeout: float = 2.0) -> None:
         self._stop.set()
         self.gate.bump()
+        if self.control is not None:
+            self.control.stop()
         if self.player is not None:
             self.player.stop()
         with self._cv:
@@ -132,51 +164,295 @@ class TalkbackService:
                 logger.exception("talkback worker failed")
 
     def _ptt_loop(self) -> None:
-        talk = PushToTalk(
-            vk=self.config.ptt_vk,
-            wheel_button=self.config.wheel_button,
-            poller=self.poller,
-            on_press=lambda: None,
-            on_release=lambda: None,
-        )
         while not self._stop.is_set():
-            was = talk.holding
             try:
-                talk.poll_once()
+                self._ptt_once()
             except Exception:
                 self.failures += 1
                 logger.exception("push-to-talk poll failed")
                 self._stop.wait(self.config.poll_s)
-                continue
-            if talk.holding and not was:
-                self.gate.bump()
-                if self.player is not None:
-                    self.player.stop()
-                error = None
-                pcm = b""
-                try:
-                    pcm = self.capture.record_until(
-                        lambda: talk._held() and not self._stop.is_set(),
-                        self.config.max_record_s,
-                    )
-                except MicUnavailable:
-                    error = "mic_unavailable"
-                except Exception:
-                    self.failures += 1
-                    logger.exception("microphone capture failed")
-                    error = "mic_failed"
-                while talk._held() and not self._stop.is_set():
-                    self._stop.wait(self.config.poll_s)
-                talk.holding = False
-                talk.releases += 1
-                if error == "mic_unavailable":
-                    self._enqueue({"kind": "notice", "text": "No microphone.", "reason": "mic_unavailable"})
-                elif error:
-                    self._enqueue({"kind": "notice", "text": "Say again.", "reason": error})
-                elif pcm:
-                    self._enqueue({"kind": "audio", "pcm": pcm})
-            else:
-                self._stop.wait(self.config.poll_s)
+
+    def _ptt_once(self) -> None:
+        self._refresh_devices()
+        self._sync_wheel()
+        with self._radio_lock:
+            reg_state = self.registration.state
+        if reg_state == "listening":
+            devices = self.controller_reader()
+            self._devices = devices
+            with self._radio_lock:
+                if self.registration.state == "listening":
+                    self.registration.poll(devices, time.monotonic())
+            self._stop.wait(self.config.poll_s)
+            return
+        if reg_state == "detected":
+            self._stop.wait(self.config.poll_s)
+            return
+        if self._pending_config is not None and self.mic_state == "closed":
+            pending = self._pending_config
+            self._pending_config = None
+            self._install(pending)
+        event = self.machine.poll(self._level_down(), time.monotonic())
+        if event != "open":
+            self._stop.wait(self.config.poll_s)
+            return
+        self._close_reason = None
+        self._set_mic("recording", overwrite=True)
+        if self.arbiter is None or not self.arbiter.critical:
+            self.gate.bump()
+            if self.player is not None:
+                self.player.stop()
+        self._play_cue("open", max_s=0.32)
+        error = None
+        pcm = b""
+        try:
+            pcm = self.capture.record_until(self._still_recording, self.machine.timeout_s + 0.5)
+        except MicUnavailable:
+            error = "mic_unavailable"
+        except Exception:
+            self.failures += 1
+            logger.exception("microphone capture failed")
+            error = "mic_failed"
+        if self.machine.open:
+            self.machine.force_close(wait_for_release=self._level_down())
+        reason = self._close_reason or error or "release"
+        if reason == "timeout":
+            logger.warning("push-to-talk recording timed out after %.1fs", self.machine.timeout_s)
+        self._set_mic("closed", overwrite=True)
+        if error == "mic_unavailable":
+            self._enqueue({"kind": "notice", "text": "No microphone.", "reason": "mic_unavailable"})
+        elif error:
+            logger.info("push-to-talk recording was not sent: %s", error)
+        elif pcm:
+            self._play_cue("close", max_s=0.35)
+            self._enqueue({"kind": "audio", "pcm": pcm})
+
+    def _still_recording(self) -> bool:
+        if self._stop.is_set():
+            return False
+        event = self.machine.poll(self._level_down(), time.monotonic())
+        if event in ("close", "timeout"):
+            self._close_reason = event
+            return False
+        return bool(self.machine.open)
+
+    def _level_down(self) -> bool:
+        key = bool(self.poller and self.poller.key_down(self.config.ptt_vk))
+        button = self.config.wheel_button
+        if not button:
+            self.wheel_connected = True
+            return key
+        mask = self.poller.wheel_buttons() if self.poller is not None else None
+        if mask is None:
+            if self.wheel_connected:
+                self.wheel_connected = False
+                if not self._wheel_loss_logged:
+                    self._wheel_loss_logged = True
+                    logger.warning("steering-wheel PTT lost the device; keyboard PTT remains")
+            return key
+        self.wheel_connected = True
+        self._wheel_loss_logged = False
+        bit = 1 << (int(button) - 1)
+        return key or bool(int(mask) & bit)
+
+    def _refresh_devices(self, force: bool = False) -> None:
+        now = time.monotonic()
+        if not force and (now - self._device_at) < 0.5:
+            return
+        self._device_at = now
+        try:
+            self._devices = self.controller_reader()
+        except Exception:
+            self.failures += 1
+            logger.exception("controller discovery failed")
+            self._devices = []
+
+    def _sync_wheel(self) -> None:
+        if not self.config.wheel_button or self.poller is None:
+            return
+        match = match_controller(
+            self._devices,
+            api=self.config.wheel_api,
+            index=self.config.wheel_index,
+            vendor_id=self.config.vendor_id,
+            product_id=self.config.product_id,
+            name=self.config.wheel_name,
+        )
+        if match is None:
+            return
+        self.poller.api = match.get("api") or self.config.wheel_api
+        self.poller.index = match.get("index")
+        self.config.wheel_index = match.get("index")
+        self.config.wheel_api = str(match.get("api") or self.config.wheel_api)
+
+    def _play_cue(self, kind: str, force: bool = False, max_s: Optional[float] = None) -> str:
+        enabled = self.config.feedback_open if kind == "open" else self.config.feedback_close
+        if not force and not enabled:
+            return "disabled"
+        if self.feedback is None:
+            return "missing"
+        try:
+            wav = self.feedback.wav(kind)
+        except Exception:
+            self.failures += 1
+            logger.exception("radio feedback failed")
+            return "error"
+        if not wav:
+            return "missing"
+        try:
+            if self.arbiter is not None:
+                return self.arbiter.play_effect(wav, max_s=max_s)
+            if self.player is None:
+                return "unavailable"
+            state = self.player.play(wav)
+            return "played" if state == "played" else state
+        except Exception:
+            self.failures += 1
+            logger.exception("radio feedback playback failed")
+            return "error"
+
+    def _set_mic(self, state: str, *, overwrite: bool = False) -> None:
+        with self._state_lock:
+            if self.mic_state == "recording" and not overwrite:
+                return
+            self.mic_state = state
+
+    def _release_mic(self) -> None:
+        with self._state_lock:
+            if self.mic_state in ("processing", "responding"):
+                self.mic_state = "closed"
+
+    def _conversation_version(self) -> str:
+        from telemetry.voice_talkback.versioning import load_conversation_version, normalize_version
+
+        reader = self.version_reader
+        try:
+            raw = reader() if reader is not None else load_conversation_version()
+        except Exception:
+            logger.warning("conversation version was not read")
+            return "v1"
+        return normalize_version(raw)
+
+    def _begin_turn(self, *, typed: bool) -> dict[str, str]:
+        import uuid
+
+        if typed:
+            source = "typed"
+        elif self.config.wheel_button:
+            source = "wheel_ptt"
+        else:
+            source = "keyboard_ptt"
+        return {"version": self._conversation_version(), "turn_id": uuid.uuid4().hex, "source": source}
+
+    def _observe(self, payload: dict[str, Any], spoken: Any, turn: dict[str, str], reason: Optional[str] = None) -> dict[str, Any]:
+        block: dict[str, Any] = {}
+        if spoken is not None:
+            details = getattr(spoken, "details", None) or {}
+            if isinstance(details, dict):
+                stored = details.get("conversation")
+                if isinstance(stored, dict):
+                    block = stored
+        payload["conversation_version"] = block.get("version") or turn["version"]
+        payload["turn_id"] = block.get("turn_id") or turn["turn_id"]
+        payload["input_source"] = block.get("input_source") or turn["source"]
+        payload["entry_point"] = block.get("entry_point")
+        grounded = block.get("grounded_sources")
+        payload["grounded_sources"] = list(grounded) if grounded is not None else list(payload.get("sources") or [])
+        payload["fallback_reason"] = reason or block.get("fallback_reason")
+        payload["recognized_text"] = payload.get("transcript") or payload.get("driver") or ""
+        return payload
+
+    def status(self) -> dict[str, Any]:
+        assets = self.feedback.status() if self.feedback is not None else {"open": {"present": False}, "close": {"present": False}}
+        return {
+            "service": "online",
+            "conversation_version": self._conversation_version(),
+            "mic_state": self.mic_state,
+            "mode": self.machine.mode,
+            "wheel_connected": self.wheel_connected if self.config.wheel_button else None,
+            "ptt_key": self.config.ptt_key,
+            "wheel_button": self.config.wheel_button,
+            "wheel_name": self.config.wheel_name,
+            "wheel_api": self.config.wheel_api,
+            "wheel_index": self.config.wheel_index,
+            "vendor_id": self.config.vendor_id,
+            "product_id": self.config.product_id,
+            "feedback_open": self.config.feedback_open,
+            "feedback_close": self.config.feedback_close,
+            "record_timeout_s": self.config.record_timeout_s,
+            "registration": self.registration.public(),
+            "assets": assets,
+            "pending": self._pending_config is not None,
+            "audio": self.arbiter.ownership() if self.arbiter is not None else {"owner": "idle", "held_s": None, "critical": False},
+            "devices": self.devices(),
+        }
+
+    def devices(self) -> list[dict[str, Any]]:
+        cleaned = []
+        for device in self._devices:
+            cleaned.append({key: value for key, value in device.items() if key != "mask"})
+        return cleaned
+
+    def registration_status(self) -> dict[str, Any]:
+        return self.registration.public()
+
+    def begin_registration(self, timeout_s: float = 15.0) -> dict[str, Any]:
+        if self.mic_state != "closed":
+            return {"ok": False, "error": "recording_active"}
+        if self.poller is None or self.capture is None:
+            return {"ok": False, "error": "service_offline"}
+        try:
+            devices = self.controller_reader()
+        except Exception:
+            logger.exception("controller discovery failed")
+            return {"ok": False, "error": "discovery_failed"}
+        self._devices = devices
+        self._device_at = time.monotonic()
+        if not devices:
+            return {"ok": False, "error": "no_wheel"}
+        with self._radio_lock:
+            self.registration.start(devices, timeout_s, time.monotonic())
+            public = self.registration.public()
+        return {"ok": True, **public}
+
+    def cancel_registration(self) -> dict[str, Any]:
+        with self._radio_lock:
+            self.registration.cancel()
+            return self.registration.public()
+
+    def finish_registration(self) -> dict[str, Any]:
+        with self._radio_lock:
+            if self.registration.state != "detected":
+                return {"ok": False, "error": "nothing_to_confirm", **self.registration.public()}
+            self.registration.cancel()
+            return {"ok": True, **self.registration.public()}
+
+    def reload_profile(self) -> dict[str, Any]:
+        from telemetry.voice_talkback.profile_radio import apply_profile
+
+        cfg = load_config()
+        apply_profile(cfg)
+        if self.mic_state == "recording":
+            self._pending_config = cfg
+            return {"applied": False, "pending": True, "mic_state": self.mic_state}
+        self._install(cfg)
+        return {"applied": True, "pending": False, "mic_state": self.mic_state}
+
+    def preview(self, kind: str) -> dict[str, Any]:
+        if self.mic_state == "recording":
+            return {"ok": False, "error": "recording_active", "playback": "busy"}
+        playback = self._play_cue(kind, force=True)
+        return {"ok": playback == "played", "playback": playback, "error": None if playback == "played" else playback}
+
+    def _install(self, cfg: TalkbackConfig) -> None:
+        self.config = cfg
+        self.machine.mode = cfg.mode if cfg.mode in ("hold", "toggle") else "hold"
+        self.machine.timeout_s = cfg.record_timeout_s
+        self.machine.debounce_s = cfg.debounce_s
+        if self.poller is not None:
+            self.poller.api = cfg.wheel_api
+            self.poller.index = cfg.wheel_index if cfg.wheel_button else None
+        self._wheel_loss_logged = False
 
     def _watch(self) -> None:
         while not self._stop.is_set():
@@ -190,21 +466,38 @@ class TalkbackService:
             for message in feed.get("messages") or []:
                 if not isinstance(message, dict):
                     continue
-                ident = str(message.get("emitted_utc") or "")
+                ident = str(message.get("event_id") or message.get("emitted_utc") or "")
                 if not ident or ident in self._seen:
                     continue
                 self._seen.add(ident)
                 if not is_critical_message(message):
                     continue
                 wav = None
+                play_here = False
                 if self.config.play_critical and self.synthesizer is not None and message.get("clips"):
-                    try:
-                        wav = self.synthesizer._clips(message.get("clips"))
-                    except Exception:
-                        logger.warning("critical radio clip could not be rendered")
-                        wav = None
+                    from telemetry.voice_talkback.audio_bus import claim_event, logical_key
+
+                    ticket = claim_event(
+                        ident,
+                        logical_key(message),
+                        "talkback",
+                        producer="talkback",
+                        renderer="recorded-clips",
+                    )
+                    play_here = bool(ticket.get("granted"))
+                    if play_here:
+                        try:
+                            wav = self.synthesizer._clips(message.get("clips"))
+                        except Exception:
+                            logger.warning("critical radio clip could not be rendered")
+                            wav = None
+                    else:
+                        logger.info("critical radio already owned elsewhere: %s", ticket.get("reason"))
                 if self.arbiter is not None:
-                    self.arbiter.preempt(wav)
+                    # Stop talkback so it cannot talk over a BOX call. Play the
+                    # clip only when this process won the event, otherwise the
+                    # browser and this process say it twice.
+                    self.arbiter.preempt(wav if play_here else None)
                 else:
                     self.gate.bump()
                     if self.player is not None:
@@ -221,53 +514,133 @@ class TalkbackService:
                 self._seen.add(str(message["emitted_utc"]))
 
     def _answer_audio(self, pcm: bytes) -> dict[str, Any]:
+        self._set_mic("processing")
+        try:
+            return self._answer_audio_body(pcm)
+        finally:
+            self._release_mic()
+
+    def _answer_audio_body(self, pcm: bytes) -> dict[str, Any]:
+        turn = self._begin_turn(typed=False)
         ctx = self._context()
         self._note_session(getattr(ctx, "session_uid", None))
         token = Token(self.gate.read(), getattr(ctx, "session_uid", None), self.gate)
         if len(pcm) < int(self.config.sample_rate * self.config.min_record_s * 2):
-            return self._speak_fixed("Say again.", "empty", token)
+            logger.info("push-to-talk recording was too short to send")
+            payload = self._result("", "UNKNOWN_INTENT", None, "skipped", time.perf_counter(), 0, 0, 0, None)
+            payload["reason"] = "empty"
+            payload["fallback"] = True
+            self._observe(payload, None, turn, "empty")
+            self._write_log(payload)
+            return payload
         level = pcm_rms(pcm)
         logger.info("microphone rms=%.1f peak=%s bytes=%s", level, pcm_peak(pcm), len(pcm))
         if level < self.config.silence_rms:
-            return self._speak_fixed("Say again.", "silence", token)
+            logger.info("push-to-talk recording was silence; not sent to speech recognition")
+            payload = self._result("", "UNKNOWN_INTENT", None, "skipped", time.perf_counter(), 0, 0, 0, None)
+            payload["reason"] = "silence"
+            payload["fallback"] = True
+            self._observe(payload, None, turn, "silence")
+            self._write_log(payload)
+            return payload
         if self.config.keep_audio:
             self._keep(pcm)
         if self.recognizer is None:
-            return self._speak_fixed("Say again.", "no_speech_engine", token)
+            return self._speak_fixed("Say again.", "no_speech_engine", token, turn)
         try:
             transcript = self.recognizer.transcribe(pcm, self.config.sample_rate)
         except TimeoutError:
             self.failures += 1
-            return self._speak_fixed("Say again.", "stt_timeout", token)
+            return self._speak_fixed("Say again.", "stt_timeout", token, turn)
         except Exception:
             self.failures += 1
             logger.exception("speech recognition failed")
-            return self._speak_fixed("Say again.", "stt_failed", token)
+            return self._speak_fixed("Say again.", "stt_failed", token, turn)
         if not transcript.accepted:
-            return self._speak_fixed("Say again.", transcript.reason or "rejected", token)
-        return self._answer_text(transcript.text, token, transcript)
+            return self._speak_fixed("Say again.", transcript.reason or "rejected", token, turn)
+        return self._answer_text(transcript.text, token, transcript, turn)
 
-    def _answer_text(self, text: str, token: Token, transcript: Optional[Transcript]) -> dict[str, Any]:
+    def _answer_text(
+        self,
+        text: str,
+        token: Token,
+        transcript: Optional[Transcript],
+        turn: Optional[dict[str, str]] = None,
+    ) -> dict[str, Any]:
         started = time.perf_counter()
         intent_started = time.perf_counter()
-        intent = classify(text)
-        intent_s = time.perf_counter() - intent_started
+        if turn is None:
+            turn = self._begin_turn(typed=transcript is None)
         ctx = self._context()
         if not token.alive(getattr(ctx, "session_uid", None)):
-            return self._result(text, intent, None, "stale", started, intent_s, 0.0, 0.0, transcript)
+            payload = self._result(text, "UNKNOWN_INTENT", None, "stale", started, 0.0, 0.0, 0.0, transcript)
+            self._observe(payload, None, turn, "stale")
+            payload["session_uid"] = getattr(ctx, "session_uid", None)
+            self._write_log(payload)
+            return payload
         query_started = time.perf_counter()
+        intent = "UNKNOWN_INTENT"
+        query_error = None
         try:
-            spoken = answer(intent, ctx, text)
+            previous = self._dialogue
+            try:
+                from telemetry.voice_talkback.dialogue_state import load_dialogue
+
+                stored = load_dialogue(getattr(ctx, "session_uid", None), path=self.dialogue_path)
+                if stored is not None:
+                    previous = stored
+            except Exception:
+                logger.warning("dialogue state was not read")
+            from telemetry.voice_talkback.dispatch import answer_driver_request
+
+            spoken = answer_driver_request(
+                text,
+                ctx,
+                previous=previous,
+                llm=getattr(self, "interpreter", None),
+                version=turn["version"],
+                source=turn["source"],
+                turn_id=turn["turn_id"],
+            )
+            intent = spoken.intent
+            intent_s = time.perf_counter() - intent_started
+            info = (spoken.details or {}).get("understanding") or {}
+            from telemetry.voice_talkback.understand import Understanding
+
+            self._dialogue = Understanding(
+                str(info.get("intent") or spoken.intent),
+                lap=info.get("lap"),
+                compound=info.get("compound"),
+                follow_up=bool(info.get("follow_up")),
+                source=str(info.get("source") or "rules"),
+                pit_now=bool(info.get("pit_now")),
+                extend_laps=info.get("extend_laps"),
+                two_stop=bool(info.get("two_stop")),
+            )
+            try:
+                from telemetry.voice_talkback.dialogue_state import save_dialogue
+
+                save_dialogue(getattr(ctx, "session_uid", None), self._dialogue, path=self.dialogue_path)
+            except Exception:
+                logger.warning("dialogue state was not saved")
         except Exception:
             self.failures += 1
             logger.exception("telemetry query failed")
             spoken = Answer("Stand by. Say that again.", intent, ["error"], "unavailable")
+            query_error = "query_error"
+            intent_s = time.perf_counter() - intent_started
         query_s = time.perf_counter() - query_started
         ctx = self._context()
         if not token.alive(getattr(ctx, "session_uid", None)):
-            return self._result(text, intent, spoken, "stale", started, intent_s, query_s, 0.0, transcript)
+            payload = self._result(text, intent, spoken, "stale", started, intent_s, query_s, 0.0, transcript)
+            self._observe(payload, spoken, turn, query_error or "stale")
+            payload["session_uid"] = getattr(ctx, "session_uid", None)
+            self._write_log(payload)
+            return payload
         audio = None
         tts_s = 0.0
+        if self.mic_state == "processing":
+            self._set_mic("responding")
         if self.synthesizer is not None:
             tts_started = time.perf_counter()
             try:
@@ -284,6 +657,9 @@ class TalkbackService:
         if not token.alive(getattr(ctx, "session_uid", None)) or getattr(ctx, "finished", False):
             playback = "stale"
             payload = self._result(text, intent, spoken, playback, started, intent_s, query_s, tts_s, transcript)
+            self._observe(payload, spoken, turn, query_error or "stale")
+            payload["session_uid"] = getattr(ctx, "session_uid", None)
+            payload["live_lap"] = getattr(ctx, "live_lap", None)
             self._write_log(payload)
             return payload
         playback = "no_audio"
@@ -297,11 +673,102 @@ class TalkbackService:
         if playback == "played":
             self.last_spoken = spoken.text
         payload = self._result(text, intent, spoken, playback, started, intent_s, query_s, tts_s, transcript)
+        payload["session_uid"] = getattr(ctx, "session_uid", None)
+        payload["live_lap"] = getattr(ctx, "live_lap", None)
+        self._observe(payload, spoken, turn, query_error)
         self._write_log(payload)
+        event_id = self._publish_turn(
+            text,
+            spoken.text,
+            playback,
+            ctx,
+            "voice" if transcript is not None else "typed",
+            turn,
+            spoken,
+        )
+        if event_id:
+            payload["event_id"] = event_id
+            payload["speak"] = False
+            payload["playback"] = {
+                "played": "played",
+                "interrupted": "interrupted",
+                "deferred": "queued",
+                "stale": "skipped",
+                "error": "failed",
+                "no_audio": "skipped",
+            }.get(playback, playback)
         return payload
 
-    def _speak_fixed(self, text: str, reason: str, token: Optional[Token] = None) -> dict[str, Any]:
+    def _publish_turn(
+        self,
+        question: str,
+        reply: str,
+        playback: str,
+        ctx: Any,
+        source: str,
+        turn: Optional[dict[str, str]] = None,
+        spoken: Any = None,
+    ) -> Optional[str]:
+        if not self.publish_turns or not str(question or "").strip():
+            return None
+        shown = {
+            "played": "played",
+            "interrupted": "interrupted",
+            "deferred": "queued",
+            "stale": "skipped",
+            "error": "failed",
+            "no_audio": "skipped",
+        }.get(playback, "shown")
+        try:
+            import uuid
+
+            from telemetry.live_message_feed import publish_live_message
+
+            block: dict[str, Any] = {}
+            if spoken is not None:
+                details = getattr(spoken, "details", None) or {}
+                if isinstance(details, dict) and isinstance(details.get("conversation"), dict):
+                    block = details["conversation"]
+            event_id = (turn or {}).get("turn_id") or uuid.uuid4().hex
+            publish_live_message(
+                lap_number=int(getattr(ctx, "completed_lap", 0) or 0),
+                live_lap=getattr(ctx, "live_lap", None),
+                text=reply,
+                session_uid=getattr(ctx, "session_uid", None),
+                kind="talkback",
+                speak=False,
+                source=source,
+                playback=shown,
+                event_id=event_id,
+                turn_id=event_id,
+                priority=20,
+                path=self.feed_path,
+                lines=[
+                    {"who": "driver", "text": question},
+                    {"who": "engineer", "text": reply},
+                ],
+                context={
+                    "conversation_version": block.get("version") or (turn or {}).get("version"),
+                    "turn_id": event_id,
+                    "input_source": block.get("input_source") or (turn or {}).get("source"),
+                    "entry_point": block.get("entry_point"),
+                },
+            )
+            return event_id
+        except Exception:
+            logger.warning("team radio turn was not published")
+            return None
+
+    def _speak_fixed(
+        self,
+        text: str,
+        reason: str,
+        token: Optional[Token] = None,
+        turn: Optional[dict[str, str]] = None,
+    ) -> dict[str, Any]:
         ctx = self._context()
+        if turn is None:
+            turn = self._begin_turn(typed=False)
         if token is None:
             token = Token(self.gate.read(), getattr(ctx, "session_uid", None), self.gate)
         spoken = Answer(text, "UNKNOWN_INTENT", [reason], "unavailable")
@@ -323,7 +790,9 @@ class TalkbackService:
             "playback": playback,
             "reason": reason,
             "latencies": {},
+            "session_uid": getattr(ctx, "session_uid", None),
         }
+        self._observe(payload, None, turn, reason)
         self._write_log(payload)
         return payload
 
@@ -346,6 +815,11 @@ class TalkbackService:
                 "tts_s": round(tts_s, 4),
                 "total_s": round(time.perf_counter() - started, 4),
             },
+            "session_uid": getattr(spoken, "session_uid", None),
+            "live_lap": None if spoken is None else (spoken.details or {}).get("live_lap"),
+            "understanding": None if spoken is None else (spoken.details or {}).get("understanding"),
+            "counterfactual": None if spoken is None else (spoken.details or {}).get("counterfactual"),
+            "fallback": None if spoken is None else spoken.authority == "unavailable",
         }
 
     def _context(self):
@@ -361,6 +835,13 @@ class TalkbackService:
         if self._session is not None and not same_uid(self._session, key):
             logger.info("session changed; dropping talkback for the previous race")
             self.gate.bump()
+            self._dialogue = None
+            try:
+                from telemetry.voice_talkback.dialogue_state import save_dialogue
+
+                save_dialogue(None, None, path=self.dialogue_path)
+            except Exception:
+                logger.warning("dialogue state was not cleared")
             if self.player is not None:
                 self.player.stop()
             self.last_spoken = None
@@ -411,13 +892,9 @@ class TalkbackService:
     def _write_log(self, payload: dict[str, Any]) -> None:
         if self.log_path is None:
             return
-        try:
-            self.log_path.parent.mkdir(parents=True, exist_ok=True)
-            with self._log_lock:
-                with self.log_path.open("a", encoding="utf-8") as handle:
-                    handle.write(json.dumps(payload, ensure_ascii=True) + "\n")
-        except OSError:
-            logger.warning("talkback log was not written")
+        from telemetry.voice_talkback.turn_log import append_turn
+
+        append_turn(payload, self.log_path)
 
 
 def _get_json(url: str, timeout: float) -> dict[str, Any]:

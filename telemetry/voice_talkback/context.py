@@ -127,6 +127,9 @@ class RaceContext:
     last_message: Optional[str] = None
     style: str = "calm"
     now: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    field_cars: list[dict[str, Any]] = field(default_factory=list)
+    player_last_lap_ms: Optional[int] = None
+    pace_delta_ms: Optional[float] = None
 
 
 def _live_lap(telemetry: Mapping[str, Any]) -> Optional[int]:
@@ -274,6 +277,33 @@ def _weather_view(tel: Mapping[str, Any], strategy: Mapping[str, Any], live: Opt
     snap = dict(snap)
     snap["shadow"] = shadow
     return snap
+
+
+def _valid_lap_ms(value: Any) -> Optional[int]:
+    number = _int(value)
+    if number is None or number < 40000 or number > 180000:
+        return None
+    return number
+
+
+def _named_cars(cars: list[dict[str, Any]], names: dict[int, str], player: Optional[int]) -> list[dict[str, Any]]:
+    named: list[dict[str, Any]] = []
+    for car in cars:
+        idx = _int(car.get("vehicle_idx"))
+        named.append(
+            {
+                "vehicle_idx": idx,
+                "name": names.get(idx) if idx is not None else None,
+                "position": car.get("position"),
+                "last_lap_time_ms": _valid_lap_ms(car.get("last_lap_time_ms")),
+                "current_lap_num": car.get("current_lap_num"),
+                "compound_actual": car.get("compound_actual"),
+                "tyre_age_laps": car.get("tyre_age_laps"),
+                "in_pit": car.get("in_pit"),
+                "player": idx is not None and idx == player,
+            }
+        )
+    return named
 
 
 def load_shadow_row(root: Path, session_uid: Any) -> tuple[str, Optional[dict[str, Any]]]:
@@ -467,4 +497,7 @@ def build_context(
         last_message=last_message,
         style=style if style in ("calm", "concise", "firm") else "calm",
         now=moment,
+        field_cars=_named_cars(cars, names, _int(tel.get("player_car_index"))),
+        player_last_lap_ms=_valid_lap_ms(player.get("last_lap_time_ms")),
+        pace_delta_ms=_num((brief_map.get("pace") or {}).get("delta_previous_lap_ms") if isinstance(brief_map.get("pace"), dict) else None),
     )

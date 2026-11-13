@@ -5,13 +5,16 @@ spoken as estimates. A missing number is refused rather than filled in.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Optional
 
 from telemetry.opponent_field import GAP_OBSERVED
 from telemetry.pit_instruction import box_reminder, visual_tyre_name
 from telemetry.voice_talkback.context import RaceContext
+from telemetry.voice_talkback.counterfactual import speak_plan, speak_proposal
 from telemetry.voice_talkback.intents import classify
+from telemetry.voice_talkback.understand import Understanding, understand
 
 _ONES = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
 _HIGH_TRAFFIC = frozenset({"close_group", "pit_train", "close_traffic", "slower_traffic"})
@@ -50,6 +53,7 @@ class Answer:
     authority: str = "informational"
     clip_plan: Optional[list[dict]] = None
     experimental: bool = False
+    details: dict = field(default_factory=dict)
 
 
 def gap_words(ms: int) -> str:
@@ -260,9 +264,15 @@ def _current_strategy(ctx: RaceContext) -> Answer:
     if _no_stop(ctx):
         return Answer("No stop needed. Stay out.", "CURRENT_STRATEGY", ["phase5"], "operational")
     plan = (ctx.strategy or {}).get("plan")
+    stops = (ctx.strategy or {}).get("stops")
     if (ctx.strategy or {}).get("available") and plan:
-        text = f"Plan is {plan}."
-        if ctx.action == "STAY_OUT":
+        spoken_plan = speak_plan(plan, ctx.strategy)
+        text = spoken_plan if spoken_plan else f"Plan is {plan}."
+        if isinstance(stops, list):
+            words = {0: "zero", 1: "one", 2: "two", 3: "three", 4: "four"}
+            noun = "stop" if len(stops) == 1 else "stops"
+            text = f"{text} That is {words.get(len(stops), len(stops))} {noun}."
+        if ctx.action == "STAY_OUT" and not spoken_plan.lower().startswith("stay"):
             text = f"Stay out. {text}"
         return Answer(text, "CURRENT_STRATEGY", ["phase5"], "operational")
     if ctx.action == "STAY_OUT":
@@ -588,7 +598,334 @@ def _race_control(ctx: RaceContext) -> Answer:
     return Answer("No safety car or flag called.", "RACE_CONTROL", ["missing"], "unavailable")
 
 
-def answer(intent: str, ctx: RaceContext, question: str = "") -> Answer:
+def _proposal(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
+    if understood is None:
+        understood = Understanding("PIT_PROPOSAL")
+    lap = understood.lap
+    if understood.pit_now:
+        basis = (ctx.strategy or {}).get("cost_basis") if isinstance((ctx.strategy or {}).get("cost_basis"), dict) else {}
+        completed = basis.get("lap", ctx.completed_lap)
+        lap = int(completed) + 1 if completed is not None else ctx.live_lap
+    if understood.extend_laps and ctx.live_lap is not None:
+        lap = ctx.live_lap + int(understood.extend_laps)
+    if lap is None and understood.two_stop:
+        return Answer(
+            "Tell me the first stop lap for a two-stop. The current plan stays as it is.",
+            "PIT_PROPOSAL",
+            ["missing"],
+            "unavailable",
+        )
+    if lap is None:
+        return Answer(
+            "Tell me the lap number to compare. The current plan stays as it is.",
+            "PIT_PROPOSAL",
+            ["missing"],
+            "unavailable",
+        )
+    text, facts = speak_proposal(
+        ctx,
+        int(lap),
+        compound=understood.compound,
+        two_stop=understood.two_stop,
+        explain=understood.explain,
+        recommend=understood.recommend,
+    )
+    return Answer(text, "PIT_PROPOSAL", ["strategy_sim", "counterfactual"], "informational", details={"counterfactual": facts})
+
+
+def _radio_check() -> Answer:
+    return Answer("Copy. I'm here.", "RADIO_CHECK", ["talkback"], "informational")
+
+
+def speak_lap_time(ms: int) -> str:
+    """Spoken lap time. 81738 ms is 'one twenty-one point seven three eight'."""
+    if ms < 60000:
+        return f"{ms / 1000.0:.3f} seconds"
+    minutes = ms // 60000
+    rest = ms % 60000
+    seconds = rest // 1000
+    millis = rest % 1000
+    minute_word = _ONES[minutes] if minutes < len(_ONES) else str(minutes)
+    if seconds < 10:
+        second_words = f"oh {_ONES[seconds]}"
+    elif seconds < 20:
+        teens = (
+            "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen",
+            "sixteen", "seventeen", "eighteen", "nineteen",
+        )
+        second_words = teens[seconds - 10]
+    else:
+        tens = ("", "", "twenty", "thirty", "forty", "fifty")
+        ten, unit = divmod(seconds, 10)
+        second_words = tens[ten] if unit == 0 else f"{tens[ten]}-{_ONES[unit]}"
+    point = " ".join(
+        {
+            "0": "zero", "1": "one", "2": "two", "3": "three", "4": "four",
+            "5": "five", "6": "six", "7": "seven", "8": "eight", "9": "nine",
+        }[digit]
+        for digit in f"{millis:03d}"
+    )
+    return f"{minute_word} {second_words} point {point}"
+
+
+def _cars(ctx: RaceContext) -> list[dict]:
+    return [car for car in (ctx.field_cars or []) if isinstance(car, dict)]
+
+
+def _match_name(cars: list[dict], question: str) -> tuple[Optional[dict], str]:
+    text = re.sub(r"[^a-z0-9 ]+", " ", question.lower())
+    found = []
+    for car in cars:
+        if car.get("player"):
+            continue
+        name = str(car.get("name") or "").lower()
+        parts = [part for part in name.split() if len(part) > 2]
+        if parts and any(part in text for part in parts):
+            found.append(car)
+    if len(found) == 1:
+        return found[0], "unique"
+    if len(found) > 1:
+        return None, "ambiguous"
+    return None, "missing"
+
+
+def _rival(ctx: RaceContext, ahead: bool) -> Optional[dict]:
+    if ctx.position is None:
+        return None
+    target = ctx.position - 1 if ahead else ctx.position + 1
+    found = [car for car in _cars(ctx) if car.get("position") == target and not car.get("player")]
+    return found[0] if len(found) == 1 else None
+
+
+def _opponent_lap(ctx: RaceContext, question: str) -> Answer:
+    car, status = _match_name(_cars(ctx), question)
+    if status == "ambiguous":
+        return Answer("More than one driver matches that name.", "OPPONENT_LAP", ["live_udp"], "unavailable")
+    if car is None:
+        return Answer("That driver is not in this session.", "OPPONENT_LAP", ["live_udp"], "unavailable")
+    lap_ms = car.get("last_lap_time_ms")
+    name = car.get("name") or "That driver"
+    if not isinstance(lap_ms, int):
+        return Answer(f"I don't have a completed lap time for {name}.", "OPPONENT_LAP", ["live_udp"], "unavailable")
+    return Answer(
+        f"{name}'s last lap was {speak_lap_time(lap_ms)}.",
+        "OPPONENT_LAP",
+        ["live_udp"],
+        "informational",
+        details={"vehicle_idx": car.get("vehicle_idx"), "last_lap_time_ms": lap_ms},
+    )
+
+
+def _player_pace(ctx: RaceContext, question: str) -> Answer:
+    lap_ms = ctx.player_last_lap_ms
+    if not isinstance(lap_ms, int):
+        return Answer("I don't have your last completed lap.", "PLAYER_PACE", ["missing"], "unavailable")
+    text = f"Your last lap was {speak_lap_time(lap_ms)}."
+    if ctx.pace_delta_ms is not None and re.search(r"\b(improving|faster|slower|previous|pace|consistent|three)\b", question.lower()):
+        delta = float(ctx.pace_delta_ms)
+        if abs(delta) < 50:
+            text += " It is level with the lap before."
+        elif delta < 0:
+            text += f" That is {abs(delta) / 1000.0:.3f} seconds faster than the lap before."
+        else:
+            text += f" That is {delta / 1000.0:.3f} seconds slower than the lap before."
+        text += " I don't have sector or corner splits for where the time changed."
+    elif re.search(r"\b(sector|corner|three laps|consistent)\b", question.lower()):
+        text += " I don't have the sector or lap history that question needs."
+    return Answer(text, "PLAYER_PACE", ["live_udp"], "informational", details={"last_lap_time_ms": lap_ms})
+
+
+def _full_update(ctx: RaceContext) -> Answer:
+    parts = []
+    if ctx.position and ctx.position_source == GAP_OBSERVED:
+        parts.append(f"P{ctx.position}.")
+    if ctx.live_lap and ctx.total_laps:
+        parts.append(f"Lap {ctx.live_lap} of {ctx.total_laps}.")
+    if isinstance(ctx.player_last_lap_ms, int):
+        parts.append(f"Last lap {speak_lap_time(ctx.player_last_lap_ms)}.")
+    if ctx.tyre_age is not None:
+        parts.append(f"Tyres are {int(ctx.tyre_age)} laps old.")
+    plan = (ctx.strategy or {}).get("plan") if ctx.decision_fresh else None
+    if plan:
+        parts.append(f"Plan is {plan}.")
+    if ctx.gap_ahead.source == GAP_OBSERVED and ctx.gap_ahead.ms:
+        parts.append(f"Gap ahead {gap_words(ctx.gap_ahead.ms)}.")
+    if not parts:
+        return Answer("I don't have a live race picture yet.", "FULL_UPDATE", ["missing"], "unavailable")
+    return Answer(" ".join(parts), "FULL_UPDATE", ["live_udp", "phase5"], "informational")
+
+
+def _saved_stop(ctx: RaceContext, stops: int) -> Optional[dict]:
+    """A pre-race plan for this session, if one was calculated. Never invented."""
+    try:
+        from telemetry.prerace_strategy import load_snapshot
+
+        current = load_snapshot().get("current")
+    except Exception:
+        return None
+    if not isinstance(current, dict):
+        return None
+    session = current.get("session") if isinstance(current.get("session"), dict) else {}
+    stored = str(session.get("session_uid") or "")
+    if ctx.session_uid and stored not in ("", "None") and stored != str(ctx.session_uid):
+        return None
+    rows = []
+    if isinstance(current.get("recommended"), dict):
+        rows.append(current["recommended"])
+    rows.extend(row for row in current.get("alternatives") or [] if isinstance(row, dict))
+    return next((row for row in rows if row.get("stops") == stops), None)
+
+
+def _stop_count(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
+    gated = _strategy_gate(ctx, "STOP_COUNT")
+    if gated is not None:
+        return gated
+    stops = (ctx.strategy or {}).get("stops")
+    count = len(stops) if isinstance(stops, list) else None
+    plan = (ctx.strategy or {}).get("plan")
+    if count is None:
+        return Answer("The operational plan does not list its stops.", "STOP_COUNT", ["phase5"], "unavailable")
+    asked = understood.stops if understood is not None else None
+    prefix = ""
+    if asked is not None:
+        prefix = "Yes. " if asked == count else "No. "
+    noun = "stop" if count == 1 else "stops"
+    words = {0: "zero", 1: "one", 2: "two", 3: "three", 4: "four"}
+    detail = f" The plan is {plan}." if plan else ""
+    return Answer(f"{prefix}The operational plan has {words.get(count, count)} {noun}.{detail}", "STOP_COUNT", ["phase5"], "operational")
+
+
+def _why_stops(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
+    gated = _strategy_gate(ctx, "WHY_STOPS")
+    if gated is not None:
+        return gated
+    strategy = ctx.strategy or {}
+    parts = []
+    if strategy.get("plan"):
+        parts.append(f"The operational plan is {strategy.get('plan')}.")
+    alternative = strategy.get("alternative")
+    loss = strategy.get("alternative_loss_s")
+    if alternative and isinstance(loss, (int, float)):
+        parts.append(f"The next published alternative is {alternative}, {loss} seconds off.")
+    elif alternative:
+        parts.append(f"The next published alternative is {alternative}.")
+    else:
+        parts.append("The operational brief does not include another scored stop count.")
+    saved = _saved_stop(ctx, 3) or _saved_stop(ctx, 1)
+    if isinstance(saved, dict) and saved.get("pit_laps") is not None:
+        delta = saved.get("relative_ms")
+        extra = f" The pre-race search also scored a {saved.get('stops')}-stop"
+        if saved.get("pit_laps"):
+            extra += f" at laps {', '.join(str(lap) for lap in saved['pit_laps'])}"
+        if isinstance(delta, (int, float)):
+            extra += f", {delta / 1000.0:.1f} seconds off the best pre-race plan"
+        parts.append(extra.strip() + ". That search is not the pit call.")
+    parts.append("Three-stop and four-stop plans stay off the pit call until that search is promoted.")
+    if understood is not None and understood.explain:
+        parts.append("These are predicted costs, not a measured race time.")
+    return Answer(" ".join(parts), "WHY_STOPS", ["phase5"], "informational")
+
+
+def _stop_compare(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
+    gated = _strategy_gate(ctx, "STOP_COMPARE")
+    if gated is not None:
+        return gated
+    wanted = understood.stops if understood is not None else None
+    stops = (ctx.strategy or {}).get("stops")
+    current = len(stops) if isinstance(stops, list) else None
+    if wanted is None:
+        return Answer("Tell me which stop count to compare.", "STOP_COMPARE", ["missing"], "unavailable")
+    if current == wanted:
+        return Answer(
+            f"The operational plan is already a {wanted}-stop. I have not changed it.",
+            "STOP_COMPARE",
+            ["phase5"],
+            "operational",
+        )
+    saved = _saved_stop(ctx, int(wanted))
+    if isinstance(saved, dict):
+        laps = ", ".join(str(lap) for lap in (saved.get("pit_laps") or [])) or "no pit laps"
+        delta = saved.get("relative_ms")
+        gap = f", {float(delta) / 1000.0:.1f} seconds off the best pre-race plan" if isinstance(delta, (int, float)) else ""
+        return Answer(
+            f"The pre-race search has a {wanted}-stop at {laps}{gap}. I have not changed the operational pit call.",
+            "STOP_COMPARE",
+            ["prerace", "phase5"],
+            "informational",
+        )
+    return Answer(
+        f"A {wanted}-stop is not the operational plan. I will not switch the pit call without a scored plan in the current brief.",
+        "STOP_COMPARE",
+        ["phase5"],
+        "informational",
+    )
+
+
+def _tyre_rival(ctx: RaceContext, question: str) -> Answer:
+    ahead = "behind" not in question.lower() or "ahead" in question.lower()
+    car = _rival(ctx, ahead)
+    if car is None:
+        return Answer("I can't identify that car from the live order.", "TYRE_RIVAL", ["missing"], "unavailable")
+    compound = car.get("compound_actual")
+    from telemetry.strategy_sim import compound_label
+
+    name = compound_label(compound) if compound is not None else None
+    who = car.get("name") or ("the car ahead" if ahead else "the car behind")
+    if not name:
+        return Answer(f"I don't have a tyre compound for {who}.", "TYRE_RIVAL", ["live_udp"], "unavailable")
+    age = car.get("tyre_age_laps")
+    age_text = f", age {int(age)}" if isinstance(age, int) else ""
+    return Answer(f"{who} is on {name}{age_text}.", "TYRE_RIVAL", ["live_udp"], "informational")
+
+
+def _fastest(ctx: RaceContext) -> Answer:
+    rows = [car for car in _cars(ctx) if isinstance(car.get("last_lap_time_ms"), int)]
+    if not rows:
+        return Answer("I don't have completed lap times for the field.", "FASTEST_LAP", ["missing"], "unavailable")
+    best = min(rows, key=lambda car: int(car["last_lap_time_ms"]))
+    who = "You" if best.get("player") else (best.get("name") or "A car")
+    return Answer(
+        f"I don't have session-best laps. The quickest last lap I can see is {who}, {speak_lap_time(int(best['last_lap_time_ms']))}.",
+        "FASTEST_LAP",
+        ["live_udp"],
+        "informational",
+    )
+
+
+def _lap_time_ahead(ctx: RaceContext) -> Answer:
+    car = _rival(ctx, True)
+    lap_ms = car.get("last_lap_time_ms") if car else None
+    if isinstance(lap_ms, int):
+        who = car.get("name") or "The car ahead"
+        return Answer(
+            f"{who}'s last lap was {speak_lap_time(lap_ms)}.",
+            "LAP_TIME_AHEAD",
+            ["live_udp"],
+            "informational",
+            details={"last_lap_time_ms": lap_ms},
+        )
+    gap = _gap(ctx, ctx.gap_ahead, "LAP_TIME_AHEAD", "ahead")
+    if gap.authority == "unavailable":
+        return Answer(
+            "I don't have the car ahead's lap time, and the gap ahead isn't available either.",
+            "LAP_TIME_AHEAD",
+            ["missing"],
+            "unavailable",
+        )
+    return Answer(
+        f"I don't have the car ahead's lap time. {gap.text}",
+        "LAP_TIME_AHEAD",
+        gap.sources,
+        "informational",
+    )
+
+
+def answer(
+    intent: str,
+    ctx: RaceContext,
+    question: str = "",
+    understood: Optional[Understanding] = None,
+) -> Answer:
     if intent == "TYRE_STATUS":
         return _tyres(ctx)
     if intent == "TYRE_LIFE":
@@ -647,8 +984,53 @@ def answer(intent: str, ctx: RaceContext, question: str = "") -> Answer:
         if ctx.last_message:
             return Answer(ctx.last_message, "REPEAT_LAST_MESSAGE", ["last_message"], "informational")
         return Answer("Nothing to repeat.", "REPEAT_LAST_MESSAGE", ["missing"], "unavailable")
+    if intent == "PIT_PROPOSAL":
+        return _proposal(ctx, understood)
+    if intent == "RADIO_CHECK":
+        return _radio_check()
+    if intent == "LAP_TIME_AHEAD":
+        return _lap_time_ahead(ctx)
+    if intent == "OPPONENT_LAP":
+        return _opponent_lap(ctx, question)
+    if intent == "PLAYER_PACE":
+        return _player_pace(ctx, question)
+    if intent == "FULL_UPDATE":
+        return _full_update(ctx)
+    if intent == "STOP_COUNT":
+        return _stop_count(ctx, understood)
+    if intent == "WHY_STOPS":
+        return _why_stops(ctx, understood)
+    if intent == "STOP_COMPARE":
+        return _stop_compare(ctx, understood)
+    if intent == "TYRE_RIVAL":
+        return _tyre_rival(ctx, question)
+    if intent == "FASTEST_LAP":
+        return _fastest(ctx)
+    if question.strip():
+        return Answer(
+            "I didn't catch a race question in that. Ask about the gap, the stop, or a lap to compare.",
+            "UNKNOWN_INTENT",
+            ["none"],
+            "unavailable",
+        )
     return Answer("Stand by. Say that again.", "UNKNOWN_INTENT", ["none"], "unavailable")
 
 
-def answer_text(question: str, ctx: RaceContext) -> Answer:
-    return answer(classify(question), ctx, question)
+def answer_text(question: str, ctx: RaceContext, previous: Optional[Understanding] = None, llm=None) -> Answer:
+    understood = understand(question, previous, llm)
+    spoken = answer(understood.intent, ctx, question, understood)
+    spoken.details = {
+        **spoken.details,
+        "understanding": {
+            "intent": understood.intent,
+            "lap": understood.lap,
+            "compound": understood.compound,
+            "follow_up": understood.follow_up,
+            "source": understood.source,
+            "compound": understood.compound,
+            "pit_now": understood.pit_now,
+            "extend_laps": understood.extend_laps,
+            "two_stop": understood.two_stop,
+        },
+    }
+    return spoken

@@ -101,7 +101,9 @@ Do not commit those values.
 
 ## Quick start
 
-Three processes:
+From the BachelorProject folder, `.\start-dev.ps1` opens the database, the API, the frontend, the live race engineer, and voice talkback. Talkback is not started again when `http://127.0.0.1:8765/status` already answers. Close the Voice Talkback window to stop that process.
+
+From this directory the same programs can be started separately:
 
 ```powershell
 .\start-dev.ps1
@@ -125,7 +127,7 @@ Point the game's UDP telemetry at this PC, port 20777. The API is `http://127.0.
 | `POST /api/radio/render` | WAV for a recorded clip plan |
 | `POST /api/race-engineer/ask` | Typed question against the brief |
 
-Push-to-talk defaults to Right Ctrl. The wheel is not bound. Discover devices, then set a button yourself:
+Push-to-talk defaults to Right Ctrl and Hold to Talk. A wheel button stays unbound until you register one on the Profile page under Radio settings. That page talks only to this PC: the API forwards the request to the voice process on `127.0.0.1:8765`. Saved settings live in the driver profile and override the launch script the next time the voice process reloads them.
 
 ```powershell
 python -m telemetry.voice_talkback --discover

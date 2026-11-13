@@ -1,0 +1,253 @@
+"""Read-only views of the race context already built for one question.
+
+These adapters do not call the strategy search, fit a model, or open SQL.
+A missing figure is reported as unavailable.
+"""
+from __future__ import annotations
+
+from typing import Any, Callable, Optional
+
+from telemetry.voice_talkback.context import RaceContext
+from telemetry.voice_talkback.v2.contract import ToolReport
+
+
+def _basis(ctx: RaceContext) -> dict[str, Any]:
+    return {
+        "session_uid": ctx.session_uid,
+        "live_lap": ctx.live_lap,
+        "completed_lap": ctx.completed_lap,
+        "decision_fresh": ctx.decision_fresh,
+        "decision_age_s": ctx.decision_age_s,
+    }
+
+
+def _report(
+    ctx: RaceContext,
+    name: str,
+    *,
+    available: bool,
+    source: str,
+    result: Optional[dict[str, Any]] = None,
+    error: Optional[str] = None,
+) -> ToolReport:
+    return ToolReport(
+        name=name,
+        available=available,
+        source=source,
+        session_uid=ctx.session_uid,
+        basis=_basis(ctx),
+        result=result or {},
+        error=error,
+    )
+
+
+def current_race_state(ctx: RaceContext) -> ToolReport:
+    available = ctx.session_uid not in (None, "", "0") or ctx.live_lap is not None
+    return _report(
+        ctx,
+        "current_race_state",
+        available=bool(available) and not ctx.finished,
+        source="live_udp" if ctx.position_source == "observed_udp" else ctx.position_source or "missing",
+        result={
+            "live_lap": ctx.live_lap,
+            "completed_lap": ctx.completed_lap,
+            "total_laps": ctx.total_laps,
+            "position": ctx.position,
+            "position_source": ctx.position_source,
+            "finished": ctx.finished,
+            "track_phase": ctx.track_phase,
+        },
+        error=None if available and not ctx.finished else "no live race picture",
+    )
+
+
+def operational_strategy(ctx: RaceContext) -> ToolReport:
+    strategy = ctx.strategy if isinstance(ctx.strategy, dict) else {}
+    available = bool(ctx.decision_fresh and strategy.get("available") and ctx.action)
+    return _report(
+        ctx,
+        "operational_strategy",
+        available=available,
+        source="phase5" if available else "missing",
+        result={
+            "action": ctx.action,
+            "plan": strategy.get("plan"),
+            "target_lap": strategy.get("target_lap"),
+            "call_reason": strategy.get("call_reason"),
+            "fresh": ctx.decision_fresh,
+        },
+        error=None if available else "no current strategy call",
+    )
+
+
+def pit_window(ctx: RaceContext) -> ToolReport:
+    strategy = ctx.strategy if isinstance(ctx.strategy, dict) else {}
+    window = strategy.get("pit_window") if isinstance(strategy.get("pit_window"), dict) else {}
+    first = window.get("first_lap")
+    available = bool(ctx.decision_fresh and first is not None)
+    return _report(
+        ctx,
+        "pit_window",
+        available=available,
+        source="phase5" if available else "missing",
+        result={"first_lap": first, "last_lap": window.get("last_lap"), "target_lap": strategy.get("target_lap")},
+        error=None if available else "no current pit window",
+    )
+
+
+def player_recent_laps(ctx: RaceContext) -> ToolReport:
+    available = isinstance(ctx.player_last_lap_ms, int)
+    return _report(
+        ctx,
+        "player_recent_laps",
+        available=available,
+        source="live_udp" if available else "missing",
+        result={"last_lap_time_ms": ctx.player_last_lap_ms, "pace_delta_ms": ctx.pace_delta_ms},
+        error=None if available else "no completed player lap in the live snapshot",
+    )
+
+
+def opponent_recent_laps(ctx: RaceContext) -> ToolReport:
+    rows = []
+    for car in ctx.field_cars or []:
+        if not isinstance(car, dict) or car.get("player"):
+            continue
+        rows.append(
+            {
+                "name": car.get("name"),
+                "position": car.get("position"),
+                "vehicle_idx": car.get("vehicle_idx"),
+                "last_lap_time_ms": car.get("last_lap_time_ms"),
+                "compound_actual": car.get("compound_actual"),
+                "tyre_age_laps": car.get("tyre_age_laps"),
+            }
+        )
+    usable = [row for row in rows if isinstance(row.get("last_lap_time_ms"), int)]
+    return _report(
+        ctx,
+        "opponent_recent_laps",
+        available=bool(usable),
+        source="live_udp" if usable else "missing",
+        result={"cars": rows},
+        error=None if usable else "no opponent lap time in the live snapshot",
+    )
+
+
+def tyre_state(ctx: RaceContext) -> ToolReport:
+    available = ctx.tyre_wear is not None or ctx.tyre_age is not None or ctx.wear_delta is not None
+    return _report(
+        ctx,
+        "tyre_state",
+        available=available,
+        source="live_udp" if available else "missing",
+        result={
+            "tyre_wear": ctx.tyre_wear,
+            "tyre_age": ctx.tyre_age,
+            "wear_delta": ctx.wear_delta,
+            "tyre_life": ctx.tyre_life,
+            "tyre_life_source": ctx.tyre_life_source,
+        },
+        error=None if available else "no tyre figure",
+    )
+
+
+def relevant_telemetry(ctx: RaceContext) -> ToolReport:
+    ahead = ctx.gap_ahead.source if ctx.gap_ahead is not None else "missing"
+    behind = ctx.gap_behind.source if ctx.gap_behind is not None else "missing"
+    return _report(
+        ctx,
+        "relevant_telemetry",
+        available=ahead == "observed_udp" or behind == "observed_udp" or ctx.fuel_source != "missing",
+        source="live_udp",
+        result={
+            "gap_ahead_ms": ctx.gap_ahead.ms,
+            "gap_ahead_source": ahead,
+            "gap_behind_ms": ctx.gap_behind.ms,
+            "gap_behind_source": behind,
+            "fuel_laps": ctx.fuel_laps,
+            "fuel_margin": ctx.fuel_margin,
+            "fuel_source": ctx.fuel_source,
+            "damage_reported": bool(ctx.damage),
+        },
+        error=None if ahead == "observed_udp" or behind == "observed_udp" or ctx.fuel_source != "missing" else "no measured gap or fuel figure",
+    )
+
+
+def strategy_alternatives(ctx: RaceContext) -> ToolReport:
+    strategy = ctx.strategy if isinstance(ctx.strategy, dict) else {}
+    alternative = strategy.get("alternative")
+    available = bool(ctx.decision_fresh and alternative)
+    return _report(
+        ctx,
+        "strategy_alternatives",
+        available=available,
+        source="phase5" if available else "missing",
+        result={
+            "plan": strategy.get("plan"),
+            "alternative": alternative,
+            "alternative_loss_s": strategy.get("alternative_loss_s"),
+        },
+        error=None if available else "no published alternative on the current brief",
+    )
+
+
+def degradation_estimate(ctx: RaceContext) -> ToolReport:
+    available = ctx.tyre_life is not None and ctx.tyre_life_source == "phase5_forecast" and ctx.decision_fresh
+    return _report(
+        ctx,
+        "degradation_estimate",
+        available=available,
+        source="phase5_forecast" if available else "missing",
+        result={"tyre_laps_to_cliff": ctx.tyre_life, "wear_delta": ctx.wear_delta},
+        error=None if available else "no tyre-life estimate from the model",
+    )
+
+
+def race_conditions(ctx: RaceContext) -> ToolReport:
+    available = ctx.weather_code is not None or ctx.safety_car is not None or ctx.track_temperature is not None
+    return _report(
+        ctx,
+        "race_conditions",
+        available=available,
+        source="live_udp" if available else "missing",
+        result={
+            "weather_code": ctx.weather_code,
+            "rain_percentage": ctx.rain_percentage,
+            "track_temperature": ctx.track_temperature,
+            "safety_car": ctx.safety_car,
+            "track_phase": ctx.track_phase,
+        },
+        error=None if available else "no weather or race-control figure",
+    )
+
+
+_TOOLS: tuple[Callable[[RaceContext], ToolReport], ...] = (
+    current_race_state,
+    operational_strategy,
+    pit_window,
+    player_recent_laps,
+    opponent_recent_laps,
+    tyre_state,
+    relevant_telemetry,
+    strategy_alternatives,
+    degradation_estimate,
+    race_conditions,
+)
+
+
+def collect_tools(ctx: RaceContext) -> list[ToolReport]:
+    reports: list[ToolReport] = []
+    for tool in _TOOLS:
+        try:
+            reports.append(tool(ctx))
+        except Exception as exc:
+            reports.append(
+                _report(
+                    ctx,
+                    getattr(tool, "__name__", "tool"),
+                    available=False,
+                    source="error",
+                    error=type(exc).__name__,
+                )
+            )
+    return reports

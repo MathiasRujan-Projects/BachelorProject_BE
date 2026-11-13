@@ -6,7 +6,7 @@ Phase 5 is still the only operational pit decision. The additions are words, cli
 
 ## Voice and weather
 
-The driver can hold Right Ctrl and ask about gaps, tyres, fuel, the pit call, and the weather. Answers use live UDP, the Phase 5 brief, or the Phase 8 shadow file, and they say when a figure is missing. A weather idea does not order a pit. The T248R button is still unbound until the wheel is visible in `--discover`. Speech latency on a live call was not measured. Forecast samples are not stored in the database, so an old race cannot be replayed for its forecast.
+The driver can hold Right Ctrl, or a button registered on the Profile page, and ask about gaps, tyres, fuel, the pit call, and the weather. Answers use live UDP, the Phase 5 brief, or the Phase 8 shadow file, and they say when a figure is missing. A weather idea does not order a pit. On 12 November 2026 the wheel was visible to WinMM as Thrustmaster vendor `044F`, product `B696`, under the OEM name Thrustmaster Advanced Mode Racer. No physical button was pressed during that check, so a race button is not yet bound. Speech latency on a live call was not measured. Forecast samples are not stored in the database, so an old race cannot be replayed for its forecast.
 
 Detail is in `MEXICO_WEATHER_READINESS.md` and `ARCHITECTURE.md`.
 
@@ -24,3 +24,9 @@ Detail is in `MEXICO_WEATHER_READINESS.md` and `ARCHITECTURE.md`.
 | Phase 5 | Not modified. |
 
 The five listening files are listed in `MP3_PREVIEWS.md`.
+
+## Radio control
+
+Hold and Toggle, the wheel binding, and the open and close sounds are implemented. The voice process owns the wheel and the microphone. The Profile page reaches it only through localhost. A critical BOX clip keeps the speaker; the open and close sounds yield.
+
+The physical button press, headphone playback, and an F1 26 session were not run as part of this check. Until those are done, treat the binding as ready to test, not as a completed track validation. Detail is in `HARDWARE_VALIDATION.md`.

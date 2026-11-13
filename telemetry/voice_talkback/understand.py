@@ -1,0 +1,174 @@
+"""Read-only race questions. This does not call the strategy decision.
+
+A lap number is taken from the words. Follow-ups reuse the previous pit
+comparison only. An optional interpreter may name an intent. It does not
+supply lap times, gaps, or a pit instruction.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Callable, Optional
+
+from telemetry.voice_talkback.intents import classify
+
+_LAP = re.compile(r"\blap\s+(\d{1,3})\b", re.I)
+_BARE_LAP = re.compile(r"^(?:what about|how about|and|instead)?\s*lap\s+(\d{1,3})\??$", re.I)
+_PIT = re.compile(r"\b(pit|pitting|box|boxing|stop|stopping)\b", re.I)
+_AHEAD = re.compile(r"\b(ahead|in front|car ahead)\b", re.I)
+_BEHIND = re.compile(r"\b(behind|car behind)\b", re.I)
+_COPY = re.compile(r"\b(do you copy|you hear me|can you hear me|radio check|copy that)\b", re.I)
+_NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+
+
+@dataclass
+class Understanding:
+    intent: str
+    lap: Optional[int] = None
+    compound: Optional[str] = None
+    follow_up: bool = False
+    source: str = "rules"
+    pit_now: bool = False
+    extend_laps: Optional[int] = None
+    two_stop: bool = False
+    explain: bool = False
+    recommend: bool = False
+    stops: Optional[int] = None
+
+
+def understand(
+    text: str,
+    previous: Optional[Understanding] = None,
+    llm: Optional[Callable[[str], Optional[Understanding]]] = None,
+) -> Understanding:
+    parsed = _rules(text, previous)
+    if parsed.intent != "UNKNOWN_INTENT" or llm is None:
+        return parsed
+    try:
+        guessed = llm(text)
+    except Exception:
+        return parsed
+    if guessed is None or guessed.intent in ("", "UNKNOWN_INTENT"):
+        return parsed
+    guessed.source = "llm"
+    if guessed.lap is None:
+        guessed.lap = parsed.lap
+    return guessed
+
+
+def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
+    raw = " ".join(str(text or "").strip().split())
+    folded = raw.lower()
+    if not folded:
+        return Understanding("UNKNOWN_INTENT")
+    if previous is not None and previous.intent == "PIT_PROPOSAL" and re.search(
+        r"\b(why|how much|are you sure|is the difference significant|what do you recommend|so what do you recommend)\b",
+        folded,
+    ):
+        return Understanding(
+            "PIT_PROPOSAL",
+            lap=previous.lap,
+            compound=previous.compound,
+            follow_up=True,
+            explain="why" in folded or "how much" in folded or "sure" in folded or "significant" in folded,
+            recommend="recommend" in folded,
+        )
+    follow = _BARE_LAP.match(folded)
+    if follow and previous is not None and previous.intent == "PIT_PROPOSAL":
+        return Understanding(
+            "PIT_PROPOSAL",
+            lap=int(follow.group(1)),
+            compound=_compound(folded) or previous.compound,
+            follow_up=True,
+            source="follow_up",
+        )
+    if re.search(r"\b(pit|box|stop) now\b", folded) or folded.strip(" ?.!") in {"box now", "pit now"}:
+        return Understanding("PIT_PROPOSAL", pit_now=True)
+    extend = re.search(r"\b(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+more laps\b", folded)
+    if extend and re.search(r"\b(stay out|extend|stint)\b", folded):
+        token = extend.group(1)
+        count = _NUMBERS.get(token, int(token) if token.isdigit() else None)
+        if count:
+            return Understanding("PIT_PROPOSAL", extend_laps=count)
+    lap_match = _LAP.search(folded)
+    lap = int(lap_match.group(1)) if lap_match else None
+    two_stop = bool(re.search(r"\btwo[- ]stops?\b", folded))
+    compound = _compound(folded)
+    if previous is not None and previous.intent == "PIT_PROPOSAL" and compound and re.search(r"\b(instead|hards|softs|mediums|hard|soft|medium|wet|inter)\b", folded):
+        return Understanding("PIT_PROPOSAL", lap=previous.lap, compound=compound, follow_up=True, two_stop=two_stop)
+    if lap is not None and (_PIT.search(folded) or two_stop):
+        return Understanding("PIT_PROPOSAL", lap=lap, compound=compound, two_stop=two_stop)
+    counted = _stop_count(folded)
+    if counted is not None and re.search(r"\b(switch|can we|could we)\b", folded):
+        return Understanding("STOP_COMPARE", stops=counted, two_stop=counted == 2)
+    if re.search(r"\b(my last lap|my previous lap|what was my last|how was my last lap)\b", folded):
+        return Understanding("PLAYER_PACE")
+    if re.search(r"\b(full race update|race update|give me an update)\b", folded):
+        return Understanding("FULL_UPDATE")
+    if re.search(r"\bhow many stops\b", folded) or (
+        counted is not None and re.search(r"\b(are we|doing|what.?s our|what.?s the plan)\b", folded)
+    ):
+        return Understanding("STOP_COUNT", stops=counted)
+    if re.search(r"\bwhy\b", folded) and re.search(r"\b(one|two|three|four)[- ]stops?\b|\binstead\b", folded):
+        return Understanding("WHY_STOPS", explain=True, stops=counted)
+    if previous is not None and previous.intent in ("WHY_STOPS", "STOP_COUNT", "FULL_UPDATE") and re.search(
+        r"\b(why|are you sure|you sure)\b", folded
+    ):
+        return Understanding(previous.intent, follow_up=True, explain=True, stops=previous.stops)
+    if re.search(r"\b(last lap|previous lap)\b", folded) and not re.search(r"\b(my|our)\b", folded):
+        if _AHEAD.search(folded):
+            return Understanding("LAP_TIME_AHEAD")
+        return Understanding("OPPONENT_LAP")
+    if re.search(r"\b(tyres|tires|compound)\b", folded) and (_AHEAD.search(folded) or _BEHIND.search(folded)):
+        return Understanding("TYRE_RIVAL")
+    if re.search(r"\b(fastest lap|quickest lap)\b", folded):
+        return Understanding("FASTEST_LAP")
+    if re.search(r"\b(am i improving|losing pace|last three laps|my fastest lap|how consistent)\b", folded):
+        return Understanding("PLAYER_PACE")
+    if two_stop:
+        return Understanding("PIT_PROPOSAL", two_stop=True, compound=compound)
+    if re.search(r"\b(when|which lap|what lap)\b", folded) and _PIT.search(folded):
+        return Understanding("PIT_WINDOW")
+    if re.search(r"\blap time\b", folded) and _AHEAD.search(folded):
+        return Understanding("LAP_TIME_AHEAD")
+    if re.search(r"\b(losing|lose)\b", folded) and _AHEAD.search(folded):
+        return Understanding("GAP_AHEAD")
+    if re.search(r"\bgap\b", folded) and re.search(r"\bin front\b", folded):
+        return Understanding("GAP_AHEAD")
+    if re.search(r"\bgap\b", folded) and _BEHIND.search(folded) and "ahead" not in folded:
+        return Understanding("GAP_BEHIND")
+    if _COPY.search(folded):
+        return Understanding("RADIO_CHECK")
+    if re.fullmatch(r"(my )?position", folded.strip(" ?.!")):
+        return Understanding("CURRENT_POSITION")
+    compound = _compound(folded)
+    if compound and re.search(r"\b(switch|change|fit|go to|onto)\b", folded):
+        return Understanding("NEXT_COMPOUND", compound=compound)
+    if re.search(r"\b(what'?s the weather|weather looking|how's the weather|hows the weather)\b", folded):
+        return Understanding("CURRENT_WEATHER")
+    if re.search(r"\b(why).*(stay out|staying out)\b", folded):
+        return Understanding("SHOULD_BOX")
+    if re.search(r"\b(undercut)\b", folded):
+        return Understanding("UNDERCUT_OPPORTUNITY")
+    if re.search(r"\b(overcut)\b", folded):
+        return Understanding("OVERCUT_OPPORTUNITY")
+    intent = classify(raw)
+    return Understanding(intent, lap=lap, compound=compound)
+
+
+def _stop_count(text: str) -> Optional[int]:
+    match = re.search(r"\b(zero|one|two|three|four)[- ]stops?\b", text)
+    if not match:
+        return None
+    return {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4}[match.group(1)]
+
+
+def _compound(text: str) -> Optional[str]:
+    for name in ("intermediate", "inters", "wets", "wet", "soft", "medium", "hard"):
+        if re.search(rf"\b{name}s?\b", text):
+            if name.startswith("inter"):
+                return "intermediates"
+            if name.startswith("wet"):
+                return "wets"
+            return f"{name} tyres"
+    return None

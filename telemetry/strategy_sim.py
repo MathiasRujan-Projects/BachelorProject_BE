@@ -82,7 +82,8 @@ import math
 import sys
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from typing import Any, Callable, Optional, Sequence
+from types import SimpleNamespace
+from typing import Any, Callable, Mapping, Optional, Sequence
 
 import numpy as np
 
@@ -815,9 +816,151 @@ def simulate(
             "wear_end_pct": state.wear_end_pct,
             "fuel_end_kg": state.fuel_end_kg,
         },
+        cost_basis=_cost_basis(
+            state,
+            prior,
+            lap=current.lap_number,
+            total_laps=int(total_laps),
+            current_compound=code,
+            compounds=cands,
+            stint_models=stint_models,
+            pit_loss_ms=float(pit_info["pit_loss_ms"]),
+            pit_loss_source=str(pit_info.get("source") or "fixed_default"),
+            min_stint_laps=int(rule["min_stint_laps"]),
+            compound_rule=str(rule["status"]),
+            tyre_labels=_tyre_labels(pit_context),
+            damage_unrepaired_ms=dmg.lap_delta_ms(False),
+            damage_repaired_ms=dmg.lap_delta_ms(True),
+            repair_ms=dmg.repair_ms(),
+        ),
         tyre_labels=_tyre_labels(pit_context),
     )
     return to_jsonable(out)
+
+
+def cost_explicit_stops(
+    basis: Mapping[str, Any],
+    stops: Sequence[tuple[int, int]],
+    *,
+    repair: bool = False,
+) -> Optional[dict[str, Any]]:
+    """Cost one named plan with the same stint functions the live simulator uses.
+
+    Fuel is omitted. It is the same additive term for every plan that covers
+    the same remaining laps, so it does not change the difference. The result
+    is remaining-race cost from the end of ``basis["lap"]``, not elapsed time.
+    """
+    lap = int(basis["lap"])
+    total = int(basis["total_laps"])
+    if any(int(p) <= lap or int(p) >= total for p, _ in stops):
+        return None
+    ordered = [int(p) for p, _ in stops]
+    if ordered != sorted(ordered) or len(ordered) != len(set(ordered)):
+        return None
+    bounds = [lap] + ordered + [total]
+    min_stint = int(basis.get("min_stint_laps") or 1)
+    for index in range(1, len(bounds) - 1):
+        if bounds[index + 1] - bounds[index] < min_stint:
+            return None
+    state = SimpleNamespace(
+        tyre_age_at_start=float(basis["tyre_age_at_start"]),
+        anchor_ms=float(basis["anchor_ms"]),
+        slope_ms_per_lap=float(basis["slope_ms_per_lap"]),
+        anchor_age=float(basis["anchor_age"]),
+        wear_end_pct=basis.get("wear_end_pct"),
+        wear_rate_pct=float(basis["wear_rate_pct"]),
+    )
+    n_cur = bounds[1] - bounds[0]
+    current_ms, wear_end, cliff = current_stint_cost(state, n_cur)
+    laps_ms = current_ms
+    new_ms = 0.0
+    wears: list[Optional[float]] = [wear_end]
+    raw_models = basis.get("models") if isinstance(basis.get("models"), dict) else {}
+    for index, (_pit, code) in enumerate(stops):
+        n = bounds[index + 2] - bounds[index + 1]
+        model_raw = raw_models.get(str(int(code))) or raw_models.get(int(code))
+        if not isinstance(model_raw, dict):
+            return None
+        model = StintModel(
+            int(code),
+            float(model_raw["fresh_ms"]),
+            float(model_raw["slope_ms"]),
+            float(model_raw["wear_rate_pct"]),
+        )
+        laps_i, wear_i, cliff_i = new_stint_cost(model, n, 0.0)
+        laps_ms += laps_i
+        new_ms += laps_i
+        cliff += cliff_i
+        wears.append(wear_i)
+    pit_ms = len(stops) * float(basis["pit_loss_ms"])
+    if repair:
+        pit_ms += float(basis.get("repair_ms") or 0.0)
+    damage_rate = float(basis.get("damage_repaired_ms") or 0.0) if repair else float(basis.get("damage_unrepaired_ms") or 0.0)
+    damage_ms = float(basis.get("damage_unrepaired_ms") or 0.0) * n_cur + damage_rate * (total - bounds[1])
+    cliff_ms = cliff * CLIFF_PENALTY_MS_PER_LAP
+    total_ms = laps_ms + pit_ms + damage_ms + cliff_ms
+    return {
+        "stops": [{"lap": int(p), "compound": int(c)} for p, c in stops],
+        "total_ms": total_ms,
+        "laps_ms": laps_ms,
+        "current_stint_ms": current_ms,
+        "new_stint_ms": new_ms,
+        "pit_ms": pit_ms,
+        "damage_ms": damage_ms,
+        "cliff_ms": cliff_ms,
+        "stint_wear_end": wears,
+        "cliff_laps": cliff,
+    }
+
+
+def _cost_basis(
+    state: LiveState,
+    prior: StrategyPrior,
+    *,
+    lap: int,
+    total_laps: int,
+    current_compound: Optional[int],
+    compounds: Sequence[int],
+    stint_models: Optional[dict[int, StintModel]],
+    pit_loss_ms: float,
+    pit_loss_source: str,
+    min_stint_laps: int,
+    compound_rule: str,
+    tyre_labels: dict[int, str],
+    damage_unrepaired_ms: float,
+    damage_repaired_ms: float,
+    repair_ms: float,
+) -> dict[str, Any]:
+    models: dict[str, dict[str, float]] = {}
+    for code in compounds:
+        model = (stint_models or {}).get(int(code)) or new_stint_model(state, prior, int(code))
+        models[str(int(code))] = {
+            "fresh_ms": model.fresh_ms,
+            "slope_ms": model.slope_ms,
+            "wear_rate_pct": model.wear_rate_pct,
+        }
+    return {
+        "lap": int(lap),
+        "total_laps": int(total_laps),
+        "anchor_ms": state.anchor_ms,
+        "anchor_age": state.anchor_age,
+        "tyre_age_at_start": state.tyre_age_at_start,
+        "slope_ms_per_lap": state.slope_ms_per_lap,
+        "wear_end_pct": state.wear_end_pct,
+        "wear_rate_pct": state.wear_rate_pct,
+        "current_compound": None if current_compound is None else int(current_compound),
+        "pit_loss_ms": float(pit_loss_ms),
+        "pit_loss_source": pit_loss_source,
+        "min_stint_laps": int(min_stint_laps),
+        "compound_rule": compound_rule,
+        "model_version": prior.model_version,
+        "models": models,
+        "tyre_labels": {str(k): v for k, v in tyre_labels.items()},
+        "damage_unrepaired_ms": float(damage_unrepaired_ms),
+        "damage_repaired_ms": float(damage_repaired_ms),
+        "repair_ms": float(repair_ms),
+        "fuel_note": "Fuel is omitted from both totals because it is the same over the same remaining laps.",
+    }
 
 
 def _tyre_labels(ctx: Optional[PitContext]) -> dict[int, str]:
@@ -860,6 +1003,18 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
     margin = sim.get("margin_to_next_ms")
     box_vs = sim.get("box_now_vs_stay_ms")
     w = sim.get("pit_window") or {}
+    basis = sim.get("cost_basis") if isinstance(sim.get("cost_basis"), dict) else {}
+    from telemetry.prerace_strategy import describe_stints
+
+    try:
+        remaining: Optional[list[dict[str, Any]]] = describe_stints(
+            int(sim["lap_number"]),
+            int(sim["total_laps"]),
+            basis.get("current_compound"),
+            [(int(s["lap"]), int(s["compound"])) for s in stops],
+        )
+    except (KeyError, TypeError, ValueError):
+        remaining = None
     return {
         "available": True,
         "lap": sim["lap_number"],
@@ -884,7 +1039,11 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
         "box_threshold_s": None if w.get("box_threshold_ms") is None else round(w["box_threshold_ms"] / 1000.0, 2),
         "box_threshold_source": w.get("box_threshold_source"),
         "plan": plan_text(best),
-        "stops": [{"lap": s["lap"], "compound_name": s["compound_name"]} for s in best["stops"]],
+        "stops": [
+            {"lap": s["lap"], "compound": s.get("compound"), "compound_name": s["compound_name"]} for s in best["stops"]
+        ],
+        # Remaining race from the end of ``lap``: the first entry is only the rest of the current stint.
+        "stints": remaining,
         "repair_front_wing": best.get("repair_front_wing", False),
         "alternative": plan_text(alt),
         "alternative_loss_s": None if margin is None else round(margin / 1000.0, 1),
@@ -903,6 +1062,7 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
         "tyre_sets": sim.get("tyre_sets"),
         "game": sim.get("game"),
         "rejoin": sim.get("rejoin"),
+        "cost_basis": sim.get("cost_basis"),
     }
 
 

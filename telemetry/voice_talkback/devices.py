@@ -10,6 +10,16 @@ import sys
 import time
 from typing import Any, Optional
 
+try:
+    import winreg
+except ImportError:  # not Windows
+    winreg = None  # type: ignore[assignment]
+
+GENERIC_JOYSTICK_NAMES = {
+    "driver joystick microsoft pc",
+    "microsoft pc-joystick driver",
+}
+
 JOYERR_UNPLUGGED = 167
 JOY_RETURNBUTTONS = 0x00000080
 XINPUT_BUTTONS = (
@@ -134,13 +144,20 @@ def list_joysticks() -> list[dict[str, Any]]:
         if state == JOYERR_UNPLUGGED:
             continue
         buttons = [] if state != 0 else _pressed(int(info.dwButtons), int(caps.wNumButtons) or 32)
+        vendor = int(caps.wMid)
+        product = int(caps.wPid)
+        raw_name = str(caps.szPname).strip()
         found.append(
             {
                 "api": "winmm",
                 "index": index,
-                "name": str(caps.szPname),
+                "name": raw_name,
+                "display_name": joystick_display_name(raw_name, vendor, product),
+                "vendor_id": vendor,
+                "product_id": product,
                 "buttons": int(caps.wNumButtons),
                 "down": buttons,
+                "mask": 0 if state != 0 else int(info.dwButtons),
                 "read_error": None if state == 0 else state,
             }
         )
@@ -189,11 +206,67 @@ def list_xinput() -> list[dict[str, Any]]:
                 "api": "xinput",
                 "index": index,
                 "name": f"XInput controller {index}",
+                "display_name": f"XInput controller {index}",
+                "vendor_id": None,
+                "product_id": None,
                 "buttons": 14,
                 "down": [name for bit, name in XINPUT_BUTTONS if mask & bit],
                 "mask": mask,
             }
         )
+    return found
+
+
+def joystick_display_name(raw_name: str, vendor_id: int, product_id: int) -> str:
+    if raw_name and raw_name.strip().lower() not in GENERIC_JOYSTICK_NAMES:
+        return raw_name.strip()
+    oem = oem_joystick_name(vendor_id, product_id)
+    return oem or raw_name
+
+
+def oem_joystick_name(vendor_id: int, product_id: int) -> Optional[str]:
+    if winreg is None or sys.platform != "win32" or not vendor_id or not product_id:
+        return None
+    path = (
+        r"SYSTEM\CurrentControlSet\Control\MediaProperties\PrivateProperties\Joystick\OEM"
+        f"\\VID_{int(vendor_id):04X}&PID_{int(product_id):04X}"
+    )
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
+            value, _kind = winreg.QueryValueEx(key, "OEMName")
+    except OSError:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def match_controller(devices: list[dict[str, Any]], *, api: str, index: Optional[int], vendor_id: Optional[int], product_id: Optional[int], name: str = "") -> Optional[dict[str, Any]]:
+    if vendor_id and product_id:
+        for device in devices:
+            if device.get("vendor_id") == vendor_id and device.get("product_id") == product_id:
+                return device
+    if index is not None:
+        for device in devices:
+            if device.get("api") == api and device.get("index") == index:
+                return device
+    if name:
+        for device in devices:
+            if device.get("display_name") == name or device.get("name") == name:
+                return device
+    return None
+
+
+def sample_controllers() -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    for device in list_joysticks() + list_xinput():
+        mask = device.get("mask")
+        if mask is None:
+            mask = read_button_mask(str(device.get("api") or ""), int(device.get("index") or 0))
+        if mask is None:
+            continue
+        item = dict(device)
+        item["mask"] = int(mask)
+        found.append(item)
     return found
 
 

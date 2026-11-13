@@ -95,6 +95,13 @@ class TalkbackConfig:
     queue_max: int = 2
     tts_timeout_s: float = 6.0
     tts_model: str = ""
+    mode: str = "hold"
+    feedback_open: bool = True
+    feedback_close: bool = True
+    record_timeout_s: float = 20.0
+    debounce_s: float = 0.18
+    vendor_id: Optional[int] = None
+    product_id: Optional[int] = None
     play_critical: bool = False
     keep_audio: bool = False
 
@@ -160,6 +167,12 @@ def load_config(path: Optional[Path] = None) -> TalkbackConfig:
         "tts_model": os.getenv("TALKBACK_TTS_MODEL"),
         "play_critical": os.getenv("TALKBACK_PLAY_CRITICAL"),
         "keep_audio": os.getenv("TALKBACK_KEEP_AUDIO"),
+        "mode": os.getenv("TALKBACK_PTT_MODE"),
+        "feedback_open": os.getenv("TALKBACK_FEEDBACK_OPEN"),
+        "feedback_close": os.getenv("TALKBACK_FEEDBACK_CLOSE"),
+        "record_timeout_s": os.getenv("TALKBACK_RECORD_TIMEOUT_S"),
+        "vendor_id": os.getenv("TALKBACK_WHEEL_VENDOR"),
+        "product_id": os.getenv("TALKBACK_WHEEL_PRODUCT"),
     }
     merged = _from_mapping(file_raw)
     merged.update(_from_mapping({k: v for k, v in env.items() if v not in (None, "")}))
@@ -201,4 +214,13 @@ def load_config(path: Optional[Path] = None) -> TalkbackConfig:
         cfg.play_critical = _bool(merged.get("play_critical"), False)
     if "keep_audio" in merged:
         cfg.keep_audio = _bool(merged.get("keep_audio"), False)
+    mode = str(merged.get("mode") or cfg.mode).strip().lower()
+    cfg.mode = mode if mode in ("hold", "toggle") else "hold"
+    if "feedback_open" in merged:
+        cfg.feedback_open = _bool(merged.get("feedback_open"), True)
+    if "feedback_close" in merged:
+        cfg.feedback_close = _bool(merged.get("feedback_close"), True)
+    cfg.record_timeout_s = min(60.0, max(3.0, _float(merged.get("record_timeout_s"), cfg.record_timeout_s)))
+    cfg.vendor_id = _int(merged.get("vendor_id"))
+    cfg.product_id = _int(merged.get("product_id"))
     return cfg
