@@ -353,6 +353,54 @@ class ExportTests(unittest.TestCase):
             self.assertIn("read-only export of database telemetry", stderr.getvalue())
             self.assertIn("public", stdout.getvalue())
 
+    def test_a_failed_export_can_be_retried_and_a_finished_one_is_kept(self) -> None:
+        import tempfile
+
+        calls = {"n": 0}
+
+        def flaky_dispatch(sql, params):
+            text = " ".join(sql.split())
+            if text.startswith("SELECT * FROM") and '"public"."session"' not in text:
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    raise RuntimeError("disk full")
+            return _dispatch(sql, params)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "session"
+            parent = out.parent
+            with self.assertRaises(RuntimeError):
+                export_session(7, out, connect=lambda: FakeConn(flaky_dispatch))
+            self.assertFalse(out.exists())
+            leftovers = list(parent.glob("session.partial-*"))
+            self.assertEqual(leftovers, [])
+            export_session(7, out, connect=lambda: FakeConn(_dispatch))
+            self.assertTrue((out / "meta.json").is_file())
+            with self.assertRaises(ExportError):
+                export_session(7, out, connect=lambda: FakeConn(_dispatch))
+            self.assertTrue((out / "meta.json").is_file())
+            again = export_session(7, out, overwrite=True, connect=lambda: FakeConn(_dispatch))
+            self.assertEqual(again["fidelity"], "processed")
+            self.assertFalse(list(parent.glob("session.partial-*")))
+            self.assertFalse(list(parent.glob("session.replacing-*")))
+            stderr = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(stderr):
+                refused = main(
+                    ["export", "--session-uid", "7", "--out", str(out)],
+                    connect=lambda: FakeConn(_dispatch),
+                )
+            self.assertEqual(refused, 1)
+            self.assertIn("--overwrite", stderr.getvalue())
+            self.assertTrue((out / "meta.json").is_file())
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                replaced = main(
+                    ["export", "--session-uid", "7", "--out", str(out), "--overwrite"],
+                    connect=lambda: FakeConn(_dispatch),
+                )
+            self.assertEqual(replaced, 0)
+            self.assertFalse(list(parent.glob("session.partial-*")))
+            self.assertFalse(list(parent.glob("session.replacing-*")))
+
     def test_replay_min_skips_high_rate_tables_and_keeps_public(self) -> None:
         import tempfile
 

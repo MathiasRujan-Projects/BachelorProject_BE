@@ -23,7 +23,9 @@ import json
 import math
 import os
 import re
+import shutil
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -1100,6 +1102,70 @@ def _dump_line(payload: Mapping[str, Any]) -> str:
     return json.dumps(json_ready(payload), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
+def _export_blocks(path: Path) -> bool:
+    """True when ``path`` already holds an export or any other file."""
+    if not path.exists():
+        return False
+    if not path.is_dir():
+        return True
+    return any(path.iterdir())
+
+
+def _discard_staging(staging: Path) -> None:
+    """Delete every file this run created.
+
+    ``rmtree`` is retried because Windows can refuse a directory that a
+    just-closed gzip handle still has open. A leftover sibling must not
+    become the finished ``--out``.
+    """
+    if not staging.exists():
+        return
+    for attempt in range(8):
+        try:
+            shutil.rmtree(staging)
+        except OSError:
+            if attempt == 7:
+                break
+            time.sleep(0.05)
+            continue
+        return
+    if not staging.is_dir():
+        staging.unlink(missing_ok=True)
+        return
+    for path in sorted(staging.rglob("*"), reverse=True):
+        try:
+            if path.is_dir():
+                path.rmdir()
+            else:
+                path.unlink()
+        except OSError:
+            continue
+    try:
+        staging.rmdir()
+    except OSError:
+        return
+
+
+def _commit_staging(staging: Path, final: Path, overwrite: bool) -> None:
+    """Move a finished staging directory onto ``final``. ``final`` stays put on failure."""
+    if _export_blocks(final):
+        if not overwrite:
+            raise ExportError(f"refusing to overwrite {final}; pass --overwrite")
+        replaced = final.with_name(f"{final.name}.replacing-{os.getpid()}")
+        final.rename(replaced)
+        try:
+            staging.rename(final)
+        except OSError:
+            if not final.exists() and replaced.exists():
+                replaced.rename(final)
+            raise
+        _discard_staging(replaced)
+        return
+    if final.exists() and final.is_dir():
+        final.rmdir()
+    staging.rename(final)
+
+
 def _prepare_dir(out: Path, names: Sequence[str]) -> None:
     if any(part.lower() == "recordings" for part in out.parts):
         raise ExportError("refusing to write an export under recordings/")
@@ -1446,6 +1512,7 @@ def export_session(
     schemas: Sequence[str] = DEFAULT_SCHEMAS,
     profile: str = "full",
     single_file: bool = False,
+    overwrite: bool = False,
     max_rows: int | None = None,
     batch_size: int = 1000,
     reconstruct: bool = False,
@@ -1459,7 +1526,14 @@ def export_session(
         raise ExportError("max_rows must be a non-negative int")
     if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
         raise ExportError("batch_size must be a positive int")
-    destination = Path(out)
+    final = Path(out)
+    if any(part.lower() == "recordings" for part in final.parts):
+        raise ExportError("refusing to write an export under recordings/")
+    if _export_blocks(final) and not overwrite:
+        raise ExportError(f"refusing to overwrite {final}; pass --overwrite")
+    destination = final.with_name(f"{final.name}.partial-{os.getpid()}")
+    _discard_staging(destination)
+    destination.mkdir(parents=True)
     names = [SCHEMA_FILENAME, MISMATCH_FILENAME, META_FILENAME]
     if single_file:
         names.append(PROCESSED_FILENAME)
@@ -1549,46 +1623,54 @@ def export_session(
                     single_handle.close()
             schema_doc = schema_document(schema, connection=summary, omitted=omitted)
         except Exception:
-            if ctx is not None:
-                ctx.__exit__(*sys.exc_info())
-            (destination / (PROCESSED_FILENAME + ".partial")).unlink(missing_ok=True)
+            pending = sys.exc_info()
+            try:
+                if ctx is not None:
+                    ctx.__exit__(*pending)
+            finally:
+                _discard_staging(destination)
             raise
         else:
             if ctx is not None:
                 ctx.__exit__(None, None, None)
-    if single_file:
-        processed_path = destination / PROCESSED_FILENAME
-        partial_path = destination / (PROCESSED_FILENAME + ".partial")
-        if processed_path.exists():
-            partial_path.unlink(missing_ok=True)
-            raise ExportError(f"refusing to overwrite {processed_path}")
-        partial_path.rename(processed_path)
-    _write_json(destination / SCHEMA_FILENAME, schema_doc)
-    _write_json(destination / MISMATCH_FILENAME, mismatch)
-    meta = {
-        "replay_format_version": REPLAY_FORMAT_VERSION,
-        "kind": "processed_scenario_source",
-        "fidelity": Fidelity.PROCESSED.value,
-        "synthetic": False,
-        "session_uid": session_uid,
-        "source": "postgres",
-        "schema_file": SCHEMA_FILENAME,
-        "mismatch_file": MISMATCH_FILENAME,
-        "connection": summary,
-        "schemas": list(schemas),
-        "profile": profile_name,
-        "tables": reports,
-        "reconstruct_frames": RECONSTRUCT_FILENAME if reconstruct else None,
-        "notes": _NOTES,
-    }
-    if reconstruct:
-        frames = build_reconstruct_frames(packed)
-        text = "".join(_dump_line(frame) + "\n" for frame in frames)
-        path = destination / RECONSTRUCT_FILENAME
-        partial = destination / (RECONSTRUCT_FILENAME + ".partial")
-        partial.write_text(text, encoding="utf-8")
-        partial.rename(path)
-    _write_json(destination / META_FILENAME, meta)
+    try:
+        if single_file:
+            processed_path = destination / PROCESSED_FILENAME
+            partial_path = destination / (PROCESSED_FILENAME + ".partial")
+            if processed_path.exists():
+                partial_path.unlink(missing_ok=True)
+                raise ExportError(f"refusing to overwrite {processed_path}")
+            partial_path.rename(processed_path)
+        _write_json(destination / SCHEMA_FILENAME, schema_doc)
+        _write_json(destination / MISMATCH_FILENAME, mismatch)
+        meta = {
+            "replay_format_version": REPLAY_FORMAT_VERSION,
+            "kind": "processed_scenario_source",
+            "fidelity": Fidelity.PROCESSED.value,
+            "synthetic": False,
+            "session_uid": session_uid,
+            "source": "postgres",
+            "schema_file": SCHEMA_FILENAME,
+            "mismatch_file": MISMATCH_FILENAME,
+            "connection": summary,
+            "schemas": list(schemas),
+            "profile": profile_name,
+            "tables": reports,
+            "reconstruct_frames": RECONSTRUCT_FILENAME if reconstruct else None,
+            "notes": _NOTES,
+        }
+        if reconstruct:
+            frames = build_reconstruct_frames(packed)
+            text = "".join(_dump_line(frame) + "\n" for frame in frames)
+            path = destination / RECONSTRUCT_FILENAME
+            partial = destination / (RECONSTRUCT_FILENAME + ".partial")
+            partial.write_text(text, encoding="utf-8")
+            partial.rename(path)
+        _write_json(destination / META_FILENAME, meta)
+        _commit_staging(destination, final, overwrite)
+    except Exception:
+        _discard_staging(destination)
+        raise
     return meta
 
 
@@ -1679,6 +1761,11 @@ def main(argv: Sequence[str] | None = None, *, connect: Callable[[], Any] | None
         action="store_true",
         help="Also write processed.jsonl. The default is one gzip file per table.",
     )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Replace an existing export directory. Without this flag a complete export is left unchanged.",
+    )
     parser.add_argument("--max-rows", type=int, default=None, help="Maximum rows per table.")
     parser.add_argument("--batch-size", type=int, default=1000, help="Server-side cursor batch size.")
     parser.add_argument("--reconstruct", action="store_true")
@@ -1725,6 +1812,7 @@ def main(argv: Sequence[str] | None = None, *, connect: Callable[[], Any] | None
             schemas=selected,
             profile=profile,
             single_file=bool(args.single_file),
+            overwrite=bool(args.overwrite),
             max_rows=args.max_rows,
             batch_size=args.batch_size,
             reconstruct=bool(args.reconstruct),

@@ -122,7 +122,7 @@ A table is exported when it has `session_uid` or `session_id`, or one foreign ke
 
 `--profile replay-min` (or `--exclude-high-rate`) keeps the tables the completed-lap path reads: `session`, `session_participant`, `lap`, `lap_feature`, `race_state`, `session_event`, `session_condition`, `strategy_state`, `tyre_set`, `tyre_state`, and the `opponent_*` tables. It skips `car_motion`, `driver_input` and `car_damage`. `tyre_state` stays because `lap_builder` reads compound and tyre age from it. `strategy_state` stays because that same query reads fuel. `--profile full` is the default.
 
-Large tables are read with a server-side cursor (`fetchmany`, default batch 1000). `--max-rows` caps each table. `--single-file` also writes the old `processed.jsonl`. The default is one gzip file per table.
+Large tables are read with a server-side cursor (`fetchmany`, default batch 1000). `--max-rows` caps each table. `--single-file` also writes the old `processed.jsonl`. The default is one gzip file per table. The export is written in a sibling directory named `<out>.partial-<pid>` and renamed onto `<out>` only after it succeeds. A failure deletes that sibling, so the same `--out` can be retried. An existing export is left unchanged unless `--overwrite` is passed.
 
 ```text
 python -m telemetry.replay.export_db schema
