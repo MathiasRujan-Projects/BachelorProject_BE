@@ -6,11 +6,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from telemetry.battle_radio import update_battle
 from telemetry.lap_builder import find_backend_dir
 from telemetry.pit_window_radio import advance_window_radio
 from telemetry.radio_importance import (
+    confirmed_close_ms,
     copy_radio_memory,
-    gap_closed_ms,
     observed_driver_controls,
     push_gap_sample,
     score_importance,
@@ -57,6 +58,7 @@ def empty_brief() -> dict[str, Any]:
         "radio_memory": {"topics": {}},
         "position": None,
         "lead_since": None,
+        "battle": None,
     }
 
 
@@ -177,6 +179,7 @@ def plan_radio(
     pitted: bool = False,
     window_tick: bool = True,
     position: Optional[int] = None,
+    drs_ahead: bool = False,
 ) -> dict[str, Any]:
     """Merge this lap into a brief. Does not write the file."""
     history = push_gap_sample(
@@ -217,6 +220,16 @@ def plan_radio(
             margin = float(forecast["fuel_margin_laps"])
         except (KeyError, TypeError, ValueError):
             margin = None
+    battle = update_battle(
+        previous.get("battle"),
+        lap=int(lap),
+        position=end_position,
+        gap_ahead_ms=gap_ahead_ms,
+        gap_behind_ms=gap_behind_ms,
+        drs_ahead=bool(drs_ahead),
+    )
+    ahead_closed = confirmed_close_ms(history, "ahead_ms")
+    behind_gained = confirmed_close_ms(history, "behind_ms")
     scored = score_importance(
         action=radio_action,
         delta_previous_ms=delta_previous_ms,
@@ -224,15 +237,16 @@ def plan_radio(
         wear_delta=wear_delta,
         tyre_age=tyre_age,
         gap_ahead_ms=gap_ahead_ms,
-        gap_ahead_closed_ms=gap_closed_ms(history, "ahead_ms"),
+        gap_ahead_closed_ms=ahead_closed,
         gap_behind_ms=gap_behind_ms,
-        gap_behind_gained_ms=gap_closed_ms(history, "behind_ms"),
+        gap_behind_gained_ms=behind_gained,
         repair_reasons=repairs,
         position=end_position,
         lead_since=lead_since,
         lap=int(lap),
         pitted=bool(pitted),
         fuel_margin_laps=margin,
+        battle=battle,
     )
     hits = [hit for hit in (scored.get("reasons") or []) if isinstance(hit, dict)]
     critical = any(int(hit.get("score") or 0) >= 5 for hit in hits)
@@ -304,8 +318,8 @@ def plan_radio(
             "ahead_ms": gap_ahead_ms,
             "behind_ms": gap_behind_ms,
             "leader_ms": gap_leader_ms,
-            "ahead_closed_ms": gap_closed_ms(history, "ahead_ms"),
-            "behind_gained_ms": gap_closed_ms(history, "behind_ms"),
+            "ahead_closed_ms": ahead_closed,
+            "behind_gained_ms": behind_gained,
         },
         "repairs": list(repair_reasons or []),
         "driver_controls": controls,
@@ -321,6 +335,7 @@ def plan_radio(
         "radio_memory": memory,
         "position": end_position,
         "lead_since": lead_since,
+        "battle": battle,
     }
 
 
