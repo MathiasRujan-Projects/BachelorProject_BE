@@ -27,12 +27,14 @@ class UdpTelemetryListener:
         port: int = 20777,
         pg_sink: Optional["TelemetryPgSink"] = None,
         mysql_sink: Optional["TelemetryMysqlSink"] = None,
+        recorder: object | None = None,
     ) -> None:
         self._state = state
         self._mysql_sink = mysql_sink
         self._pg_sink = pg_sink
         self._host = host
         self._port = port
+        self._recorder = recorder
         self._thread: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
         self._socket: Optional[socket.socket] = None
@@ -94,6 +96,10 @@ class UdpTelemetryListener:
             self._thread.join(timeout=2.0)
         logger.info("UDP telemetry listener stopped")
 
+    def set_recorder(self, recorder: object | None) -> None:
+        """Attach a raw-UDP recorder, or None so the tap stays off the hot path."""
+        self._recorder = recorder
+
     def _clear_console_if_needed(self) -> None:
         if self._log_line_counter < 250:
             return
@@ -121,6 +127,16 @@ class UdpTelemetryListener:
                 continue
             except OSError:
                 break
+
+            # Raw capture tap. offer() only timestamps and enqueues. Disk I/O
+            # and parsing stay off this thread. A recorder failure must not
+            # stop ingestion. With no recorder, this is one attribute check.
+            recorder = self._recorder
+            if recorder is not None:
+                try:
+                    recorder.offer(packet, address)  # type: ignore[attr-defined]
+                except Exception:
+                    pass
 
             self._packet_counter += 1
             self._last_source = (str(address[0]), int(address[1]))
