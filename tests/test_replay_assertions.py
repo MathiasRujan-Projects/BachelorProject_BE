@@ -65,6 +65,7 @@ class AssertionRegistrationTests(unittest.TestCase):
             "expected_actions",
             "red_flag_recovery",
             "talkback_isolation",
+            "repeated_box_without_pit",
         }
         self.assertTrue(required <= set(assertion_names()))
 
@@ -319,6 +320,44 @@ class RedFlagTests(unittest.TestCase):
     def test_a_scenario_without_a_red_flag_is_info(self) -> None:
         result = get_assertion("red_flag_recovery")(_report(), _scenario())
         self.assertTrue(result.passed)
+        self.assertEqual(result.severity, "info")
+
+
+class RepeatedBoxTests(unittest.TestCase):
+    def _rows(self, laps):
+        return tuple(
+            {"kind": "lap_decision", "lap": lap, "action": action, "pit_this_lap": pit}
+            for lap, action, pit in laps
+        )
+
+    def test_a_short_box_call_is_info(self) -> None:
+        report = _report(
+            laps_processed=(LapProcessed(27, "BOX", "box"),),
+            session_transitions=self._rows([(27, "BOX", False), (28, "NOT_AVAILABLE", True)]),
+            radio_events=(RadioEvent("evt_box", "box", 40, "queued"),),
+        )
+        result = get_assertion("repeated_box_without_pit")(report, _scenario(max_consecutive_box=3))
+        self.assertTrue(result.passed)
+        self.assertEqual(result.severity, "info")
+
+    def test_a_long_hold_without_a_pit_warns(self) -> None:
+        laps = [(lap, "BOX", False) for lap in range(43, 48)]
+        report = _report(session_transitions=self._rows(laps))
+        result = get_assertion("repeated_box_without_pit")(report, _scenario(max_consecutive_box=3))
+        self.assertTrue(result.passed)
+        self.assertEqual(result.severity, "warn")
+        self.assertIn("43-47", result.detail)
+
+    def test_a_pit_splits_the_streak(self) -> None:
+        laps = [
+            (43, "BOX", False),
+            (44, "BOX", True),
+            (45, "BOX", False),
+            (46, "BOX", False),
+            (47, "BOX", False),
+        ]
+        report = _report(session_transitions=self._rows(laps))
+        result = get_assertion("repeated_box_without_pit")(report, _scenario(max_consecutive_box=3))
         self.assertEqual(result.severity, "info")
 
 

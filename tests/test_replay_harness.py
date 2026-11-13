@@ -146,6 +146,12 @@ class SlowHarnessTests(unittest.TestCase):
         self.assertEqual(_fails(report), [])
         self.assertEqual(len(report.laps_processed), 66)
         self.assertIn("phase5_simulate", report.components_exercised)
+        warning = next(item for item in report.assertions if item.name == "repeated_box_without_pit")
+        self.assertTrue(warning.passed)
+        self.assertEqual(warning.severity, "warn")
+        self.assertIn("43-60", warning.detail)
+        box_feed = [event for event in report.radio_events if event.code == "box" and event.outcome == "queued"]
+        self.assertEqual(len(box_feed), 1)
         _matches_baseline(self, report)
 
 

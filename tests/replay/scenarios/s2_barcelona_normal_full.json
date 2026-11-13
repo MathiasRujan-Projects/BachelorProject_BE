@@ -47,11 +47,38 @@
     {
       "name": "no_duplicate_session_creation",
       "params": {}
+    },
+    {
+      "name": "repeated_box_without_pit",
+      "params": {
+        "max_consecutive_box": 3
+      }
     }
   ],
-  "description": "Synthetic Catalunya scenario A, all 66 laps, from models/phase6/synthetic_race_barcelona/v2. Phase 5 prior is this file only. Not a live session and not a UDP recording.",
+  "description": "Synthetic Catalunya scenario A, all 66 laps (phase6 v2). One pit at lap 28. Phase 5 holds BOX on laps 43-60 with no later pit entry; that streak warns above 3 consecutive laps. One feed message has code box, on lap 27. Not a live session and not a UDP recording.",
   "expected": {
-    "box_laps": [27, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60],
+    "box_hold_note": "Scenario A pits once, the lap-28 in-lap. Phase 5 then holds an optional second stop as BOX on laps 43-60: the file has no later pit, delay cost stays positive, and the target slides forward one lap at a time. Laps 46-48 are under the box threshold but stay BOX because the previous call was BOX and the delay is still positive. Each lap is decided once. The feed receives one message with code box, on the mandatory lap-27 stop; a non-mandatory BOX is not spoken as box.",
+    "box_laps": [
+      27,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      54,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60
+    ],
     "data_origin": "synthetic",
     "decided_laps": [
       1,
@@ -121,6 +148,7 @@
       65,
       66
     ],
+    "max_consecutive_box": 3,
     "skipped_laps": [],
     "talkback_script": [
       {

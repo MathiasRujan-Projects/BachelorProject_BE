@@ -433,6 +433,7 @@ def _decision_row(
     *,
     waited: int,
     compound: int | None,
+    pit_this_lap: bool,
     suppressed: bool,
     simulate_mode: str,
 ) -> dict[str, Any]:
@@ -452,6 +453,7 @@ def _decision_row(
         "operational_promoted": False,
         "waited_polls": int(waited),
         "compound": compound,
+        "pit_this_lap": bool(pit_this_lap),
         "battle_suppressed": bool(suppressed),
     }
 
@@ -592,12 +594,13 @@ def _play_recovery(
                 src.fail_newest = False
                 suppressed = _battle_suppressed()
                 for result in emitted:
-                    compound = _compound_of(src, result.lap_number)
+                    compound, pit_this_lap = _lap_facts(src, result.lap_number)
                     decisions.append(
                         _decision_row(
                             result,
                             waited=waits.get(result.lap_number, 0),
                             compound=compound,
+                            pit_this_lap=pit_this_lap,
                             suppressed=suppressed,
                             simulate_mode="patched",
                         )
@@ -677,11 +680,11 @@ def _recovery_poll(
     }
 
 
-def _compound_of(source: MemoryLapSource, lap: int) -> int | None:
+def _lap_facts(source: MemoryLapSource, lap: int) -> tuple[int | None, bool]:
     for snap in source.snapshots():
         if snap.lap_number == lap:
-            return snap.compound_at_start
-    return None
+            return snap.compound_at_start, bool(snap.pit_this_lap)
+    return None, False
 
 
 def _radio_code(radio: dict[str, Any]) -> str | None:
@@ -744,11 +747,13 @@ def _play_jsonl(source: ProcessedSource, holder: dict[str, Any]) -> dict[str, An
         _observe_waits(orch, waits)
         suppressed = _battle_suppressed()
         for result in emitted:
+            compound, pit_this_lap = _lap_facts(src, result.lap_number)
             decisions.append(
                 _decision_row(
                     result,
                     waited=waits.get(result.lap_number, 0),
-                    compound=_compound_of(src, result.lap_number),
+                    compound=compound,
+                    pit_this_lap=pit_this_lap,
                     suppressed=suppressed,
                     simulate_mode="real",
                 )

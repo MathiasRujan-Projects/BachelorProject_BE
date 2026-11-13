@@ -413,6 +413,66 @@ def red_flag_recovery(report: ReplayReport, scenario: Scenario, **params: Any) -
     )
 
 
+@register_assertion("repeated_box_without_pit")
+def repeated_box_without_pit(
+    report: ReplayReport, scenario: Scenario, **params: Any
+) -> AssertionResult:
+    """Warn when BOX is held on more than N consecutive laps and none of them is a pit.
+
+    A pit lap ends the streak. One decision per lap is not a duplicate. The
+    warning is the long hold itself. Feed rows with code ``box`` are counted
+    in the detail so a repeated decision can be told apart from repeated radio.
+    """
+    raw_limit = _param(params, scenario, "max_consecutive_box", 3)
+    try:
+        limit = int(raw_limit)
+    except (TypeError, ValueError):
+        limit = 3
+    rows = sorted(_rows(report, "lap_decision"), key=lambda row: int(row.get("lap") or 0))
+    streaks: list[list[int]] = []
+    current: list[int] = []
+    previous: int | None = None
+    for row in rows:
+        try:
+            lap = int(row["lap"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        is_box = row.get("action") == "BOX" and row.get("pit_this_lap") is not True
+        follows = previous is not None and lap == previous + 1
+        if is_box and (not current or follows):
+            current.append(lap)
+        else:
+            if current:
+                streaks.append(current)
+            current = [lap] if is_box else []
+        previous = lap
+    if current:
+        streaks.append(current)
+    long = [streak for streak in streaks if len(streak) > limit]
+    delivered = sum(
+        1
+        for event in report.radio_events
+        if event.code == "box" and (event.outcome or "") in _DELIVERED
+    )
+    if long:
+        spans = ", ".join(f"{streak[0]}-{streak[-1]} ({len(streak)} laps)" for streak in long)
+        return _result(
+            "repeated_box_without_pit",
+            True,
+            (
+                f"BOX held for more than {limit} consecutive laps without a pit: {spans}. "
+                f"Feed messages with code box: {delivered}."
+            ),
+            SEVERITY_WARN,
+        )
+    return _result(
+        "repeated_box_without_pit",
+        True,
+        f"no BOX streak longer than {limit} without a pit. Feed messages with code box: {delivered}.",
+        SEVERITY_INFO,
+    )
+
+
 @register_assertion("talkback_isolation")
 def talkback_isolation(report: ReplayReport, scenario: Scenario, **params: Any) -> AssertionResult:
     """Talkback stays at priority 20 and never becomes a pit action."""

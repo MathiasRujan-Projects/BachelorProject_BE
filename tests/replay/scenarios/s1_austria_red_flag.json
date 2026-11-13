@@ -47,6 +47,12 @@
     {
       "name": "no_duplicate_session_creation",
       "params": {}
+    },
+    {
+      "name": "repeated_box_without_pit",
+      "params": {
+        "max_consecutive_box": 3
+      }
     }
   ],
   "description": "Derived Austria fixture for session 2700679692537707. Covers only laps 14-21 (red flag hole at 17-18), not a full race and not a raw UDP dump.",
@@ -64,6 +70,7 @@
       20,
       21
     ],
+    "max_consecutive_box": 3,
     "red_flag": {
       "box_after": [],
       "interrupted_lap": 17,

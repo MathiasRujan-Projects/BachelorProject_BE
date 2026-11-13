@@ -71,6 +71,12 @@
       "name": "no_duplicate_session_creation",
       "passed": true,
       "severity": "info"
+    },
+    {
+      "detail": "no BOX streak longer than 3 without a pit. Feed messages with code box: 0.",
+      "name": "repeated_box_without_pit",
+      "passed": true,
+      "severity": "info"
     }
   ],
   "code_sha": null,
@@ -229,6 +235,7 @@
       "phase5_call": "STAY_OUT",
       "phase5_simulate": "patched",
       "phase8_action_source": false,
+      "pit_this_lap": false,
       "source": "phase5",
       "waited_polls": 0
     },
@@ -242,6 +249,7 @@
       "phase5_call": "STAY_OUT",
       "phase5_simulate": "patched",
       "phase8_action_source": false,
+      "pit_this_lap": false,
       "source": "phase5",
       "waited_polls": 0
     },
@@ -255,6 +263,7 @@
       "phase5_call": "STAY_OUT",
       "phase5_simulate": "patched",
       "phase8_action_source": false,
+      "pit_this_lap": false,
       "source": "phase5",
       "waited_polls": 0
     },
@@ -268,6 +277,7 @@
       "phase5_call": "STAY_OUT",
       "phase5_simulate": "patched",
       "phase8_action_source": false,
+      "pit_this_lap": false,
       "source": "phase5",
       "waited_polls": 0
     },
@@ -281,6 +291,7 @@
       "phase5_call": "STAY_OUT",
       "phase5_simulate": "patched",
       "phase8_action_source": false,
+      "pit_this_lap": false,
       "source": "phase5",
       "waited_polls": 0
     },
@@ -294,6 +305,7 @@
       "phase5_call": "STAY_OUT",
       "phase5_simulate": "patched",
       "phase8_action_source": false,
+      "pit_this_lap": false,
       "source": "phase5",
       "waited_polls": 0
     },

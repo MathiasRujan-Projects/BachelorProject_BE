@@ -47,6 +47,12 @@
     {
       "name": "no_duplicate_session_creation",
       "params": {}
+    },
+    {
+      "name": "repeated_box_without_pit",
+      "params": {
+        "max_consecutive_box": 3
+      }
     }
   ],
   "description": "Synthetic Catalunya scenario A through lap 30. Lap 28 is the in-lap and lap 29 changes C4 (17) to C3 (18). Phase 5 calls BOX on laps 27 and 28; the decision engine boxes on lap 27 because the in-lap is not green. Not a live session.",
@@ -93,6 +99,7 @@
       30
     ],
     "inlap": 28,
+    "max_consecutive_box": 3,
     "skipped_laps": [],
     "through_lap": 30
   },
