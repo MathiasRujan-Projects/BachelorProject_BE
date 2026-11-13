@@ -25,6 +25,11 @@ PACE_DROP_MS = 800
 PACE_OFF_STINT_MS = 400
 AHEAD_RANGE_MS = 1_500
 DEFEND_RANGE_MS = 5_000
+# One lap that closes by this much is already the "worth saying" gap rule.
+# A smaller single step is noise until another observation agrees.
+TREND_CLEAR_MS = 200.0
+# Steps inside this band are sample wobble, not a direction.
+TREND_NOISE_MS = 120.0
 
 # Lower index wins when two rules share a score.
 # Critical, then a pit call that is happening now, then a one-lap fact that would
@@ -129,8 +134,7 @@ def observed_driver_controls(telemetry: Optional[dict[str, Any]] = None) -> dict
     }
 
 
-def gap_closed_ms(history: Sequence[dict[str, Any]], key: str) -> Optional[float]:
-    """Positive when the gap shrank between the oldest and newest sample in the window."""
+def _gap_points(history: Sequence[dict[str, Any]], key: str) -> list[float]:
     pts = []
     for row in history:
         if not isinstance(row, dict):
@@ -139,10 +143,52 @@ def gap_closed_ms(history: Sequence[dict[str, Any]], key: str) -> Optional[float
         if val is None:
             continue
         pts.append(val)
+    return pts
+
+
+def gap_closed_ms(history: Sequence[dict[str, Any]], key: str) -> Optional[float]:
+    """Positive when the gap shrank between the oldest and newest sample in the window."""
+    pts = _gap_points(history, key)
     if len(pts) < 2:
         return None
     window = pts[-5:]
     return window[0] - window[-1]
+
+
+def confirmed_close_ms(history: Sequence[dict[str, Any]], key: str) -> Optional[float]:
+    """Positive when the gap shrank as a trend, not as one noisy sample.
+
+    A single step of at least ``TREND_CLEAR_MS`` still counts, so one clear lap
+    of closing is unchanged. A step that small on its own, a run of wobble, or
+    a move the next sample gives back does not. The latest sample opening by a
+    clear step means the gap is not closing now.
+    """
+    pts = _gap_points(history, key)
+    if len(pts) < 2:
+        return None
+    window = pts[-5:]
+    steps = [window[i] - window[i + 1] for i in range(len(window) - 1)]
+    if steps[-1] <= -TREND_CLEAR_MS:
+        return 0.0
+    folded: list[float] = []
+    index = 0
+    while index < len(steps):
+        nxt = steps[index + 1] if index + 1 < len(steps) else None
+        if nxt is not None and steps[index] * nxt < 0:
+            residual = steps[index] + nxt
+            if abs(residual) > TREND_NOISE_MS:
+                folded.append(residual)
+            index += 2
+            continue
+        folded.append(steps[index])
+        index += 1
+    if folded and folded[-1] <= -TREND_CLEAR_MS:
+        return 0.0
+    closes = [step for step in folded if step >= TREND_CLEAR_MS]
+    supporting = [step for step in folded if TREND_NOISE_MS < step < TREND_CLEAR_MS]
+    if not closes and len(supporting) < 2:
+        return 0.0
+    return float(sum(step for step in folded if step > 0))
 
 
 _HORIZON_WORDS = {
@@ -286,6 +332,7 @@ def score_importance(
     lap: Optional[int] = None,
     pitted: bool = False,
     fuel_margin_laps: Optional[float] = None,
+    battle: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Highest firing rule. Score 0 means nothing worth noting."""
     act = (action or "").upper()
@@ -534,10 +581,24 @@ def score_importance(
 
     from telemetry.battle_radio import obvious_battle
 
-    kept = [hit for hit in hits if not obvious_battle(hit.get("code"), gap_ahead_ms, gap_behind_ms)]
+    annotated: list[dict[str, Any]] = []
+    kept: list[dict[str, Any]] = []
+    for hit in hits:
+        if obvious_battle(hit.get("code"), gap_ahead_ms, gap_behind_ms, battle):
+            flagged = dict(hit)
+            flagged["suppressed"] = "active_battle"
+            annotated.append(flagged)
+        else:
+            annotated.append(hit)
+            kept.append(hit)
     if not kept:
-        return {"score": 0, "code": "quiet", "line": "", "reasons": hits, "suppressed": "active_battle"}
-    hits = kept
+        return {
+            "score": 0,
+            "code": "quiet",
+            "line": "",
+            "reasons": annotated,
+            "suppressed": "active_battle",
+        }
 
     def rank(hit: dict[str, Any]) -> tuple[int, int]:
         code = str(hit.get("priority_code") or str(hit["code"]).split(":", 1)[0])
@@ -547,12 +608,12 @@ def score_importance(
             pri = len(_PRIORITY)
         return (int(hit["score"]), -pri)
 
-    best = max(hits, key=rank)
+    best = max(kept, key=rank)
     return {
         "score": int(best["score"]),
         "code": str(best["code"]),
         "line": str(best["line"]),
-        "reasons": hits,
+        "reasons": annotated,
     }
 
 
@@ -627,6 +688,8 @@ def _sort_key(hit: dict[str, Any]) -> tuple[int, int]:
 
 def _call_is_new(hit: dict[str, Any], memory: dict[str, Any], lap: Optional[int]) -> bool:
     """True when this hit is new information, not a repeat of the same fact."""
+    if hit.get("suppressed"):
+        return False
     score = int(hit.get("score") or 0)
     if score < SPEAK_AT:
         return False
@@ -664,13 +727,16 @@ def select_call(
     """
     usable = [hit for hit in hits if isinstance(hit, dict) and hit.get("code")]
     topics = memory.setdefault("topics", {})
+    # A suppressed gap line still counts as present, so a fight does not forget
+    # that the gap was already called and then repeat it the moment it ends.
     fired = {str(hit.get("code")) for hit in usable}
     for code, row in topics.items():
         if isinstance(row, dict) and code not in fired:
             row["armed"] = False
-    if not usable:
-        return {"score": 0, "code": "quiet", "line": "", "reasons": []}, False
-    ordered = sorted(usable, key=_sort_key)
+    speakable = [hit for hit in usable if not hit.get("suppressed")]
+    if not speakable:
+        return {"score": 0, "code": "quiet", "line": "", "reasons": usable}, False
+    ordered = sorted(speakable, key=_sort_key)
     chosen = next((hit for hit in ordered if _call_is_new(hit, memory, lap)), None)
     speak = chosen is not None
     display = chosen if chosen is not None else ordered[0]

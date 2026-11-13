@@ -137,7 +137,8 @@ class ImportanceTests(unittest.TestCase):
         held = plan_radio(brief, lap=3, live_lap=4, action="STAY_OUT", gap_behind_ms=2700)
         self.assertFalse(held["speak"])
         self.assertEqual(held["radio_code"], "behind_close")
-        closer = plan_radio(held, lap=4, live_lap=5, action="STAY_OUT", gap_behind_ms=700)
+        # 1.4 s is the next tighter band and is still outside a fight.
+        closer = plan_radio(held, lap=4, live_lap=5, action="STAY_OUT", gap_behind_ms=1400)
         self.assertTrue(closer["speak"])
         self.assertEqual(closer["radio_code"], "behind_close")
 

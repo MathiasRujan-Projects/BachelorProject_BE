@@ -127,8 +127,9 @@ class AustriaRadioReplay(unittest.TestCase):
             calls,
             [
                 (2, "manage_tyres", "Protect these tyres."),
-                (3, "ahead_close", "The gap ahead is closing. Gap ahead is 0.5 seconds."),
-                (4, "pit_window:approaching", "Pit window approaching. Opens lap 14. Closes lap 14. Target lap 14."),
+                # 0.5 s ahead is a fight, so that closing line is not spoken.
+                # The pit window was the call waiting behind it, so it is said on this lap.
+                (3, "pit_window:approaching", "Pit window approaching. Opens lap 14. Closes lap 14. Target lap 14."),
                 (8, "pit_window:strategy_update", "Strategy update. New target lap 20."),
                 (9, "position_lead", "Manage the gap. No extra push."),
                 (10, "pit_window:strategy_update", "Strategy update. New target lap 14."),
@@ -140,6 +141,8 @@ class AustriaRadioReplay(unittest.TestCase):
             ],
         )
         codes = [code for _lap, code, _line in calls]
+        self.assertNotIn("0.5 seconds", " ".join(line for _lap, _code, line in calls))
+        self.assertNotIn((3, "ahead_close"), [(lap, code) for lap, code, _line in calls])
         self.assertNotIn((5, "pit_window:approaching"), [(lap, code) for lap, code, _line in calls])
         self.assertEqual(codes.count("manage_tyres"), 2)
         self.assertEqual(codes.count("push"), 1)
