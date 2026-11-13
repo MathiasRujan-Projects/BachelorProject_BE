@@ -299,6 +299,44 @@ python -m telemetry.replay.export_db schema --out replay_exports\schema
 python -m telemetry.replay.export_db --session-uid 2700679692537707 --out replay_exports\austria_2700679692537707 --profile replay-min
 ```
 
+### Export several sessions
+
+Put the password in this shell only. `--session-uid=$uid` keeps a negative uid, such as Madrid, from being read as another flag. `--profile replay-min` skips `car_motion`, `driver_input` and `car_damage`.
+
+```powershell
+$env:F1_PG_HOST = "127.0.0.1"
+$env:F1_PG_PORT = "5433"
+$env:F1_PG_USER = "postgres"
+$env:F1_PG_PASSWORD = "<typed in this shell only>"
+$env:F1_PG_DATABASE = "telemetry"
+
+$uids = @(
+    2700679692537707
+    -401192628050706849
+)
+New-Item -ItemType Directory -Force -Path replay_exports | Out-Null
+$uids | ForEach-Object { "$_" } | Set-Content -Encoding utf8 replay_exports\sessions.txt
+
+python -m telemetry.replay.export_db schema --out replay_exports\schema
+
+foreach ($uid in $uids) {
+    python -m telemetry.replay.export_db --session-uid=$uid --out "replay_exports\session_$uid" --profile replay-min
+}
+
+$pack = @(
+    "replay_exports\sessions.txt",
+    "replay_exports\schema"
+)
+foreach ($uid in $uids) {
+    $pack += "replay_exports\session_$uid"
+}
+Compress-Archive -Path $pack -DestinationPath replay_exports\sessions.zip -Force
+
+Remove-Item Env:F1_PG_PASSWORD
+```
+
+`sessions.zip` contains the export folders, `sessions.txt`, and the schema folder. It does not contain `replay_exports\telemetry_schema.sql`. Leave that unsanitized dump out of the archive.
+
 For the isolated database, change only the database name and, if you used the throwaway container, the port:
 
 ```powershell
