@@ -92,6 +92,50 @@ class BattleRadioTests(unittest.TestCase):
         self.assertTrue(all(row["radio_code"] != "defend" for row in rows))
         self.assertNotIn("behind_close", [row["radio_code"] for row in rows])
 
+    def test_half_second_gap_ahead_is_a_fight_and_the_window_still_speaks(self) -> None:
+        """Austria lap 3, without the lap log. 0.5 s ahead is not narrated.
+
+        That closing line used to take the radio. The pit window behind it
+        is still said, on the fight lap, and is not repeated next lap.
+        """
+        strategy = {
+            "available": True,
+            "pit_window": {"first_lap": 14, "last_lap": 14, "laps": [14]},
+            "target_lap": 14,
+            "recommended_tyre": "softs",
+            "call_reason": "in_or_before_window",
+            "call": "STAY_OUT",
+        }
+        brief = plan_radio({}, lap=2, live_lap=3, action="MANAGE_TYRES", position=3, gap_ahead_ms=1600)
+        self.assertTrue(brief["speak"])
+        self.assertEqual(brief["radio_code"], "manage_tyres")
+        fight = plan_radio(
+            brief,
+            lap=3,
+            live_lap=4,
+            action="STAY_OUT",
+            position=3,
+            gap_ahead_ms=500,
+            strategy=strategy,
+        )
+        self.assertTrue(fight["battle"]["ahead"])
+        self.assertTrue(fight["speak"])
+        self.assertEqual(fight["radio_code"], "pit_window:approaching")
+        self.assertIn("Opens lap 14", fight["radio_line"])
+        self.assertNotIn("0.5", fight["radio_line"])
+        self.assertNotEqual(fight["radio_code"], "ahead_close")
+        held = plan_radio(
+            fight,
+            lap=4,
+            live_lap=5,
+            action="STAY_OUT",
+            position=3,
+            gap_ahead_ms=500,
+            strategy=strategy,
+        )
+        self.assertFalse(held["speak"])
+        self.assertNotIn("0.5 seconds", held["radio_line"])
+
     def test_following_and_attacking_inside_the_fight_are_silent(self) -> None:
         rows = _run(
             [
