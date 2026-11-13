@@ -63,6 +63,12 @@ from telemetry.mysql_sink import TelemetryMysqlSink, create_mysql_sink_from_env
 from telemetry.pg_pool import close_pool
 from telemetry.pg_sink import TelemetryPgSink, create_pg_sink_from_env
 from telemetry.parser import session_uid_to_pg
+from telemetry.replay.capture import (
+    CaptureRecorder,
+    idle_status,
+    recorder_from_env,
+    recording_enabled_from_env,
+)
 from telemetry.state import TelemetryState
 from telemetry.udp_listener import UdpTelemetryListener
 
@@ -93,16 +99,32 @@ telemetry_state = TelemetryState()
 mysql_sink: TelemetryMysqlSink | None = create_mysql_sink_from_env()
 pg_sink: TelemetryPgSink | None = create_pg_sink_from_env()
 udp_listener = UdpTelemetryListener(telemetry_state, port=20777, mysql_sink=mysql_sink, pg_sink=pg_sink)
+udp_recorder: CaptureRecorder | None = None
+
+
+def _ensure_recorder() -> CaptureRecorder:
+    global udp_recorder
+    if udp_recorder is None:
+        status = udp_listener.get_status()
+        udp_recorder = recorder_from_env(str(status["host"]), int(status["port"]))
+        udp_listener.set_recorder(udp_recorder)
+    return udp_recorder
 
 
 @app.on_event("startup")
 async def on_startup() -> None:
+    global udp_recorder
+    if recording_enabled_from_env():
+        udp_recorder = _ensure_recorder()
+        udp_recorder.start()
     udp_listener.start()
 
 
 @app.on_event("shutdown")
 async def on_shutdown() -> None:
     udp_listener.stop()
+    if udp_recorder is not None:
+        udp_recorder.stop(timeout=10.0)
     if mysql_sink is not None:
         mysql_sink.stop()
     if pg_sink is not None:
@@ -130,6 +152,31 @@ async def api_udp_status() -> dict[str, Any]:
     status["latest_frame_id"] = int(latest.get("frame_identifier") or 0)
     status["latest_speed"] = int(latest.get("speed") or 0)
     return status
+
+
+@app.post("/api/recording/start")
+async def api_recording_start() -> dict[str, Any]:
+    """Start a raw UDP recording. A recording that is already running is unchanged."""
+    recorder = _ensure_recorder()
+    recorder.start()
+    return recorder.status()
+
+
+@app.post("/api/recording/stop")
+async def api_recording_stop() -> dict[str, Any]:
+    """Flush and close the raw UDP recording."""
+    if udp_recorder is None:
+        return idle_status()
+    udp_recorder.stop(timeout=10.0)
+    return udp_recorder.status()
+
+
+@app.get("/api/recording/status")
+async def api_recording_status() -> dict[str, Any]:
+    """Path, record and drop counts, bytes written, and recorder state."""
+    if udp_recorder is None:
+        return idle_status()
+    return udp_recorder.status()
 
 
 @app.get("/api/db/recording-status")
