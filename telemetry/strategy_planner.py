@@ -372,9 +372,40 @@ def _validate_stops(basis: dict[str, Any], start: int, stops: list[tuple[int, in
     return errors
 
 
-def compatibility(saved: dict[str, Any], live: dict[str, Any]) -> dict[str, Any]:
+def _provisional_compatibility(saved: dict[str, Any], provisional: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    """Compare a saved plan with an explicit pre-UDP circuit. Never a live match."""
+    if not isinstance(provisional, dict) or provisional.get("phase") != "pre_race_provisional":
+        return None
+    user = provisional.get("user_choice") if isinstance(provisional.get("user_choice"), dict) else {}
+    from telemetry.session_lifecycle import known_circuit
+
+    chosen = known_circuit(user.get("track_id"))
+    if chosen is None:
+        return None
+    config = saved.get("config") if isinstance(saved.get("config"), dict) else saved
+    plan = known_circuit(config.get("track_id"))
+    match = plan is not None and plan[0] == chosen[0]
+    return {
+        "status": "provisional_track_match" if match else "provisional_track_differs",
+        "reasons": ["provisional_track_match" if match else "circuit"],
+        "bound_to_session": False,
+        "operational_promoted": False,
+        "identity": "provisional",
+        "note": "Compared with the circuit selected before UDP. This is not a live session.",
+    }
+
+
+def compatibility(
+    saved: dict[str, Any],
+    live: dict[str, Any],
+    *,
+    provisional: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
     """Compare a saved offline plan with a live session. It does not adopt the plan."""
     if not isinstance(live, dict) or live.get("stale") or not live.get("total_laps"):
+        compared = _provisional_compatibility(saved, provisional)
+        if compared is not None:
+            return compared
         return {
             "status": "no_live_session",
             "reasons": [str((live or {}).get("reason") or "No current session.")],
