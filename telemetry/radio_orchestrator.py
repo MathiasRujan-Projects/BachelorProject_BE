@@ -267,16 +267,17 @@ def check_plan(
 # --------------------------------------------------------------------------- orchestration
 
 
-def _gpt_enabled() -> bool:
-    return os.getenv("F1_RADIO_PLANNER", "gpt").strip().lower() != "rules" and time.monotonic() >= _paused_until
+def _gpt_enabled(*, clock: Callable[[], float] = time.monotonic) -> bool:
+    # ``clock`` defaults to time.monotonic. Replay passes a session clock.
+    return os.getenv("F1_RADIO_PLANNER", "gpt").strip().lower() != "rules" and clock() >= _paused_until
 
 
-def _note_failure(why: str) -> None:
+def _note_failure(why: str, *, clock: Callable[[], float] = time.monotonic) -> None:
     global _failures, _paused_until
     _failures += 1
     logger.warning("radio planner: GPT unavailable (%s); rule lines play", why)
     if _failures >= FAILURES_BEFORE_PAUSE:
-        _paused_until = time.monotonic() + PAUSE_S
+        _paused_until = clock() + PAUSE_S
         _failures = 0
         logger.warning("radio planner: GPT paused for %.0f s", PAUSE_S)
 
@@ -306,6 +307,7 @@ def orchestrate(
     kind: str,
     post: Optional[Callable[..., dict[str, Any]]] = None,
     key: Optional[str] = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> dict[str, Any]:
     """{"clips", "text", "planner"} for a radio call that is due. Never raises.
 
@@ -329,7 +331,7 @@ def orchestrate(
         return _finish(radio, result)
     try:
         result["text"] = shared().describe(rule)
-        if _rules_only(str(code or "")) or kind not in GPT_KINDS or not _gpt_enabled():
+        if _rules_only(str(code or "")) or kind not in GPT_KINDS or not _gpt_enabled(clock=clock):
             return _finish(radio, result)
         key = key or api_key()
         catalog = catalog_now()
@@ -352,7 +354,7 @@ def orchestrate(
                 timeout=TIMEOUT_S,
             )
         except RadioVoiceError as exc:
-            _note_failure(exc.message)
+            _note_failure(exc.message, clock=clock)
             return _finish(radio, result)
         choices = reply.get("choices") if isinstance(reply, dict) else None
         content = choices[0].get("message", {}).get("content") if isinstance(choices, list) and choices else None

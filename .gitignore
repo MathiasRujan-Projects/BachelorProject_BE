@@ -18,4 +18,6 @@ logs/live_validation/
 logs/voice_talkback/
 # Raw UDP replay captures. Layout: telemetry/replay/contract.py
 recordings/
+# Local Postgres exports. A sanitized schema or a small fixture can be copied out and committed on purpose.
+replay_exports/
 .fastf1_cache/
