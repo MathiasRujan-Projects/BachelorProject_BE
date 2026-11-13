@@ -265,6 +265,45 @@ class ListAndRunTests(unittest.TestCase):
         self.assertIn("zero", stdout)
         self.assertTrue(out.is_file())
 
+    def test_reconstruct_export_directory_and_a_missing_column(self) -> None:
+        folder = Path(tempfile.mkdtemp(prefix="replay-cli-export-"))
+        schema = {
+            "tables": [
+                {
+                    "name": "race_state",
+                    "columns": [
+                        {"name": "session_uid"},
+                        {"name": "session_time"},
+                        {"name": "frame_id"},
+                        {"name": "vehicle_idx"},
+                    ],
+                }
+            ]
+        }
+        (folder / "schema.json").write_text(json.dumps(schema), encoding="utf-8")
+        (folder / "processed.jsonl").write_text(
+            json.dumps(
+                {
+                    "table": "race_state",
+                    "row": {
+                        "session_uid": 1,
+                        "session_time": 1.0,
+                        "frame_id": 1,
+                        "vehicle_idx": 0,
+                        "lap_number": 2,
+                    },
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        code, _out, err = _invoke(
+            ["reconstruct", "--input", str(folder), "--out", str(folder / "out.f1udp")]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("lap_number", err)
+        self.assertIn("missing columns", err)
+
 
 class HarnessCommandTests(unittest.TestCase):
     def tearDown(self) -> None:

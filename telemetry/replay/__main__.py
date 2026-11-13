@@ -50,6 +50,7 @@ from telemetry.replay.player import (
     format_summary,
     parse_speed,
 )
+from telemetry.replay.export_db import ExportError
 from telemetry.replay.reconstruct import ReconstructError, reconstruct_capture
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -124,7 +125,14 @@ def build_parser() -> argparse.ArgumentParser:
         "reconstruct",
         help="build a synthetic RECONSTRUCTED_UDP capture from processed rows",
     )
-    rebuild.add_argument("--input", required=True, help="JSON or JSONL processed rows")
+    rebuild.add_argument(
+        "--input",
+        required=True,
+        help=(
+            "JSON, JSONL, or an export_db directory. "
+            "processed.jsonl needs schema.json beside it."
+        ),
+    )
     rebuild.add_argument("--out", required=True, help="output .f1udp path (not overwritten)")
     rebuild.add_argument("--session-uid", type=int, default=None)
     rebuild.add_argument("--track", default=None, help="track id or name used when the row omits track_id")
@@ -281,7 +289,7 @@ def _cmd_reconstruct(args: argparse.Namespace) -> int:
             session_uid=args.session_uid,
             track=args.track,
         )
-    except (ReconstructError, ReplayContractError, OSError) as exc:
+    except (ReconstructError, ReplayContractError, ExportError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
     print(

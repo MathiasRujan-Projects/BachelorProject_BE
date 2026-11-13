@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import socket
 import struct
@@ -28,9 +29,11 @@ from telemetry.replay.contract import (  # noqa: E402
     write_record,
 )
 from telemetry.replay.player import ReplayPlayer, format_summary  # noqa: E402
+from telemetry.replay.export_db import ExportError  # noqa: E402
 from telemetry.replay.reconstruct import (  # noqa: E402
     OMITTED_PACKET_FAMILIES,
     ReconstructError,
+    adapt_export_records,
     reconstruct_capture,
 )
 from telemetry.session_lifecycle import reset_lifecycle  # noqa: E402
@@ -919,6 +922,277 @@ class HeaderRoundTripSmoke(unittest.TestCase):
         buffer.seek(0)
         self.assertEqual(read_header(buffer).synthetic, True)
         self.assertEqual(list(iter_records(buffer))[0].payload, payload)
+
+
+def _schema_doc(columns: dict[str, list[str]]) -> dict[str, object]:
+    return {
+        "replay_format_version": 1,
+        "kind": "database_schema",
+        "tables": [
+            {
+                "schema": "public",
+                "name": name,
+                "columns": [
+                    {"name": column, "data_type": "bigint", "udt_name": "int8", "nullable": True, "position": index}
+                    for index, column in enumerate(columns_for_table, start=1)
+                ],
+            }
+            for name, columns_for_table in columns.items()
+        ],
+    }
+
+
+class ExportAdapterTests(unittest.TestCase):
+    def test_processed_jsonl_parses_back_and_stays_labelled(self) -> None:
+        folder = Path(self._tmp())
+        schema = _schema_doc(
+            {
+                "session": [
+                    "session_uid",
+                    "track_id",
+                    "session_type",
+                    "total_laps_configured",
+                    "game_version",
+                    "primary_vehicle_idx",
+                    "first_session_time",
+                    "sector2_start_m",
+                    "sector3_start_m",
+                ],
+                "race_state": [
+                    "session_uid",
+                    "session_time",
+                    "frame_id",
+                    "vehicle_idx",
+                    "lap_number",
+                    "position",
+                    "result_status",
+                    "lap_distance",
+                    "total_distance",
+                    "current_lap_time",
+                    "last_lap_time",
+                    "sector",
+                ],
+                "session_event": ["session_uid", "session_time", "frame_id", "event_type", "event_details"],
+                "driver_input": ["session_uid", "session_time", "frame_id", "vehicle_idx"],
+            }
+        )
+        (folder / "schema.json").write_text(json.dumps(schema), encoding="utf-8")
+        signed_uid = -5
+        wire_uid = (1 << 64) - 5
+        lines = [
+            {
+                "schema": "public",
+                "table": "session",
+                "row": {
+                    "session_uid": signed_uid,
+                    "track_id": 17,
+                    "session_type": 15,
+                    "total_laps_configured": 57,
+                    "game_version": 2026,
+                    "primary_vehicle_idx": 5,
+                    "first_session_time": 12.5,
+                    "sector2_start_m": 1500.0,
+                    "sector3_start_m": 3500.0,
+                },
+            },
+            {
+                "schema": "public",
+                "table": "race_state",
+                "row": {
+                    "session_uid": signed_uid,
+                    "session_time": 20.0,
+                    "frame_id": 9,
+                    "vehicle_idx": 5,
+                    "lap_number": 7,
+                    "position": 4,
+                    "result_status": 2,
+                    "lap_distance": 1500.5,
+                    "total_distance": 20000.25,
+                    "current_lap_time": 40000,
+                    "last_lap_time": 90000,
+                    "sector": 1,
+                    "not_in_schema": 99,
+                },
+            },
+            {
+                "schema": "public",
+                "table": "session_event",
+                "row": {
+                    "session_uid": signed_uid,
+                    "session_time": 21.0,
+                    "frame_id": 10,
+                    "event_type": "RDFL",
+                },
+            },
+            {
+                "schema": "public",
+                "table": "session_event",
+                "row": {
+                    "session_uid": signed_uid,
+                    "session_time": 22.0,
+                    "frame_id": 11,
+                    "event_type": "SCAR",
+                    "event_details": {"safety_car_type": 2, "event_type": 1},
+                },
+            },
+            {
+                "schema": "public",
+                "table": "session_event",
+                "row": {
+                    "session_uid": signed_uid,
+                    "session_time": 23.0,
+                    "frame_id": 12,
+                    "event_type": "COLL",
+                },
+            },
+            {
+                "schema": "public",
+                "table": "driver_input",
+                "row": {"session_uid": signed_uid, "session_time": 20.0, "frame_id": 9, "vehicle_idx": 5},
+            },
+        ]
+        processed = folder / "processed.jsonl"
+        processed.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+        out = folder / "capture.f1udp"
+        metadata = reconstruct_capture(folder, out, created_utc="2026-11-13T21:10:00Z")
+        self.assertTrue(metadata.synthetic)
+        self.assertEqual(metadata.fidelity, Fidelity.RECONSTRUCTED_UDP)
+        self.assertIn("RECONSTRUCTED_UDP", metadata.notes)
+        self.assertIn("schema.json", metadata.notes)
+        self.assertIn("require_columns", metadata.notes)
+        self.assertIn("Skipped 1 export rows", metadata.notes)
+        self.assertIn("Skipped 1 session_event", metadata.notes)
+        with out.open("rb") as handle:
+            read_header(handle)
+            packets = [record.payload for record in iter_records(handle)]
+        self.assertEqual(len(packets), 4)
+        session = parse_f1_packet(packets[0])
+        lap = parse_f1_packet(packets[1])
+        red_flag = parse_f1_packet(packets[2])
+        scar = parse_f1_packet(packets[3])
+        self.assertEqual(session["packet_format"], 2026)  # type: ignore[index]
+        self.assertEqual(session["session_uid"], wire_uid)  # type: ignore[index]
+        self.assertEqual(session["session_time"], 12.5)  # type: ignore[index]
+        self.assertEqual(session["player_car_index"], 5)  # type: ignore[index]
+        self.assertEqual(session["session_data"]["track_id"], 17)  # type: ignore[index]
+        self.assertEqual(session["session"]["track_name"], "Austria")  # type: ignore[index]
+        self.assertEqual(session["session_data"]["total_laps"], 57)  # type: ignore[index]
+        self.assertEqual(session["session_data"]["session_type"], 15)  # type: ignore[index]
+        self.assertEqual(lap["session_uid"], wire_uid)  # type: ignore[index]
+        self.assertEqual(lap["player_car_index"], 5)  # type: ignore[index]
+        self.assertEqual(lap["race_state"]["lap_number"], 7)  # type: ignore[index]
+        self.assertEqual(lap["race_state"]["position"], 4)  # type: ignore[index]
+        self.assertEqual(lap["race_state"]["last_lap_time"], 90000)  # type: ignore[index]
+        self.assertEqual(red_flag["events"]["event_type"], "RDFL")  # type: ignore[index]
+        self.assertEqual(scar["events"]["event_details"]["safety_car_type"], 2)  # type: ignore[index]
+        self.assertEqual(metadata.session_uids, (wire_uid,))
+
+    def test_a_column_absent_from_schema_json_is_not_used(self) -> None:
+        schema = _schema_doc(
+            {
+                "race_state": [
+                    "session_uid",
+                    "session_time",
+                    "frame_id",
+                    "vehicle_idx",
+                    "lap_number",
+                    "result_status",
+                ]
+            }
+        )
+        rows, _defaults, _note = adapt_export_records(
+            [
+                {
+                    "table": "race_state",
+                    "row": {
+                        "session_uid": 7,
+                        "session_time": 2.0,
+                        "frame_id": 1,
+                        "vehicle_idx": 0,
+                        "lap_number": 4,
+                        "result_status": 0,
+                        "position": 9,
+                    },
+                }
+            ],
+            schema,
+        )
+        self.assertNotIn("position", rows[0])
+        self.assertEqual(rows[0]["lap_number"], 4)
+
+    def test_missing_schema_column_fails_loudly(self) -> None:
+        schema = _schema_doc(
+            {"race_state": ["session_uid", "session_time", "frame_id", "vehicle_idx"]}
+        )
+        record = {
+            "table": "race_state",
+            "row": {"session_uid": 1, "session_time": 1.0, "frame_id": 1, "vehicle_idx": 0, "lap_number": 2},
+        }
+        with self.assertRaises(ExportError) as caught:
+            adapt_export_records([record], schema)
+        self.assertIn("lap_number", str(caught.exception))
+        self.assertIn("race_state", str(caught.exception))
+
+    def test_reconstruct_frames_line_uses_the_same_adapter(self) -> None:
+        schema = _schema_doc(
+            {
+                "race_state": [
+                    "session_uid",
+                    "session_time",
+                    "frame_id",
+                    "vehicle_idx",
+                    "lap_number",
+                    "position",
+                    "result_status",
+                    "lap_distance",
+                    "total_distance",
+                    "current_lap_time",
+                    "last_lap_time",
+                ]
+            }
+        )
+        folder = Path(self._tmp())
+        frames = folder / "reconstruct_frames.jsonl"
+        frames.write_text(
+            json.dumps(
+                {
+                    "session_time": 3.0,
+                    "frame_id": 4,
+                    "rows": {
+                        "race_state": [
+                            {
+                                "session_uid": 11,
+                                "session_time": 3.0,
+                                "frame_id": 4,
+                                "vehicle_idx": 0,
+                                "lap_number": 2,
+                                "position": 1,
+                                "result_status": 2,
+                                "lap_distance": 100.0,
+                                "total_distance": 4100.0,
+                                "current_lap_time": 30000,
+                                "last_lap_time": 80000,
+                            }
+                        ]
+                    },
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        out = folder / "capture.f1udp"
+        metadata = reconstruct_capture(frames, out, schema=schema, created_utc="2026-11-13T21:10:00Z")
+        self.assertTrue(metadata.synthetic)
+        with out.open("rb") as handle:
+            read_header(handle)
+            parsed = parse_f1_packet(next(iter_records(handle)).payload)
+        self.assertEqual(parsed["race_state"]["lap_number"], 2)  # type: ignore[index]
+        self.assertEqual(parsed["session_uid"], 11)  # type: ignore[index]
+
+    def _tmp(self) -> str:
+        import tempfile
+
+        return tempfile.mkdtemp(prefix="replay-export-adapt-")
 
 
 if __name__ == "__main__":

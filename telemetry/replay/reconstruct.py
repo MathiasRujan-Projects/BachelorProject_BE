@@ -14,6 +14,11 @@ Packets are packed with ``telemetry.parser`` header, layout, and session
 offsets so ``parse_f1_packet`` reads the same values back. Fields that are
 absent from the input are left zero. This module does not invent weather,
 laps, positions, or events.
+
+An ``export_db`` directory, or its ``processed.jsonl``, is accepted together
+with ``schema.json``. Those per-table rows are mapped onto the same input
+shape. ``require_columns`` fails if a column this adapter reads is absent
+from the schema. The written capture stays ``RECONSTRUCTED_UDP``.
 """
 from __future__ import annotations
 
@@ -59,6 +64,12 @@ from telemetry.replay.contract import (
     read_packet_id,
     write_header,
     write_record,
+)
+from telemetry.replay.export_db import (
+    PROCESSED_FILENAME,
+    SCHEMA_FILENAME,
+    ExportError,
+    require_columns,
 )
 
 # F1 25 PacketSessionData size used by the production parser tests. Sector
@@ -106,6 +117,19 @@ _LAP_SPEED_TRAP = 52
 _EVENT_CODE_SIZE = 4
 _EVENT_DETAIL_SIZE = 12
 _SUPPORTED_EVENTS = frozenset({"RDFL", "SCAR"})
+_WIRE_UID_MOD = 1 << 64
+
+# Columns this adapter reads. Names come from schema.json; a missing name fails.
+_EXPORT_REQUIRED: dict[str, tuple[str, ...]] = {
+    "session": ("session_uid", "track_id", "session_type", "total_laps_configured"),
+    "race_state": ("session_uid", "session_time", "frame_id", "vehicle_idx", "lap_number"),
+    "session_event": ("session_uid", "session_time", "frame_id", "event_type"),
+}
+_EXPORT_KIND = {
+    "session": "session",
+    "race_state": "race_state",
+    "session_event": "event",
+}
 
 OMITTED_PACKET_FAMILIES: tuple[str, ...] = (
     "motion(0)",
@@ -245,6 +269,243 @@ def load_processed_rows(source: str | Path | Mapping[str, Any] | Sequence[Any]) 
     return _split_document(data)
 
 
+def adapt_export_records(
+    records: Sequence[Mapping[str, Any]],
+    schema_doc: Mapping[str, Any],
+) -> tuple[list[dict[str, Any]], dict[str, Any], str]:
+    """Map export_db JSONL objects onto reconstruct input rows.
+
+    ``records`` are ``processed.jsonl`` lines (``table`` plus ``row``) or
+    ``reconstruct_frames.jsonl`` lines (``rows`` keyed by table). Column
+    names are taken from ``schema_doc``. ``require_columns`` raises
+    ``ExportError`` when a column this adapter reads is not listed.
+    A signed BIGINT ``session_uid`` is restored to the unsigned wire value.
+    """
+    flat: list[tuple[str, dict[str, Any]]] = []
+    for index, record in enumerate(records):
+        flat.extend(_export_pairs(record, index))
+    present = {table for table, _row in flat if table in _EXPORT_REQUIRED}
+    for table in sorted(present):
+        require_columns(schema_doc, table, _EXPORT_REQUIRED[table])
+    allowed = {table: _listed_columns(schema_doc, table) for table in present}
+    rows: list[dict[str, Any]] = []
+    skipped_other = 0
+    skipped_events = 0
+    for table, raw in flat:
+        if table not in _EXPORT_REQUIRED:
+            skipped_other += 1
+            continue
+        mapped = _map_export_row(table, raw, allowed[table])
+        if mapped is None:
+            skipped_events += 1
+            continue
+        rows.append(mapped)
+    defaults: dict[str, Any] = {}
+    versions = [
+        row["game_version"]
+        for row in rows
+        if row.get("kind") == "session" and row.get("game_version") is not None
+    ]
+    if versions and all(item == versions[0] for item in versions):
+        defaults["packet_format"] = versions[0]
+    return rows, defaults, _export_note(skipped_other, skipped_events)
+
+
+def _load_export_source(
+    source: str | Path | Mapping[str, Any] | Sequence[Any],
+    schema: str | Path | Mapping[str, Any] | None,
+) -> tuple[list[dict[str, Any]], dict[str, Any], str] | None:
+    if isinstance(source, (str, Path)):
+        path = Path(source)
+        if path.is_dir():
+            return _load_export_directory(path, schema)
+        if path.is_file() and _file_is_export(path):
+            return adapt_export_records(_read_export_records(path), _schema_for_file(path, schema))
+        return None
+    if isinstance(source, Mapping) and _is_export_record(source):
+        return adapt_export_records([source], _coerce_schema(schema))
+    if isinstance(source, Sequence) and not isinstance(source, (str, bytes)):
+        records = [item for item in source if isinstance(item, Mapping)]
+        if records and all(_is_export_record(item) for item in records):
+            return adapt_export_records(records, _coerce_schema(schema))
+    return None
+
+
+def _load_export_directory(
+    path: Path,
+    schema: str | Path | Mapping[str, Any] | None,
+) -> tuple[list[dict[str, Any]], dict[str, Any], str]:
+    processed = path / PROCESSED_FILENAME
+    schema_path = path / SCHEMA_FILENAME
+    if not processed.is_file():
+        raise ReconstructError(f"{path} has no {PROCESSED_FILENAME}")
+    if schema is None and not schema_path.is_file():
+        raise ReconstructError(f"{path} has no {SCHEMA_FILENAME}")
+    schema_doc = _coerce_schema(schema) if schema is not None else _read_schema_file(schema_path)
+    return adapt_export_records(_read_export_records(processed), schema_doc)
+
+
+def _schema_for_file(jsonl: Path, schema: str | Path | Mapping[str, Any] | None) -> dict[str, Any]:
+    if schema is not None:
+        return _coerce_schema(schema)
+    sibling = jsonl.parent / SCHEMA_FILENAME
+    if not sibling.is_file():
+        raise ReconstructError(f"{jsonl} is an export_db JSONL and needs {SCHEMA_FILENAME} beside it")
+    return _read_schema_file(sibling)
+
+
+def _coerce_schema(schema: str | Path | Mapping[str, Any] | None) -> dict[str, Any]:
+    if schema is None:
+        raise ReconstructError("schema.json is required to read an export_db JSONL")
+    if isinstance(schema, Mapping):
+        if not isinstance(schema, dict):
+            return dict(schema)
+        return schema
+    return _read_schema_file(Path(schema))
+
+
+def _read_schema_file(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ReconstructError(f"cannot read {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ReconstructError(f"{path} must be a JSON object")
+    return data
+
+
+def _file_is_export(path: Path) -> bool:
+    text = path.read_text(encoding="utf-8")
+    stripped = text.lstrip()
+    if stripped == "":
+        return False
+    if stripped[0] == "[":
+        try:
+            data = json.loads(stripped)
+        except json.JSONDecodeError:
+            return False
+        return (
+            isinstance(data, list)
+            and bool(data)
+            and all(isinstance(item, dict) and _is_export_record(item) for item in data)
+        )
+    for line in text.splitlines():
+        if line.strip() == "":
+            continue
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError:
+            return False
+        return isinstance(item, dict) and _is_export_record(item)
+    return False
+
+
+def _read_export_records(path: Path) -> list[dict[str, Any]]:
+    text = path.read_text(encoding="utf-8")
+    stripped = text.strip()
+    if stripped == "":
+        return []
+    if stripped[0] == "[":
+        try:
+            data = json.loads(stripped)
+        except json.JSONDecodeError as exc:
+            raise ReconstructError(f"{path} is not JSON") from exc
+        if not isinstance(data, list):
+            raise ReconstructError(f"{path} must be a JSON array or JSONL")
+        return [_require_object(item, "export row") for item in data]
+    records: list[dict[str, Any]] = []
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        if line.strip() == "":
+            continue
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ReconstructError(f"line {line_no} is not JSON") from exc
+        records.append(_require_object(item, f"line {line_no}"))
+    return records
+
+
+def _is_export_record(value: Mapping[str, Any]) -> bool:
+    if isinstance(value.get("table"), str) and isinstance(value.get("row"), dict):
+        return True
+    grouped = value.get("rows")
+    return isinstance(grouped, dict)
+
+
+def _export_pairs(record: Mapping[str, Any], index: int) -> list[tuple[str, dict[str, Any]]]:
+    table = record.get("table")
+    nested = record.get("row")
+    if isinstance(table, str) and isinstance(nested, dict):
+        return [(table, nested)]
+    grouped = record.get("rows")
+    if isinstance(grouped, dict):
+        pairs: list[tuple[str, dict[str, Any]]] = []
+        for name, items in grouped.items():
+            if not isinstance(name, str) or not isinstance(items, list):
+                raise ReconstructError(f"export record {index} has a rows entry that is not a list")
+            for item in items:
+                if not isinstance(item, dict):
+                    raise ReconstructError(f"export record {index} has a non-object {name} row")
+                pairs.append((name, item))
+        return pairs
+    raise ReconstructError(f"export record {index} is not an export_db JSONL row")
+
+
+def _listed_columns(schema_doc: Mapping[str, Any], table: str) -> set[str]:
+    tables = schema_doc.get("tables")
+    if not isinstance(tables, list):
+        raise ExportError("schema.json has no tables list")
+    names: set[str] = set()
+    for item in tables:
+        if not isinstance(item, Mapping) or item.get("name") != table:
+            continue
+        for column in item.get("columns") or []:
+            if isinstance(column, Mapping) and column.get("name") is not None:
+                names.add(str(column["name"]))
+    return names
+
+
+def _map_export_row(table: str, raw: Mapping[str, Any], allowed: set[str]) -> dict[str, Any] | None:
+    if table == "session_event" and raw.get("event_type") not in _SUPPORTED_EVENTS:
+        return None
+    mapped: dict[str, Any] = {"kind": _EXPORT_KIND[table]}
+    for key, value in raw.items():
+        if key not in allowed or value is None:
+            continue
+        mapped[key] = _wire_session_uid(value) if key == "session_uid" else value
+    if table == "session":
+        player = mapped.get("primary_vehicle_idx")
+        if "player_car_index" not in mapped and player is not None:
+            mapped["player_car_index"] = player
+        if "session_time" not in mapped and mapped.get("first_session_time") is not None:
+            mapped["session_time"] = mapped["first_session_time"]
+    return mapped
+
+
+def _wire_session_uid(value: Any) -> Any:
+    """Unsigned wire uid. Postgres stores the high bit as a negative BIGINT."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return value
+    if value < 0:
+        return value + _WIRE_UID_MOD
+    return value
+
+
+def _export_note(skipped_other: int, skipped_events: int) -> str:
+    parts = [
+        "Source rows came from an export_db JSONL.",
+        "Column names were checked with schema.json via require_columns.",
+    ]
+    if skipped_other:
+        parts.append(
+            f"Skipped {skipped_other} export rows from tables other than "
+            "session, race_state, and session_event."
+        )
+    if skipped_events:
+        parts.append(f"Skipped {skipped_events} session_event rows that are not RDFL or SCAR.")
+    return " ".join(parts)
+
+
 def reconstruct_capture(
     source: str | Path | Mapping[str, Any] | Sequence[Any],
     out_path: str | Path,
@@ -252,9 +513,15 @@ def reconstruct_capture(
     session_uid: int | None = None,
     track: str | int | None = None,
     created_utc: str | None = None,
+    schema: str | Path | Mapping[str, Any] | None = None,
 ) -> CaptureMetadata:
     """Write a labelled synthetic ``.f1udp`` file. Refuses to overwrite ``out_path``."""
-    rows, defaults = load_processed_rows(source)
+    exported = _load_export_source(source, schema)
+    export_note = ""
+    if exported is None:
+        rows, defaults = load_processed_rows(source)
+    else:
+        rows, defaults, export_note = exported
     if session_uid is not None and "session_uid" not in defaults:
         defaults["session_uid"] = session_uid
     packets, skipped, track_note, dropped_2026_fields = _build_packets(rows, defaults, track)
@@ -270,6 +537,7 @@ def reconstruct_capture(
         track_note=track_note,
         dropped_2026_fields=dropped_2026_fields,
         created_utc=created_utc,
+        export_note=export_note,
     )
     with destination.open("wb") as handle:
         write_header(handle, metadata)
@@ -806,6 +1074,7 @@ def _metadata(
     track_note: str,
     dropped_2026_fields: bool,
     created_utc: str | None,
+    export_note: str = "",
 ) -> CaptureMetadata:
     counts: dict[int, int] = {}
     uids: list[int] = []
@@ -823,7 +1092,12 @@ def _metadata(
         if uid not in uids:
             uids.append(uid)
     created = created_utc or datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
-    notes = _notes(skipped=skipped, track_note=track_note, dropped_2026_fields=dropped_2026_fields)
+    notes = _notes(
+        skipped=skipped,
+        track_note=track_note,
+        dropped_2026_fields=dropped_2026_fields,
+        export_note=export_note,
+    )
     return CaptureMetadata(
         created_utc=created,
         host="127.0.0.1",
@@ -839,7 +1113,7 @@ def _metadata(
     )
 
 
-def _notes(*, skipped: int, track_note: str, dropped_2026_fields: bool) -> str:
+def _notes(*, skipped: int, track_note: str, dropped_2026_fields: bool, export_note: str = "") -> str:
     parts = [
         "SYNTHETIC RECONSTRUCTED_UDP.",
         "fidelity=RECONSTRUCTED_UDP.",
@@ -854,6 +1128,8 @@ def _notes(*, skipped: int, track_note: str, dropped_2026_fields: bool) -> str:
         "Header game major, game minor, packet version, overall frame, and secondary player index are 0 unless the input has them.",
         "packet_format 0 means the format was not in the input; the 2025 layout is used because that is how the parser treats a format below 2026.",
     ]
+    if export_note:
+        parts.append(export_note)
     if track_note:
         parts.append(track_note)
     if dropped_2026_fields:
