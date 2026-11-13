@@ -1,13 +1,23 @@
 from __future__ import annotations
 
+import logging
 import math
 from collections import deque
 from copy import deepcopy
 from threading import Lock
 from typing import Any, Dict, List
 
-from telemetry.parser import empty_lap_positions, merge_lap_positions
+from telemetry.parser import (
+    PACKET_ID_EVENT,
+    PACKET_ID_FINAL_CLASSIFICATION,
+    PACKET_ID_SESSION,
+    empty_lap_positions,
+    merge_lap_positions,
+)
+from telemetry.session_lifecycle import get_lifecycle, note_authoritative_udp_session, note_session_ended
 from telemetry.setup_advisor import classify_frame, summarize
+
+logger = logging.getLogger("telemetry.state")
 
 
 DEFAULT_TELEMETRY: Dict[str, Any] = {
@@ -136,6 +146,7 @@ class TelemetryState:
         return out
 
     def update(self, data: Dict[str, Any]) -> None:
+        packet = data
         with self._lock:
             had_session = isinstance(data.get("session"), dict) or isinstance(data.get("session_data"), dict)
             tyre_patch: Dict[str, Any] = {}
@@ -281,6 +292,10 @@ class TelemetryState:
                         if abs(first["x"] - x) < 8.0 and abs(first["z"] - z) < 8.0:
                             track_map["frozen"] = True
             self._capture_if_needed()
+        try:
+            _observe_packet_identity(packet)
+        except Exception:
+            logger.exception("session lifecycle observation failed")
 
     def start_capture(self) -> None:
         with self._lock:
@@ -386,4 +401,40 @@ class TelemetryState:
             out = deepcopy(self._latest)
             out["setup_evidence"] = summarize(list(self._setup_flags))
             out["motion_ex"] = deepcopy(self._motion_ex)
-            return out
+        out["session_lifecycle"] = get_lifecycle().view()
+        return out
+
+
+def _observe_packet_identity(data: Dict[str, Any]) -> None:
+    """Session packets identify the circuit. Other packets do not.
+
+    A lap or telemetry packet can carry a session_uid before the circuit is
+    known. Those are ignored here so a menu, or a zeroed header, cannot invent
+    a track. Final classification and SEND close a session that was already seen.
+    """
+    if not isinstance(data, dict):
+        return
+    try:
+        packet_id = int(data.get("packet_id"))
+    except (TypeError, ValueError):
+        return
+    uid = data.get("session_uid")
+    if packet_id == PACKET_ID_FINAL_CLASSIFICATION:
+        note_session_ended(uid, reason="final_classification")
+        return
+    if packet_id == PACKET_ID_EVENT:
+        event = data.get("events") if isinstance(data.get("events"), dict) else {}
+        if event.get("event_type") == "SEND":
+            note_session_ended(uid, reason="session_ended")
+        return
+    if packet_id != PACKET_ID_SESSION:
+        return
+    session = data.get("session") if isinstance(data.get("session"), dict) else {}
+    session_data = data.get("session_data") if isinstance(data.get("session_data"), dict) else {}
+    track_id = session_data.get("track_id", session.get("track_id"))
+    note_authoritative_udp_session(
+        uid,
+        track_id,
+        track_name=session.get("track_name"),
+        session_type=session_data.get("session_type", session.get("session_type")),
+    )

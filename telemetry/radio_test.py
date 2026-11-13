@@ -64,7 +64,7 @@ def send(name: str, *, gpt: bool) -> str:
     radio = {**BRIEF, "lap": 20, "live_lap": 21, **call}
     plan = orchestrate(radio, kind=kind)
     if not plan["clips"]:
-        return f"{name}: no recorded line says this call (the browser voice will read it)"
+        return f"{name}: no recorded line says this call (not sent to another voice)"
     text = plan["text"] if plan["planner"] == "gpt" and plan["text"] else radio["radio_line"]
     publish_live_message(
         lap_number=20,

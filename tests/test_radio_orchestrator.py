@@ -177,6 +177,14 @@ class OrchestrateTests(unittest.TestCase):
         self.assertEqual(out["planner"], "rules")
         self.assertEqual(post.calls, [])
 
+    def test_box_stays_on_the_recorded_line(self) -> None:
+        post = _gpt([{"message": "COMMS_003"}])
+        radio = _radio(radio_code="box", radio_line="Box this lap.", action="BOX", importance=5)
+        out = ro.orchestrate(radio, kind="lap_radio", post=post, key="k")
+        self.assertEqual(out["planner"], "rules")
+        self.assertEqual(out["clips"], [{"message": "PIT_002"}])
+        self.assertEqual(post.calls, [])
+
     def test_race_control_is_not_delayed_by_gpt(self) -> None:
         post = _gpt([{"message": "FLAG_002"}])
         radio = _radio(radio_code="track:sc_deployed", radio_line="Safety car deployed. Stand by.")

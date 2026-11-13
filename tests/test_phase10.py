@@ -138,6 +138,97 @@ class StrategySearchTests(unittest.TestCase):
         result = handoff(document, {"session_uid": "9", "total_laps": 71, "start_compound": 16})
         self.assertEqual(result["status"], "stale")
         self.assertIn("starting_compound_changed", result["reasons"])
+        self.assertFalse(result["operational_promoted"])
+
+    def test_a_missing_udp_identity_is_not_a_different_session(self) -> None:
+        document = {
+            "recommended": {"stops": 2},
+            "session": {"session_uid": "9", "total_laps": 71, "start_compound": 17, "track_id": 19},
+            "status": "ready",
+        }
+        result = handoff(document, {"session_uid": 0, "total_laps": 0, "track_id": -1, "start_compound": None})
+        self.assertEqual(result["status"], "not_identified")
+        self.assertIn("live_session_not_identified", result["reasons"])
+        self.assertNotIn("session_changed", result["reasons"])
+        self.assertNotIn("race_distance_changed", result["reasons"])
+        self.assertNotIn("matches_live_session", result["reasons"])
+        self.assertFalse(result["bound_to_session"])
+        self.assertFalse(result["operational_promoted"])
+
+    def test_a_different_provisional_circuit_is_not_a_match(self) -> None:
+        document = {
+            "recommended": {"stops": 1},
+            "session": {"session_uid": None, "total_laps": 71, "start_compound": 17, "track_id": 19, "track_name": "Mexico"},
+            "status": "ready",
+            "operational_promoted": True,
+        }
+        result = handoff(
+            document,
+            {"session_uid": 0, "total_laps": 0, "track_id": -1},
+            lifecycle={
+                "phase": "pre_race_provisional",
+                "user_choice": {"track_id": 17, "track_name": "Austria"},
+                "bound_to_session": False,
+            },
+        )
+        self.assertEqual(result["status"], "stale")
+        self.assertEqual(result["identity"], "mismatch")
+        self.assertIn("provisional_circuit_differs", result["reasons"])
+        self.assertFalse(result["bound_to_session"])
+        self.assertFalse(result["operational_promoted"])
+
+    def test_a_confirmed_live_session_must_match_the_stored_uid(self) -> None:
+        document = {
+            "recommended": {"stops": 2},
+            "session": {"session_uid": "9", "total_laps": 71, "start_compound": 17, "track_id": 19},
+            "status": "ready",
+            "operational_promoted": True,
+        }
+        live = {"session_uid": "9", "total_laps": 71, "start_compound": 17, "track_id": 19}
+        lifecycle = {"phase": "live_confirmed", "bound_to_session": False}
+        matched = handoff(document, live, lifecycle=lifecycle)
+        self.assertEqual(matched["status"], "ready")
+        self.assertEqual(matched["identity"], "session_match")
+        self.assertIn("matches_live_session", matched["reasons"])
+        self.assertFalse(matched["bound_to_session"])
+        self.assertFalse(matched["operational_promoted"])
+        other = handoff(document, {**live, "session_uid": "8"}, lifecycle=lifecycle)
+        self.assertEqual(other["status"], "stale")
+        self.assertIn("session_changed", other["reasons"])
+        self.assertFalse(other["bound_to_session"])
+        self.assertFalse(other["operational_promoted"])
+
+    def test_provisional_track_match_is_not_called_a_live_session(self) -> None:
+        document = {
+            "recommended": {"stops": 2},
+            "session": {"session_uid": None, "total_laps": 71, "start_compound": 17, "track_id": 19, "track_name": "Mexico"},
+            "status": "ready",
+        }
+        result = handoff(
+            document,
+            {"session_uid": 0, "total_laps": 0, "track_id": -1},
+            lifecycle={
+                "phase": "pre_race_provisional",
+                "user_choice": {"track_id": 19, "track_name": "Mexico"},
+                "bound_to_session": False,
+            },
+        )
+        self.assertEqual(result["status"], "provisional")
+        self.assertEqual(result["identity"], "provisional_track_match")
+        self.assertFalse(result["bound_to_session"])
+        self.assertFalse(result["operational_promoted"])
+        self.assertNotIn("matches_live_session", result["reasons"])
+
+    def test_handoff_names_a_different_circuit(self) -> None:
+        document = {
+            "recommended": {"stops": 1},
+            "session": {"session_uid": "9", "total_laps": 71, "start_compound": 17, "track_id": 19},
+            "status": "ready",
+        }
+        result = handoff(document, {"session_uid": "9", "total_laps": 71, "start_compound": 17, "track_id": 17})
+        self.assertEqual(result["status"], "stale")
+        self.assertIn("circuit_mismatch", result["reasons"])
+        self.assertFalse(result["operational_promoted"])
 
     def test_a_manual_game_plan_is_labelled_manual(self) -> None:
         document = build_prerace(
