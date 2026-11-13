@@ -3,6 +3,11 @@
 The stored profile chooses v1 or v2. An environment variable overrides that
 file for one process, the same way other talkback settings work. An unknown
 value is v1. This module does not score a lap or open the database.
+
+The talkback service reads the version once at the start of a driver turn and
+passes that string into the dispatcher. The dispatcher does not read it again
+for the same turn, so a profile edit cannot switch versions halfway through
+an answer.
 """
 from __future__ import annotations
 
