@@ -7,10 +7,10 @@ scenario lists ``talkback_script``, is the V2 dispatch path with scripted
 text in place of STT and with the LLM and TTS mocked. The result is labelled
 ``simulated interaction``.
 
-UDP scenarios bind ``UdpTelemetryListener`` on ``127.0.0.1`` and an ephemeral
-port, with both sinks off, and send datagrams in order. ``player.py`` is not
-imported. The completed-lap engineer is not run: it needs Postgres
-``race_state`` rows, and this harness does not write them.
+The recipe smoke still sends datagrams from this module. Speed runs do not:
+they hand a capture to ``ReplayPlayer`` and let that player pace the send.
+The completed-lap engineer is not run on UDP: it needs Postgres ``race_state``
+rows, and this harness does not write them.
 
 A recovery fixture patches ``simulate`` and ``forecast`` the way
 ``tests/test_session_recovery.py`` does, and that patch is listed in
@@ -49,12 +49,16 @@ from telemetry.parser import (
 from telemetry.pit_window import load_for_model
 from telemetry.replay import assertions as _assertions  # noqa: F401  (registers checks)
 from telemetry.replay import report as report_mod
+from telemetry.replay.clock import TIMING_NOTE, WALL_CLOCK_COMPONENTS, ReplayClock
 from telemetry.replay.contract import (
     PACKET_ID_OFFSET,
+    PACE_SESSION_TIME,
     PROCESSED_BYPASS,
     REPORT_FILENAME,
     SEVERITY_FAIL,
     AssertionResult,
+    CaptureMetadata,
+    CaptureRecord,
     Fidelity,
     LapProcessed,
     RadioEvent,
@@ -64,7 +68,10 @@ from telemetry.replay.contract import (
     assert_safe_target,
     get_assertion,
     require_isolated_db,
+    write_header,
+    write_record,
 )
+from telemetry.replay.player import ReplayPlayer
 from telemetry.replay.processed import ProcessedSource, load_processed, resolve_source
 from telemetry.session_lifecycle import get_lifecycle, reset_lifecycle
 from telemetry.state import TelemetryState
@@ -480,9 +487,43 @@ def _observe_waits(orch: LiveOrchestrator, waits: dict[int, int]) -> None:
             continue
 
 
+class _SessionClock:
+    """Advance a ReplayClock by game session time. Speed does not change the reading."""
+
+    def __init__(self, clock: ReplayClock, speed: float) -> None:
+        self.clock = clock
+        self.speed = speed
+        self.last: float | None = None
+
+    def see(self, telemetry: dict[str, Any] | None) -> None:
+        if not isinstance(telemetry, dict):
+            return
+        raw = telemetry.get("session_time")
+        if not isinstance(raw, (int, float)) or isinstance(raw, bool):
+            return
+        current = float(raw)
+        previous = 0.0 if self.last is None else self.last
+        if current < previous:
+            return
+        self.clock.advance_session(current - previous, speed=self.speed)
+        self.last = current
+
+
+def _cumulative_lap_seconds(snapshots: Sequence[Any], lap: int) -> float:
+    """Session seconds from stored lap times. The JSONL file has no session clock."""
+    total = 0.0
+    for snap in snapshots:
+        if snap.lap_number > lap or snap.lap_time_ms is None:
+            continue
+        total += float(snap.lap_time_ms) / 1000.0
+    return total
+
+
 def _play_recovery(
     source: ProcessedSource,
     holder: dict[str, Any],
+    *,
+    session_clock: _SessionClock | None = None,
 ) -> dict[str, Any]:
     """Drive a recovery script through the real orchestrator.
 
@@ -507,6 +548,7 @@ def _play_recovery(
         bundle=None,
         emit=True,
         strategy_prior=object(),
+        **({} if session_clock is None else {"clock": session_clock.clock}),
     )
     watcher = TrackStatusWatcher()
     latencies: list[float] = []
@@ -518,6 +560,8 @@ def _play_recovery(
     last_action: str | None = None
     last_lap: int | None = None
     holder["telemetry"] = _recovery_poll(script, lap=1, session_time=0.0)
+    if session_clock is not None:
+        session_clock.see(holder["telemetry"])
     orch.update_field(holder["telemetry"])
     react_to_track_events(
         watcher,
@@ -550,6 +594,8 @@ def _play_recovery(
                     session_time=1.0,
                     event={"event_type": "RDFL", "timestamp": 1.0, "event_details": {}},
                 )
+                if session_clock is not None:
+                    session_clock.see(holder["telemetry"])
                 orch.update_field(holder["telemetry"])
                 react_to_track_events(
                     watcher,
@@ -564,6 +610,8 @@ def _play_recovery(
                     session_time=2.0,
                     event={"event_type": "LGOT", "timestamp": 2.0, "event_details": {}},
                 )
+                if session_clock is not None:
+                    session_clock.see(holder["telemetry"])
                 orch.update_field(holder["telemetry"])
                 react_to_track_events(
                     watcher,
@@ -694,7 +742,12 @@ def _radio_code(radio: dict[str, Any]) -> str | None:
     return raw
 
 
-def _play_jsonl(source: ProcessedSource, holder: dict[str, Any]) -> dict[str, Any]:
+def _play_jsonl(
+    source: ProcessedSource,
+    holder: dict[str, Any],
+    *,
+    session_clock: _SessionClock | None = None,
+) -> dict[str, Any]:
     """Real Phase 5 on synthetic laps. The prior sees only laps up to the one being decided."""
     calibration = load_for_model(engineer_model_name(None, None))
     src = MemoryLapSource(
@@ -711,6 +764,7 @@ def _play_jsonl(source: ProcessedSource, holder: dict[str, Any]) -> dict[str, An
         emit=True,
         strategy_prior=fit_prior([]),
         pit_window=calibration,
+        **({} if session_clock is None else {"clock": session_clock.clock}),
     )
     watcher = TrackStatusWatcher()
     latencies: list[float] = []
@@ -725,6 +779,10 @@ def _play_jsonl(source: ProcessedSource, holder: dict[str, Any]) -> dict[str, An
         orch.strategy_prior = fit_prior([row for row in source.snapshots if row.lap_number <= snap.lap_number])
         src.complete(snap.lap_number)
         telemetry = source.telemetry_by_lap.get(snap.lap_number)
+        if telemetry is not None and session_clock is not None:
+            telemetry = dict(telemetry)
+            telemetry["session_time"] = _cumulative_lap_seconds(source.snapshots, snap.lap_number)
+            session_clock.see(telemetry)
         holder["telemetry"] = telemetry
         if telemetry:
             orch.update_field(telemetry)
@@ -791,12 +849,17 @@ def _play_jsonl(source: ProcessedSource, holder: dict[str, Any]) -> dict[str, An
     }
 
 
-def _run_processed(scenario: Scenario, holder: dict[str, Any]) -> dict[str, Any]:
+def _run_processed(
+    scenario: Scenario,
+    holder: dict[str, Any],
+    *,
+    session_clock: _SessionClock | None = None,
+) -> dict[str, Any]:
     through = scenario.expected.get("through_lap")
     limit = int(through) if isinstance(through, int) else None
     source = load_processed(scenario.source_path).limited(limit)
     if source.kind == "recovery":
-        played = _play_recovery(source, holder)
+        played = _play_recovery(source, holder, session_clock=session_clock)
         bypassed = [
             *PROCESSED_BYPASS,
             "phase5_simulate",
@@ -822,7 +885,7 @@ def _run_processed(scenario: Scenario, holder: dict[str, Any]) -> dict[str, Any]
             "only the laps in its steps."
         )
     elif source.kind == "jsonl":
-        played = _play_jsonl(source, holder)
+        played = _play_jsonl(source, holder, session_clock=session_clock)
         bypassed = [*PROCESSED_BYPASS, "elevenlabs", "system_tts", "postgres", "phase8", "phase10"]
         exercised = [
             "live_orchestrator",
@@ -878,6 +941,24 @@ def _run_processed(scenario: Scenario, holder: dict[str, Any]) -> dict[str, Any]
         *timing,
         _voice_row(),
     ]
+    if session_clock is not None:
+        reading = session_clock.clock.time()
+        transitions.append(
+            {
+                "kind": "speed",
+                "requested_speed": session_clock.speed,
+                "pace": PACE_SESSION_TIME,
+                "clock": "ReplayClock",
+                "clock_reading_s": reading,
+                "wall_clock_components": list(WALL_CLOCK_COMPONENTS),
+                "timing_note": TIMING_NOTE,
+                "session_time_source": (
+                    "fixture session_time"
+                    if source.kind == "recovery"
+                    else "sum of stored lap_time_ms; the JSONL has no session clock"
+                ),
+            }
+        )
     return {
         "packets_sent": 0,
         "packets_parsed": 0,
@@ -1188,7 +1269,230 @@ def _apply_assertions(report: ReplayReport, scenario: Scenario) -> tuple[tuple[A
     return tuple(results), tuple(extra)
 
 
-def run_scenario(scenario: Scenario, out_dir: str | os.PathLike[str]) -> ReplayReport:
+SPEED_UID = 880001
+SPEED_HZ = 4
+SPEED_SESSION_S = 180.0
+FAST_SPEED_SESSION_S = 2.0
+
+
+def write_speed_capture(
+    path: str | os.PathLike[str],
+    *,
+    session_s: float = FAST_SPEED_SESSION_S,
+    hz: int = SPEED_HZ,
+    uid: int = SPEED_UID,
+) -> Path:
+    """Write a synthetic reconstructed capture paced by session time.
+
+    The span is ``session_s`` seconds of game time at ``hz`` lap packets per
+    second, plus one session packet and a SEND. It is not a recorded race.
+    """
+    if session_s <= 0 or hz < 1:
+        raise ReplayContractError("speed capture needs a positive span and at least 1 Hz")
+    destination = Path(path)
+    step = 1.0 / float(hz)
+    packets: list[tuple[float, bytes, int]] = []
+    packets.append((0.0, _session_datagram(uid, 0.0, track_id=4, total_laps=66, session_type=15), PACKET_ID_SESSION))
+    count = int(round(session_s * hz))
+    for index in range(1, count + 1):
+        moment = min(session_s, index * step)
+        # Lap 1 covers the first 10 session seconds, then one new lap each 10 s.
+        lap = int(moment // 10.0) + 1
+        packets.append((moment, _lap_datagram(uid, moment, lap), PACKET_ID_LAP_DATA))
+    packets.append((session_s, _event_datagram(uid, session_s, b"SEND"), PACKET_ID_EVENT))
+    counts: dict[int, int] = {}
+    for _moment, _payload, packet_id in packets:
+        counts[packet_id] = counts.get(packet_id, 0) + 1
+    metadata = CaptureMetadata(
+        created_utc="2026-01-01T00:00:00Z",
+        host="127.0.0.1",
+        port=0,
+        fidelity=Fidelity.RECONSTRUCTED_UDP,
+        packet_format=2026,
+        game_year=26,
+        session_uids=(uid,),
+        packet_id_counts=counts,
+        record_count=len(packets),
+        dropped_count=0,
+        notes=(
+            "synthetic reconstructed capture for speed measurement. "
+            f"{session_s:g}s of session time at {hz} Hz. Not a recorded session."
+        ),
+    )
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with destination.open("wb") as handle:
+        write_header(handle, metadata)
+        origin = 1_700_000_000_000_000_000
+        for moment, payload, _packet_id in packets:
+            nanos = int(round(moment * 1_000_000_000))
+            write_record(
+                handle,
+                CaptureRecord(
+                    recv_unix_ns=origin + nanos,
+                    recv_monotonic_ns=nanos,
+                    source_host="127.0.0.1",
+                    source_port=44000,
+                    payload=payload,
+                ),
+            )
+    return destination
+
+
+def _listener_drops(sent: int, received: int) -> int:
+    return max(0, int(sent) - int(received))
+
+
+def _drain_listener(listener: UdpTelemetryListener, sent: int, timeout: float = 2.0) -> int:
+    deadline = time.perf_counter() + timeout
+    last = -1
+    stable = 0
+    while time.perf_counter() < deadline:
+        count = int(listener.get_status()["packet_count"])
+        if count >= sent:
+            return count
+        if count == last:
+            stable += 1
+            if stable >= 8:
+                return count
+        else:
+            stable = 0
+            last = count
+        time.sleep(0.01)
+    return int(listener.get_status()["packet_count"])
+
+
+def run_udp_player(
+    capture: str | os.PathLike[str],
+    out_dir: str | os.PathLike[str],
+    *,
+    speed: float | str,
+    pace: str = PACE_SESSION_TIME,
+    scenario_id: str = "udp_speed",
+) -> ReplayReport:
+    """Play a capture with ``ReplayPlayer`` into a real listener. Sinks stay off.
+
+    The player's own socket loop does the send. This function does not sleep
+    between datagrams itself. Listener drops are ``sent - packet_count`` after
+    the receive buffer has drained; the listener has no separate drop counter.
+    """
+    destination = Path(out_dir)
+    destination.mkdir(parents=True, exist_ok=True)
+    started_ns = time.time_ns()
+    clock = time.perf_counter()
+    reset_lifecycle()
+    state = TelemetryState()
+    listener = UdpTelemetryListener(state, host="127.0.0.1", port=0, pg_sink=None, mysql_sink=None)
+    summary: dict[str, Any] = {}
+    receive_buffer = 0
+    try:
+        listener.start()
+        if not _wait_until(lambda: listener._socket is not None):
+            raise ReplayContractError(f"UDP listener did not bind: {listener.get_status().get('bind_error')}")
+        bound_host, bound_port = listener._socket.getsockname()[:2]
+        assert_safe_target(str(bound_host), int(bound_port), allow_live_port=False)
+        receive_buffer = int(listener._socket.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF))
+        player = ReplayPlayer(
+            capture,
+            host="127.0.0.1",
+            port=int(bound_port),
+            speed=speed,
+            pace=pace,
+            allow_live_port=False,
+        )
+        summary = player.run()
+        received = _drain_listener(listener, int(summary.get("sent") or 0))
+    finally:
+        listener.stop()
+    status = listener.get_status()
+    parsed = int(status.get("parsed_count") or 0)
+    latest = state.get_latest()
+    view = latest.get("session_lifecycle") if isinstance(latest.get("session_lifecycle"), dict) else {}
+    live = view.get("live") if isinstance(view.get("live"), dict) else {}
+    progress = latest.get("cars_progress") if isinstance(latest.get("cars_progress"), list) else []
+    final_lap = None
+    for row in progress:
+        if isinstance(row, dict) and row.get("current_lap_num"):
+            final_lap = int(row["current_lap_num"])
+    recent = latest.get("events_recent") if isinstance(latest.get("events_recent"), list) else []
+    event_types = [
+        str(item.get("event_type"))
+        for item in recent
+        if isinstance(item, dict) and item.get("event_type")
+    ]
+    sent = int(summary.get("sent") or 0)
+    drops = _listener_drops(sent, int(status.get("packet_count") or 0))
+    requested = summary.get("requested_speed", speed)
+    effective = summary.get("effective_speed")
+    transitions = [
+        {
+            "kind": "source",
+            "synthetic": True,
+            "label": "synthetic",
+            "fidelity": Fidelity.RECONSTRUCTED_UDP.value,
+            "notes": (
+                "Played through ReplayPlayer into UdpTelemetryListener. "
+                "Sinks off. Not a recorded session."
+            ),
+        },
+        {
+            "kind": "lifecycle",
+            "from": None,
+            "to": view.get("phase"),
+            "created": int(view.get("session_count") or 0) == 1,
+            "session_count": int(view.get("session_count") or 0),
+            "session_uid": live.get("session_uid"),
+            "reason": "final",
+            "operational_promoted": view.get("operational_promoted") is True,
+        },
+        {"kind": "lap_progress", "lap": final_lap},
+        {"kind": "events", "types": event_types},
+        {
+            "kind": "speed",
+            "requested_speed": requested if isinstance(requested, (int, float, str)) else str(speed),
+            "effective_speed": effective,
+            "speed_shortfall": summary.get("speed_shortfall") is True,
+            "speed_note": summary.get("speed_note"),
+            "pace": pace,
+            "player_sent": sent,
+            "listener_packets": int(status.get("packet_count") or 0),
+            "listener_parsed": parsed,
+            "drops": drops,
+            "receive_buffer_bytes": receive_buffer,
+            "player": "ReplayPlayer",
+        },
+        {
+            "kind": "skipped",
+            "component": "engineer_completed_lap",
+            "reason": _udp_engineer_skip_reason(),
+        },
+    ]
+    reset_lifecycle()
+    report = ReplayReport(
+        scenario_id=scenario_id,
+        fidelity=Fidelity.RECONSTRUCTED_UDP,
+        started_unix_ns=started_ns,
+        duration_s=round(max(0.0, time.perf_counter() - clock), 6),
+        packets_sent=sent,
+        packets_parsed=parsed,
+        unknown_packet_ids=(),
+        session_transitions=tuple(transitions),
+        exceptions=(),
+        latency_ms=_latency([]),
+        queue_backlog_max=0,
+        components_exercised=_uniq(("socket", "parser", "udp_listener", "telemetry_state", "session_lifecycle", "replay_player")),
+        components_bypassed=_uniq(("engineer_completed_lap", "postgres", "elevenlabs", "system_tts")),
+        code_sha=_code_sha(),
+    )
+    (destination / REPORT_FILENAME).write_text(report.to_json(), encoding="utf-8")
+    return report
+
+
+def run_scenario(
+    scenario: Scenario,
+    out_dir: str | os.PathLike[str],
+    *,
+    replay_speed: float | None = None,
+) -> ReplayReport:
     """Run one scenario and write ``out_dir / report.json``."""
     if not isinstance(scenario, Scenario):
         raise ReplayContractError("scenario must be a Scenario")
@@ -1212,8 +1516,11 @@ def run_scenario(scenario: Scenario, out_dir: str | os.PathLike[str]) -> ReplayR
         elif scenario.fidelity is Fidelity.PROCESSED:
             sandbox = destination / "_sandbox"
             sandbox.mkdir(parents=True, exist_ok=True)
+            session_clock = None
+            if replay_speed is not None:
+                session_clock = _SessionClock(ReplayClock(), float(replay_speed))
             with _radio_sandbox(sandbox) as holder:
-                body = _run_processed(scenario, holder)
+                body = _run_processed(scenario, holder, session_clock=session_clock)
         elif scenario.fidelity in (Fidelity.RAW_UDP, Fidelity.RECONSTRUCTED_UDP):
             body = _run_udp(scenario)
         else:
