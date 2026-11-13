@@ -484,10 +484,11 @@ def note_authoritative_udp_session(
 ) -> dict[str, Any]:
     """Record one authoritative UDP session packet. Idempotent on session_uid.
 
-    The live race engineer does not import this yet. After it has a session
-    packet with a non-zero session_uid and a known track id, the call is::
-
-        note_authoritative_udp_session(session_uid, track_id, track_name=track_name)
+    The API process is the only writer. Its UDP listener records a session
+    packet through ``TelemetryState.update``. The live race engineer does not
+    call this: that process has a separate lifecycle object, so a write there
+    would miss the driver's provisional choice. The engineer reads
+    ``session_lifecycle`` from the ``/telemetry`` payload instead.
     """
     return get_lifecycle().observe_session(
         session_uid,

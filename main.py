@@ -270,7 +270,7 @@ async def api_race_engineer_ask(payload: dict[str, Any] = Body(...)) -> dict[str
 
     def _local() -> dict[str, Any]:
         brief = append_note(text)
-        ctx = build_context(brief=brief or read_brief())
+        ctx = build_context(telemetry_state.get_latest(), brief=brief or read_brief())
         previous = load_dialogue(getattr(ctx, "session_uid", None))
         spoken = complete_offline_turn(text, ctx, previous=previous)
         info = (spoken.details or {}).get("understanding") or {}

@@ -5,12 +5,14 @@ drive the backend path: audio bytes or text in, one grounded reply out.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import struct
 import tempfile
 import threading
 import time
 import unittest
+from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
@@ -418,6 +420,101 @@ class LifecycleTests(unittest.TestCase):
         result = service.ask_text(QUESTION)
         self.assertEqual(result["playback"], "stale")
         self.assertEqual(player.calls, [])
+
+
+class OfflineAskLifecycleTests(unittest.TestCase):
+    """The API fallback and the voice process read one lifecycle."""
+
+    def setUp(self) -> None:
+        from telemetry.session_lifecycle import reset_lifecycle
+        from telemetry.state import DEFAULT_TELEMETRY
+
+        reset_lifecycle()
+        import main
+
+        self.main = main
+        self._saved_telemetry = deepcopy(main.telemetry_state._latest)
+        main.telemetry_state._latest = deepcopy(DEFAULT_TELEMETRY)
+
+    def tearDown(self) -> None:
+        from telemetry.session_lifecycle import reset_lifecycle
+
+        reset_lifecycle()
+        self.main.telemetry_state._latest = self._saved_telemetry
+
+    def _voice_context(self, latest: dict, brief: dict):
+        service = TalkbackService(load_config())
+        with (
+            patch("telemetry.voice_talkback.service._get_json", return_value=latest),
+            patch("telemetry.race_brief.read_brief", return_value=brief),
+            patch("telemetry.voice_talkback.service.load_shadow_row", return_value=("missing", None)),
+        ):
+            return service._live_context()
+
+    def _fallback(self, text: str, brief: dict) -> tuple[object, dict]:
+        from telemetry.voice_talkback.dispatch import complete_offline_turn
+
+        captured: dict = {}
+
+        def spy(question, ctx, previous=None):
+            captured["ctx"] = ctx
+            return complete_offline_turn(question, ctx, previous=previous)
+
+        with (
+            patch("telemetry.voice_talkback.client.talkback_request", return_value=(503, {})),
+            patch.object(self.main, "append_note", return_value=brief),
+            patch.object(self.main, "publish_live_message"),
+            patch.object(self.main, "read_live_messages", return_value={"messages": []}),
+            patch("telemetry.voice_talkback.dialogue_state.load_dialogue", return_value=None),
+            patch("telemetry.voice_talkback.dialogue_state.save_dialogue"),
+            patch("telemetry.voice_talkback.turn_log.append_turn"),
+            patch("telemetry.voice_talkback.dispatch.complete_offline_turn", side_effect=spy),
+        ):
+            result = asyncio.run(self.main.api_race_engineer_ask({"text": text}))
+        self.assertIn("ctx", captured)
+        return captured["ctx"], result
+
+    def _same_phase(self, text: str, expected: str) -> None:
+        from telemetry.voice_talkback.dispatch import answer_driver_request
+
+        brief = {"lap": 4}
+        latest = self.main.telemetry_state.get_latest()
+        self.assertEqual(latest["session_lifecycle"]["phase"], expected)
+        self.assertFalse(latest["session_lifecycle"]["operational_promoted"])
+        voice = self._voice_context(latest, brief)
+        fallback, result = self._fallback(text, brief)
+        self.assertEqual(fallback.lifecycle_phase, voice.lifecycle_phase)
+        self.assertEqual(fallback.lifecycle_phase, expected)
+        self.assertEqual(fallback.lifecycle_provisional, voice.lifecycle_provisional)
+        self.assertEqual(fallback.provisional_track_id, voice.provisional_track_id)
+        self.assertEqual(fallback.provisional_track_name, voice.provisional_track_name)
+        self.assertEqual(fallback.bound_to_session, voice.bound_to_session)
+        self.assertEqual(fallback.bound_session_uid, voice.bound_session_uid)
+        self.assertEqual(fallback.bound_track_id, voice.bound_track_id)
+        spoken = answer_driver_request(text, voice, source="typed")
+        self.assertEqual(result["engineer"], spoken.text)
+
+    def test_offline_ask_reports_the_provisional_phase(self) -> None:
+        from telemetry.session_lifecycle import select_provisional_circuit
+
+        chosen = select_provisional_circuit(19, source="manual", track_name="Mexico")
+        self.assertTrue(chosen["ok"])
+        self._same_phase("What's the pre-race plan?", "pre_race_provisional")
+
+    def test_offline_ask_reports_the_live_confirmed_phase(self) -> None:
+        from telemetry.parser import PACKET_ID_SESSION
+        from telemetry.session_lifecycle import select_provisional_circuit
+
+        select_provisional_circuit(19, source="manual", track_name="Mexico")
+        self.main.telemetry_state.update(
+            {
+                "packet_id": PACKET_ID_SESSION,
+                "session_uid": 42,
+                "session": {"track_id": 19, "track_name": "Mexico", "session_type": 15},
+                "session_data": {"track_id": 19, "session_type": 15},
+            }
+        )
+        self._same_phase("Should I box?", "live_confirmed")
 
 
 if __name__ == "__main__":
