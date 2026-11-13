@@ -23,9 +23,9 @@ Postgres. In-lap analysis polls GET /telemetry.
 
 Session recovery stays in this module. A missing telemetry packet is not a
 new session and not a flashback. A red flag, a restart and a real session
-change are. Once a poll names a non-zero session_uid and a known circuit,
-that identity is recorded once with the session lifecycle. A missing packet
-or a zero uid is not. Phase 5 remains the only BOX/STAY_OUT authority: a
+change are. Session lifecycle is written only by the API process. This loop
+reads ``session_lifecycle`` from the ``/telemetry`` payload and does not
+record a session. Phase 5 remains the only BOX/STAY_OUT authority: a
 skipped lap is not decided.
 """
 from __future__ import annotations
@@ -102,7 +102,6 @@ from telemetry.strategy_model import fit_prior, forecast
 from telemetry.red_flag_strategy import decide_under_red_flag
 from telemetry.red_flag_strategy import unavailable as red_unavailable
 from telemetry.track_position import Car, cars_from_progress
-from telemetry.session_lifecycle import known_circuit, note_authoritative_udp_session
 from telemetry.track_status import TrackEvent, TrackStatusWatcher, is_telemetry_gap
 from telemetry.live_diagnostics import (
     JsonlLog,
@@ -323,47 +322,21 @@ def resolve_watch_target(
     return uid, vid
 
 
-def note_live_session(
-    telemetry: Optional[dict[str, Any]],
-    noted: Optional[tuple[int, int]] = None,
-) -> Optional[tuple[int, int]]:
-    """Record one authoritative UDP session from the race-engineer poll.
+def lifecycle_phase_from_telemetry(telemetry: Optional[dict[str, Any]]) -> Optional[str]:
+    """Phase the API already published on GET /telemetry.
 
-    Called beside the existing session switch. ``note_authoritative_udp_session``
-    runs once for a ``(session_uid, track_id)`` pair and again only when that
-    pair changes, not on every poll. A telemetry gap — no packet, or a missing
-    or zero ``session_uid`` — returns without calling.
-
-    The circuit comes from the session packet. When ``session_data`` carries a
-    ``session_uid``, it has to be this same session: a previous circuit left on
-    the snapshot is not applied to a new uid. An id outside the F1 26 list is
-    not a known track, so it is not recorded. ``track_name`` is passed through
-    and is not used to choose the circuit.
+    This process does not write session lifecycle. A missing block is not a
+    phase, and the value is not copied into this process's lifecycle object.
     """
-    if is_telemetry_gap(telemetry) or not isinstance(telemetry, dict):
-        return noted
-    uid = to_pg_session_uid(telemetry.get("session_uid"))
-    if uid in (None, 0):
-        return noted
-    session_data = telemetry.get("session_data") if isinstance(telemetry.get("session_data"), dict) else {}
-    if "session_uid" in session_data:
-        packet_uid = to_pg_session_uid(session_data.get("session_uid"))
-        if packet_uid != uid:
-            return noted
-    session = telemetry.get("session") if isinstance(telemetry.get("session"), dict) else {}
-    circuit = known_circuit(session_data.get("track_id", session.get("track_id")))
-    if circuit is None:
-        return noted
-    track_id = circuit[0]
-    key = (int(uid), track_id)
-    if key == noted:
-        return noted
-    try:
-        note_authoritative_udp_session(uid, track_id, track_name=session.get("track_name"))
-    except Exception:
-        logger.exception("could not record authoritative session %s", uid)
-        return noted
-    return key
+    if not isinstance(telemetry, dict):
+        return None
+    block = telemetry.get("session_lifecycle")
+    if not isinstance(block, dict):
+        return None
+    phase = block.get("phase")
+    if not isinstance(phase, str) or not phase:
+        return None
+    return phase
 
 
 class DbLapSource:
@@ -1854,9 +1827,8 @@ def run_loop(
     shadow_worker = ShadowStrategyWorker(diag_log.root if diag_log is not None else default_log_root())
 
     watcher = TrackStatusWatcher()
-    # Last (session_uid, track_id) handed to the session lifecycle. A later poll
-    # of the same pair does not call again.
-    noted_session: Optional[tuple[int, int]] = None
+    # Last phase read from the API payload. This process does not record sessions.
+    seen_phase: Optional[str] = None
 
     def resolve_target(tel: Optional[dict[str, Any]]) -> tuple[Optional[int], int]:
         return resolve_watch_target(
@@ -1869,9 +1841,13 @@ def run_loop(
     while True:
         n_polls += 1
         live = fetch_live_telemetry(telemetry_url)
+        phase = lifecycle_phase_from_telemetry(live)
+        if phase is not None and phase != seen_phase:
+            logger.info("session lifecycle from telemetry: %s", phase)
+            seen_phase = phase
         # A missing packet is not a session change. Keep the race we already
-        # have and still drain completed laps from the database. T1's pre-race
-        # lifecycle owns main.py; this loop is the live owner of recovery.
+        # have and still drain completed laps from the database. The API
+        # process owns session lifecycle; this loop owns recovery.
         if is_telemetry_gap(live) and orch is not None:
             logger.info(
                 "telemetry gap; holding session_uid=%s vehicle_idx=%s",
@@ -1935,10 +1911,6 @@ def run_loop(
                 logger.info("from-lap: last_processed_lap=%s", from_lap)
             logger.info("watching session_uid=%s vehicle_idx=%s last_processed=%s",
                         uid, vid, orch.last_processed_lap)
-        # Beside the session switch above. A new authoritative session (non-zero
-        # uid and a known track) is recorded once. A repeat poll is not, and a
-        # missing or zero uid is not either.
-        noted_session = note_live_session(live, noted_session)
         orch.diag_log = diag_log
         loaded_now = False
         if bundle_uid != uid:
