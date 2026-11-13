@@ -181,6 +181,28 @@ class LiveBoundaryTests(unittest.TestCase):
         quiet = compatibility(saved, {"stale": True, "reason": "No current UDP session."})
         self.assertEqual(quiet["status"], "no_live_session")
 
+    def test_a_provisional_circuit_is_not_a_live_session(self) -> None:
+        saved = {"config": {"track_id": 19, "total_laps": 71, "start_compound": 17}}
+        same = compatibility(
+            saved,
+            {"stale": True, "reason": "No current UDP session."},
+            provisional={"phase": "pre_race_provisional", "user_choice": {"track_id": 19, "track_name": "Mexico"}},
+        )
+        self.assertEqual(same["status"], "provisional_track_match")
+        self.assertEqual(same["identity"], "provisional")
+        self.assertFalse(same["bound_to_session"])
+        self.assertFalse(same["operational_promoted"])
+        self.assertIn("not a live session", same["note"])
+        other = compatibility(
+            saved,
+            {"stale": True, "reason": "No current UDP session."},
+            provisional={"phase": "pre_race_provisional", "user_choice": {"track_id": 17, "track_name": "Austria"}},
+        )
+        self.assertEqual(other["status"], "provisional_track_differs")
+        self.assertFalse(other["operational_promoted"])
+        untouched = compatibility(saved, {"stale": True, "reason": "No current UDP session."})
+        self.assertEqual(untouched["status"], "no_live_session")
+
 
 class BenchmarkTests(unittest.TestCase):
     def test_mexico_100_search_stays_under_a_second(self) -> None:

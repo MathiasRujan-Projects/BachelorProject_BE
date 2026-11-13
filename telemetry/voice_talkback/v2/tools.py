@@ -267,6 +267,114 @@ def shadow_strategy_evidence(ctx: RaceContext) -> ToolReport:
     )
 
 
+def _track_id(value: Any) -> Optional[int]:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _prerace_identity(ctx: RaceContext, session: dict[str, Any]) -> tuple[bool, str, Optional[str], dict[str, Any]]:
+    """Decide whether a saved pre-race plan belongs to this context.
+
+    A provisional circuit match is allowed only while the lifecycle is
+    ``pre_race_provisional`` and both sides name the same track id. It is not a
+    session binding. Once the live session is confirmed, the plan is returned
+    only when the session uid matches or a verified binding says this track was
+    bound to that uid. ``operational_promoted`` stays false on every path.
+    """
+    snapshot_uid = uid_key(session.get("session_uid"))
+    context_uid = uid_key(ctx.session_uid)
+    snap_track = _track_id(session.get("track_id"))
+    phase = getattr(ctx, "lifecycle_phase", None) or "idle"
+    uids_known = snapshot_uid not in (None, "0") and context_uid not in (None, "0")
+    uids_match = uids_known and snapshot_uid == context_uid
+    uids_differ = uids_known and snapshot_uid != context_uid
+    flags = {"operational_promoted": False, "bound_to_session": False}
+
+    if (
+        phase == "pre_race_provisional"
+        and snap_track is not None
+        and getattr(ctx, "provisional_track_id", None) is not None
+        and snap_track == ctx.provisional_track_id
+    ):
+        if uids_differ:
+            return (
+                False,
+                "other_session",
+                f"snapshot is for session {snapshot_uid}, context is {context_uid}",
+                flags,
+            )
+        return (
+            True,
+            "phase10_prerace",
+            None,
+            {
+                **flags,
+                "identity": "provisional_track_match",
+                "bound_to_session": False,
+            },
+        )
+
+    if phase == "live_confirmed" and getattr(ctx, "bound_to_session", False):
+        bound_uid = uid_key(getattr(ctx, "bound_session_uid", None))
+        bound_track = getattr(ctx, "bound_track_id", None)
+        prior = {
+            uid_key(item)
+            for item in getattr(ctx, "bound_prior_session_uids", ()) or ()
+        }
+        prior.discard(None)
+        prior.discard("0")
+        track_ok = snap_track is not None and bound_track is not None and snap_track == bound_track
+        uid_ok = context_uid not in (None, "0") and bound_uid == context_uid
+        if track_ok and uid_ok and (
+            snapshot_uid in (None, "0") or snapshot_uid == context_uid or snapshot_uid in prior
+        ):
+            identity = "session_match" if snapshot_uid == context_uid else "verified_binding"
+            return (
+                True,
+                "phase10_prerace",
+                None,
+                {**flags, "identity": identity, "bound_to_session": True},
+            )
+
+    if phase == "mismatch" and not uids_match:
+        return (
+            False,
+            "mismatch",
+            "provisional plan does not match the live session",
+            flags,
+        )
+
+    if context_uid in (None, "0"):
+        return (
+            False,
+            "identity_unverified",
+            "context session_uid missing; cannot verify snapshot identity",
+            flags,
+        )
+    if snapshot_uid in (None, "0"):
+        return (
+            False,
+            "identity_unverified",
+            "snapshot session_uid missing; cannot verify identity",
+            flags,
+        )
+    if snapshot_uid != context_uid:
+        return (
+            False,
+            "other_session",
+            f"snapshot is for session {snapshot_uid}, context is {context_uid}",
+            flags,
+        )
+    return (
+        True,
+        "phase10_prerace",
+        None,
+        {**flags, "identity": "session_match", "bound_to_session": False},
+    )
+
+
 def prerace_strategy_snapshot(ctx: RaceContext) -> ToolReport:
     """Phase 10 pre-race strategy snapshot.
     
@@ -306,51 +414,34 @@ def prerace_strategy_snapshot(ctx: RaceContext) -> ToolReport:
             error="no prerace plan in snapshot",
         )
     
-    # Validate identity: session_uid match
-    snapshot_uid = uid_key(session.get("session_uid"))
-    context_uid = uid_key(ctx.session_uid)
-    
-    # If context has no session_uid, identity cannot be verified
-    if context_uid in (None, "0"):
+    available, source, error, identity = _prerace_identity(ctx, session)
+    if not available:
         return _report(
             ctx,
             "prerace_strategy_snapshot",
             available=False,
-            source="identity_unverified",
-            error="context session_uid missing; cannot verify snapshot identity",
+            source=source,
+            error=error,
+            result={
+                "operational_promoted": False,
+                "bound_to_session": False,
+                "identity": identity.get("identity") or source,
+            },
         )
-    
-    # If snapshot has no session_uid, identity cannot be verified
-    if snapshot_uid in (None, "0"):
-        return _report(
-            ctx,
-            "prerace_strategy_snapshot",
-            available=False,
-            source="identity_unverified",
-            error="snapshot session_uid missing; cannot verify identity",
-        )
-    
-    # If session_uid doesn't match, this is a different session
-    if snapshot_uid != context_uid:
-        return _report(
-            ctx,
-            "prerace_strategy_snapshot",
-            available=False,
-            source="other_session",
-            error=f"snapshot is for session {snapshot_uid}, context is {context_uid}",
-        )
-    
-    # Identity verified, return snapshot data
+
     return _report(
         ctx,
         "prerace_strategy_snapshot",
         available=True,
-        source="phase10_prerace",
+        source=source,
         result={
             "operational_promoted": False,
+            "bound_to_session": bool(identity.get("bound_to_session")),
+            "identity": identity.get("identity"),
             "status": current.get("status"),
             "version": current.get("version"),
             "session_uid": session.get("session_uid"),
+            "track_id": session.get("track_id"),
             "recommended_stops": recommended.get("stops"),
             "recommended_pit_laps": recommended.get("pit_laps"),
             "recommended_compounds": recommended.get("compounds"),

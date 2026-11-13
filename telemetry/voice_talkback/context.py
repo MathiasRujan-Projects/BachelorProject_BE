@@ -130,6 +130,15 @@ class RaceContext:
     field_cars: list[dict[str, Any]] = field(default_factory=list)
     player_last_lap_ms: Optional[int] = None
     pace_delta_ms: Optional[float] = None
+    # Pre-race identity. Defaults keep a context with no lifecycle block unverified.
+    lifecycle_phase: str = "idle"
+    lifecycle_provisional: bool = False
+    provisional_track_id: Optional[int] = None
+    provisional_track_name: Optional[str] = None
+    bound_to_session: bool = False
+    bound_session_uid: Optional[str] = None
+    bound_track_id: Optional[int] = None
+    bound_prior_session_uids: tuple[str, ...] = ()
 
 
 def _live_lap(telemetry: Mapping[str, Any]) -> Optional[int]:
@@ -457,6 +466,21 @@ def build_context(
     samples = session.get("weather_forecast")
     if isinstance(samples, list) and samples and isinstance(samples[0], dict):
         rain = _int(samples[0].get("rain_percentage"))
+    lifecycle_block = tel.get("session_lifecycle") if isinstance(tel.get("session_lifecycle"), dict) else {}
+    life_phase = str(lifecycle_block.get("phase") or "idle")
+    if life_phase not in (
+        "idle",
+        "pre_race_provisional",
+        "live_confirmed",
+        "mismatch",
+        "ended",
+        "interrupted",
+    ):
+        life_phase = "idle"
+    user_choice = lifecycle_block.get("user_choice") if isinstance(lifecycle_block.get("user_choice"), dict) else {}
+    binding = lifecycle_block.get("binding") if isinstance(lifecycle_block.get("binding"), dict) else {}
+    prior_raw = binding.get("prior_session_uids") if isinstance(binding.get("prior_session_uids"), list) else []
+    bound = life_phase == "live_confirmed" and bool(binding.get("bound_to_session"))
     return RaceContext(
         session_uid=uid_key(uid),
         session_live=live_session,
@@ -500,4 +524,12 @@ def build_context(
         field_cars=_named_cars(cars, names, _int(tel.get("player_car_index"))),
         player_last_lap_ms=_valid_lap_ms(player.get("last_lap_time_ms")),
         pace_delta_ms=_num((brief_map.get("pace") or {}).get("delta_previous_lap_ms") if isinstance(brief_map.get("pace"), dict) else None),
+        lifecycle_phase=life_phase,
+        lifecycle_provisional=life_phase == "pre_race_provisional",
+        provisional_track_id=_int(user_choice.get("track_id")),
+        provisional_track_name=None if not user_choice.get("track_name") else str(user_choice.get("track_name")),
+        bound_to_session=bound,
+        bound_session_uid=uid_key(binding.get("session_uid")) if bound else None,
+        bound_track_id=_int(binding.get("track_id")) if bound else None,
+        bound_prior_session_uids=tuple(str(item) for item in prior_raw if item not in (None, "")),
     )

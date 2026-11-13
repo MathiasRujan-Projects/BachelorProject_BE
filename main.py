@@ -441,19 +441,28 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
 @app.get("/api/race-engineer/prerace")
 async def api_prerace() -> dict[str, Any]:
     from telemetry.prerace_strategy import handoff, live_spec, load_snapshot
+    from telemetry.session_lifecycle import get_lifecycle
 
     payload = await asyncio.to_thread(load_snapshot)
     current = payload.get("current") if isinstance(payload.get("current"), dict) else {}
     original = payload.get("original") if isinstance(payload.get("original"), dict) else None
     live = live_spec(telemetry_state.get_latest())
-    compared = handoff(current, live) if current else {"status": "unavailable", "reasons": ["No pre-race plan is stored."]}
+    lifecycle = get_lifecycle().view()
+    compared = (
+        handoff(current, live, lifecycle=lifecycle)
+        if current
+        else {"status": "unavailable", "reasons": ["No pre-race plan is stored."], "operational_promoted": False}
+    )
     return {
         "original": original,
         "current": current or None,
+        "provisional_plan": payload.get("provisional_plan"),
+        "provisional_plan_note": payload.get("provisional_plan_note"),
         "game_plans": payload.get("game_plans") or [],
         "evolution": payload.get("evolution") or [],
         "handoff": compared,
         "live": live,
+        "lifecycle": lifecycle,
         "operational_promoted": False,
     }
 
@@ -471,9 +480,33 @@ async def api_prerace_calculate(payload: dict[str, Any] | None = Body(default=No
         spec = offline_spec(body)
         if spec.get("error"):
             return {"status": "unavailable", "reason": spec["error"], "operational_promoted": False}
+        from telemetry.prerace_strategy import store_provisional_plan
+        from telemetry.session_lifecycle import select_provisional_circuit
+
+        selected = select_provisional_circuit(
+            spec.get("track_id"),
+            source="manual",
+            track_name=spec.get("track_name"),
+        )
         document = await asyncio.to_thread(build_prerace, spec, prior)
         document["config"] = spec
         document["mode"] = "offline"
+        document["lifecycle"] = selected.get("lifecycle")
+        document["bound_to_session"] = False
+        document["operational_promoted"] = False
+        phase = (selected.get("lifecycle") or {}).get("phase")
+        if isinstance(document.get("session"), dict):
+            document["session"]["identity"] = "provisional" if phase == "pre_race_provisional" else phase
+            document["session"]["bound_to_session"] = False
+        if document.get("status") in ("ready", "provisional") and selected.get("ok"):
+            stored = await asyncio.to_thread(store_provisional_plan, document)
+            document["stored"] = stored.get("stored")
+            document["overwrote_current"] = stored.get("overwrote_current")
+        if phase == "mismatch":
+            document["identity"] = "mismatch"
+            document["identity_note"] = (
+                "The selected circuit does not match the live UDP session. The live session was not overwritten."
+            )
         return document
     spec = fresh_live_spec(telemetry_state.get_latest(), _packet_age_s())
     if spec.get("stale") or spec.get("weather_scenario") == "wet_not_modelled":
@@ -642,10 +675,76 @@ async def api_prerace_library_recalculate(strategy_id: str) -> dict[str, Any]:
 
 @app.post("/api/race-engineer/prerace/compatibility")
 async def api_prerace_compatibility(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    from telemetry.session_lifecycle import get_lifecycle
     from telemetry.strategy_planner import compatibility, fresh_live_spec
 
     live = fresh_live_spec(telemetry_state.get_latest(), _packet_age_s())
-    return compatibility(payload.get("strategy") if isinstance(payload.get("strategy"), dict) else payload, live)
+    return compatibility(
+        payload.get("strategy") if isinstance(payload.get("strategy"), dict) else payload,
+        live,
+        provisional=get_lifecycle().view(),
+    )
+
+
+@app.get("/api/race-engineer/session")
+async def api_session_lifecycle() -> dict[str, Any]:
+    """Current pre-race / live identity. Idle until a circuit is chosen or UDP names one."""
+    from telemetry.session_lifecycle import get_lifecycle
+
+    return get_lifecycle().view()
+
+
+@app.post("/api/race-engineer/session/provisional")
+async def api_session_provisional(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """Select a circuit before UDP, or adopt a saved snapshot/strategy that already names one."""
+    from telemetry.session_lifecycle import adopt_saved_snapshot, select_provisional_circuit
+
+    source = str(payload.get("source") or "manual")
+    if source == "saved_snapshot":
+        from telemetry.prerace_strategy import load_snapshot
+
+        document = payload.get("snapshot") if isinstance(payload.get("snapshot"), dict) else None
+        if document is None:
+            document = await asyncio.to_thread(load_snapshot)
+        result = adopt_saved_snapshot(document)
+    elif source == "saved_strategy":
+        from telemetry.strategy_planner import get_strategy
+
+        item = await asyncio.to_thread(get_strategy, str(payload.get("strategy_id") or ""))
+        if item is None:
+            raise HTTPException(status_code=404, detail="Strategy not found.")
+        config = item.get("config") if isinstance(item.get("config"), dict) else {}
+        result = select_provisional_circuit(
+            config.get("track_id"),
+            source="saved_strategy",
+            track_name=config.get("track_name"),
+            strategy_id=item.get("id"),
+        )
+    else:
+        result = select_provisional_circuit(
+            payload.get("track_id"),
+            source="manual",
+            track_name=payload.get("track_name"),
+        )
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=result.get("error") or "No circuit was assumed.")
+    return result
+
+
+@app.post("/api/race-engineer/session/clear")
+async def api_session_clear() -> dict[str, Any]:
+    from telemetry.session_lifecycle import get_lifecycle
+
+    return get_lifecycle().clear_provisional()
+
+
+@app.post("/api/race-engineer/session/interrupted")
+async def api_session_interrupted(payload: dict[str, Any] | None = Body(default=None)) -> dict[str, Any]:
+    """Record that the live session stopped without a final classification. Does not invent a circuit."""
+    from telemetry.session_lifecycle import note_race_interrupted
+
+    body = payload if isinstance(payload, dict) else {}
+    return note_race_interrupted(reason=str(body.get("reason") or "interrupted"))
 
 
 @app.get("/api/race-engineer/health")
