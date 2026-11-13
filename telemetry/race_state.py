@@ -379,7 +379,13 @@ def build_race_state(current: LapSnapshot, history: Sequence[LapSnapshot]) -> di
     aggregates (recent fuel, stint length among seen laps). Callers should pass
     the full session; extra future laps are ignored, never read for pace.
     """
-    seen = [s for s in history if s.lap_number <= current.lap_number]
+    seen = [
+        s
+        for s in history
+        if s.lap_number <= current.lap_number
+        and s.session_uid == current.session_uid
+        and s.vehicle_idx == current.vehicle_idx
+    ]
     seen = sorted(seen, key=lambda s: s.lap_number)
     stint_mem = _stint_members(seen, current.stint_id)
     race_stint = is_race_stint(stint_mem) if stint_mem else False

@@ -101,6 +101,18 @@ def _phase_for_status(status: int) -> str:
     return PHASE_GREEN
 
 
+def is_telemetry_gap(telemetry: Optional[dict[str, Any]]) -> bool:
+    """A missing poll is not a race-state change.
+
+    Safety car, red flag, restart and a new session are read only from a
+    packet that names a session. ``session_uid`` 0 is the listener's empty value.
+    """
+    if not isinstance(telemetry, dict):
+        return True
+    uid = _int(telemetry.get("session_uid"))
+    return uid is None or uid == 0
+
+
 def live_status(telemetry: Optional[dict[str, Any]]) -> Optional[int]:
     """``safety_car_status`` from a live snapshot, or None when it is not there."""
     if not isinstance(telemetry, dict):

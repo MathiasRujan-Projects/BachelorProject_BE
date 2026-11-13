@@ -1,0 +1,19 @@
+{
+  "name": "barcelona_telemetry_gap",
+  "derived_from": "First three laps of models/phase6/synthetic_race_barcelona/v1/scenario_A_normal.jsonl (session -7110261100000000001, vehicle 21, Catalunya). Reduced to lap number, time and compound. Not a raw UDP dump.",
+  "session_uid": -7110261100000000001,
+  "vehicle_idx": 21,
+  "total_laps": 66,
+  "track": "Catalunya",
+  "steps": [
+    {"op": "complete", "laps": [1], "lap_time_ms": 77693, "compound": 17},
+    {"op": "complete", "laps": [2], "lap_time_ms": 79131, "compound": 17},
+    {"op": "tick", "expect": [1, 2], "last": 2, "rewound": false},
+    {"op": "hide_completed"},
+    {"op": "tick", "expect": [], "last": 2, "rewound": false},
+    {"op": "show_completed"},
+    {"op": "tick", "expect": [], "last": 2, "rewound": false},
+    {"op": "complete", "laps": [3], "lap_time_ms": 77915, "compound": 17},
+    {"op": "tick", "expect": [3], "last": 3, "rewound": false}
+  ]
+}

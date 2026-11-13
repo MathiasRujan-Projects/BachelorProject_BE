@@ -238,7 +238,11 @@ def lap_sectors(
 
 
 def completed_lap_time_ms(next_last_lap_time: Optional[int]) -> Optional[int]:
-    """Lap L time = last_lap_time on lap L+1, only if strictly greater than 500 ms."""
+    """Lap L time = last_lap_time on lap L+1, only if strictly greater than 500 ms.
+
+    None means the official time is not in this row. This function does not
+    wait. The live engineer waits a bounded number of polls, then skips.
+    """
     if next_last_lap_time is None:
         return None
     try:
