@@ -1,0 +1,67 @@
+{
+  "assertions": [
+    {
+      "name": "no_duplicate_session_creation",
+      "params": {}
+    },
+    {
+      "name": "no_unexpected_exceptions",
+      "params": {}
+    },
+    {
+      "name": "no_blocked_orchestration",
+      "params": {}
+    },
+    {
+      "name": "voice_consistency",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_radio_playback",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_lap_processing",
+      "params": {}
+    },
+    {
+      "name": "no_unauthorized_promotion",
+      "params": {}
+    },
+    {
+      "name": "critical_messages_delivered",
+      "params": {}
+    },
+    {
+      "name": "talkback_isolation",
+      "params": {}
+    }
+  ],
+  "description": "Synthetic reconstructed UDP smoke: session, duplicate session, two laps, SEND, and one unknown packet id. Not a recorded race.",
+  "expected": {
+    "data_origin": "synthetic",
+    "laps": [
+      1,
+      2
+    ],
+    "packets_sent": 6,
+    "phases": [
+      "live_confirmed",
+      "ended"
+    ]
+  },
+  "fidelity": "reconstructed_udp",
+  "id": "s6_udp_smoke",
+  "mode": "reconstructed_udp",
+  "pace": "flat",
+  "replay_format_version": 1,
+  "session_uid": 424242,
+  "source_path": "tests/replay/captures/s6_udp_smoke.json",
+  "speed": 1000.0,
+  "synthetic": true,
+  "tags": [
+    "udp",
+    "synthetic"
+  ],
+  "track": "Catalunya"
+}

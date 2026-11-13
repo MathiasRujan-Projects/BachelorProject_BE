@@ -1,0 +1,64 @@
+{
+  "assertions": [
+    {
+      "detail": "no exceptions",
+      "name": "no_unexpected_exceptions",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "0 session creation(s)",
+      "name": "no_duplicate_session_creation",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "no system TTS and no dynamic TTS outside the library voice",
+      "name": "voice_consistency",
+      "passed": true,
+      "severity": "info"
+    }
+  ],
+  "code_sha": null,
+  "components_bypassed": [
+    "live_orchestrator",
+    "socket",
+    "parser",
+    "postgres"
+  ],
+  "components_exercised": [],
+  "duration_s": 0.0,
+  "exceptions": [],
+  "fidelity": "processed",
+  "laps_processed": [],
+  "latency_ms": {
+    "count": 0,
+    "max": null,
+    "mean": null,
+    "min": null,
+    "p50": null,
+    "p95": null
+  },
+  "packets_parsed": 0,
+  "packets_sent": 0,
+  "queue_backlog_max": 0,
+  "radio_events": [],
+  "replay_format_version": 1,
+  "scenario_id": "s5_multi_circuit",
+  "session_transitions": [
+    {
+      "kind": "source",
+      "label": "unavailable",
+      "notes": "requires DB export or future raw recordings",
+      "synthetic": false
+    },
+    {
+      "kind": "skipped",
+      "reason": "requires DB export or future raw recordings"
+    }
+  ],
+  "started_unix_ns": 0,
+  "synthetic": false,
+  "talkback": [],
+  "unknown_packet_ids": []
+}
