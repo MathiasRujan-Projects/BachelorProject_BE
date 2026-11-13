@@ -195,31 +195,27 @@ class FlashbackDedupeTests(unittest.TestCase):
 
     def test_select_call_handles_flashback_via_rewind_brief(self):
         """select_call with memory cleaned by rewind_brief: topics from future laps removed."""
-        # Set up memory with topic on lap 15
-        memory = empty_radio_memory()
-        hit = score_importance(action="PUSH", lap=15)
-        self.assertEqual(hit["code"], "push")
-        
-        selected, speak = select_call([hit], memory, lap=15)
-        self.assertTrue(speak)
-        self.assertEqual(memory["topics"]["push"]["lap"], 15)
-        
-        # Flashback to lap 12: simulate rewind_brief cleaning topics
-        # rewind_brief removes topics where lap > 12
-        cleaned_memory = copy_radio_memory(memory)
-        cleaned_memory["topics"] = {
-            code: row
-            for code, row in cleaned_memory["topics"].items()
-            if not isinstance(row, dict) or int(row.get("lap") or 0) <= 12
-        }
-        
-        # After cleaning, PUSH topic should be gone
-        self.assertNotIn("push", cleaned_memory["topics"])
-        
-        # Process lap 13 with cleaned memory: PUSH is new again
-        hit13 = score_importance(action="PUSH", lap=13)
-        selected13, speak13 = select_call([hit13], cleaned_memory, lap=13)
-        self.assertTrue(speak13, "PUSH speaks on lap 13 after flashback removed lap 15 entry")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "race_brief.json"
+            
+            # Build a brief with PUSH on lap 15
+            brief = plan_radio({}, lap=15, live_lap=16, action="PUSH", session_uid=99)
+            self.assertTrue(brief["speak"])
+            self.assertEqual(brief["radio_code"], "push")
+            self.assertEqual(brief["radio_memory"]["topics"]["push"]["lap"], 15)
+            write_brief(brief, path)
+            
+            # Flashback to lap 12: call actual rewind_brief
+            rewound = rewind_brief(12, path)
+            
+            # After rewind_brief, PUSH topic should be gone (lap 15 > 12)
+            self.assertNotIn("push", rewound["radio_memory"]["topics"])
+            
+            # Process lap 13 with rewound memory: PUSH is new again
+            hit13 = score_importance(action="PUSH", lap=13)
+            cleaned_memory = rewound["radio_memory"]
+            selected13, speak13 = select_call([hit13], cleaned_memory, lap=13)
+            self.assertTrue(speak13, "PUSH speaks on lap 13 after flashback removed lap 15 entry")
 
 
 if __name__ == "__main__":

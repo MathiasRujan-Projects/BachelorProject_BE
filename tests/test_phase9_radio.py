@@ -90,6 +90,25 @@ class CueTests(unittest.TestCase):
         again = cues.consider(_race(lap={"current_lap_num": 71}))
         self.assertIsNone(again)
 
+    def test_new_session_allows_final_lap_again(self):
+        """Final lap suppressed after flashback within session, but new session resets."""
+        cues = RaceCues()
+        
+        # Session 1: final lap on lap 71
+        first = cues.consider(_race(session_uid=100, lap={"current_lap_num": 71}))
+        self.assertEqual(first.kind, "final")
+        
+        # Same session, same lap: silent
+        self.assertIsNone(cues.consider(_race(session_uid=100, lap={"current_lap_num": 71})))
+        
+        # Flashback within session 1: still silent
+        cues.consider(_race(session_uid=100, lap={"current_lap_num": 70}))
+        self.assertIsNone(cues.consider(_race(session_uid=100, lap={"current_lap_num": 71})))
+        
+        # Session 2 (new session_uid): final lap should be announced again
+        second = cues.consider(_race(session_uid=200, lap={"current_lap_num": 71}))
+        self.assertEqual(second.kind, "final", "new session allows final lap line")
+
     def test_same_session_picks_the_same_start_line(self):
         a = RaceCues().consider(_race(session={"session_type": 15, "total_laps": 71, "safety_car_status": 3}))
         b = RaceCues().consider(_race(session={"session_type": 15, "total_laps": 71, "safety_car_status": 3}))
