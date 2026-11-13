@@ -6,6 +6,7 @@ database. Severities are ``fail``, ``warn`` and ``info``.
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from telemetry.decision_replay import assert_unique_lap_decisions
@@ -16,6 +17,7 @@ from telemetry.replay.contract import (
     SEVERITY_INFO,
     SEVERITY_WARN,
     AssertionResult,
+    ReplayContractError,
     ReplayReport,
     Scenario,
     register_assertion,
@@ -507,5 +509,63 @@ def talkback_isolation(report: ReplayReport, scenario: Scenario, **params: Any) 
         "talkback_isolation",
         True,
         f"{len(rows)} talkback turn(s) at priority 20",
+        SEVERITY_INFO,
+    )
+
+
+_SPEED_IGNORE_KINDS = frozenset({"speed", "radio_timing"})
+_SPEED_IGNORE_KEYS = frozenset({"latency_ms", "t_session", "t_replay", "duration_s", "started_unix_ns"})
+
+
+def invariant_snapshot(report: ReplayReport) -> dict[str, Any]:
+    """Decisions, radio, talkback and transitions, without latency or timing."""
+    transitions = []
+    for row in report.session_transitions:
+        if row.get("kind") in _SPEED_IGNORE_KINDS:
+            continue
+        transitions.append({key: value for key, value in row.items() if key not in _SPEED_IGNORE_KEYS})
+    return {
+        "decisions": [lap.to_dict() for lap in report.laps_processed],
+        "radio": [event.to_dict() for event in report.radio_events],
+        "talkback": [dict(row) for row in report.talkback],
+        "transitions": transitions,
+        "packets_parsed": report.packets_parsed,
+        "unknown_packet_ids": list(report.unknown_packet_ids),
+    }
+
+
+@register_assertion("speed_invariance")
+def speed_invariance(report: ReplayReport, scenario: Scenario, **params: Any) -> AssertionResult:
+    """Fail when two runs disagree on decisions, radio, talkback or transitions.
+
+    Latency and timing rows are ignored. The other report is a JSON path in
+    ``other_report``.
+    """
+    del scenario
+    path = params.get("other_report")
+    if not isinstance(path, str) or path == "":
+        return _result(
+            "speed_invariance",
+            False,
+            "other_report path is required",
+            SEVERITY_FAIL,
+        )
+    try:
+        other = ReplayReport.from_json(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ReplayContractError) as exc:
+        return _result("speed_invariance", False, f"could not read other report: {exc}", SEVERITY_FAIL)
+    left = invariant_snapshot(report)
+    right = invariant_snapshot(other)
+    if left != right:
+        return _result(
+            "speed_invariance",
+            False,
+            "decision, radio, talkback, or transition output differs across speeds",
+            SEVERITY_FAIL,
+        )
+    return _result(
+        "speed_invariance",
+        True,
+        "decisions, radio, talkback and transitions match; latency and timing ignored",
         SEVERITY_INFO,
     )
