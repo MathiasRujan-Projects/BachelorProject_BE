@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import subprocess
 import sys
 import textwrap
 import unittest
@@ -61,17 +62,33 @@ class ReplayTierTests(unittest.TestCase):
                         self.assertTrue(True)
                 """,
             )
+            invoked: list[list[str]] = []
+
+            def runner(command: list[str]) -> subprocess.CompletedProcess[bytes]:
+                invoked.append(list(command))
+                return subprocess.CompletedProcess(command, 0)
+
             stdout = io.StringIO()
             with mock.patch.dict("os.environ", {"F1_PG_ENABLED": "0"}, clear=False), redirect_stdout(stdout):
-                code = tier.run_tier(["--root", str(root), "--harness-out", str(root / "out")])
+                code = tier.run_tier(
+                    ["--root", str(root), "--harness-out", str(root / "out")],
+                    runner=runner,
+                )
             text = stdout.getvalue()
+        self.assertIsNotNone(importlib.util.find_spec("telemetry.replay.harness"))
+        self.assertIsNotNone(importlib.util.find_spec("telemetry.replay.__main__"))
+        reason, command = tier.harness_command(root / "out")
+        self.assertIsNone(reason)
+        self.assertIsNotNone(command)
+        self.assertIn("test-all", command or [])
+        self.assertEqual(invoked, [command])
         self.assertEqual(code, 0)
         self.assertIn("Ran 3", text)
         self.assertIn("passed 2", text)
         self.assertIn("failed 0", text)
         self.assertIn("errors 0", text)
         self.assertIn("skipped 1", text)
-        self.assertIn("telemetry.replay.harness is not available", text)
+        self.assertNotIn("not available", text)
         self.assertIn("test_replay_env.py", text)
         self.assertIn("tests/replay/test_extra.py", text.replace("\\", "/"))
 
