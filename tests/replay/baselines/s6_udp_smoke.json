@@ -72,12 +72,7 @@
     "session_lifecycle"
   ],
   "duration_s": 0.0,
-  "exceptions": [
-    {
-      "kind": "skipped",
-      "reason": "The engineer's completed-lap path needs Postgres race_state rows and is not exercised in UDP mode. Sinks stay off, so this replay does not write those rows (contract.require_isolated_db). F1_PG_ENABLED is off."
-    }
-  ],
+  "exceptions": [],
   "fidelity": "reconstructed_udp",
   "laps_processed": [],
   "latency_ms": {

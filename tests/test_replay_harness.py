@@ -85,8 +85,13 @@ class ProcessedHarnessTests(unittest.TestCase):
     def test_s5_skips_without_an_exception(self) -> None:
         report = _run("s5_multi_circuit.json")
         self.assertEqual(_fails(report), [])
-        reasons = [row.get("reason") for row in report.exceptions]
+        reasons = [
+            row.get("reason")
+            for row in report.session_transitions
+            if row.get("kind") == "skipped"
+        ]
         self.assertIn("requires DB export or future raw recordings", reasons)
+        self.assertEqual(report.exceptions, ())
         self.assertEqual(report.laps_processed, ())
         _matches_baseline(self, report)
 
@@ -120,9 +125,14 @@ class UdpHarnessTests(unittest.TestCase):
             if row.get("kind") == "lap_progress"
         ]
         self.assertEqual(laps, [1, 2])
-        reason = " ".join(str(row.get("reason") or "") for row in report.exceptions)
+        reason = " ".join(
+            str(row.get("reason") or "")
+            for row in report.session_transitions
+            if row.get("kind") == "skipped"
+        )
         self.assertIn("race_state", reason)
         self.assertIn("require_isolated_db", reason)
+        self.assertEqual(report.exceptions, ())
         _matches_baseline(self, report)
 
 

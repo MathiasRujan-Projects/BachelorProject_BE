@@ -102,14 +102,7 @@
     "talkback_v2"
   ],
   "duration_s": 0.0,
-  "exceptions": [
-    {
-      "kind": "handled",
-      "logger": "telemetry.live_race_engineer",
-      "message": "completed-lap read failed session=2700679692537707; holding at lap 16 (telemetry gap, not a flashback)",
-      "type": "RuntimeError"
-    }
-  ],
+  "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [
     {
@@ -394,6 +387,12 @@
       "phase8_action_source": false,
       "system_tts": false,
       "voice_id": null
+    },
+    {
+      "kind": "handled",
+      "logger": "telemetry.live_race_engineer",
+      "message": "completed-lap read failed session=2700679692537707; holding at lap 16 (telemetry gap, not a flashback)",
+      "type": "RuntimeError"
     }
   ],
   "started_unix_ns": 0,

@@ -28,12 +28,7 @@
   ],
   "components_exercised": [],
   "duration_s": 0.0,
-  "exceptions": [
-    {
-      "kind": "skipped",
-      "reason": "requires DB export or future raw recordings"
-    }
-  ],
+  "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [],
   "latency_ms": {

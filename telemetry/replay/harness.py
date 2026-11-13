@@ -1082,7 +1082,7 @@ def _run_udp(scenario: Scenario) -> dict[str, Any]:
         "transitions": transitions,
         "radio": [],
         "talkback": [],
-        "exceptions": [{"kind": "skipped", "reason": _udp_engineer_skip_reason()}],
+        "exceptions": [],
         "latencies": latencies,
         "backlog": 0,
         "exercised": ["socket", "parser", "udp_listener", "telemetry_state", "session_lifecycle"],
@@ -1103,7 +1103,7 @@ def _skip_body(scenario: Scenario) -> dict[str, Any]:
         ],
         "radio": [],
         "talkback": [],
-        "exceptions": [{"kind": "skipped", "reason": reason}],
+        "exceptions": [],
         "latencies": [],
         "backlog": 0,
         "exercised": [],
@@ -1223,7 +1223,18 @@ def run_scenario(scenario: Scenario, out_dir: str | os.PathLike[str]) -> ReplayR
     finally:
         for logger in loggers:
             logger.removeHandler(caught)
-    body["exceptions"] = list(body.get("exceptions") or []) + list(caught.rows)
+    # Only real failures go in exceptions. The CLI treats any exception row as
+    # a failed scenario. A handled gap and a skip stay on the timeline.
+    failures = list(body.get("exceptions") or [])
+    notes: list[dict[str, Any]] = []
+    for row in caught.rows:
+        if row.get("kind", "exception") == "exception":
+            failures.append(row)
+        else:
+            notes.append(row)
+    body["exceptions"] = failures
+    if notes:
+        body["transitions"] = list(body.get("transitions") or []) + notes
     report = _assemble(scenario, body, started_ns)
     results, extra = _apply_assertions(report, scenario)
     if extra:
