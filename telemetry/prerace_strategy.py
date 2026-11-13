@@ -511,6 +511,48 @@ def _read_snapshot(path: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def _known_text_uid(value: Any) -> Optional[str]:
+    if value is None or value == "":
+        return None
+    text = str(value).strip()
+    if text in ("0", "None", "none"):
+        return None
+    return text
+
+
+def _known_positive(value: Any) -> Optional[int]:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    if number < 1:
+        return None
+    return number
+
+
+def store_provisional_plan(document: dict[str, Any], *, path: Optional[Path] = None) -> dict[str, Any]:
+    """Keep an explicitly built pre-race plan.
+
+    A snapshot that already belongs to a known session_uid is left in place.
+    The new plan is stored beside it and is not labelled as that session.
+    """
+    target = path or snapshot_path()
+    with _LOCK:
+        payload = _read_snapshot(target)
+        current = payload.get("current") if isinstance(payload.get("current"), dict) else {}
+        session = current.get("session") if isinstance(current.get("session"), dict) else {}
+        if _known_text_uid(session.get("session_uid")):
+            payload["provisional_plan"] = document
+            payload["provisional_plan_note"] = (
+                "Kept beside the stored session plan. That plan was not overwritten."
+            )
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            return {"ok": True, "stored": "provisional_plan", "overwrote_current": False}
+    saved = save_snapshot(document, path=target)
+    return {"ok": True, "stored": "current", "overwrote_current": True, "snapshot": saved}
+
+
 def save_snapshot(document: dict[str, Any], *, path: Optional[Path] = None) -> dict[str, Any]:
     """Keep the first plan for a session. Later calculations do not replace it."""
     target = path or snapshot_path()
@@ -657,31 +699,105 @@ def add_game_plan(plan: dict[str, Any], *, path: Optional[Path] = None) -> dict[
         return checked
 
 
-def handoff(document: dict[str, Any], live: Optional[dict[str, Any]]) -> dict[str, Any]:
-    """Reject a stored plan when the race that actually started disagrees with it."""
+def handoff(
+    document: dict[str, Any],
+    live: Optional[dict[str, Any]],
+    *,
+    lifecycle: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    """Reject a stored plan when the race that actually started disagrees with it.
+
+    A missing UDP identity (no session_uid, lap count 0, track id -1) is not a
+    different session. Agreement on those empty fields is not a live match.
+    A provisional circuit match is labelled and is not bound to a session_uid.
+    """
     if not isinstance(document, dict) or not document.get("recommended"):
-        return {"status": "unavailable", "reasons": ["No pre-race plan is stored."]}
+        return {"status": "unavailable", "reasons": ["No pre-race plan is stored."], "operational_promoted": False}
     if not isinstance(live, dict):
-        return {"status": document.get("status") or "ready", "reasons": ["Live session has not been compared yet."]}
+        return {
+            "status": document.get("status") or "ready",
+            "reasons": ["Live session has not been compared yet."],
+            "operational_promoted": False,
+            "bound_to_session": False,
+        }
+    from telemetry.session_lifecycle import known_circuit
+
     session = document.get("session") or {}
-    reasons = []
-    live_uid = str(live.get("session_uid") or "")
-    plan_uid = str(session.get("session_uid") or "")
-    if live_uid and plan_uid and live_uid not in ("None",) and plan_uid not in ("None",) and live_uid != plan_uid:
+    reasons: list[str] = []
+    live_uid = _known_text_uid(live.get("session_uid"))
+    plan_uid = _known_text_uid(session.get("session_uid"))
+    if live_uid and plan_uid and live_uid != plan_uid:
         reasons.append("session_changed")
-    try:
-        if live.get("total_laps") is not None and int(live["total_laps"]) != int(session.get("total_laps")):
-            reasons.append("race_distance_changed")
-    except (TypeError, ValueError):
-        reasons.append("race_distance_unreadable")
-    try:
-        if live.get("start_compound") is not None and int(live["start_compound"]) != int(session.get("start_compound")):
-            reasons.append("starting_compound_changed")
-    except (TypeError, ValueError):
-        reasons.append("starting_compound_unreadable")
+    live_laps = _known_positive(live.get("total_laps"))
+    plan_laps = _known_positive(session.get("total_laps"))
+    if live.get("total_laps") not in (None, "") and live_laps is None and plan_laps is not None:
+        try:
+            int(live.get("total_laps"))
+        except (TypeError, ValueError):
+            reasons.append("race_distance_unreadable")
+    elif live_laps is not None and plan_laps is not None and live_laps != plan_laps:
+        reasons.append("race_distance_changed")
+    live_compound = _known_positive(live.get("start_compound"))
+    plan_compound = _known_positive(session.get("start_compound"))
+    if live.get("start_compound") not in (None, "") and live_compound is None and plan_compound is not None:
+        try:
+            int(live.get("start_compound"))
+        except (TypeError, ValueError):
+            reasons.append("starting_compound_unreadable")
+    elif live_compound is not None and plan_compound is not None and live_compound != plan_compound:
+        reasons.append("starting_compound_changed")
+    live_track = known_circuit(live.get("track_id"))
+    plan_track = known_circuit(session.get("track_id"))
+    if live_track and plan_track and live_track[0] != plan_track[0]:
+        reasons.append("circuit_mismatch")
     if reasons:
-        return {"status": "stale", "reasons": reasons}
-    return {"status": document.get("status") or "ready", "reasons": ["matches_live_session"]}
+        return {
+            "status": "stale",
+            "reasons": reasons,
+            "bound_to_session": False,
+            "operational_promoted": False,
+            "identity": "stale",
+        }
+    life = lifecycle if isinstance(lifecycle, dict) else {}
+    phase = str(life.get("phase") or "")
+    user = life.get("user_choice") if isinstance(life.get("user_choice"), dict) else {}
+    user_track = known_circuit(user.get("track_id"))
+    if not live_uid:
+        if (
+            phase == "pre_race_provisional"
+            and user_track is not None
+            and plan_track is not None
+            and user_track[0] == plan_track[0]
+        ):
+            return {
+                "status": "provisional",
+                "reasons": ["provisional_track_match"],
+                "identity": "provisional_track_match",
+                "bound_to_session": False,
+                "operational_promoted": False,
+            }
+        if phase == "pre_race_provisional" and user_track is not None and plan_track is not None:
+            return {
+                "status": "stale",
+                "reasons": ["provisional_circuit_differs"],
+                "identity": "mismatch",
+                "bound_to_session": False,
+                "operational_promoted": False,
+            }
+        return {
+            "status": "not_identified",
+            "reasons": ["live_session_not_identified"],
+            "identity": "unverified",
+            "bound_to_session": False,
+            "operational_promoted": False,
+        }
+    return {
+        "status": document.get("status") or "ready",
+        "reasons": ["matches_live_session"],
+        "identity": "session_match",
+        "bound_to_session": bool(life.get("bound_to_session")),
+        "operational_promoted": False,
+    }
 
 
 def live_spec(telemetry: Optional[dict[str, Any]]) -> dict[str, Any]:
