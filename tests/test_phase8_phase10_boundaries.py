@@ -505,6 +505,129 @@ class PreraceAdapterBoundaryTests(unittest.TestCase):
             self.assertTrue(load_snapshot(path=path)["current"]["operational_promoted"])
 
 
+class ProvisionalIdentityPathTests(unittest.TestCase):
+    """The provisional identity from the merged baseline, exercised through the real snapshot file.
+
+    The rule is unchanged: a pre-race circuit match is evidence only, a different
+    circuit is not that match, and a confirmed live session still needs the
+    session uid. ``operational_promoted`` stays false on every path.
+    """
+
+    def _write(self, path: Path, session_uid: object, track_id: object, *, promoted: bool = True) -> None:
+        _dump(
+            path,
+            _envelope(
+                session_uid,
+                operational_promoted=promoted,
+                session={"session_uid": session_uid, "track_id": track_id},
+            ),
+        )
+
+    def _read(self, path: Path, **ctx: object):
+        with _bind(path):
+            return prerace_strategy_snapshot(_ctx(**ctx))
+
+    def test_provisional_track_match_is_not_a_pit_call(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "prerace_snapshot.json"
+            self._write(path, None, 19)
+            before = path.read_bytes()
+            report = self._read(
+                path,
+                session_uid=None,
+                lifecycle_phase="pre_race_provisional",
+                lifecycle_provisional=True,
+                provisional_track_id=19,
+                bound_to_session=False,
+            )
+            self.assertTrue(report.available)
+            self.assertEqual(report.source, "phase10_prerace")
+            self.assertEqual(report.result["identity"], "provisional_track_match")
+            self.assertFalse(report.result["bound_to_session"])
+            self.assertFalse(report.result["operational_promoted"])
+            self.assertEqual(report.result["track_id"], 19)
+            self.assertEqual(report.result["recommended_stops"], 1)
+            self.assertNotIn("action", report.result)
+            self.assertEqual(path.read_bytes(), before)
+            spoken = answer("SHOULD_BOX", _ctx(action="STAY_OUT"))
+            self.assertEqual(spoken.text, "Stay out.")
+            self.assertEqual(spoken.authority, "operational")
+
+    def test_a_different_provisional_track_is_not_a_match(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "prerace_snapshot.json"
+            self._write(path, None, 19)
+            report = self._read(
+                path,
+                session_uid=None,
+                lifecycle_phase="pre_race_provisional",
+                lifecycle_provisional=True,
+                provisional_track_id=17,
+                bound_to_session=False,
+            )
+            self.assertFalse(report.available)
+            self.assertEqual(report.source, "identity_unverified")
+            self.assertNotEqual(report.result.get("identity"), "provisional_track_match")
+            self.assertFalse(report.result["bound_to_session"])
+            self.assertFalse(report.result["operational_promoted"])
+            self.assertNotIn("recommended_stops", report.result)
+
+            self._write(path, "race-old", 19)
+            report = self._read(
+                path,
+                session_uid="race-new",
+                lifecycle_phase="pre_race_provisional",
+                provisional_track_id=19,
+                bound_to_session=False,
+            )
+            self.assertFalse(report.available)
+            self.assertEqual(report.source, "other_session")
+            self.assertFalse(report.result["operational_promoted"])
+            self.assertFalse(report.result["bound_to_session"])
+
+    def test_live_confirmed_requires_a_session_match(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "prerace_snapshot.json"
+            self._write(path, "race-1", 19)
+            wrong = self._read(
+                path,
+                session_uid="race-2",
+                lifecycle_phase="live_confirmed",
+                bound_to_session=False,
+                provisional_track_id=19,
+            )
+            self.assertFalse(wrong.available)
+            self.assertEqual(wrong.source, "other_session")
+            self.assertFalse(wrong.result["operational_promoted"])
+            self.assertFalse(wrong.result["bound_to_session"])
+
+            self._write(path, None, 19)
+            missing = self._read(
+                path,
+                session_uid="race-1",
+                lifecycle_phase="live_confirmed",
+                bound_to_session=False,
+                provisional_track_id=19,
+            )
+            self.assertFalse(missing.available)
+            self.assertEqual(missing.source, "identity_unverified")
+            self.assertFalse(missing.result["operational_promoted"])
+
+            self._write(path, "race-1", 19)
+            matched = self._read(
+                path,
+                session_uid="race-1",
+                lifecycle_phase="live_confirmed",
+                bound_to_session=False,
+                provisional_track_id=19,
+            )
+            self.assertTrue(matched.available)
+            self.assertEqual(matched.result["identity"], "session_match")
+            self.assertFalse(matched.result["bound_to_session"])
+            self.assertFalse(matched.result["operational_promoted"])
+            self.assertNotIn("action", matched.result)
+
+
 class StalenessBehaviorTests(unittest.TestCase):
     """No expiry field is stored on the pre-race file.
 
