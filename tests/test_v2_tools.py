@@ -115,134 +115,177 @@ class PreraceStrategySnapshotTests(unittest.TestCase):
     """Phase 10 prerace snapshot adapter tests."""
 
     def test_missing_file_returns_unavailable(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            with patch("telemetry.voice_talkback.v2.tools.find_backend_dir", return_value=Path(tmp)):
-                ctx = _ctx()
-                report = prerace_strategy_snapshot(ctx)
-                self.assertEqual(report.name, "prerace_strategy_snapshot")
-                self.assertFalse(report.available)
-                self.assertEqual(report.source, "missing")
-                self.assertIn("does not exist", report.error or "")
+        with patch("telemetry.voice_talkback.v2.tools.load_snapshot", return_value={}):
+            ctx = _ctx(session_uid="test-session-1")
+            report = prerace_strategy_snapshot(ctx)
+            self.assertEqual(report.name, "prerace_strategy_snapshot")
+            self.assertFalse(report.available)
+            self.assertEqual(report.source, "missing")
+            self.assertIn("does not exist or is empty", report.error or "")
 
     def test_corrupt_file_returns_unavailable(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            snapshot_file = root / "models" / "phase10" / "prerace_snapshot.json"
-            snapshot_file.parent.mkdir(parents=True, exist_ok=True)
-            snapshot_file.write_text("not valid json{{{", encoding="utf-8")
+        def broken_loader():
+            import json
+            raise json.JSONDecodeError("bad", "doc", 0)
 
-            with patch("telemetry.voice_talkback.v2.tools.find_backend_dir", return_value=root):
-                ctx = _ctx()
-                report = prerace_strategy_snapshot(ctx)
-                self.assertFalse(report.available)
-                self.assertEqual(report.source, "error")
-                self.assertIn("cannot read snapshot", report.error or "")
-
-    def test_non_dict_snapshot_returns_unavailable(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            snapshot_file = root / "models" / "phase10" / "prerace_snapshot.json"
-            snapshot_file.parent.mkdir(parents=True, exist_ok=True)
-            snapshot_file.write_text(json.dumps([1, 2, 3]), encoding="utf-8")
-
-            with patch("telemetry.voice_talkback.v2.tools.find_backend_dir", return_value=root):
-                ctx = _ctx()
-                report = prerace_strategy_snapshot(ctx)
-                self.assertFalse(report.available)
-                self.assertEqual(report.source, "error")
-                self.assertIn("not a valid dict", report.error or "")
-
-    def test_empty_snapshot_returns_unavailable(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            snapshot_file = root / "models" / "phase10" / "prerace_snapshot.json"
-            snapshot_file.parent.mkdir(parents=True, exist_ok=True)
-            snapshot_file.write_text(json.dumps({}), encoding="utf-8")
-
-            with patch("telemetry.voice_talkback.v2.tools.find_backend_dir", return_value=root):
-                ctx = _ctx()
-                report = prerace_strategy_snapshot(ctx)
-                self.assertFalse(report.available)
-                self.assertIn("no prerace plan", report.error or "")
-
-    def test_valid_snapshot_returns_plan_with_operational_promoted_false(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            snapshot_file = root / "models" / "phase10" / "prerace_snapshot.json"
-            snapshot_file.parent.mkdir(parents=True, exist_ok=True)
-
-            fixture = {
-                "current": {
-                    "status": "ready",
-                    "version": "phase10_prerace_v1",
-                    "time_basis": "anchor",
-                    "margin_to_next_ms": 1500.0,
-                    "tied": False,
-                    "session": {
-                        "session_uid": "race-123",
-                        "total_laps": 71,
-                    },
-                    "recommended": {
-                        "stops": 1,
-                        "pit_laps": [35],
-                        "compounds": ["SOFT"],
-                    },
-                },
-            }
-            snapshot_file.write_text(json.dumps(fixture), encoding="utf-8")
-
-            with patch("telemetry.voice_talkback.v2.tools.find_backend_dir", return_value=root):
-                ctx = _ctx()
-                report = prerace_strategy_snapshot(ctx)
-                self.assertTrue(report.available)
-                self.assertEqual(report.source, "phase10_prerace")
-                self.assertIsNone(report.error)
-                self.assertFalse(report.result["operational_promoted"])
-                self.assertEqual(report.result["status"], "ready")
-                self.assertEqual(report.result["version"], "phase10_prerace_v1")
-                self.assertEqual(report.result["session_uid"], "race-123")
-                self.assertEqual(report.result["recommended_stops"], 1)
-                self.assertEqual(report.result["recommended_pit_laps"], [35])
-                self.assertEqual(report.result["recommended_compounds"], ["SOFT"])
-                self.assertEqual(report.result["margin_to_next_ms"], 1500.0)
-                self.assertFalse(report.result["tied"])
-
-    def test_provisional_snapshot_still_returns_with_operational_promoted_false(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            snapshot_file = root / "models" / "phase10" / "prerace_snapshot.json"
-            snapshot_file.parent.mkdir(parents=True, exist_ok=True)
-
-            fixture = {
-                "current": {
-                    "status": "provisional",
-                    "version": "phase10_prerace_v1",
-                    "time_basis": "relative",
-                    "session": {"session_uid": "race-456"},
-                    "recommended": {
-                        "stops": 2,
-                        "pit_laps": [20, 40],
-                        "compounds": ["MEDIUM", "HARD"],
-                    },
-                },
-            }
-            snapshot_file.write_text(json.dumps(fixture), encoding="utf-8")
-
-            with patch("telemetry.voice_talkback.v2.tools.find_backend_dir", return_value=root):
-                ctx = _ctx()
-                report = prerace_strategy_snapshot(ctx)
-                self.assertTrue(report.available)
-                self.assertEqual(report.result["status"], "provisional")
-                self.assertFalse(report.result["operational_promoted"])
-                self.assertEqual(report.result["recommended_stops"], 2)
-
-    def test_backend_dir_error_returns_unavailable(self) -> None:
-        with patch("telemetry.voice_talkback.v2.tools.find_backend_dir", side_effect=RuntimeError("no backend")):
-            ctx = _ctx()
+        with patch("telemetry.voice_talkback.v2.tools.load_snapshot", side_effect=broken_loader):
+            ctx = _ctx(session_uid="test-session-1")
             report = prerace_strategy_snapshot(ctx)
             self.assertFalse(report.available)
             self.assertEqual(report.source, "error")
-            self.assertIn("cannot locate backend directory", report.error or "")
+            self.assertIn("snapshot load failed", report.error or "")
+
+    def test_non_dict_snapshot_returns_unavailable(self) -> None:
+        with patch("telemetry.voice_talkback.v2.tools.load_snapshot", return_value=[1, 2, 3]):
+            ctx = _ctx(session_uid="test-session-1")
+            report = prerace_strategy_snapshot(ctx)
+            self.assertFalse(report.available)
+            self.assertEqual(report.source, "missing")
+            self.assertIn("does not exist or is empty", report.error or "")
+
+    def test_empty_snapshot_returns_unavailable(self) -> None:
+        with patch("telemetry.voice_talkback.v2.tools.load_snapshot", return_value={}):
+            ctx = _ctx(session_uid="test-session-1")
+            report = prerace_strategy_snapshot(ctx)
+            self.assertFalse(report.available)
+            self.assertEqual(report.source, "missing")
+            self.assertIn("does not exist or is empty", report.error or "")
+
+    def test_valid_snapshot_returns_plan_with_operational_promoted_false(self) -> None:
+        fixture = {
+            "current": {
+                "status": "ready",
+                "version": "phase10_prerace_v1",
+                "time_basis": "anchor",
+                "margin_to_next_ms": 1500.0,
+                "tied": False,
+                "session": {
+                    "session_uid": "race-123",
+                    "total_laps": 71,
+                },
+                "recommended": {
+                    "stops": 1,
+                    "pit_laps": [35],
+                    "compounds": ["SOFT"],
+                },
+            },
+        }
+
+        with patch("telemetry.voice_talkback.v2.tools.load_snapshot", return_value=fixture):
+            ctx = _ctx(session_uid="race-123")
+            report = prerace_strategy_snapshot(ctx)
+            self.assertTrue(report.available)
+            self.assertEqual(report.source, "phase10_prerace")
+            self.assertIsNone(report.error)
+            self.assertFalse(report.result["operational_promoted"])
+            self.assertEqual(report.result["status"], "ready")
+            self.assertEqual(report.result["version"], "phase10_prerace_v1")
+            self.assertEqual(report.result["session_uid"], "race-123")
+            self.assertEqual(report.result["recommended_stops"], 1)
+            self.assertEqual(report.result["recommended_pit_laps"], [35])
+            self.assertEqual(report.result["recommended_compounds"], ["SOFT"])
+            self.assertEqual(report.result["margin_to_next_ms"], 1500.0)
+            self.assertFalse(report.result["tied"])
+
+    def test_provisional_snapshot_still_returns_with_operational_promoted_false(self) -> None:
+        fixture = {
+            "current": {
+                "status": "provisional",
+                "version": "phase10_prerace_v1",
+                "time_basis": "relative",
+                "session": {"session_uid": "race-456"},
+                "recommended": {
+                    "stops": 2,
+                    "pit_laps": [20, 40],
+                    "compounds": ["MEDIUM", "HARD"],
+                },
+            },
+        }
+
+        with patch("telemetry.voice_talkback.v2.tools.load_snapshot", return_value=fixture):
+            ctx = _ctx(session_uid="race-456")
+            report = prerace_strategy_snapshot(ctx)
+            self.assertTrue(report.available)
+            self.assertEqual(report.result["status"], "provisional")
+            self.assertFalse(report.result["operational_promoted"])
+            self.assertEqual(report.result["recommended_stops"], 2)
+
+    def test_snapshot_load_error_returns_unavailable(self) -> None:
+        with patch("telemetry.voice_talkback.v2.tools.load_snapshot", side_effect=RuntimeError("load failed")):
+            ctx = _ctx(session_uid="test-session-1")
+            report = prerace_strategy_snapshot(ctx)
+            self.assertFalse(report.available)
+            self.assertEqual(report.source, "error")
+            self.assertIn("snapshot load failed", report.error or "")
+
+    def test_other_session_returns_unavailable(self) -> None:
+        """Snapshot for a different session_uid returns unavailable."""
+        fixture = {
+            "current": {
+                "status": "ready",
+                "session": {"session_uid": "race-123"},
+                "recommended": {"stops": 1, "pit_laps": [30], "compounds": ["SOFT"]},
+            }
+        }
+
+        with patch("telemetry.voice_talkback.v2.tools.load_snapshot", return_value=fixture):
+            ctx = _ctx(session_uid="race-999")  # Different session
+            report = prerace_strategy_snapshot(ctx)
+            self.assertFalse(report.available)
+            self.assertEqual(report.source, "other_session")
+            self.assertIn("snapshot is for session", report.error or "")
+
+    def test_context_missing_session_uid_returns_identity_unverified(self) -> None:
+        """Context without session_uid cannot verify identity."""
+        fixture = {
+            "current": {
+                "status": "ready",
+                "session": {"session_uid": "race-123"},
+                "recommended": {"stops": 1, "pit_laps": [30], "compounds": ["SOFT"]},
+            }
+        }
+
+        with patch("telemetry.voice_talkback.v2.tools.load_snapshot", return_value=fixture):
+            ctx = _ctx(session_uid=None)  # No session_uid in context
+            report = prerace_strategy_snapshot(ctx)
+            self.assertFalse(report.available)
+            self.assertEqual(report.source, "identity_unverified")
+            self.assertIn("context session_uid missing", report.error or "")
+
+    def test_snapshot_missing_session_uid_returns_identity_unverified(self) -> None:
+        """Snapshot without session_uid cannot verify identity."""
+        fixture = {
+            "current": {
+                "status": "ready",
+                "session": {},  # No session_uid in snapshot
+                "recommended": {"stops": 1, "pit_laps": [30], "compounds": ["SOFT"]},
+            }
+        }
+
+        with patch("telemetry.voice_talkback.v2.tools.load_snapshot", return_value=fixture):
+            ctx = _ctx(session_uid="race-123")
+            report = prerace_strategy_snapshot(ctx)
+            self.assertFalse(report.available)
+            self.assertEqual(report.source, "identity_unverified")
+            self.assertIn("snapshot session_uid missing", report.error or "")
+
+    def test_matching_session_uid_returns_data(self) -> None:
+        """Matching session_uid allows snapshot data to be returned."""
+        fixture = {
+            "current": {
+                "status": "ready",
+                "version": "phase10_prerace_v1",
+                "session": {"session_uid": "12345"},
+                "recommended": {"stops": 1, "pit_laps": [30], "compounds": ["SOFT"]},
+            }
+        }
+
+        with patch("telemetry.voice_talkback.v2.tools.load_snapshot", return_value=fixture):
+            ctx = _ctx(session_uid="12345")
+            report = prerace_strategy_snapshot(ctx)
+            self.assertTrue(report.available)
+            self.assertEqual(report.source, "phase10_prerace")
+            self.assertFalse(report.result["operational_promoted"])
 
 
 class ReadOnlyConstraintTests(unittest.TestCase):
@@ -265,24 +308,19 @@ class ReadOnlyConstraintTests(unittest.TestCase):
         def refuse(*_args, **_kwargs):
             raise AssertionError("database connection opened")
 
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            snapshot_file = root / "models" / "phase10" / "prerace_snapshot.json"
-            snapshot_file.parent.mkdir(parents=True, exist_ok=True)
-            fixture = {
-                "current": {
-                    "status": "ready",
-                    "session": {"session_uid": "test"},
-                    "recommended": {"stops": 1, "pit_laps": [30], "compounds": ["SOFT"]},
-                }
+        fixture = {
+            "current": {
+                "status": "ready",
+                "session": {"session_uid": "test-123"},
+                "recommended": {"stops": 1, "pit_laps": [30], "compounds": ["SOFT"]},
             }
-            snapshot_file.write_text(json.dumps(fixture), encoding="utf-8")
+        }
 
-            with patch.object(laps, "connect", refuse):
-                with patch("telemetry.voice_talkback.v2.tools.find_backend_dir", return_value=root):
-                    ctx = _ctx()
-                    report = prerace_strategy_snapshot(ctx)
-                    self.assertTrue(report.available)
+        with patch.object(laps, "connect", refuse):
+            with patch("telemetry.voice_talkback.v2.tools.load_snapshot", return_value=fixture):
+                ctx = _ctx(session_uid="test-123")
+                report = prerace_strategy_snapshot(ctx)
+                self.assertTrue(report.available)
 
     def test_shadow_adapter_does_not_call_search_plans(self) -> None:
         import telemetry.prerace_strategy as prerace
@@ -301,24 +339,19 @@ class ReadOnlyConstraintTests(unittest.TestCase):
         def refuse(*_args, **_kwargs):
             raise AssertionError("search_plans called")
 
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            snapshot_file = root / "models" / "phase10" / "prerace_snapshot.json"
-            snapshot_file.parent.mkdir(parents=True, exist_ok=True)
-            fixture = {
-                "current": {
-                    "status": "ready",
-                    "session": {"session_uid": "test"},
-                    "recommended": {"stops": 1, "pit_laps": [30], "compounds": ["SOFT"]},
-                }
+        fixture = {
+            "current": {
+                "status": "ready",
+                "session": {"session_uid": "test-456"},
+                "recommended": {"stops": 1, "pit_laps": [30], "compounds": ["SOFT"]},
             }
-            snapshot_file.write_text(json.dumps(fixture), encoding="utf-8")
+        }
 
-            with patch.object(prerace, "search_plans", refuse):
-                with patch("telemetry.voice_talkback.v2.tools.find_backend_dir", return_value=root):
-                    ctx = _ctx()
-                    report = prerace_strategy_snapshot(ctx)
-                    self.assertTrue(report.available)
+        with patch.object(prerace, "search_plans", refuse):
+            with patch("telemetry.voice_talkback.v2.tools.load_snapshot", return_value=fixture):
+                ctx = _ctx(session_uid="test-456")
+                report = prerace_strategy_snapshot(ctx)
+                self.assertTrue(report.available)
 
     def test_prerace_adapter_does_not_call_build_prerace(self) -> None:
         import telemetry.prerace_strategy as prerace
@@ -326,24 +359,19 @@ class ReadOnlyConstraintTests(unittest.TestCase):
         def refuse(*_args, **_kwargs):
             raise AssertionError("build_prerace called")
 
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            snapshot_file = root / "models" / "phase10" / "prerace_snapshot.json"
-            snapshot_file.parent.mkdir(parents=True, exist_ok=True)
-            fixture = {
-                "current": {
-                    "status": "ready",
-                    "session": {"session_uid": "test"},
-                    "recommended": {"stops": 1, "pit_laps": [30], "compounds": ["SOFT"]},
-                }
+        fixture = {
+            "current": {
+                "status": "ready",
+                "session": {"session_uid": "test-789"},
+                "recommended": {"stops": 1, "pit_laps": [30], "compounds": ["SOFT"]},
             }
-            snapshot_file.write_text(json.dumps(fixture), encoding="utf-8")
+        }
 
-            with patch.object(prerace, "build_prerace", refuse):
-                with patch("telemetry.voice_talkback.v2.tools.find_backend_dir", return_value=root):
-                    ctx = _ctx()
-                    report = prerace_strategy_snapshot(ctx)
-                    self.assertTrue(report.available)
+        with patch.object(prerace, "build_prerace", refuse):
+            with patch("telemetry.voice_talkback.v2.tools.load_snapshot", return_value=fixture):
+                ctx = _ctx(session_uid="test-789")
+                report = prerace_strategy_snapshot(ctx)
+                self.assertTrue(report.available)
 
     def test_adapters_do_not_write_files(self) -> None:
         # Shadow adapter reads from context, no file I/O
@@ -351,28 +379,29 @@ class ReadOnlyConstraintTests(unittest.TestCase):
         report = shadow_strategy_evidence(ctx)
         self.assertTrue(report.available)
 
-        # Prerace adapter only reads, never writes
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            snapshot_file = root / "models" / "phase10" / "prerace_snapshot.json"
-            snapshot_file.parent.mkdir(parents=True, exist_ok=True)
-            fixture = {
-                "current": {
-                    "status": "ready",
-                    "session": {"session_uid": "test"},
-                    "recommended": {"stops": 1, "pit_laps": [30], "compounds": ["SOFT"]},
-                }
-            }
-            original_content = json.dumps(fixture)
-            snapshot_file.write_text(original_content, encoding="utf-8")
+        # Prerace adapter only reads via load_snapshot, never writes
+        import telemetry.prerace_strategy as prerace
 
-            with patch("telemetry.voice_talkback.v2.tools.find_backend_dir", return_value=root):
-                ctx = _ctx()
+        write_called = {"value": False}
+
+        def track_write(*_args, **_kwargs):
+            write_called["value"] = True
+            raise AssertionError("save_snapshot should not be called")
+
+        fixture = {
+            "current": {
+                "status": "ready",
+                "session": {"session_uid": "write-test-123"},
+                "recommended": {"stops": 1, "pit_laps": [30], "compounds": ["SOFT"]},
+            }
+        }
+
+        with patch.object(prerace, "save_snapshot", track_write):
+            with patch("telemetry.voice_talkback.v2.tools.load_snapshot", return_value=fixture):
+                ctx = _ctx(session_uid="write-test-123")
                 report = prerace_strategy_snapshot(ctx)
                 self.assertTrue(report.available)
-
-            # Verify file was not modified
-            self.assertEqual(snapshot_file.read_text(encoding="utf-8"), original_content)
+                self.assertFalse(write_called["value"], "save_snapshot was called")
 
 
 if __name__ == "__main__":

@@ -5,12 +5,10 @@ A missing figure is reported as unavailable.
 """
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Any, Callable, Optional
 
-from telemetry.lap_builder import find_backend_dir
-from telemetry.voice_talkback.context import RaceContext
+from telemetry.prerace_strategy import load_snapshot
+from telemetry.voice_talkback.context import RaceContext, uid_key
 from telemetry.voice_talkback.v2.contract import ToolReport
 
 
@@ -273,59 +271,81 @@ def prerace_strategy_snapshot(ctx: RaceContext) -> ToolReport:
     """Phase 10 pre-race strategy snapshot.
     
     This is read-only evidence from the saved snapshot file, never promoted to operational.
-    Missing file => unavailable.
+    Missing file => unavailable. Identity mismatch => unavailable.
     """
     try:
-        snapshot_file = find_backend_dir() / "models" / "phase10" / "prerace_snapshot.json"
-    except Exception:
+        data = load_snapshot()
+    except Exception as exc:
         return _report(
             ctx,
             "prerace_strategy_snapshot",
             available=False,
             source="error",
-            error="cannot locate backend directory",
+            error=f"snapshot load failed: {type(exc).__name__}",
         )
     
-    if not snapshot_file.exists():
+    if not isinstance(data, dict) or not data:
         return _report(
             ctx,
             "prerace_strategy_snapshot",
             available=False,
             source="missing",
-            error="prerace snapshot file does not exist",
-        )
-    
-    try:
-        data = json.loads(snapshot_file.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        return _report(
-            ctx,
-            "prerace_strategy_snapshot",
-            available=False,
-            source="error",
-            error=f"cannot read snapshot: {type(exc).__name__}",
-        )
-    
-    if not isinstance(data, dict):
-        return _report(
-            ctx,
-            "prerace_strategy_snapshot",
-            available=False,
-            source="error",
-            error="snapshot is not a valid dict",
+            error="prerace snapshot file does not exist or is empty",
         )
     
     current = data.get("current") if isinstance(data.get("current"), dict) else {}
     recommended = current.get("recommended") if isinstance(current.get("recommended"), dict) else {}
     session = current.get("session") if isinstance(current.get("session"), dict) else {}
     
-    available = bool(current and recommended)
+    if not current or not recommended:
+        return _report(
+            ctx,
+            "prerace_strategy_snapshot",
+            available=False,
+            source="missing",
+            error="no prerace plan in snapshot",
+        )
     
+    # Validate identity: session_uid match
+    snapshot_uid = uid_key(session.get("session_uid"))
+    context_uid = uid_key(ctx.session_uid)
+    
+    # If context has no session_uid, identity cannot be verified
+    if context_uid in (None, "0"):
+        return _report(
+            ctx,
+            "prerace_strategy_snapshot",
+            available=False,
+            source="identity_unverified",
+            error="context session_uid missing; cannot verify snapshot identity",
+        )
+    
+    # If snapshot has no session_uid, identity cannot be verified
+    if snapshot_uid in (None, "0"):
+        return _report(
+            ctx,
+            "prerace_strategy_snapshot",
+            available=False,
+            source="identity_unverified",
+            error="snapshot session_uid missing; cannot verify identity",
+        )
+    
+    # If session_uid doesn't match, this is a different session
+    if snapshot_uid != context_uid:
+        return _report(
+            ctx,
+            "prerace_strategy_snapshot",
+            available=False,
+            source="other_session",
+            error=f"snapshot is for session {snapshot_uid}, context is {context_uid}",
+        )
+    
+    # Identity verified, return snapshot data
     return _report(
         ctx,
         "prerace_strategy_snapshot",
-        available=available,
-        source="phase10_prerace" if available else "missing",
+        available=True,
+        source="phase10_prerace",
         result={
             "operational_promoted": False,
             "status": current.get("status"),
@@ -338,7 +358,7 @@ def prerace_strategy_snapshot(ctx: RaceContext) -> ToolReport:
             "tied": current.get("tied"),
             "time_basis": current.get("time_basis"),
         },
-        error=None if available else "no prerace plan in snapshot",
+        error=None,
     )
 
 
