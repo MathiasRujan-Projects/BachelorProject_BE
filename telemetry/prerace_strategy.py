@@ -533,8 +533,41 @@ def save_snapshot(document: dict[str, Any], *, path: Optional[Path] = None) -> d
         return payload
 
 
+def _snapshot_from_bytes(raw: bytes) -> Optional[dict[str, Any]]:
+    """Parse one read of the snapshot file.
+
+    ``None`` means the bytes are not valid UTF-8 JSON. A JSON value that is
+    not an object is an empty snapshot, same as ``_read_snapshot``.
+    """
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeError, ValueError, RecursionError):
+        return None
+    return data if isinstance(data, dict) else {}
+
+
 def load_snapshot(*, path: Optional[Path] = None) -> dict[str, Any]:
-    return _read_snapshot(path or snapshot_path())
+    """Read the pre-race snapshot.
+
+    A missing file, a non-object, and unreadable text (including a torn
+    replace) return {}. A stable valid file returns the same object as before.
+    """
+    target = path or snapshot_path()
+    with _LOCK:
+        try:
+            first = target.read_bytes()
+        except OSError:
+            return {}
+        parsed = _snapshot_from_bytes(first)
+        if parsed is None:
+            return {}
+        try:
+            second = target.read_bytes()
+        except OSError:
+            return {}
+        if second != first:
+            return {}
+        return parsed
 
 
 def validate_game_plan(plan: dict[str, Any], document: dict[str, Any]) -> dict[str, Any]:

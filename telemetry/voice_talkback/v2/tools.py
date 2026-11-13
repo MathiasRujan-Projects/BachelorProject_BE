@@ -237,8 +237,8 @@ def shadow_strategy_evidence(ctx: RaceContext) -> ToolReport:
             error=f"shadow file is {ctx.shadow_state}",
         )
     
-    shadow = ctx.shadow_strategy or {}
-    rejoin = ctx.shadow_rejoin or {}
+    shadow = ctx.shadow_strategy if isinstance(ctx.shadow_strategy, dict) else {}
+    rejoin = ctx.shadow_rejoin if isinstance(ctx.shadow_rejoin, dict) else {}
     
     available = bool(shadow or rejoin)
     
