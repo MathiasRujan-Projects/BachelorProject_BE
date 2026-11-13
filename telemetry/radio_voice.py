@@ -463,6 +463,9 @@ def session_body() -> dict[str, Any]:
                     "transcription": {"model": "gpt-4o-mini-transcribe"},
                     "turn_detection": None,
                 },
+                # Interactive OpenAI session only. Race-radio playback does not
+                # use this voice and does not fall back to it when a clip or
+                # the configured ElevenLabs voice is missing.
                 "output": {"voice": "alloy"},
             },
             "tools": [_TOOL],

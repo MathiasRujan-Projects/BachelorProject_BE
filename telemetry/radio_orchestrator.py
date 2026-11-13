@@ -281,6 +281,25 @@ def _note_failure(why: str) -> None:
         logger.warning("radio planner: GPT paused for %.0f s", PAUSE_S)
 
 
+def _finish(radio: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    try:
+        from telemetry.radio_delivery import log_delivery
+
+        code = str(radio.get("radio_code") or "")
+        lap = radio.get("lap")
+        log_delivery(
+            "generated",
+            f"{lap}:{code}" if code else f"lap-{lap}",
+            planner=result.get("planner"),
+            session_uid=radio.get("session_uid"),
+            lap=lap,
+            code=code,
+        )
+    except Exception:
+        logger.debug("radio delivery log was not written", exc_info=True)
+    return result
+
+
 def orchestrate(
     radio: dict[str, Any],
     *,
@@ -303,20 +322,20 @@ def orchestrate(
                 text = spoken
         except Exception:
             logger.exception("pit window radio could not be described")
-        return {"clips": rule, "text": text, "planner": "rules"}
+        return _finish(radio, {"clips": rule, "text": text, "planner": "rules"})
     rule = clips_for(code, line)
     result: dict[str, Any] = {"clips": rule, "text": None, "planner": "rules"}
     if not rule:
-        return result
+        return _finish(radio, result)
     try:
         result["text"] = shared().describe(rule)
         if _rules_only(str(code or "")) or kind not in GPT_KINDS or not _gpt_enabled():
-            return result
+            return _finish(radio, result)
         key = key or api_key()
         catalog = catalog_now()
         slots = shared().template_slots()
         if not key or catalog is None or not slots:
-            return result
+            return _finish(radio, result)
         snapshot = snapshot_from_brief(radio)
         send = post or _post_json
         try:
@@ -334,7 +353,7 @@ def orchestrate(
             )
         except RadioVoiceError as exc:
             _note_failure(exc.message)
-            return result
+            return _finish(radio, result)
         choices = reply.get("choices") if isinstance(reply, dict) else None
         content = choices[0].get("message", {}).get("content") if isinstance(choices, list) and choices else None
         try:
@@ -348,13 +367,13 @@ def orchestrate(
             plan = check_plan(data["plan"], rule, snapshot, catalog, slots)
         except (TypeError, KeyError, ValueError) as exc:
             logger.warning("radio planner: GPT plan refused (%s); rule lines play", exc)
-            return result
+            return _finish(radio, result)
         text = shared().describe(plan)
         if text is None:  # a line or a number the recorded radio cannot say
             logger.warning("radio planner: GPT plan cannot be played; rule lines play")
-            return result
+            return _finish(radio, result)
         _failures = 0
-        return {"clips": plan, "text": text, "planner": "gpt"}
+        return _finish(radio, {"clips": plan, "text": text, "planner": "gpt"})
     except Exception:
         logger.exception("radio planner failed; rule lines play")
-        return result
+        return _finish(radio, result)

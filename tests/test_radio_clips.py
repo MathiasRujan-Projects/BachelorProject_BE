@@ -78,6 +78,35 @@ class RecordedLibraryTests(unittest.TestCase):
                 if "message" in item:
                     self.assertIn(item["message"], ids)
 
+    def test_a_failed_load_does_not_disable_later_attempts(self) -> None:
+        clips = radio_clips.RadioClips(Path("does-not-exist-radio-library"))
+        self.assertIsNone(clips.render_wav([{"message": "PIT_002"}]))
+        self.assertEqual(clips.load_attempts, 1)
+        self.assertIsNone(clips.render_wav([{"message": "PIT_002"}]))
+        self.assertEqual(clips.load_attempts, 1)
+        clips._retry_after = 0
+        self.assertIsNone(clips.render_wav([{"message": "PIT_002"}]))
+        self.assertEqual(clips.load_attempts, 2)
+        self.assertFalse(clips.status()["ready"])
+
+    def test_a_missing_extra_does_not_drop_the_box_clip(self) -> None:
+        clips = radio_clips.RadioClips(Path("does-not-exist-radio-library"))
+        seen: list = []
+
+        def render(plan):
+            seen.append(plan)
+            if plan == [{"message": "PIT_002"}]:
+                return b"RIFFpit"
+            return None
+
+        clips._render_cached = render  # type: ignore[method-assign]
+        wav = clips.render_wav(
+            [{"message": "PIT_002"}, {"template": "GAP_AHEAD", "values": {"gap": 1.2}}, {"message": "NO_SUCH"}]
+        )
+        self.assertEqual(wav, b"RIFFpit")
+        self.assertEqual(seen[0][0], {"message": "PIT_002"})
+        self.assertEqual(seen[1], [{"message": "PIT_002"}])
+
     def test_a_missing_folder_means_no_audio_not_a_crash(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             clips = radio_clips.RadioClips(Path(tmp))
