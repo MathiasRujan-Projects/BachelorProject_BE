@@ -1,0 +1,28 @@
+# Replay checks. The repository owner must enable GitHub Actions before this runs.
+# No secrets. No database service. tests/test_replay_*.py are part of the safe regression.
+name: replay
+
+on:
+  push:
+    branches: [feature/race-engineer-baseline]
+  pull_request:
+    branches: [feature/race-engineer-baseline]
+
+permissions:
+  contents: read
+
+jobs:
+  safe-regression:
+    runs-on: ubuntu-latest
+    env:
+      F1_RADIO_PLANNER: rules
+      F1_PG_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Safe regression, including fast replay tests
+        run: python models/phase8/opponent_foundation_v1/run_safe_regression.py
