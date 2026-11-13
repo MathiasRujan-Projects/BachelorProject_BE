@@ -2,9 +2,16 @@
 
 The completed-lap strategy loop is not called from here. A failure in speech
 or the microphone is logged and the next question can still be asked.
+
+One driver turn walks push-to-talk, speech-to-text, understanding, the v1/v2
+dispatcher, the grounded answer, synthesis, then the arbiter. A requested
+reply is kind ``talkback``. An unsolicited BOX, safety-car, or damage call
+stays on the radio feed at priority 40 and is not cut off by this reply.
+The same turn id is spoken once.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import threading
@@ -83,18 +90,30 @@ class TalkbackService:
         self._seen: set[str] = set()
         self._session: Optional[str] = None
         self._log_lock = threading.Lock()
+        self._reply_claims: dict[str, float] = {}
+        self._audio_turns: dict[str, tuple[str, float]] = {}
 
-    def ask_text(self, text: str) -> dict[str, Any]:
+    def ask_text(self, text: str, turn_id: Optional[str] = None) -> dict[str, Any]:
         ctx = self._context()
         self._note_session(getattr(ctx, "session_uid", None))
         token = Token(self.gate.read(), getattr(ctx, "session_uid", None), self.gate)
-        return self._answer_text(text, token, None)
+        turn = None
+        if turn_id:
+            turn = self._begin_turn(typed=True)
+            turn["turn_id"] = str(turn_id)
+        return self._answer_text(text, token, None, turn)
 
-    def submit_text(self, text: str) -> bool:
-        return self._enqueue({"kind": "text", "text": text})
+    def submit_text(self, text: str, turn_id: Optional[str] = None) -> bool:
+        job: dict[str, Any] = {"kind": "text", "text": text}
+        if turn_id:
+            job["turn_id"] = str(turn_id)
+        return self._enqueue(job)
 
-    def submit_audio(self, pcm: bytes) -> bool:
-        return self._enqueue({"kind": "audio", "pcm": pcm})
+    def submit_audio(self, pcm: bytes, turn_id: Optional[str] = None) -> bool:
+        job: dict[str, Any] = {"kind": "audio", "pcm": pcm}
+        if turn_id:
+            job["turn_id"] = str(turn_id)
+        return self._enqueue(job)
 
     def start(self, control_port: Optional[int] = None) -> bool:
         self._prime_feed()
@@ -154,9 +173,9 @@ class TalkbackService:
             try:
                 kind = job.get("kind")
                 if kind == "text":
-                    self.ask_text(str(job.get("text") or ""))
+                    self.ask_text(str(job.get("text") or ""), turn_id=job.get("turn_id"))
                 elif kind == "audio":
-                    self._answer_audio(bytes(job.get("pcm") or b""))
+                    self._answer_audio(bytes(job.get("pcm") or b""), turn_id=job.get("turn_id"))
                 elif kind == "notice":
                     self._speak_fixed(str(job.get("text") or ""), str(job.get("reason") or "notice"))
             except Exception:
@@ -198,7 +217,9 @@ class TalkbackService:
             return
         self._close_reason = None
         self._set_mic("recording", overwrite=True)
-        if self.arbiter is None or not self.arbiter.critical:
+        # A new question cancels an in-flight talkback reply. It must not
+        # stop a BOX, safety-car, or damage call that already holds the speakers.
+        if not self._speakers_blocked(default_bus=True):
             self.gate.bump()
             if self.player is not None:
                 self.player.stop()
@@ -360,6 +381,15 @@ class TalkbackService:
         payload["grounded_sources"] = list(grounded) if grounded is not None else list(payload.get("sources") or [])
         payload["fallback_reason"] = reason or block.get("fallback_reason")
         payload["recognized_text"] = payload.get("transcript") or payload.get("driver") or ""
+        delivery = block.get("delivery") if isinstance(block.get("delivery"), dict) else None
+        if delivery:
+            payload["delivery"] = {
+                "kind": delivery.get("kind"),
+                "source": delivery.get("source"),
+                "priority": delivery.get("priority"),
+                "event_id": delivery.get("event_id"),
+                "solicited": True,
+            }
         return payload
 
     def status(self) -> dict[str, Any]:
@@ -470,7 +500,7 @@ class TalkbackService:
                 if not ident or ident in self._seen:
                     continue
                 self._seen.add(ident)
-                if not is_critical_message(message):
+                if not self._unsolicited_urgent(message):
                     continue
                 wav = None
                 play_here = False
@@ -513,15 +543,20 @@ class TalkbackService:
             if isinstance(message, dict) and message.get("emitted_utc"):
                 self._seen.add(str(message["emitted_utc"]))
 
-    def _answer_audio(self, pcm: bytes) -> dict[str, Any]:
+    def _answer_audio(self, pcm: bytes, turn_id: Optional[str] = None) -> dict[str, Any]:
         self._set_mic("processing")
         try:
-            return self._answer_audio_body(pcm)
+            return self._answer_audio_body(pcm, turn_id=turn_id)
         finally:
             self._release_mic()
 
-    def _answer_audio_body(self, pcm: bytes) -> dict[str, Any]:
+    def _answer_audio_body(self, pcm: bytes, turn_id: Optional[str] = None) -> dict[str, Any]:
         turn = self._begin_turn(typed=False)
+        if turn_id:
+            turn["turn_id"] = str(turn_id)
+        turn["turn_id"] = self._same_utterance(pcm, turn["turn_id"])
+        if self._reply_claimed(turn["turn_id"]):
+            return self._duplicate_turn(turn, "")
         ctx = self._context()
         self._note_session(getattr(ctx, "session_uid", None))
         token = Token(self.gate.read(), getattr(ctx, "session_uid", None), self.gate)
@@ -571,6 +606,8 @@ class TalkbackService:
         intent_started = time.perf_counter()
         if turn is None:
             turn = self._begin_turn(typed=transcript is None)
+        if not self._reserve_reply(turn["turn_id"]):
+            return self._duplicate_turn(turn, text)
         ctx = self._context()
         if not token.alive(getattr(ctx, "session_uid", None)):
             payload = self._result(text, "UNKNOWN_INTENT", None, "stale", started, 0.0, 0.0, 0.0, transcript)
@@ -620,7 +657,12 @@ class TalkbackService:
             try:
                 from telemetry.voice_talkback.dialogue_state import save_dialogue
 
-                save_dialogue(getattr(ctx, "session_uid", None), self._dialogue, path=self.dialogue_path)
+                save_dialogue(
+                    getattr(ctx, "session_uid", None),
+                    self._dialogue,
+                    path=self.dialogue_path,
+                    turn_id=turn["turn_id"],
+                )
             except Exception:
                 logger.warning("dialogue state was not saved")
         except Exception:
@@ -641,7 +683,8 @@ class TalkbackService:
         tts_s = 0.0
         if self.mic_state == "processing":
             self._set_mic("responding")
-        if self.synthesizer is not None:
+        blocked = self._speakers_blocked()
+        if self.synthesizer is not None and not blocked:
             tts_started = time.perf_counter()
             try:
                 audio = self.synthesizer.synthesize(spoken, getattr(ctx, "style", "calm"))
@@ -663,7 +706,9 @@ class TalkbackService:
             self._write_log(payload)
             return payload
         playback = "no_audio"
-        if self.arbiter is not None:
+        if blocked or self._speakers_blocked():
+            playback = "deferred"
+        elif self.arbiter is not None:
             try:
                 playback = self.arbiter.play(audio, token, getattr(ctx, "session_uid", None))
             except Exception:
@@ -729,19 +774,37 @@ class TalkbackService:
                 details = getattr(spoken, "details", None) or {}
                 if isinstance(details, dict) and isinstance(details.get("conversation"), dict):
                     block = details["conversation"]
-            event_id = (turn or {}).get("turn_id") or uuid.uuid4().hex
+            from telemetry.voice_talkback.dispatch import talkback_delivery
+
+            turn_id = (turn or {}).get("turn_id") or uuid.uuid4().hex
+            stored = block.get("delivery") if isinstance(block.get("delivery"), dict) else {}
+            meta = talkback_delivery(
+                source=str(stored.get("source") or block.get("input_source") or (turn or {}).get("source") or source),
+                turn_id=str(stored.get("turn_id") or turn_id),
+                text=reply,
+                session_uid=getattr(ctx, "session_uid", None),
+                lap=getattr(ctx, "completed_lap", None),
+            )
+            try:
+                priority = int(stored.get("priority") if stored.get("priority") is not None else meta["priority"])
+            except (TypeError, ValueError):
+                priority = int(meta["priority"])
+            if priority >= 40:
+                priority = 20
+            event_id = str(stored.get("event_id") or meta["event_id"])
             publish_live_message(
                 lap_number=int(getattr(ctx, "completed_lap", 0) or 0),
                 live_lap=getattr(ctx, "live_lap", None),
                 text=reply,
                 session_uid=getattr(ctx, "session_uid", None),
-                kind="talkback",
+                kind=str(stored.get("kind") or meta["kind"]),
                 speak=False,
-                source=source,
+                source=str(meta["source"]),
                 playback=shown,
                 event_id=event_id,
-                turn_id=event_id,
-                priority=20,
+                turn_id=str(meta["turn_id"]),
+                priority=priority,
+                importance=1,
                 path=self.feed_path,
                 lines=[
                     {"who": "driver", "text": question},
@@ -749,9 +812,12 @@ class TalkbackService:
                 ],
                 context={
                     "conversation_version": block.get("version") or (turn or {}).get("version"),
-                    "turn_id": event_id,
+                    "turn_id": str(meta["turn_id"]),
                     "input_source": block.get("input_source") or (turn or {}).get("source"),
                     "entry_point": block.get("entry_point"),
+                    "solicited": True,
+                    "radio_delivery_id": meta.get("radio_delivery_id"),
+                    "priority": priority,
                 },
             )
             return event_id
@@ -769,11 +835,15 @@ class TalkbackService:
         ctx = self._context()
         if turn is None:
             turn = self._begin_turn(typed=False)
+        if not self._reserve_reply(turn["turn_id"]):
+            return self._duplicate_turn(turn, "")
         if token is None:
             token = Token(self.gate.read(), getattr(ctx, "session_uid", None), self.gate)
         spoken = Answer(text, "UNKNOWN_INTENT", [reason], "unavailable")
         playback = "no_audio"
-        if self.synthesizer is not None and self.arbiter is not None and token.alive(getattr(ctx, "session_uid", None)):
+        if self._speakers_blocked():
+            playback = "deferred"
+        elif self.synthesizer is not None and self.arbiter is not None and token.alive(getattr(ctx, "session_uid", None)):
             try:
                 audio = self.synthesizer.synthesize(spoken, getattr(ctx, "style", "calm"))
                 playback = self.arbiter.play(audio, token, getattr(ctx, "session_uid", None))
@@ -822,6 +892,104 @@ class TalkbackService:
             "fallback": None if spoken is None else spoken.authority == "unavailable",
         }
 
+    def _reserve_reply(self, turn_id: str) -> bool:
+        """One spoken reply per turn id. A repeated PTT or STT event loses."""
+        ident = str(turn_id or "").strip()
+        if not ident:
+            return True
+        with self._state_lock:
+            now = time.monotonic()
+            stale = [key for key, stamp in self._reply_claims.items() if now - stamp > 3600]
+            for key in stale:
+                self._reply_claims.pop(key, None)
+            if ident in self._reply_claims:
+                return False
+            self._reply_claims[ident] = now
+            return True
+
+    def _reply_claimed(self, turn_id: str) -> bool:
+        ident = str(turn_id or "").strip()
+        if not ident:
+            return False
+        with self._state_lock:
+            return ident in self._reply_claims
+
+    def _same_utterance(self, pcm: bytes, turn_id: str) -> str:
+        """Map a repeated recording of the same audio onto the first turn id."""
+        from telemetry.radio_delivery import DEDUPE_WINDOW_S
+
+        digest = hashlib.sha256(pcm).hexdigest()[:24]
+        with self._state_lock:
+            now = time.monotonic()
+            prior = self._audio_turns.get(digest)
+            if prior is not None and now - prior[1] <= DEDUPE_WINDOW_S:
+                return prior[0]
+            self._audio_turns[digest] = (turn_id, now)
+            expired = [key for key, item in self._audio_turns.items() if now - item[1] > DEDUPE_WINDOW_S]
+            for key in expired:
+                self._audio_turns.pop(key, None)
+            return turn_id
+
+    def _duplicate_turn(self, turn: dict[str, str], driver: str) -> dict[str, Any]:
+        payload = {
+            "driver": driver,
+            "text": None,
+            "intent": "UNKNOWN_INTENT",
+            "authority": "unavailable",
+            "sources": ["duplicate_turn"],
+            "experimental": False,
+            "playback": "duplicate",
+            "reason": "duplicate_turn",
+            "speak": False,
+            "latencies": {},
+            "session_uid": None,
+        }
+        self._observe(payload, None, turn, "duplicate_turn")
+        self._write_log(payload)
+        return payload
+
+    def _speakers_blocked(self, *, default_bus: bool = False) -> bool:
+        """True while a priority-40 call owns the output. Talkback must not stop it."""
+        from telemetry.voice_talkback.arbiter import CRITICAL
+
+        if self.arbiter is not None and self.arbiter.critical:
+            return True
+        path = None
+        if self.arbiter is not None and self.arbiter.bus_path is not None:
+            path = self.arbiter.bus_path
+        elif default_bus:
+            from telemetry.voice_talkback.audio_bus import bus_path
+
+            path = bus_path()
+        if path is None:
+            return False
+        try:
+            from telemetry.voice_talkback.audio_bus import snapshot
+
+            owner = snapshot(path=path)
+            return int(owner.get("priority") or 0) >= CRITICAL
+        except (TypeError, ValueError):
+            return False
+
+    def _unsolicited_urgent(self, message: dict) -> bool:
+        """Automatic BOX, safety-car, and damage calls. A talkback row is not one of these."""
+        if not isinstance(message, dict) or message.get("speak") is False:
+            return False
+        if str(message.get("kind") or "") == "talkback":
+            return False
+        source = str(message.get("source") or "automatic")
+        if source in ("typed", "keyboard_ptt", "wheel_ptt", "voice"):
+            return False
+        if is_critical_message(message):
+            return True
+        try:
+            from telemetry.radio_delivery import playback_priority
+            from telemetry.voice_talkback.arbiter import CRITICAL
+
+            return int(playback_priority(message)) >= CRITICAL
+        except (TypeError, ValueError):
+            return False
+
     def _context(self):
         ctx = self.context_provider()
         if getattr(ctx, "last_message", None) is None and self.last_spoken:
@@ -842,7 +1010,7 @@ class TalkbackService:
                 save_dialogue(None, None, path=self.dialogue_path)
             except Exception:
                 logger.warning("dialogue state was not cleared")
-            if self.player is not None:
+            if self.player is not None and not self._speakers_blocked(default_bus=True):
                 self.player.stop()
             self.last_spoken = None
             with self._cv:

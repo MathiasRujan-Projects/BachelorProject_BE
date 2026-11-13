@@ -200,6 +200,9 @@ def _publish_exchange(
     speak: bool,
     source: str = "typed",
     turn_id: str | None = None,
+    event_id: str | None = None,
+    priority: int | None = None,
+    inherit_call: bool = True,
     context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     brief = read_brief()
@@ -209,21 +212,29 @@ def _publish_exchange(
         lines.append({"who": "driver", "text": driver})
     if engineer:
         lines.append({"who": "engineer", "text": engineer})
+    # A driver question must not inherit the current BOX call. That would
+    # publish the reply at priority 40 and look like an operational pit call.
+    action = brief.get("action") if inherit_call else None
+    try:
+        importance = int(brief.get("importance") or 0) if inherit_call else 1
+    except (TypeError, ValueError):
+        importance = 0 if inherit_call else 1
     publish_live_message(
         lap_number=lap,
         live_lap=int(brief.get("live_lap") or lap),
         text=engineer or driver,
-        action=brief.get("action"),
+        action=action,
         session_uid=brief.get("session_uid"),
         vehicle_idx=brief.get("vehicle_idx"),
         kind=kind,
         speak=speak,
-        importance=int(brief.get("importance") or 0),
+        importance=importance,
         lines=lines,
         source=source,
         playback="skipped" if not speak else "queued",
-        event_id=turn_id,
+        event_id=event_id or turn_id,
         turn_id=turn_id,
+        priority=priority,
         context=context,
     )
     feed = read_live_messages()
@@ -279,6 +290,13 @@ async def api_race_engineer_ask(payload: dict[str, Any] = Body(...)) -> dict[str
                 two_stop=bool(info.get("two_stop")),
             ),
         )
+        delivery = block.get("delivery") if isinstance(block.get("delivery"), dict) else {}
+        try:
+            reply_priority = int(delivery.get("priority") or 20)
+        except (TypeError, ValueError):
+            reply_priority = 20
+        if reply_priority >= 40:
+            reply_priority = 20
         published = _publish_exchange(
             text,
             spoken.text,
@@ -286,11 +304,16 @@ async def api_race_engineer_ask(payload: dict[str, Any] = Body(...)) -> dict[str
             speak=False,
             source="typed",
             turn_id=block.get("turn_id"),
+            event_id=delivery.get("event_id") or (None if not block.get("turn_id") else f"talk_{block.get('turn_id')}"),
+            priority=reply_priority,
+            inherit_call=False,
             context={
                 "conversation_version": block.get("version"),
                 "turn_id": block.get("turn_id"),
                 "input_source": "typed",
                 "entry_point": block.get("entry_point"),
+                "solicited": True,
+                "priority": reply_priority,
             },
         )
         published["engineer"] = spoken.text
@@ -311,7 +334,15 @@ async def api_race_engineer_exchange(payload: dict[str, Any] = Body(...)) -> dic
         raise HTTPException(status_code=400, detail="driver or engineer text required")
     if driver:
         await asyncio.to_thread(append_note, driver)
-    return _publish_exchange(driver, engineer, kind="voice", speak=False, source="voice")
+    return _publish_exchange(
+        driver,
+        engineer,
+        kind="voice",
+        speak=False,
+        source="voice",
+        priority=20,
+        inherit_call=False,
+    )
 
 
 @app.get("/api/radio/status")

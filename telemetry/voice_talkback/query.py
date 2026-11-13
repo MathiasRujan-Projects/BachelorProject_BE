@@ -283,7 +283,16 @@ def _current_strategy(ctx: RaceContext) -> Answer:
 def _shadow_blocked(ctx: RaceContext, intent: str) -> Optional[Answer]:
     if ctx.finished:
         return _finished(intent)
-    if ctx.shadow_state in ("missing", "stale", "other_session") or ctx.shadow_strategy is None:
+    if ctx.shadow_state == "stale":
+        return Answer(
+            "Shadow evidence is stale. Not a pit call.",
+            intent,
+            ["phase8"],
+            "unavailable",
+            experimental=True,
+            details={"shadow_state": "stale", "advisory_label": "NOT_A_PIT_CALL", "lifecycle": {"reason": "stale_shadow", "label": "NOT_A_PIT_CALL", "operational_promoted": False}},
+        )
+    if ctx.shadow_state in ("missing", "other_session") or ctx.shadow_strategy is None:
         if intent == "PIT_REJOIN":
             return Answer("Not enough data for a rejoin estimate.", intent, ["phase8"], "unavailable", experimental=True)
         return Answer("Not enough data for a reliable undercut call.", intent, ["phase8"], "unavailable", experimental=True)
@@ -920,12 +929,138 @@ def _lap_time_ahead(ctx: RaceContext) -> Answer:
     )
 
 
+_SESSION_GATE_SKIP = frozenset({"RADIO_CHECK", "REPEAT_LAST_MESSAGE", "UNKNOWN_INTENT"})
+_PLAN_INTENTS = frozenset(
+    {
+        "SHOULD_BOX",
+        "CURRENT_STRATEGY",
+        "PIT_WINDOW",
+        "STOP_COUNT",
+        "STOP_COMPARE",
+        "WHY_STOPS",
+        "PIT_PROPOSAL",
+        "UNDERCUT_OPPORTUNITY",
+        "OVERCUT_OPPORTUNITY",
+        "PIT_REJOIN",
+    }
+)
+
+
+def _uid_missing(ctx: RaceContext) -> bool:
+    return getattr(ctx, "session_uid", None) in (None, "", "0")
+
+
+def _no_live_session(ctx: RaceContext) -> bool:
+    """No UDP session and no lap. A finished race keeps its own wording."""
+    if getattr(ctx, "session_live", False) or getattr(ctx, "finished", False):
+        return False
+    phase = getattr(ctx, "lifecycle_phase", None) or "idle"
+    if phase in ("live_confirmed", "pre_race_provisional"):
+        return False
+    if ctx.live_lap is not None or not _uid_missing(ctx):
+        return False
+    return True
+
+
+def _snapshot_clause() -> tuple[str, str]:
+    """Read the saved pre-race file. The words never include a pit instruction."""
+    try:
+        from telemetry.prerace_strategy import load_snapshot
+
+        data = load_snapshot()
+    except Exception:
+        data = None
+    current = data.get("current") if isinstance(data, dict) else None
+    recommended = current.get("recommended") if isinstance(current, dict) else None
+    if isinstance(recommended, dict) and recommended:
+        return (
+            "A saved pre-race plan is on file and is not promoted.",
+            "saved_not_promoted",
+        )
+    return ("No pre-race plan is on file.", "missing_snapshot")
+
+
+def _provisional_answer(ctx: RaceContext, intent: str) -> Answer:
+    track = getattr(ctx, "provisional_track_name", None)
+    if not track and getattr(ctx, "provisional_track_id", None) is not None:
+        track = f"track {int(ctx.provisional_track_id)}"
+    where = f"{track} is" if track else "The circuit selection is"
+    clause, snapshot_state = _snapshot_clause()
+    text = (
+        f"No live session yet. {where} a provisional selection, not a confirmed session. "
+        f"{clause} Not a pit call."
+    )
+    return Answer(
+        text,
+        intent,
+        ["session", "prerace"],
+        "unavailable",
+        details={
+            "lifecycle": {
+                "phase": "pre_race_provisional",
+                "reason": "pre_race_provisional",
+                "identity": "provisional",
+                "operational_promoted": False,
+                "label": "NOT_A_PIT_CALL",
+                "snapshot": snapshot_state,
+            }
+        },
+    )
+
+
+def _no_session_answer(ctx: RaceContext, intent: str) -> Answer:
+    clause = ""
+    snapshot_state = None
+    reason = "no_live_session"
+    if intent in _PLAN_INTENTS:
+        sentence, snapshot_state = _snapshot_clause()
+        clause = " " + sentence
+        if snapshot_state == "missing_snapshot":
+            reason = "missing_snapshot"
+    phase = getattr(ctx, "lifecycle_phase", None) or "idle"
+    return Answer(
+        f"I don't have a live session yet.{clause} Not a pit call.",
+        intent,
+        ["missing"],
+        "unavailable",
+        details={
+            "lifecycle": {
+                "phase": phase,
+                "reason": reason,
+                "identity": "none",
+                "operational_promoted": False,
+                "label": "NOT_A_PIT_CALL",
+                "snapshot": snapshot_state,
+            }
+        },
+    )
+
+
+def _unavailable_session(ctx: RaceContext, intent: str) -> Optional[Answer]:
+    """Explicit fallback when there is nothing live to quote.
+
+    Radio check and repeat still answer. A live or finished session keeps the
+    existing wording, including a stale Phase 5 call.
+    """
+    if intent in _SESSION_GATE_SKIP:
+        return None
+    phase = getattr(ctx, "lifecycle_phase", None) or "idle"
+    if phase == "pre_race_provisional" or getattr(ctx, "lifecycle_provisional", False):
+        return _provisional_answer(ctx, intent)
+    if _no_live_session(ctx):
+        return _no_session_answer(ctx, intent)
+    return None
+
+
 def answer(
     intent: str,
     ctx: RaceContext,
     question: str = "",
     understood: Optional[Understanding] = None,
 ) -> Answer:
+    held = _unavailable_session(ctx, intent)
+    if held is not None:
+        return held
     if intent == "TYRE_STATUS":
         return _tyres(ctx)
     if intent == "TYRE_LIFE":

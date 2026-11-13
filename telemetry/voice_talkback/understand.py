@@ -146,6 +146,8 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("NEXT_COMPOUND", compound=compound)
     if re.search(r"\b(what'?s the weather|weather looking|how's the weather|hows the weather)\b", folded):
         return Understanding("CURRENT_WEATHER")
+    if re.search(r"\b(pre-race|prerace|provisional plan|saved plan)\b", folded):
+        return Understanding("CURRENT_STRATEGY")
     if re.search(r"\b(why).*(stay out|staying out)\b", folded):
         return Understanding("SHOULD_BOX")
     if re.search(r"\b(undercut)\b", folded):

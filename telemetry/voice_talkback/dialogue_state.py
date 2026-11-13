@@ -36,7 +36,13 @@ def load_dialogue(session_uid: object, *, path: Optional[Path] = None) -> Option
     )
 
 
-def save_dialogue(session_uid: object, item: Optional[Understanding], *, path: Optional[Path] = None) -> None:
+def save_dialogue(
+    session_uid: object,
+    item: Optional[Understanding],
+    *,
+    path: Optional[Path] = None,
+    turn_id: Optional[str] = None,
+) -> None:
     target = path or dialogue_path()
     target.parent.mkdir(parents=True, exist_ok=True)
     if item is None:
@@ -53,4 +59,6 @@ def save_dialogue(session_uid: object, item: Optional[Understanding], *, path: O
         "extend_laps": item.extend_laps,
         "two_stop": item.two_stop,
     }
+    if turn_id:
+        payload["turn_id"] = str(turn_id)
     target.write_text(json.dumps(payload), encoding="utf-8")
