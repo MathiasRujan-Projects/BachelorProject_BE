@@ -49,10 +49,12 @@ the stamp that was used.
 
 The directory is created as ``unknown``. It is renamed to the first non-zero
 session uid once one is known. A uid of 0 is the game's unset value: it is
-not stored in ``session_uids`` and it does not name the directory. If the
-rename cannot be done because the target already exists, or because the
-platform will not rename a directory that holds the open capture file, the
-original directory is kept and the uid is still listed in ``meta.json``.
+not stored in ``session_uids`` and it does not name the directory. Windows
+cannot rename a directory that holds an open file, so a failed rename is
+retried on a clean stop after the capture file is closed. If the target
+already exists, or the retry also fails, the original directory is kept and
+the uid is still listed in ``meta.json``. An existing recording is never
+overwritten.
 
 A later session-uid change stays in the same file. Every new non-zero uid is
 appended to ``session_uids`` and logged. Replay must accept one capture that
@@ -307,7 +309,9 @@ class CaptureRecorder:
         self._packet_format: int | None = None
         self._game_year: int | None = None
         self._notes = ""
-        self._rename_attempted = False
+        self._rename_uid: int | None = None
+        self._rename_done = False
+        self._rename_blocked = False
         self._logged_disk_error = False
         self._meta_after_error = False
 
@@ -419,7 +423,9 @@ class CaptureRecorder:
         self._packet_format = None
         self._game_year = None
         self._notes = ""
-        self._rename_attempted = False
+        self._rename_uid = None
+        self._rename_done = False
+        self._rename_blocked = False
         self._logged_disk_error = False
         self._meta_after_error = False
         self._state = "recording"
@@ -570,40 +576,62 @@ class CaptureRecorder:
                         )
                         self._notes = "session uid changed; same capture file kept"
                     self._session_uids.append(session_uid)
-                    if not self._rename_attempted:
-                        self._rename_attempted = True
-                        rename_to = session_uid
+            if (
+                session_uid
+                and self._rename_uid is None
+                and not self._rename_done
+                and not self._rename_blocked
+            ):
+                self._rename_uid = session_uid
+                rename_to = session_uid
         if rename_to is not None:
-            self._rename_directory(rename_to)
+            self._try_rename(rename_to, final=False)
 
-    def _rename_directory(self, session_uid: int) -> None:
+    def _try_rename(self, session_uid: int, *, final: bool) -> bool:
+        """Rename the directory to ``session_uid``. Never overwrites a target.
+
+        Windows refuses to rename a directory that contains the open capture
+        file. ``final`` is the retry after that file has been closed.
+        """
         current = self._directory
         root = self._root
-        if current is None or root is None:
-            return
+        if current is None or root is None or self._rename_done or self._rename_blocked:
+            return self._rename_done
         target = root / _directory_leaf(self._created_utc, session_uid)
         if target == current:
-            return
+            self._rename_done = True
+            return True
         if target.exists():
+            self._rename_blocked = True
             logger.warning(
                 "UDP recording left at %s because %s already exists",
                 current,
                 target.name,
             )
-            return
+            return False
         try:
             current.rename(target)
         except OSError as exc:
-            logger.warning(
-                "UDP recording could not rename directory to session uid %s: %s",
-                session_uid,
-                exc,
-            )
-            return
+            if final:
+                logger.warning(
+                    "UDP recording could not rename directory to session uid %s after close: %s",
+                    session_uid,
+                    exc,
+                )
+            else:
+                logger.warning(
+                    "UDP recording could not rename directory to session uid %s "
+                    "while the capture file is open (%s); will retry after it is closed",
+                    session_uid,
+                    exc,
+                )
+            return False
         self._directory = target
         self._capture_path = target / CAPTURE_FILENAME
         self._meta_path = target / METADATA_FILENAME
+        self._rename_done = True
         logger.info("UDP recording directory renamed to %s", target)
+        return True
 
     def _periodic(self) -> None:
         now = time.monotonic()
@@ -619,6 +647,8 @@ class CaptureRecorder:
 
     def _finalize(self) -> None:
         self._close_fp()
+        if self._rename_uid is not None and not self._rename_done and not self._rename_blocked:
+            self._try_rename(self._rename_uid, final=True)
         metadata = self._metadata()
         self._write_meta(metadata)
         self._rewrite_header(metadata)

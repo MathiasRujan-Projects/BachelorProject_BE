@@ -259,6 +259,36 @@ class CaptureRecorderTests(unittest.TestCase):
         self.assertTrue(str(status["path"]).endswith("_unknown"))
         self.assertEqual(status["session_uids"], [UID_A])
 
+    def test_rename_that_fails_while_open_is_retried_after_close(self) -> None:
+        real_rename = Path.rename
+        seen = {"calls": 0, "open_on_first": None, "open_on_retry": "missing"}
+
+        def rename(path: Path, target: Path) -> Path:
+            seen["calls"] += 1
+            if seen["calls"] == 1:
+                seen["open_on_first"] = self.recorder._fp
+                raise OSError("The process cannot access the file because it is being used")
+            seen["open_on_retry"] = self.recorder._fp
+            return real_rename(path, target)
+
+        self.recorder = _recorder(self.root)
+        with mock.patch.object(Path, "rename", rename):
+            self.recorder.start()
+            self.recorder.offer(_packet(9, UID_A, frame=1), ("127.0.0.1", 1))
+            self.assertTrue(_wait(lambda: seen["calls"] >= 1))
+            self.assertTrue(str(self.recorder.status()["path"]).endswith("_unknown"))
+            self.recorder.stop()
+        self.assertIsNotNone(seen["open_on_first"])
+        self.assertIsNone(seen["open_on_retry"])
+        self.assertGreaterEqual(seen["calls"], 2)
+        status = self.recorder.status()
+        self.assertTrue(str(status["path"]).endswith(f"_{UID_A}"))
+        self.assertFalse(str(status["path"]).endswith("_unknown"))
+        _, records, meta = _read_capture(Path(status["path"]))
+        self.assertEqual([record.payload for record in records], [_packet(9, UID_A, frame=1)])
+        self.assertEqual(meta.session_uids, (UID_A,))
+        self.assertEqual([path.name for path in self.root.iterdir() if path.name.endswith("_unknown")], [])
+
     def test_existing_stamp_is_not_overwritten(self) -> None:
         moment = datetime(2026, 11, 13, 12, 0, 0, tzinfo=timezone.utc)
         created = "2026-11-13T12:00:00Z"
@@ -792,8 +822,13 @@ class RecordingEndpointTests(unittest.TestCase):
             self.assertEqual(started["state"], "recording")
             self.assertTrue(str(started["path"]).startswith(tmp.name))
             main.udp_recorder.offer(_packet(9, UID_A, frame=1), ("127.0.0.1", 40000))
+            self.assertTrue(
+                _wait(lambda: str(main.udp_recorder.status()["path"]).endswith(f"_{UID_A}"))
+            )
+            renamed = main.udp_recorder.status()["path"]
             again = asyncio.run(main.api_recording_start())
-            self.assertEqual(again["path"], started["path"])
+            self.assertEqual(again["path"], renamed)
+            self.assertNotEqual(again["path"], started["path"])
             finished = asyncio.run(main.api_recording_stop())
         self.assertEqual(finished["state"], "stopped")
         self.assertEqual(finished["record_count"], 1)
