@@ -47,11 +47,20 @@ class RadioSynthesizer:
         self.model = model
 
     def synthesize(self, result: Answer, style: str) -> Optional[bytes]:
-        if result.clip_plan:
-            wav = self._clips(result.clip_plan)
+        plan = getattr(result, "clip_plan", None)
+        if plan:
+            wav = self._clips(plan)
             if wav:
                 return wav
-        return self._tts(result.text, style)
+            from telemetry.radio_delivery import authoritative_plan, clip_signature, log_delivery
+
+            # A box / race-control / damage line stays the recorded clip.
+            # A missing file is silence plus a log, not another voice.
+            if authoritative_plan(plan):
+                logger.warning("authoritative radio clip unavailable; not using another voice")
+                log_delivery("failed", clip_signature(plan) or "clips", reason="authoritative_clip_unavailable")
+                return None
+        return self._tts(getattr(result, "text", ""), style)
 
     def _clips(self, plan: list) -> Optional[bytes]:
         try:
@@ -69,10 +78,23 @@ class RadioSynthesizer:
         spoken = " ".join(str(text or "").split())
         if not spoken:
             return None
+        from telemetry.radio_delivery import log_delivery, voice_decision
+
+        decision = voice_decision()
+        ident = hashlib.sha256(spoken.encode("utf-8")).hexdigest()[:16]
+        if not decision.get("allow_tts"):
+            # The engineer voice is the configured ElevenLabs id. A different
+            # voice, including the operating-system voice, is not used.
+            logger.info(
+                "dynamic radio skipped (%s); refusing a different voice",
+                decision.get("reason"),
+            )
+            log_delivery("failed", ident, reason=str(decision.get("reason") or "voice_unavailable"))
+            return None
         key = _api_key()
-        voice = _voice_id()
+        voice = str(decision.get("voice_id") or "")
         if not key or not voice:
-            logger.info("dynamic radio skipped; ElevenLabs voice is not configured")
+            log_delivery("failed", ident, reason="voice_unconfigured")
             return None
         model = self.model or _model()
         tag = _TAGS.get(style, "[calm]")

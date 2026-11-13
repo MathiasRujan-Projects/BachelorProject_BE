@@ -6,8 +6,10 @@ Two jobs, both without any API key or network:
   radio click) and returns a WAV for the browser.
 
 The engineer decides what to say. Nothing is invented here: a call with no recorded line
-returns None and the page falls back to the text voice. A number is only spoken when the
-decision carries it, and the engine refuses a value outside its range.
+returns None. Dynamic speech then uses the configured ElevenLabs voice, or stays silent.
+It does not use the operating-system voice. A number is only spoken when the decision
+carries it, and the engine refuses a value outside its range. A missing extra line does
+not drop a critical recorded clip such as PIT_002.
 """
 from __future__ import annotations
 
@@ -18,6 +20,7 @@ import os
 import re
 import sys
 import threading
+import time
 import wave
 from pathlib import Path
 from typing import Any, Optional
@@ -164,12 +167,20 @@ class RadioClips:
         self._cache: dict[str, bytes] = {}
         self.error: Optional[str] = None
         self._ledger_stamp: Any = None
+        self._retry_after = 0.0
+        self.load_attempts = 0
+        self._render_failures = 0
+        self._logged_missing: Any = None
 
     def _load(self) -> bool:
         if self._engine is not None:
             return True
-        if self.error:
+        # One failed import used to stick for the life of the process, so every
+        # later message was silent. Retry after a short pause instead.
+        now = time.monotonic()
+        if self.error and now < self._retry_after:
             return False
+        self.load_attempts += 1
         try:
             if not (self.root / "radio_assembly").is_dir():
                 raise FileNotFoundError(f"{self.root} has no radio_assembly folder")
@@ -182,9 +193,13 @@ class RadioClips:
             self._mods = (MessageCall, TemplateCall, Reading, TEMPLATES)
             self._engine = RadioEngine.from_project(self.root)
             self._sync_generated()
+            self.error = None
+            self._retry_after = 0.0
+            self._render_failures = 0
             return True
         except Exception as exc:  # missing folder, missing numpy/ffmpeg, bad manifest
             self.error = f"{type(exc).__name__}: {exc}"
+            self._retry_after = now + 5.0
             logger.error("recorded radio unavailable: %s", self.error)
             return False
 
@@ -261,11 +276,14 @@ class RadioClips:
             calls.append(template_call(template, readings))
         return calls
 
-    def render_wav(self, plan: Any) -> Optional[bytes]:
-        """WAV of the transmission, or None when a line is missing or a number is out of range."""
+    def _plan_key(self, plan: Any) -> str:
+        return json.dumps(plan, sort_keys=True, default=str)
+
+    def _render_cached(self, plan: Any) -> Optional[bytes]:
+        """WAV of one plan, or None when a line is missing or a number is out of range."""
         if not isinstance(plan, list) or not plan or len(plan) > 6:
             return None
-        key = json.dumps(plan, sort_keys=True, default=str)
+        key = self._plan_key(plan)
         with self._lock:
             if key in self._cache:
                 return self._cache[key]
@@ -279,13 +297,47 @@ class RadioClips:
                     return None
                 rendered = self._engine.render(transmission)
                 wav = _wav_bytes(rendered.samples)
-            except Exception:
-                logger.exception("recorded radio failed for %s", key)
+            except ValueError:
+                logger.warning("recorded radio refused a plan: %s", key)
                 return None
+            except Exception:
+                self._render_failures += 1
+                logger.exception("recorded radio failed for %s", key)
+                if self._render_failures >= 3:
+                    # Drop the engine so the next call can load it again.
+                    self._engine = None
+                    self._mods = None
+                    self._render_failures = 0
+                    self.error = None
+                    self._retry_after = 0.0
+                return None
+            self._render_failures = 0
             if len(self._cache) >= _CACHE_MAX:
                 self._cache.pop(next(iter(self._cache)))
             self._cache[key] = wav
             return wav
+
+    def render_wav(self, plan: Any) -> Optional[bytes]:
+        """WAV of the transmission. Critical clips still play if an extra line is missing."""
+        if not isinstance(plan, list) or not plan or len(plan) > 6:
+            return None
+        wav = self._render_cached(plan)
+        if wav is not None:
+            return wav
+        from telemetry.radio_delivery import authoritative_plan, clip_signature, log_delivery
+
+        reduced = authoritative_plan(plan)
+        if reduced and reduced != plan:
+            logger.warning("recorded radio incomplete; playing authoritative clips only")
+            wav = self._render_cached(reduced)
+            if wav is not None:
+                with self._lock:
+                    self._cache[self._plan_key(plan)] = wav
+                    if len(self._cache) > _CACHE_MAX:
+                        self._cache.pop(next(iter(self._cache)))
+                return wav
+        log_delivery("failed", clip_signature(plan) or "render", reason="clip_unavailable")
+        return None
 
     def describe(self, plan: Any) -> Optional[str]:
         """The words of a transmission, exactly as the recorded lines say them. None if it cannot play."""
@@ -311,9 +363,20 @@ class RadioClips:
             return {tid: [(s.name, s.quantity, s.unit) for s in t.slots] for tid, t in self._mods[3].items()}
 
     def status(self) -> dict[str, Any]:
+        from telemetry.radio_delivery import AUTHORITATIVE_MESSAGES
+
         with self._lock:
             ready = self._load()
-        return {"ready": ready, "root": str(self.root), "error": self.error}
+            missing: list[str] = []
+            if ready and self._engine is not None:
+                have = getattr(self._engine, "messages", {}) or {}
+                missing = sorted(mid for mid in AUTHORITATIVE_MESSAGES if mid not in have)
+            elif not ready:
+                missing = sorted(AUTHORITATIVE_MESSAGES)
+            if missing and missing != self._logged_missing:
+                self._logged_missing = list(missing)
+                logger.error("recorded radio missing authoritative clips: %s", ", ".join(missing))
+        return {"ready": ready, "root": str(self.root), "error": self.error, "missing_authoritative": missing}
 
 
 def _wav_bytes(samples: Any) -> bytes:

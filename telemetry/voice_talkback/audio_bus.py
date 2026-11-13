@@ -8,13 +8,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
 from typing import Any, Optional
 
 from telemetry.lap_builder import find_backend_dir
+from telemetry.radio_delivery import MAX_HOLD_S, log_delivery
+
+logger = logging.getLogger("telemetry.voice_talkback.audio_bus")
+
+_LOCKS: dict[str, threading.Lock] = {}
+_LOCKS_GUARD = threading.Lock()
 
 CRITICAL = 40
 URGENT = 30
@@ -38,35 +46,84 @@ def _read(path: Path) -> dict[str, Any]:
 
 def _live(data: dict[str, Any], now: float) -> bool:
     try:
-        return float(data.get("until") or 0) > now and bool(data.get("owner"))
+        until = float(data.get("until") or 0)
     except (TypeError, ValueError):
         return False
+    # A claim written far ahead (bad duration, crashed writer) must not
+    # silence every later message.
+    if until > now + MAX_HOLD_S:
+        return False
+    return until > now and bool(data.get("owner"))
+
+
+def _thread_lock(path: Path) -> threading.Lock:
+    key = str(path)
+    with _LOCKS_GUARD:
+        lock = _LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _LOCKS[key] = lock
+        return lock
+
+
+def _file_lock(handle) -> None:
+    if sys.platform == "win32":
+        import msvcrt
+
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        return
+    import fcntl
+
+    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+
+
+def _file_unlock(handle) -> None:
+    if sys.platform == "win32":
+        import msvcrt
+
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        return
+    import fcntl
+
+    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def _locked(path: Path, action):
+    """One writer at a time, across threads and processes.
+
+    msvcrt locks are per process, so two threads in the API could both pass
+    and start the same call. The threading lock closes that gap. POSIX uses
+    flock so the browser process and the voice process cannot both win.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = path.with_suffix(".lock")
-    with open(lock_path, "a+b") as handle:
-        if handle.seek(0, 2) == 0:
-            handle.write(b" ")
-            handle.flush()
-        if sys.platform == "win32":
-            import msvcrt
+    with _thread_lock(lock_path):
+        with open(lock_path, "a+b") as handle:
+            if handle.seek(0, 2) == 0:
+                handle.write(b" ")
+                handle.flush()
+            _file_lock(handle)
+            try:
+                return action()
+            finally:
+                _file_unlock(handle)
 
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
-        try:
-            return action()
-        finally:
-            if sys.platform == "win32":
-                import msvcrt
 
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+def _hold_seconds(seconds: float) -> float:
+    try:
+        value = float(seconds)
+    except (TypeError, ValueError):
+        return 0.2
+    if value != value or value < 0 or value == float("inf"):
+        return 0.2
+    return min(MAX_HOLD_S, max(0.2, value))
 
 
 def claim(owner: str, priority: int, seconds: float, *, path: Optional[Path] = None) -> dict[str, Any]:
     target = path or bus_path()
+    hold = _hold_seconds(seconds)
 
     def action() -> dict[str, Any]:
         now = time.time()
@@ -81,13 +138,14 @@ def claim(owner: str, priority: int, seconds: float, *, path: Optional[Path] = N
                 "generation": current.get("generation"),
                 "owner": current.get("owner"),
                 "priority": current_priority,
+                "reason": "busy",
             }
         generation = uuid.uuid4().hex
         payload = {
             "owner": owner,
             "priority": int(priority),
             "generation": generation,
-            "until": now + max(0.2, float(seconds)),
+            "until": now + hold,
         }
         target.write_text(json.dumps(payload), encoding="utf-8")
         return {
@@ -98,7 +156,11 @@ def claim(owner: str, priority: int, seconds: float, *, path: Optional[Path] = N
             "priority": int(priority),
         }
 
-    return _locked(target, action)
+    try:
+        return _locked(target, action)
+    except Exception:
+        logger.exception("audio claim failed")
+        return {"granted": False, "reason": "claim_error"}
 
 
 def release(owner: str, generation: str, *, path: Optional[Path] = None) -> None:
@@ -109,7 +171,10 @@ def release(owner: str, generation: str, *, path: Optional[Path] = None) -> None
         if current.get("owner") == owner and current.get("generation") == generation:
             target.write_text("{}", encoding="utf-8")
 
-    _locked(target, action)
+    try:
+        _locked(target, action)
+    except Exception:
+        logger.exception("audio release failed")
 
 
 def still_owner(owner: str, generation: str, *, path: Optional[Path] = None) -> bool:
@@ -181,16 +246,15 @@ def claim_event(
         logicals = data["logical"]
         current = events.get(ident) if isinstance(events.get(ident), dict) else None
         if current and not repeat:
-            age = now - float(current.get("at") or now)
-            stale_claim = current.get("state") == "claimed" and age > 30
-            if current.get("state") in ("claimed", "playing", "played") and not stale_claim:
+            blocked = _replay_blocked(current, now)
+            if blocked:
+                log_delivery("duplicate", ident, reason="duplicate_event", prior_state=current.get("state"), owner=current.get("owner"))
                 return {"granted": False, "reason": "duplicate_event", "state": current.get("state"), "owner": current.get("owner")}
         other = logicals.get(logical) if logical else None
         if other and other != ident and not repeat:
             previous = events.get(other) if isinstance(events.get(other), dict) else {}
-            age = now - float(previous.get("at") or now)
-            stale_claim = previous.get("state") == "claimed" and age > 30
-            if previous.get("state") in ("claimed", "playing", "played") and not stale_claim:
+            if _replay_blocked(previous, now):
+                log_delivery("duplicate", ident, reason="duplicate_logical", other_event_id=other, prior_state=previous.get("state"))
                 return {"granted": False, "reason": "duplicate_logical", "event_id": other, "state": previous.get("state")}
         events[ident] = {
             "logical": logical,
@@ -210,9 +274,38 @@ def claim_event(
         data["logical"] = {key: value for key, value in logicals.items() if value in fresh}
         target.write_text(json.dumps(data), encoding="utf-8")
         _audit({"utc": now, "event_id": ident, "logical": logical, "owner": owner, "producer": producer, "renderer": renderer, "state": "claimed"}, target.parent)
+        log_delivery("started", ident, owner=owner, producer=producer, renderer=renderer)
         return {"granted": True, "event_id": ident, "state": "claimed"}
 
-    return _locked(target, action)
+    try:
+        return _locked(target, action)
+    except Exception:
+        logger.exception("audio event claim failed")
+        log_delivery("failed", ident, reason="claim_error")
+        return {"granted": False, "reason": "claim_error"}
+
+
+def _replay_blocked(current: dict[str, Any], now: float) -> bool:
+    """True when this id was already delivered or is still in progress.
+
+    ``played`` never plays again. ``failed`` and a stale ``claimed`` can be
+    retried so one audio error does not drop the line. A stuck ``playing``
+    older than the hold window is treated as a dead player and can be retried.
+    """
+    state = str(current.get("state") or "")
+    try:
+        age = now - float(current.get("at") or now)
+    except (TypeError, ValueError):
+        age = 0.0
+    if state == "played":
+        return True
+    if state == "playing":
+        return age <= MAX_HOLD_S
+    if state == "interrupted":
+        return True
+    if state == "claimed":
+        return age <= 30
+    return False
 
 
 def finish_event(
@@ -251,9 +344,20 @@ def finish_event(
             },
             target.parent,
         )
+        mapped = {"played": "completed", "failed": "failed", "playing": "started"}.get(state)
+        if mapped and mapped != "started":
+            # "started" is already written by claim_event. Playing is the
+            # browser's progress report and is kept on the claim row.
+            log_delivery(mapped, ident, owner=str(current.get("owner") or owner), renderer=renderer or str(current.get("renderer") or ""))
+        elif state == "playing":
+            log_delivery("started", ident, owner=str(current.get("owner") or owner), renderer=renderer or str(current.get("renderer") or ""))
         return {"ok": True, "state": state}
 
-    return _locked(target, action)
+    try:
+        return _locked(target, action)
+    except Exception:
+        logger.exception("audio event finish failed")
+        return {"ok": False, "reason": "finish_error"}
 
 
 def snapshot(*, path: Optional[Path] = None) -> dict[str, Any]:

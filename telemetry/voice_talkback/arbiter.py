@@ -218,20 +218,21 @@ class AudioArbiter:
         if not token.alive(session_uid):
             return "stale"
         claimed = False
-        if priority < CRITICAL:
-            from telemetry.voice_talkback.audio_bus import claim
-            from telemetry.voice_talkback.lease import wait_for_speakers
-
-            if wait_for_speakers() == "held":
-                logger.info("audio deferred owner=browser-radio")
-                return "deferred"
-            ticket = claim("talkback", priority, _wav_seconds(wav) + 1.5, path=self.bus_path)
-            if not ticket.get("granted"):
-                logger.info("audio deferred owner=%s", ticket.get("owner"))
-                return "deferred"
-            self._arm_release("talkback", ticket["generation"])
-            claimed = True
+        state = "error"
         try:
+            if priority < CRITICAL:
+                from telemetry.voice_talkback.audio_bus import claim
+                from telemetry.voice_talkback.lease import wait_for_speakers
+
+                if wait_for_speakers() == "held":
+                    logger.info("audio deferred owner=browser-radio")
+                    return "deferred"
+                ticket = claim("talkback", priority, _wav_seconds(wav) + 1.5, path=self.bus_path)
+                if not ticket.get("granted"):
+                    logger.info("audio deferred owner=%s", ticket.get("owner"))
+                    return "deferred"
+                self._arm_release("talkback", str(ticket.get("generation") or ""))
+                claimed = True
             with self._playback:
                 if not token.alive(session_uid):
                     return "stale"
@@ -241,10 +242,17 @@ class AudioArbiter:
                 self.played.append((label, priority))
                 self._acquire_owner(label)
                 try:
-                    state = self.player.play(wav)
+                    try:
+                        state = self.player.play(wav) or "error"
+                    except Exception:
+                        logger.exception("audio playback failed")
+                        state = "error"
                 finally:
                     self.active = max(0, self.active - 1)
-                    self._release_owner(label, "done")
+                    self._release_owner(label, "done" if state == "played" else str(state))
+        except Exception:
+            logger.exception("audio playback failed")
+            state = "error"
         finally:
             if claimed:
                 self._drop_release()
@@ -253,32 +261,52 @@ class AudioArbiter:
         return "played" if state == "played" else state
 
     def preempt(self, critical_wav: Optional[bytes] = None) -> str:
-        """Stop talkback. The cancelled answer is not played again."""
-        self.critical = True
-        self.gate.bump()
-        self.player.stop()
-        if not critical_wav:
-            self.critical = False
-            return "stopped"
-        from telemetry.voice_talkback.audio_bus import CRITICAL as BUS_CRITICAL, claim
+        """Stop talkback. The cancelled answer is not played again.
 
-        ticket = claim("talkback", BUS_CRITICAL, _wav_seconds(critical_wav) + 0.4, path=self.bus_path)
-        self._arm_release("talkback", ticket["generation"])
+        A critical clip is played only when this process holds the speakers.
+        Playing it anyway is the second copy, about half a second after the
+        browser. One playback error clears the critical flag so the next
+        message can still be heard.
+        """
+        self.critical = True
         try:
-            with self._playback:
-                self.active += 1
-                self.max_active = max(self.max_active, self.active)
-                self.played.append(("critical", CRITICAL))
-                self._acquire_owner("critical")
-                try:
-                    self.player.play(critical_wav)
-                finally:
-                    self.active = max(0, self.active - 1)
-                    self.critical = False
-                    self._release_owner("critical", "done")
+            self.gate.bump()
+            try:
+                self.player.stop()
+            except Exception:
+                logger.exception("audio stop failed")
+            if not critical_wav:
+                return "stopped"
+            from telemetry.voice_talkback.audio_bus import CRITICAL as BUS_CRITICAL, claim
+
+            ticket = claim("talkback", BUS_CRITICAL, _wav_seconds(critical_wav) + 0.4, path=self.bus_path)
+            if not ticket.get("granted"):
+                logger.info(
+                    "critical audio deferred owner=%s reason=%s",
+                    ticket.get("owner"),
+                    ticket.get("reason"),
+                )
+                return "deferred"
+            self._arm_release("talkback", str(ticket.get("generation") or ""))
+            try:
+                with self._playback:
+                    self.active += 1
+                    self.max_active = max(self.max_active, self.active)
+                    self.played.append(("critical", CRITICAL))
+                    self._acquire_owner("critical")
+                    try:
+                        self.player.play(critical_wav)
+                    except Exception:
+                        logger.exception("critical audio playback failed")
+                        return "error"
+                    finally:
+                        self.active = max(0, self.active - 1)
+                        self._release_owner("critical", "done")
+            finally:
+                self._drop_release()
+            return "played_critical"
         finally:
-            self._drop_release()
-        return "played_critical"
+            self.critical = False
 
     def play_effect(self, wav: Optional[bytes], max_s: Optional[float] = None) -> str:
         """UI feedback. A critical call keeps the output. Any other held player is busy, not a race call."""
@@ -312,7 +340,11 @@ class AudioArbiter:
                 return "critical"
             self._acquire_owner("preview")
             try:
-                state = self.player.play(wav, max_s) if max_s is not None else self.player.play(wav)
+                try:
+                    state = self.player.play(wav, max_s) if max_s is not None else self.player.play(wav)
+                except Exception:
+                    logger.exception("audio preview failed")
+                    raise
             finally:
                 self._release_owner("preview", state)
         finally:
