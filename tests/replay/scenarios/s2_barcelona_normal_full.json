@@ -1,0 +1,146 @@
+{
+  "assertions": [
+    {
+      "name": "no_duplicate_lap_processing",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_radio_playback",
+      "params": {}
+    },
+    {
+      "name": "voice_consistency",
+      "params": {}
+    },
+    {
+      "name": "no_blocked_orchestration",
+      "params": {}
+    },
+    {
+      "name": "no_unauthorized_promotion",
+      "params": {}
+    },
+    {
+      "name": "no_unexpected_exceptions",
+      "params": {}
+    },
+    {
+      "name": "critical_messages_delivered",
+      "params": {}
+    },
+    {
+      "name": "expected_laps",
+      "params": {}
+    },
+    {
+      "name": "expected_actions",
+      "params": {}
+    },
+    {
+      "name": "red_flag_recovery",
+      "params": {}
+    },
+    {
+      "name": "talkback_isolation",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_session_creation",
+      "params": {}
+    }
+  ],
+  "description": "Synthetic Catalunya scenario A, all 66 laps, from models/phase6/synthetic_race_barcelona/v2. Phase 5 prior is this file only. Not a live session and not a UDP recording.",
+  "expected": {
+    "box_laps": [27, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60],
+    "data_origin": "synthetic",
+    "decided_laps": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      54,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60,
+      61,
+      62,
+      63,
+      64,
+      65,
+      66
+    ],
+    "skipped_laps": [],
+    "talkback_script": [
+      {
+        "lap": 66,
+        "text": "What's our position?"
+      }
+    ]
+  },
+  "fidelity": "processed",
+  "id": "s2_barcelona_normal_full",
+  "mode": "processed",
+  "pace": "flat",
+  "replay_format_version": 1,
+  "session_uid": 11336482973709551615,
+  "source_path": "models/phase6/synthetic_race_barcelona/v2/scenario_A_normal.jsonl",
+  "speed": 1000.0,
+  "synthetic": false,
+  "tags": [
+    "synthetic",
+    "full_race"
+  ],
+  "track": "Catalunya"
+}

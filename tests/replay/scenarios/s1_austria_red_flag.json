@@ -1,0 +1,96 @@
+{
+  "assertions": [
+    {
+      "name": "no_duplicate_lap_processing",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_radio_playback",
+      "params": {}
+    },
+    {
+      "name": "voice_consistency",
+      "params": {}
+    },
+    {
+      "name": "no_blocked_orchestration",
+      "params": {}
+    },
+    {
+      "name": "no_unauthorized_promotion",
+      "params": {}
+    },
+    {
+      "name": "no_unexpected_exceptions",
+      "params": {}
+    },
+    {
+      "name": "critical_messages_delivered",
+      "params": {}
+    },
+    {
+      "name": "expected_laps",
+      "params": {}
+    },
+    {
+      "name": "expected_actions",
+      "params": {}
+    },
+    {
+      "name": "red_flag_recovery",
+      "params": {}
+    },
+    {
+      "name": "talkback_isolation",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_session_creation",
+      "params": {}
+    }
+  ],
+  "description": "Derived Austria fixture for session 2700679692537707. Covers only laps 14-21 (red flag hole at 17-18), not a full race and not a raw UDP dump.",
+  "expected": {
+    "box_laps": [],
+    "critical_codes": [
+      "track:red_flag"
+    ],
+    "data_origin": "derived fixture",
+    "decided_laps": [
+      14,
+      15,
+      16,
+      19,
+      20,
+      21
+    ],
+    "red_flag": {
+      "box_after": [],
+      "interrupted_lap": 17,
+      "resume_lap": 19
+    },
+    "skipped_laps": [
+      17,
+      18
+    ],
+    "talkback_script": [
+      {
+        "lap": 21,
+        "text": "What position are we?"
+      }
+    ]
+  },
+  "fidelity": "processed",
+  "id": "s1_austria_red_flag",
+  "mode": "processed",
+  "pace": "flat",
+  "replay_format_version": 1,
+  "session_uid": 2700679692537707,
+  "source_path": "tests/fixtures/austria_red_flag_recovery.json",
+  "speed": 1000.0,
+  "synthetic": false,
+  "tags": [
+    "red_flag"
+  ],
+  "track": "Austria"
+}

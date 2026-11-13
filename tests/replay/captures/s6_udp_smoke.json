@@ -1,0 +1,13 @@
+{
+  "label": "synthetic",
+  "note": "Reconstructed F1 26 datagrams built at replay time from production struct layouts. Not a recorded session.",
+  "session_uid": 424242,
+  "track_id": 4,
+  "total_laps": 5,
+  "session_type": 15,
+  "player_car_index": 0,
+  "laps": [1, 2],
+  "repeat_session_packet": true,
+  "end_event": "SEND",
+  "unknown_packet_id": 99
+}

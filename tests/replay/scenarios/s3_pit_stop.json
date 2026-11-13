@@ -1,0 +1,113 @@
+{
+  "assertions": [
+    {
+      "name": "no_duplicate_lap_processing",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_radio_playback",
+      "params": {}
+    },
+    {
+      "name": "voice_consistency",
+      "params": {}
+    },
+    {
+      "name": "no_blocked_orchestration",
+      "params": {}
+    },
+    {
+      "name": "no_unauthorized_promotion",
+      "params": {}
+    },
+    {
+      "name": "no_unexpected_exceptions",
+      "params": {}
+    },
+    {
+      "name": "critical_messages_delivered",
+      "params": {}
+    },
+    {
+      "name": "expected_laps",
+      "params": {}
+    },
+    {
+      "name": "expected_actions",
+      "params": {}
+    },
+    {
+      "name": "red_flag_recovery",
+      "params": {}
+    },
+    {
+      "name": "talkback_isolation",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_session_creation",
+      "params": {}
+    }
+  ],
+  "description": "Synthetic Catalunya scenario A through lap 30. Lap 28 is the in-lap and lap 29 changes C4 (17) to C3 (18). Phase 5 calls BOX on laps 27 and 28; the decision engine boxes on lap 27 because the in-lap is not green. Not a live session.",
+  "expected": {
+    "box_laps": [
+      27
+    ],
+    "compound_change": {
+      "from": 17,
+      "lap": 29,
+      "to": 18
+    },
+    "data_origin": "synthetic",
+    "decided_laps": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30
+    ],
+    "inlap": 28,
+    "skipped_laps": [],
+    "through_lap": 30
+  },
+  "fidelity": "processed",
+  "id": "s3_pit_stop",
+  "mode": "processed",
+  "pace": "flat",
+  "replay_format_version": 1,
+  "session_uid": 11336482973709551615,
+  "source_path": "models/phase6/synthetic_race_barcelona/v2/scenario_A_normal.jsonl",
+  "speed": 1000.0,
+  "synthetic": false,
+  "tags": [
+    "pit",
+    "synthetic"
+  ],
+  "track": "Catalunya"
+}

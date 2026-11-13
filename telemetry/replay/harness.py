@@ -1,0 +1,1266 @@
+"""Replay harness. Module-level functions are the ``contract.Harness`` entry points.
+
+Processed scenarios play lap rows through ``LiveOrchestrator`` and
+``MemoryLapSource``. Radio is the real rules path (``F1_RADIO_PLANNER=rules``)
+with playback left on the feed: nothing calls ElevenLabs. Talkback, when a
+scenario lists ``talkback_script``, is the V2 dispatch path with scripted
+text in place of STT and with the LLM and TTS mocked. The result is labelled
+``simulated interaction``.
+
+UDP scenarios bind ``UdpTelemetryListener`` on ``127.0.0.1`` and an ephemeral
+port, with both sinks off, and send datagrams in order. ``player.py`` is not
+imported. The completed-lap engineer is not run: it needs Postgres
+``race_state`` rows, and this harness does not write them.
+
+A recovery fixture patches ``simulate`` and ``forecast`` the way
+``tests/test_session_recovery.py`` does, and that patch is listed in
+``components_bypassed``. Synthetic JSONL races call the real Phase 5
+``fit_prior``, ``forecast`` and ``simulate``, with the shipped pit-window
+calibration. The prior is fit on laps ``1..L`` of that file only.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import logging
+import os
+import socket
+import struct
+import subprocess
+import time
+from contextlib import contextmanager
+from dataclasses import replace
+from pathlib import Path
+from typing import Any, Iterator, Sequence
+
+from telemetry.live_race_engineer import (
+    LiveOrchestrator,
+    MemoryLapSource,
+    MemoryProgress,
+    react_to_track_events,
+)
+from telemetry.parser import (
+    HEADER_FORMAT,
+    PACKET_ID_EVENT,
+    PACKET_ID_LAP_DATA,
+    PACKET_ID_SESSION,
+    SESSION_2026_SIZE,
+)
+from telemetry.pit_window import load_for_model
+from telemetry.replay import assertions as _assertions  # noqa: F401  (registers checks)
+from telemetry.replay import report as report_mod
+from telemetry.replay.contract import (
+    PACKET_ID_OFFSET,
+    PROCESSED_BYPASS,
+    REPORT_FILENAME,
+    SEVERITY_FAIL,
+    AssertionResult,
+    Fidelity,
+    LapProcessed,
+    RadioEvent,
+    ReplayContractError,
+    ReplayReport,
+    Scenario,
+    assert_safe_target,
+    get_assertion,
+    require_isolated_db,
+)
+from telemetry.replay.processed import ProcessedSource, load_processed, resolve_source
+from telemetry.session_lifecycle import get_lifecycle, reset_lifecycle
+from telemetry.state import TelemetryState
+from telemetry.strategy_model import fit_prior
+from telemetry.strategy_sim import engineer_model_name
+from telemetry.track_status import TrackStatusWatcher
+from telemetry.udp_listener import UdpTelemetryListener
+
+_PG_ON = frozenset({"1", "true", "yes", "on"})
+_RADIO_CLOCK = 1_700_000_000.0
+_KNOWN_PACKET_IDS = frozenset(
+    {0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 15, 16}
+)
+_LAP_DATA_CAR = 57
+
+
+class _ErrorLog(logging.Handler):
+    """Keep logger.exception records. Ordinary logs are not failures."""
+
+    def __init__(self) -> None:
+        super().__init__(level=logging.ERROR)
+        self.rows: list[dict[str, Any]] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if not record.exc_info:
+            return
+        exc_type = record.exc_info[0]
+        name = exc_type.__name__ if exc_type is not None else "error"
+        message = record.getMessage()
+        # The recovery fixture raises this on purpose. The orchestrator catches
+        # it and holds the lap. It is recorded, and it is not an unexpected failure.
+        kind = "handled" if "completed-lap read failed" in message else "exception"
+        self.rows.append(
+            {
+                "kind": kind,
+                "type": name,
+                "message": message,
+                "logger": record.name,
+            }
+        )
+
+
+def _backend_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
+def _uniq(items: Sequence[str]) -> tuple[str, ...]:
+    seen: list[str] = []
+    for item in items:
+        if item not in seen:
+            seen.append(item)
+    return tuple(seen)
+
+
+def _token(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    if any(char.isspace() for char in text):
+        text = "_".join(text.split())
+    return text
+
+
+def _code_sha() -> str | None:
+    try:
+        output = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"],
+            cwd=_backend_root(),
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    text = output.decode("utf-8").strip()
+    if not text or any(char.isspace() for char in text):
+        return None
+    return text
+
+
+def _latency(samples: Sequence[float]):
+    from telemetry.replay.contract import LatencyStats
+
+    if not samples:
+        return LatencyStats()
+    ordered = sorted(float(sample) for sample in samples)
+
+    def pct(fraction: float) -> float:
+        if len(ordered) == 1:
+            return ordered[0]
+        index = (len(ordered) - 1) * fraction
+        low = int(index)
+        high = min(len(ordered) - 1, low + (0 if index == low else 1))
+        if low == high:
+            return ordered[low]
+        weight = index - low
+        return ordered[low] * (1.0 - weight) + ordered[high] * weight
+
+    return LatencyStats(
+        count=len(ordered),
+        min=round(ordered[0], 3),
+        max=round(ordered[-1], 3),
+        mean=round(sum(ordered) / len(ordered), 3),
+        p50=round(pct(0.5), 3),
+        p95=round(pct(0.95), 3),
+    )
+
+
+def _recovery_helpers() -> Any:
+    """The recovery test's snapshot and simulate helpers. Not copied."""
+    path = _backend_root() / "tests" / "test_session_recovery.py"
+    spec = importlib.util.spec_from_file_location("replay_recovery_helpers", path)
+    if spec is None or spec.loader is None:
+        raise ReplayContractError(f"cannot load recovery helpers from {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _udp_engineer_skip_reason() -> str:
+    """Why the completed-lap engineer does not run on a UDP scenario."""
+    reason = (
+        "The engineer's completed-lap path needs Postgres race_state rows and "
+        "is not exercised in UDP mode. Sinks stay off, so this replay does not "
+        "write those rows (contract.require_isolated_db)."
+    )
+    enabled = os.environ.get("F1_PG_ENABLED")
+    if enabled is None or enabled.strip().lower() not in _PG_ON:
+        return reason + " F1_PG_ENABLED is off."
+    try:
+        require_isolated_db()
+    except Exception as exc:
+        return reason + " " + str(exc)
+    return (
+        reason
+        + " F1_PG_DATABASE names an isolated database, but this capture has no "
+        "race_state rows and the sink is not started."
+    )
+
+
+@contextmanager
+def _radio_sandbox(root: Path) -> Iterator[dict[str, Any]]:
+    """Point the real radio feed and delivery log at ``root``. Block paid APIs."""
+    import urllib.request
+    from unittest import mock
+
+    from telemetry.radio_delivery import delivery_log_to
+
+    feed = root / "live_messages.json"
+    brief = root / "race_brief.json"
+    delivery = root / "radio_delivery.jsonl"
+    holder: dict[str, Any] = {"telemetry": None, "feed": feed, "brief": brief, "delivery": delivery}
+    saved: dict[str, str | None] = {}
+    updates = {
+        "F1_RADIO_PLANNER": "rules",
+        "F1_RADIO_GROW": "0",
+        "F1_LIVE_DIAG": "0",
+        "RACE_ENGINEER_CONVERSATION_VERSION": "v2",
+    }
+    cleared = ("ELEVENLABS_API_KEY", "OPENAI_API_KEY", "ELEVENLABS_VOICE_ID")
+    for key, value in updates.items():
+        saved[key] = os.environ.get(key)
+        os.environ[key] = value
+    for key in cleared:
+        saved[key] = os.environ.get(key)
+        os.environ.pop(key, None)
+
+    real_open = urllib.request.urlopen
+
+    def _guarded(url: Any, *args: Any, **kwargs: Any) -> Any:
+        target = url if isinstance(url, str) else getattr(url, "full_url", str(url))
+        lowered = target.lower()
+        if "elevenlabs" in lowered or "api.openai.com" in lowered:
+            raise RuntimeError("replay blocked a paid API call")
+        return real_open(url, *args, **kwargs)
+
+    def _fetch(_url: str = "") -> Any:
+        return holder["telemetry"]
+
+    patches = [
+        mock.patch("telemetry.race_brief.brief_path", return_value=brief),
+        mock.patch("telemetry.live_message_feed.live_messages_path", return_value=feed),
+        mock.patch("telemetry.radio_delivery.time.time", return_value=_RADIO_CLOCK),
+        mock.patch("telemetry.live_race_engineer.fetch_live_telemetry", side_effect=_fetch),
+        mock.patch("urllib.request.urlopen", side_effect=_guarded),
+        mock.patch("builtins.print", lambda *args, **kwargs: None),
+    ]
+    for patch in patches:
+        patch.start()
+    try:
+        with delivery_log_to(delivery):
+            yield holder
+    finally:
+        for patch in reversed(patches):
+            patch.stop()
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def _exception_row(exc: BaseException, *, where: str) -> dict[str, Any]:
+    return {
+        "kind": "exception",
+        "type": type(exc).__name__,
+        "message": str(exc),
+        "where": where,
+    }
+
+
+def _voice_row() -> dict[str, Any]:
+    return {
+        "kind": "voice",
+        "dynamic_tts": False,
+        "system_tts": False,
+        "voice_id": None,
+        "operational_promoted": False,
+        "phase8_action_source": False,
+    }
+
+
+def _collect_radio(feed: Path, delivery: Path, *, session_time: float | None) -> tuple[list[RadioEvent], list[dict[str, Any]]]:
+    from telemetry.live_message_feed import read_live_messages
+
+    events: list[RadioEvent] = []
+    timing: list[dict[str, Any]] = []
+    payload = read_live_messages(feed)
+    for message in payload.get("messages") or []:
+        if not isinstance(message, dict):
+            continue
+        event_id = _token(message.get("event_id"))
+        if not event_id:
+            continue
+        context = message.get("context") if isinstance(message.get("context"), dict) else {}
+        code = _token(context.get("radio_code") or message.get("radio_code"))
+        # RadioEvent.code may contain spaces and punctuation. Keep the raw code
+        # when it is a single line; fall back to the token if it is not.
+        raw_code = context.get("radio_code") or message.get("radio_code")
+        if isinstance(raw_code, str) and raw_code.strip() == raw_code and "\n" not in raw_code:
+            code = raw_code or None
+        priority = message.get("priority")
+        try:
+            priority_int = None if priority is None else int(priority)
+        except (TypeError, ValueError):
+            priority_int = None
+        outcome = _token(message.get("playback")) or "queued"
+        events.append(
+            RadioEvent(event_id=event_id, code=code, priority=priority_int, outcome=outcome)
+        )
+        lap = message.get("lap_number")
+        timing.append(
+            {
+                "kind": "radio_timing",
+                "code": code or "none",
+                "lap": None if lap is None else int(lap),
+                "t_session": session_time,
+                "event_id": event_id,
+                "outcome": outcome,
+            }
+        )
+    if delivery.is_file():
+        for line in delivery.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(row, dict) or row.get("state") != "duplicate":
+                continue
+            event_id = _token(row.get("event_id"))
+            if not event_id:
+                continue
+            events.append(RadioEvent(event_id=event_id, code=None, priority=None, outcome="duplicate"))
+    return events, timing
+
+
+def _talkback_script(scenario: Scenario) -> list[dict[str, Any]]:
+    script = scenario.expected.get("talkback_script")
+    if not isinstance(script, list):
+        return []
+    turns = []
+    for item in script:
+        if isinstance(item, dict) and isinstance(item.get("text"), str):
+            turns.append(item)
+    return turns
+
+
+def _run_talkback(
+    scenario: Scenario,
+    *,
+    telemetry: dict[str, Any] | None,
+    last_action: str | None,
+    last_lap: int | None,
+) -> list[dict[str, Any]]:
+    """Scripted driver questions through V2. STT, LLM and TTS stay mocked."""
+    from telemetry.race_brief import read_brief
+    from telemetry.voice_talkback.context import build_context
+    from telemetry.voice_talkback.dispatch import answer_driver_request
+
+    rows: list[dict[str, Any]] = []
+    for index, item in enumerate(_talkback_script(scenario)):
+        text = str(item["text"])
+        lap = item.get("lap")
+        try:
+            lap_number = int(lap) if lap is not None else last_lap
+        except (TypeError, ValueError):
+            lap_number = last_lap
+        transcript = text  # scripted STT: the scenario text is the transcript
+        ctx = build_context(telemetry or {}, read_brief(), None)
+        if last_action:
+            ctx.action = last_action
+        if lap_number is not None:
+            ctx.completed_lap = lap_number
+            ctx.live_lap = lap_number + 1
+
+        def _llm(_question: str) -> None:
+            return None
+
+        spoken = answer_driver_request(
+            transcript,
+            ctx,
+            llm=_llm,
+            version="v2",
+            source="typed",
+            turn_id=f"lap{lap_number or 0}q{index}",
+        )
+        details = spoken.details if isinstance(spoken.details, dict) else {}
+        conversation = details.get("conversation") if isinstance(details.get("conversation"), dict) else {}
+        delivery = conversation.get("delivery") if isinstance(conversation.get("delivery"), dict) else {}
+        advisory = details.get("advisory") if isinstance(details.get("advisory"), dict) else {}
+        phase10 = advisory.get("phase10") if isinstance(advisory.get("phase10"), dict) else {}
+        try:
+            priority = int(delivery.get("priority"))
+        except (TypeError, ValueError):
+            priority = 20
+        rows.append(
+            {
+                "kind": "talkback",
+                "label": "simulated interaction",
+                "lap": lap_number,
+                "question": text,
+                "stt": "scripted",
+                "llm": "mocked",
+                "tts": "mocked",
+                "answer": spoken.text,
+                "priority": priority,
+                "action": None,
+                "pit_action": False,
+                "quoted_action": advisory.get("quoted_action"),
+                "operational_promoted": phase10.get("operational_promoted") is True,
+                "phase8_action_source": False,
+                "dynamic_tts": False,
+                "system_tts": False,
+                "voice_id": None,
+                "event_id": delivery.get("event_id"),
+            }
+        )
+    return rows
+
+
+def _decision_row(
+    result: Any,
+    *,
+    waited: int,
+    compound: int | None,
+    suppressed: bool,
+    simulate_mode: str,
+) -> dict[str, Any]:
+    decision = result.decision if isinstance(result.decision, dict) else {}
+    strategy = result.strategy if isinstance(result.strategy, dict) else {}
+    call = strategy.get("call")
+    action = _token(decision.get("action"))
+    available = bool(strategy.get("available")) and call in ("BOX", "STAY_OUT")
+    return {
+        "kind": "lap_decision",
+        "lap": int(result.lap_number),
+        "action": action,
+        "source": "phase5" if available else "decision_engine",
+        "phase5_call": call if isinstance(call, str) else None,
+        "phase5_simulate": simulate_mode,
+        "phase8_action_source": False,
+        "operational_promoted": False,
+        "waited_polls": int(waited),
+        "compound": compound,
+        "battle_suppressed": bool(suppressed),
+    }
+
+
+def _battle_suppressed() -> bool:
+    from telemetry.race_brief import read_brief
+
+    brief = read_brief()
+    if brief.get("suppressed") == "active_battle":
+        return True
+    reasons = brief.get("reasons")
+    if isinstance(reasons, list):
+        for reason in reasons:
+            if isinstance(reason, dict) and reason.get("suppressed") == "active_battle":
+                return True
+    return False
+
+
+def _observe_waits(orch: LiveOrchestrator, waits: dict[int, int]) -> None:
+    for lap, polls in getattr(orch, "_wait_polls", {}).items():
+        try:
+            waits[int(lap)] = max(waits.get(int(lap), 0), int(polls))
+        except (TypeError, ValueError):
+            continue
+
+
+def _play_recovery(
+    source: ProcessedSource,
+    holder: dict[str, Any],
+) -> dict[str, Any]:
+    """Drive a recovery script through the real orchestrator.
+
+    Snapshot construction and the fixed Phase 5 plan come from the recovery
+    test helpers. ``simulate`` and ``forecast`` are patched, and that is
+    recorded as a bypass. ``decision_engine.decide`` still runs.
+    """
+    from unittest import mock
+
+    script = source.recovery or {}
+    helpers = _recovery_helpers()
+    snaps: list[Any] = []
+    src = MemoryLapSource(
+        snaps,
+        session_uid=int(script["session_uid"]),
+        vehicle_idx=int(script["vehicle_idx"]),
+        total_laps=int(script["total_laps"]) if script.get("total_laps") is not None else None,
+    )
+    orch = LiveOrchestrator(
+        source=src,
+        progress=MemoryProgress(),
+        bundle=None,
+        emit=True,
+        strategy_prior=object(),
+    )
+    watcher = TrackStatusWatcher()
+    latencies: list[float] = []
+    waits: dict[int, int] = {}
+    decisions: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    laps: list[LapProcessed] = []
+    backlog = 0
+    last_action: str | None = None
+    last_lap: int | None = None
+    holder["telemetry"] = _recovery_poll(script, lap=1, session_time=0.0)
+    orch.update_field(holder["telemetry"])
+    react_to_track_events(
+        watcher,
+        holder["telemetry"],
+        emit=True,
+        on_event=orch.note_track_event,
+    )
+
+    patches = [
+        mock.patch("telemetry.live_race_engineer.forecast", return_value={"available": False}),
+        mock.patch("telemetry.live_race_engineer.simulate", side_effect=helpers._stay_out_sim),
+    ]
+    for patch in patches:
+        patch.start()
+    try:
+        for step in script.get("steps") or []:
+            op = step.get("op")
+            if op == "seed":
+                orch.progress.set(src.session_uid, src.vehicle_idx, int(step["last_processed"]))
+            elif op == "complete":
+                for lap in step["laps"]:
+                    src._all.append(helpers._snap(script, int(lap), step))
+                    src.complete(int(lap))
+            elif op == "complete_untimed":
+                src.complete(int(step["lap"]))
+            elif op == "red_flag":
+                holder["telemetry"] = _recovery_poll(
+                    script,
+                    lap=int(step["lap"]),
+                    session_time=1.0,
+                    event={"event_type": "RDFL", "timestamp": 1.0, "event_details": {}},
+                )
+                orch.update_field(holder["telemetry"])
+                react_to_track_events(
+                    watcher,
+                    holder["telemetry"],
+                    emit=True,
+                    on_event=orch.note_track_event,
+                )
+            elif op == "restart":
+                holder["telemetry"] = _recovery_poll(
+                    script,
+                    lap=int(step["lap"]),
+                    session_time=2.0,
+                    event={"event_type": "LGOT", "timestamp": 2.0, "event_details": {}},
+                )
+                orch.update_field(holder["telemetry"])
+                react_to_track_events(
+                    watcher,
+                    holder["telemetry"],
+                    emit=True,
+                    on_event=orch.note_track_event,
+                )
+            elif op == "read_failure":
+                src.fail_newest = True
+            elif op == "hide_completed":
+                src.hide_completed = True
+            elif op == "show_completed":
+                src.hide_completed = False
+                src.fail_newest = False
+            elif op == "tick":
+                try:
+                    newest = src.newest_completed_lap() or 0
+                except Exception:
+                    newest = orch.last_processed_lap or 0
+                last = orch.last_processed_lap or 0
+                backlog = max(backlog, max(0, int(newest) - int(last)))
+                before = set(orch._skipped)
+                started = time.perf_counter()
+                emitted = orch.tick()
+                elapsed = (time.perf_counter() - started) * 1000.0
+                latencies.append(elapsed)
+                _observe_waits(orch, waits)
+                src.fail_newest = False
+                suppressed = _battle_suppressed()
+                for result in emitted:
+                    compound = _compound_of(src, result.lap_number)
+                    decisions.append(
+                        _decision_row(
+                            result,
+                            waited=waits.get(result.lap_number, 0),
+                            compound=compound,
+                            suppressed=suppressed,
+                            simulate_mode="patched",
+                        )
+                    )
+                    radio = result.radio if isinstance(result.radio, dict) else {}
+                    laps.append(
+                        LapProcessed(
+                            lap=int(result.lap_number),
+                            action=_token((result.decision or {}).get("action")),
+                            radio_code=_radio_code(radio),
+                        )
+                    )
+                    last_action = _token((result.decision or {}).get("action"))
+                    last_lap = int(result.lap_number)
+                for key in set(orch._skipped) - before:
+                    skipped.append(
+                        {
+                            "kind": "lap_skipped",
+                            "lap": int(key[2]),
+                            "waited_polls": waits.get(int(key[2]), 0),
+                            "operational_promoted": False,
+                            "phase8_action_source": False,
+                        }
+                    )
+            elif op == "telemetry" and isinstance(step.get("telemetry"), dict):
+                holder["telemetry"] = step["telemetry"]
+                orch.update_field(holder["telemetry"])
+                react_to_track_events(
+                    watcher,
+                    holder["telemetry"],
+                    emit=True,
+                    on_event=orch.note_track_event,
+                )
+            else:
+                raise ReplayContractError(f"unknown recovery step {op}")
+    finally:
+        for patch in reversed(patches):
+            patch.stop()
+    return {
+        "laps": laps,
+        "decisions": decisions,
+        "skipped": skipped,
+        "latencies": latencies,
+        "backlog": backlog,
+        "last_action": last_action,
+        "last_lap": last_lap,
+        "simulate_mode": "patched",
+    }
+
+
+def _recovery_poll(
+    script: dict[str, Any],
+    *,
+    lap: int,
+    session_time: float,
+    event: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Telemetry dict for the track-status watcher. Times match the recovery test."""
+    recent = [event] if event else []
+    track = script.get("track")
+    return {
+        "session_uid": int(script["session_uid"]),
+        "player_car_index": int(script["vehicle_idx"]),
+        "session_time": session_time,
+        "lap": {"current_lap_num": int(lap), "car_position": 3},
+        "session": {
+            "track_name": track,
+            "total_laps": script.get("total_laps"),
+            "session_type": 15,
+            "track_id": 17 if track == "Austria" else None,
+            "safety_car_status": 0,
+        },
+        "session_data": {"safety_car_status": 0, "session_type": 15},
+        "race_state": {"lap_number": int(lap), "position": 3, "pit_status": 0},
+        "events_recent": recent,
+        "car_damage": {},
+    }
+
+
+def _compound_of(source: MemoryLapSource, lap: int) -> int | None:
+    for snap in source.snapshots():
+        if snap.lap_number == lap:
+            return snap.compound_at_start
+    return None
+
+
+def _radio_code(radio: dict[str, Any]) -> str | None:
+    raw = radio.get("radio_code")
+    if not isinstance(raw, str) or raw.strip() != raw or raw == "" or any(ch.isspace() for ch in raw):
+        return None
+    return raw
+
+
+def _play_jsonl(source: ProcessedSource, holder: dict[str, Any]) -> dict[str, Any]:
+    """Real Phase 5 on synthetic laps. The prior sees only laps up to the one being decided."""
+    calibration = load_for_model(engineer_model_name(None, None))
+    src = MemoryLapSource(
+        list(source.snapshots),
+        session_uid=int(source.session_uid or 0),
+        vehicle_idx=int(source.vehicle_idx or 0),
+        gaps=dict(source.gaps),
+        total_laps=source.total_laps,
+    )
+    orch = LiveOrchestrator(
+        source=src,
+        progress=MemoryProgress(),
+        bundle=None,
+        emit=True,
+        strategy_prior=fit_prior([]),
+        pit_window=calibration,
+    )
+    watcher = TrackStatusWatcher()
+    latencies: list[float] = []
+    waits: dict[int, int] = {}
+    decisions: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    laps: list[LapProcessed] = []
+    backlog = 0
+    last_action: str | None = None
+    last_lap: int | None = None
+    for snap in source.snapshots:
+        orch.strategy_prior = fit_prior([row for row in source.snapshots if row.lap_number <= snap.lap_number])
+        src.complete(snap.lap_number)
+        telemetry = source.telemetry_by_lap.get(snap.lap_number)
+        holder["telemetry"] = telemetry
+        if telemetry:
+            orch.update_field(telemetry)
+            react_to_track_events(
+                watcher,
+                telemetry,
+                emit=True,
+                on_event=orch.note_track_event,
+                decider=orch.track_decision,
+                red_decider=orch.red_flag_decision,
+            )
+        newest = src.newest_completed_lap() or 0
+        last = orch.last_processed_lap or 0
+        backlog = max(backlog, max(0, int(newest) - int(last)))
+        before = set(orch._skipped)
+        started = time.perf_counter()
+        emitted = orch.tick()
+        elapsed = (time.perf_counter() - started) * 1000.0
+        latencies.append(elapsed)
+        _observe_waits(orch, waits)
+        suppressed = _battle_suppressed()
+        for result in emitted:
+            decisions.append(
+                _decision_row(
+                    result,
+                    waited=waits.get(result.lap_number, 0),
+                    compound=_compound_of(src, result.lap_number),
+                    suppressed=suppressed,
+                    simulate_mode="real",
+                )
+            )
+            radio = result.radio if isinstance(result.radio, dict) else {}
+            laps.append(
+                LapProcessed(
+                    lap=int(result.lap_number),
+                    action=_token((result.decision or {}).get("action")),
+                    radio_code=_radio_code(radio),
+                )
+            )
+            last_action = _token((result.decision or {}).get("action"))
+            last_lap = int(result.lap_number)
+        for key in set(orch._skipped) - before:
+            skipped.append(
+                {
+                    "kind": "lap_skipped",
+                    "lap": int(key[2]),
+                    "waited_polls": waits.get(int(key[2]), 0),
+                    "operational_promoted": False,
+                    "phase8_action_source": False,
+                }
+            )
+    return {
+        "laps": laps,
+        "decisions": decisions,
+        "skipped": skipped,
+        "latencies": latencies,
+        "backlog": backlog,
+        "last_action": last_action,
+        "last_lap": last_lap,
+        "simulate_mode": "real",
+        "pit_window": calibration is not None,
+    }
+
+
+def _run_processed(scenario: Scenario, holder: dict[str, Any]) -> dict[str, Any]:
+    through = scenario.expected.get("through_lap")
+    limit = int(through) if isinstance(through, int) else None
+    source = load_processed(scenario.source_path).limited(limit)
+    if source.kind == "recovery":
+        played = _play_recovery(source, holder)
+        bypassed = [
+            *PROCESSED_BYPASS,
+            "phase5_simulate",
+            "phase5_forecast",
+            "red_flag_strategy",
+            "elevenlabs",
+            "system_tts",
+            "postgres",
+            "phase8",
+            "phase10",
+        ]
+        exercised = [
+            "live_orchestrator",
+            "memory_lap_source",
+            "decision_engine",
+            "radio_orchestrator",
+            "radio_delivery",
+            "track_status",
+        ]
+        note = (
+            "Phase 5 simulate and forecast are patched with the recovery test's "
+            "fixed plan. decision_engine.decide still runs. The fixture covers "
+            "only the laps in its steps."
+        )
+    elif source.kind == "jsonl":
+        played = _play_jsonl(source, holder)
+        bypassed = [*PROCESSED_BYPASS, "elevenlabs", "system_tts", "postgres", "phase8", "phase10"]
+        exercised = [
+            "live_orchestrator",
+            "memory_lap_source",
+            "decision_engine",
+            "phase5_simulate",
+            "phase5_forecast",
+            "pit_window",
+            "radio_orchestrator",
+            "radio_delivery",
+        ]
+        note = source.notes + (
+            " The Phase 5 prior is fit_prior on laps 1..L of this file only, "
+            "so later stints are not visible early. Other races are not loaded: "
+            "that read is Postgres. Pit loss is the simulator default."
+        )
+    else:
+        raise ReplayContractError(f"unsupported processed source kind {source.kind}")
+    session_time = None
+    telemetry = holder.get("telemetry")
+    if isinstance(telemetry, dict) and isinstance(telemetry.get("session_time"), (int, float)):
+        session_time = float(telemetry["session_time"])
+    radio, timing = _collect_radio(holder["feed"], holder["delivery"], session_time=session_time)
+    talkback = _run_talkback(
+        scenario,
+        telemetry=telemetry if isinstance(telemetry, dict) else None,
+        last_action=played.get("last_action"),
+        last_lap=played.get("last_lap"),
+    )
+    if talkback:
+        exercised.append("talkback_v2")
+    transitions = [
+        {
+            "kind": "source",
+            "synthetic": source.synthetic,
+            "label": source.label,
+            "version": source.version,
+            "laps_in_file": source.laps_in_file,
+            "laps_played": len(played["laps"]),
+            "notes": note,
+        },
+        {
+            "kind": "lifecycle",
+            "created": False,
+            "session_count": 0,
+            "from": None,
+            "to": None,
+            "reason": "processed mode does not create a UDP session",
+            "session_uid": None if source.session_uid_unsigned is None else str(source.session_uid_unsigned),
+        },
+        *played["decisions"],
+        *played["skipped"],
+        *timing,
+        _voice_row(),
+    ]
+    return {
+        "packets_sent": 0,
+        "packets_parsed": 0,
+        "unknown_packet_ids": [],
+        "laps": played["laps"],
+        "transitions": transitions,
+        "radio": radio,
+        "talkback": talkback,
+        "exceptions": [],
+        "latencies": played["latencies"],
+        "backlog": played["backlog"],
+        "exercised": exercised,
+        "bypassed": bypassed,
+    }
+
+
+def _header(packet_id: int, uid: int, session_time: float, player: int = 0) -> bytes:
+    return struct.pack(HEADER_FORMAT, 2026, 26, 1, 0, 1, packet_id, uid, float(session_time), 1, 1, player, 255)
+
+
+def _session_datagram(uid: int, session_time: float, *, track_id: int, total_laps: int, session_type: int) -> bytes:
+    body = bytearray(SESSION_2026_SIZE - 29)
+    body[3] = total_laps & 0xFF
+    body[6] = session_type & 0xFF
+    struct.pack_into("<b", body, 7, int(track_id))
+    return _header(PACKET_ID_SESSION, uid, session_time) + bytes(body)
+
+
+def _lap_datagram(uid: int, session_time: float, lap_number: int, *, player: int = 0) -> bytes:
+    body = bytearray(_LAP_DATA_CAR)
+    struct.pack_into("<I", body, 0, 80_000)
+    body[32] = 1
+    body[33] = lap_number & 0xFF
+    body[45] = 2
+    return _header(PACKET_ID_LAP_DATA, uid, session_time, player) + bytes(body)
+
+
+def _event_datagram(uid: int, session_time: float, code: bytes) -> bytes:
+    return _header(PACKET_ID_EVENT, uid, session_time) + code + bytes(12)
+
+
+def _unknown_datagram(uid: int, session_time: float, packet_id: int) -> bytes:
+    return _header(packet_id, uid, session_time) + bytes(8)
+
+
+def _udp_datagrams(recipe: dict[str, Any]) -> tuple[list[bytes], list[int]]:
+    uid = int(recipe["session_uid"])
+    track_id = int(recipe.get("track_id", 4))
+    total = int(recipe.get("total_laps", 5))
+    session_type = int(recipe.get("session_type", 15))
+    packets: list[bytes] = []
+    clock = 1.0
+    packets.append(
+        _session_datagram(uid, clock, track_id=track_id, total_laps=total, session_type=session_type)
+    )
+    if recipe.get("repeat_session_packet", True):
+        clock += 1.0
+        packets.append(
+            _session_datagram(uid, clock, track_id=track_id, total_laps=total, session_type=session_type)
+        )
+    for lap in recipe.get("laps") or []:
+        clock += 1.0
+        packets.append(_lap_datagram(uid, clock, int(lap)))
+    end = recipe.get("end_event")
+    if isinstance(end, str) and len(end) == 4:
+        clock += 1.0
+        packets.append(_event_datagram(uid, clock, end.encode("ascii")))
+    unknown: list[int] = []
+    extra = recipe.get("unknown_packet_id")
+    if isinstance(extra, int):
+        clock += 1.0
+        packets.append(_unknown_datagram(uid, clock, extra))
+        if extra not in _KNOWN_PACKET_IDS:
+            unknown.append(extra)
+    return packets, unknown
+
+
+def _wait_until(predicate, timeout: float = 2.0) -> bool:
+    deadline = time.perf_counter() + timeout
+    while time.perf_counter() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.005)
+    return False
+
+
+def _run_udp(scenario: Scenario) -> dict[str, Any]:
+    path = resolve_source(scenario.source_path)
+    recipe = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(recipe, dict):
+        raise ReplayContractError("UDP recipe must be a JSON object")
+    if recipe.get("label") != "synthetic":
+        raise ReplayContractError("reconstructed UDP recipe must be labelled synthetic")
+    packets, unknown = _udp_datagrams(recipe)
+    reset_lifecycle()
+    state = TelemetryState()
+    listener = UdpTelemetryListener(state, host="127.0.0.1", port=0, pg_sink=None, mysql_sink=None)
+    latencies: list[float] = []
+    transitions: list[dict[str, Any]] = []
+    sent = 0
+    try:
+        listener.start()
+        if not _wait_until(lambda: listener._socket is not None):
+            raise ReplayContractError(f"UDP listener did not bind: {listener.get_status().get('bind_error')}")
+        bound_host, bound_port = listener._socket.getsockname()[:2]
+        assert_safe_target(str(bound_host), int(bound_port), allow_live_port=False)
+        previous = get_lifecycle().view()
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            for packet in packets:
+                packet_id = packet[PACKET_ID_OFFSET] if len(packet) > PACKET_ID_OFFSET else None
+                parsed_before = int(listener.get_status()["parsed_count"])
+                started = time.perf_counter()
+                sock.sendto(packet, ("127.0.0.1", int(bound_port)))
+                sent += 1
+                if packet_id in _KNOWN_PACKET_IDS:
+                    _wait_until(
+                        lambda target=parsed_before + 1: int(listener.get_status()["parsed_count"]) >= target
+                    )
+                else:
+                    _wait_until(lambda sent=sent: int(listener.get_status()["packet_count"]) >= sent)
+                latencies.append((time.perf_counter() - started) * 1000.0)
+                view = state.get_latest().get("session_lifecycle") or {}
+                phase = view.get("phase")
+                count = view.get("session_count")
+                if phase != previous.get("phase") or count != previous.get("session_count"):
+                    live = view.get("live") if isinstance(view.get("live"), dict) else {}
+                    transitions.append(
+                        {
+                            "kind": "lifecycle",
+                            "from": previous.get("phase"),
+                            "to": phase,
+                            "created": isinstance(count, int)
+                            and isinstance(previous.get("session_count"), int)
+                            and count > previous.get("session_count"),
+                            "session_count": count if isinstance(count, int) else 0,
+                            "session_uid": live.get("session_uid"),
+                            "reason": (view.get("last_transition") or {}).get("reason")
+                            if isinstance(view.get("last_transition"), dict)
+                            else None,
+                            "operational_promoted": view.get("operational_promoted") is True,
+                        }
+                    )
+                    previous = view
+                elif sent == 2:
+                    live = view.get("live") if isinstance(view.get("live"), dict) else {}
+                    transitions.append(
+                        {
+                            "kind": "lifecycle",
+                            "from": phase,
+                            "to": phase,
+                            "created": False,
+                            "duplicate_packet": True,
+                            "session_count": count if isinstance(count, int) else 0,
+                            "session_uid": live.get("session_uid"),
+                            "reason": "duplicate_session_packet",
+                            "operational_promoted": False,
+                        }
+                    )
+                progress = state.get_latest().get("cars_progress") or []
+                for row in progress:
+                    if isinstance(row, dict) and row.get("index") == 0 and row.get("current_lap_num"):
+                        lap_number = int(row["current_lap_num"])
+                        if not any(
+                            item.get("kind") == "lap_progress" and item.get("lap") == lap_number
+                            for item in transitions
+                        ):
+                            transitions.append({"kind": "lap_progress", "lap": lap_number})
+        finally:
+            sock.close()
+    finally:
+        listener.stop()
+        reset_lifecycle()
+    status = listener.get_status()
+    parsed = int(status.get("parsed_count") or 0)
+    transitions.append(
+        {
+            "kind": "source",
+            "synthetic": True,
+            "label": "synthetic",
+            "fidelity": "reconstructed_udp",
+            "notes": (
+                "Datagrams were built at replay time from the production header and "
+                "packet layouts and sent to 127.0.0.1. They are not a recorded session. "
+                "Inter-arrival gaps were not reproduced; order was."
+            ),
+        }
+    )
+    transitions.append(
+        {
+            "kind": "skipped",
+            "component": "engineer_completed_lap",
+            "reason": _udp_engineer_skip_reason(),
+        }
+    )
+    transitions.append(_voice_row())
+    return {
+        "packets_sent": sent,
+        "packets_parsed": parsed,
+        "unknown_packet_ids": unknown,
+        "laps": [],
+        "transitions": transitions,
+        "radio": [],
+        "talkback": [],
+        "exceptions": [{"kind": "skipped", "reason": _udp_engineer_skip_reason()}],
+        "latencies": latencies,
+        "backlog": 0,
+        "exercised": ["socket", "parser", "udp_listener", "telemetry_state", "session_lifecycle"],
+        "bypassed": ["engineer_completed_lap", "postgres", "elevenlabs", "system_tts", "phase8", "phase10"],
+    }
+
+
+def _skip_body(scenario: Scenario) -> dict[str, Any]:
+    reason = str(scenario.expected.get("skip_reason") or "skipped")
+    return {
+        "packets_sent": 0,
+        "packets_parsed": 0,
+        "unknown_packet_ids": [],
+        "laps": [],
+        "transitions": [
+            {"kind": "source", "synthetic": False, "label": "unavailable", "notes": reason},
+            {"kind": "skipped", "reason": reason},
+        ],
+        "radio": [],
+        "talkback": [],
+        "exceptions": [{"kind": "skipped", "reason": reason}],
+        "latencies": [],
+        "backlog": 0,
+        "exercised": [],
+        "bypassed": ["live_orchestrator", "socket", "parser", "postgres"],
+    }
+
+
+def _empty_body(exc: BaseException) -> dict[str, Any]:
+    return {
+        "packets_sent": 0,
+        "packets_parsed": 0,
+        "unknown_packet_ids": [],
+        "laps": [],
+        "transitions": [],
+        "radio": [],
+        "talkback": [],
+        "exceptions": [_exception_row(exc, where="run_scenario")],
+        "latencies": [],
+        "backlog": 0,
+        "exercised": [],
+        "bypassed": [],
+    }
+
+
+def _assemble(scenario: Scenario, body: dict[str, Any], started_ns: int) -> ReplayReport:
+    unknown = body.get("unknown_packet_ids") or []
+    return ReplayReport(
+        scenario_id=scenario.id,
+        fidelity=scenario.fidelity,
+        started_unix_ns=started_ns,
+        duration_s=0.0,
+        packets_sent=int(body.get("packets_sent") or 0),
+        packets_parsed=int(body.get("packets_parsed") or 0),
+        unknown_packet_ids=tuple(int(item) for item in unknown),
+        laps_processed=tuple(body.get("laps") or ()),
+        session_transitions=tuple(body.get("transitions") or ()),
+        radio_events=tuple(body.get("radio") or ()),
+        talkback=tuple(body.get("talkback") or ()),
+        exceptions=tuple(body.get("exceptions") or ()),
+        latency_ms=_latency(body.get("latencies") or []),
+        queue_backlog_max=int(body.get("backlog") or 0),
+        components_exercised=_uniq(body.get("exercised") or []),
+        components_bypassed=_uniq(body.get("bypassed") or []),
+        code_sha=None,
+    )
+
+
+def _apply_assertions(report: ReplayReport, scenario: Scenario) -> tuple[tuple[AssertionResult, ...], tuple[dict[str, Any], ...]]:
+    results: list[AssertionResult] = []
+    extra: list[dict[str, Any]] = []
+    for item in scenario.assertions:
+        try:
+            fn = get_assertion(item.name)
+            results.append(fn(report, scenario, **dict(item.params)))
+        except KeyError:
+            extra.append(
+                {
+                    "kind": "exception",
+                    "type": "KeyError",
+                    "message": f"assertion {item.name} is not registered",
+                    "where": "assertions",
+                }
+            )
+            results.append(
+                AssertionResult(
+                    name=item.name,
+                    passed=False,
+                    detail=f"assertion {item.name} is not registered",
+                    severity=SEVERITY_FAIL,
+                )
+            )
+        except Exception as exc:
+            extra.append(_exception_row(exc, where=item.name))
+            results.append(
+                AssertionResult(
+                    name=item.name,
+                    passed=False,
+                    detail=f"{type(exc).__name__}: {exc}",
+                    severity=SEVERITY_FAIL,
+                )
+            )
+    return tuple(results), tuple(extra)
+
+
+def run_scenario(scenario: Scenario, out_dir: str | os.PathLike[str]) -> ReplayReport:
+    """Run one scenario and write ``out_dir / report.json``."""
+    if not isinstance(scenario, Scenario):
+        raise ReplayContractError("scenario must be a Scenario")
+    destination = Path(out_dir)
+    destination.mkdir(parents=True, exist_ok=True)
+    started_ns = time.time_ns()
+    clock = time.perf_counter()
+    caught = _ErrorLog()
+    loggers = [
+        logging.getLogger("telemetry.live_race_engineer"),
+        logging.getLogger("telemetry.radio_orchestrator"),
+        logging.getLogger("telemetry.udp"),
+        logging.getLogger("telemetry.strategy_sim"),
+    ]
+    for logger in loggers:
+        logger.addHandler(caught)
+    body: dict[str, Any]
+    try:
+        if scenario.expected.get("skip_reason"):
+            body = _skip_body(scenario)
+        elif scenario.fidelity is Fidelity.PROCESSED:
+            sandbox = destination / "_sandbox"
+            sandbox.mkdir(parents=True, exist_ok=True)
+            with _radio_sandbox(sandbox) as holder:
+                body = _run_processed(scenario, holder)
+        elif scenario.fidelity in (Fidelity.RAW_UDP, Fidelity.RECONSTRUCTED_UDP):
+            body = _run_udp(scenario)
+        else:
+            raise ReplayContractError(f"unsupported fidelity {scenario.fidelity}")
+    except Exception as exc:
+        body = _empty_body(exc)
+    finally:
+        for logger in loggers:
+            logger.removeHandler(caught)
+    body["exceptions"] = list(body.get("exceptions") or []) + list(caught.rows)
+    report = _assemble(scenario, body, started_ns)
+    results, extra = _apply_assertions(report, scenario)
+    if extra:
+        report = replace(report, exceptions=tuple(report.exceptions) + extra)
+        results, extra_again = _apply_assertions(report, scenario)
+        if extra_again:
+            report = replace(report, exceptions=tuple(report.exceptions) + extra_again)
+    duration = max(0.0, time.perf_counter() - clock)
+    report = replace(
+        report,
+        assertions=results,
+        duration_s=round(duration, 6),
+        code_sha=_code_sha(),
+    )
+    (destination / REPORT_FILENAME).write_text(report.to_json(), encoding="utf-8")
+    return report
+
+
+def run_all(
+    scenario_dir: str | os.PathLike[str],
+    out_dir: str | os.PathLike[str],
+    tags: Sequence[str] | None = None,
+) -> list[ReplayReport]:
+    """Load every ``*.json`` directly inside ``scenario_dir`` and run the selected ones."""
+    folder = Path(scenario_dir)
+    paths = sorted(path for path in folder.glob("*.json") if path.is_file())
+    scenarios = [Scenario.load(path) for path in paths]
+    if tags is not None:
+        wanted = set(tags)
+        scenarios = [scenario for scenario in scenarios if any(tag in wanted for tag in scenario.tags)]
+    scenarios.sort(key=lambda scenario: scenario.id)
+    destination = Path(out_dir)
+    reports: list[ReplayReport] = []
+    for scenario in scenarios:
+        reports.append(run_scenario(scenario, destination / scenario.id))
+    return reports
+
+
+def compare(
+    baseline_report: ReplayReport,
+    new_report: ReplayReport,
+    expectations: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """Diff two reports and return the ``compare_result`` document."""
+    return report_mod.compare(baseline_report, new_report, expectations)
