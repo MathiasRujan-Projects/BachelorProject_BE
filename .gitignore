@@ -16,4 +16,6 @@ models/phase4/race_brief.json
 models/**/*.tmp
 logs/live_validation/
 logs/voice_talkback/
+# Raw UDP replay captures. Layout: telemetry/replay/contract.py
+recordings/
 .fastf1_cache/
