@@ -340,5 +340,39 @@ class CaptureTests(unittest.TestCase):
         self.assertGreaterEqual(len(changed), 5)
 
 
+class QueueDropTests(unittest.TestCase):
+    def _recorder(self) -> SnapshotRecorder:
+        rec = SnapshotRecorder(enabled=True, capacity=4, connect=lambda: None)
+        rec._ensure_thread = lambda: None  # type: ignore[method-assign]
+        return rec
+
+    def _snap(self, session_uid: int, lap: int) -> dict:
+        return {
+            "schema_version": "strategy_snapshot_v1",
+            "provenance": "live",
+            "session_uid": session_uid,
+            "completed_lap": lap,
+            "session_time": float(lap),
+        }
+
+    def test_drop_queued_removes_another_session_and_keeps_the_current_one(self) -> None:
+        rec = self._recorder()
+        self.assertEqual(rec.submit(self._snap(1, 4)), "queued")
+        self.assertEqual(rec.submit(self._snap(2, 1)), "queued")
+        dropped = rec.drop_queued(session_uid=2)
+        self.assertEqual(dropped, 1)
+        self.assertEqual(rec.health()["dropped"], 1)
+        self.assertEqual(rec.health()["queue_depth"], 1)
+        kept = rec._queue.get_nowait()
+        self.assertEqual(kept["session_uid"], 2)
+        self.assertEqual(kept["completed_lap"], 1)
+
+    def test_drop_queued_without_a_session_clears_the_queue(self) -> None:
+        rec = self._recorder()
+        rec.submit(self._snap(1, 4))
+        self.assertEqual(rec.drop_queued(), 1)
+        self.assertEqual(rec.health()["queue_depth"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

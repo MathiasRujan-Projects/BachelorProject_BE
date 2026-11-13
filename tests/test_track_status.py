@@ -21,6 +21,7 @@ from telemetry.track_status import (  # noqa: E402
     PHASE_SC,
     PHASE_VSC,
     TrackStatusWatcher,
+    is_telemetry_gap,
     live_status,
 )
 
@@ -128,6 +129,19 @@ class SafetyCarTests(unittest.TestCase):
         self.assertEqual(w.update({"session_uid": 111, "session_data": {"safety_car_status": 9}}), [])
         self.assertEqual(w.update({"session_uid": 111, "session_data": {"safety_car_status": "x"}}), [])
         self.assertEqual(w.phase, PHASE_GREEN)
+
+    def test_a_missing_packet_is_not_a_new_session(self) -> None:
+        self.assertTrue(is_telemetry_gap(None))
+        self.assertTrue(is_telemetry_gap({}))
+        self.assertTrue(is_telemetry_gap({"session_uid": 0, "session_data": {"safety_car_status": 0}}))
+        self.assertFalse(is_telemetry_gap(snap(1)))
+        w = TrackStatusWatcher(debounce=1)
+        feed(w, snap(0), snap(1))
+        self.assertEqual(w.phase, PHASE_SC)
+        # uid 0 is an empty listener value. It must not clear the safety car.
+        self.assertEqual(w.update({"session_uid": 0}), [])
+        self.assertEqual(w.phase, PHASE_SC)
+        self.assertEqual(w._session_uid, 111)
 
     def test_new_session_resets_the_watcher(self) -> None:
         w = TrackStatusWatcher(debounce=1)
