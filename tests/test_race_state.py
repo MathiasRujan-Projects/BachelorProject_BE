@@ -143,6 +143,18 @@ class NullAndFuelTests(unittest.TestCase):
         mean_l4, _ = recent_fuel_mean_kg(hist, 4, window=3)
         self.assertNotAlmostEqual(mean_l4, mean_l5)
 
+    def test_another_session_is_not_mixed_into_this_race(self) -> None:
+        own = [_s(1, fuel_consumed_kg=1.0), _s(2, fuel_consumed_kg=1.4)]
+        foreign = _s(2, session_uid=8, vehicle_idx=3, fuel_consumed_kg=40.0, lap_time_ms=50000)
+        alone = build_race_state(own[1], own)
+        mixed = build_race_state(own[1], [foreign, *own])
+        self.assertEqual(mixed["session_uid"], "1")
+        self.assertEqual(mixed["vehicle_idx"], 21)
+        self.assertEqual(
+            mixed["fuel"]["recent_mean_consumed_kg"],
+            alone["fuel"]["recent_mean_consumed_kg"],
+        )
+
 
 class PaceNoFutureTests(unittest.TestCase):
     def test_pace_copied_from_current_row_ignores_later_times(self) -> None:

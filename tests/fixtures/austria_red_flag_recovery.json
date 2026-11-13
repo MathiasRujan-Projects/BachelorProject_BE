@@ -1,0 +1,25 @@
+{
+  "name": "austria_red_flag_restart",
+  "derived_from": "Austria session 2700679692537707. The player race was interrupted (35 of 36 laps, safety car, formation, red flag; models/phase8/shadow_undercut_v1/REAL_RACE_CALIBRATION.md). Lap 17 has no official time and lap 18 is omitted, the same hole as RedFlagRestartTests. Times are the phase6 Austria stint anchors in models/phase6/strategy_benchmark_2026-11-10/driver_variability.json (C3 intercept 68264 ms, C5 intercept 65154 ms), not a raw UDP dump.",
+  "session_uid": 2700679692537707,
+  "vehicle_idx": 21,
+  "total_laps": 36,
+  "track": "Austria",
+  "steps": [
+    {"op": "seed", "last_processed": 13},
+    {"op": "complete", "laps": [14, 15, 16], "lap_time_ms": 68264, "compound": 18, "stint_id": 1},
+    {"op": "tick", "expect": [14, 15, 16], "last": 16, "rewound": false},
+    {"op": "red_flag", "lap": 17},
+    {"op": "tick", "expect": [], "last": 16, "rewound": false},
+    {"op": "complete_untimed", "lap": 18},
+    {"op": "tick", "expect": [], "last": 16, "rewound": false},
+    {"op": "restart", "lap": 19},
+    {"op": "read_failure"},
+    {"op": "tick", "expect": [], "last": 16, "rewound": false},
+    {"op": "tick", "expect": [], "last": 18, "rewound": false},
+    {"op": "complete", "laps": [19], "lap_time_ms": 70000, "compound": 16, "stint_id": 4, "is_outlap": true, "lap_in_stint": 1},
+    {"op": "complete", "laps": [20, 21], "lap_time_ms": 65154, "compound": 16, "stint_id": 4},
+    {"op": "tick", "expect": [19, 20, 21], "last": 21, "rewound": false},
+    {"op": "tick", "expect": [], "last": 21, "rewound": false}
+  ]
+}

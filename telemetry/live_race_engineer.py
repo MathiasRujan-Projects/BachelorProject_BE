@@ -20,6 +20,13 @@ CLI (from the Backend directory)::
 
 UDP ingestion stays in the FastAPI process. Completed-lap analysis polls
 Postgres. In-lap analysis polls GET /telemetry.
+
+Session recovery stays in this module. A missing telemetry packet is not a
+new session and not a flashback. A red flag, a restart and a real session
+change are. Once a poll names a non-zero session_uid and a known circuit,
+that identity is recorded once with the session lifecycle. A missing packet
+or a zero uid is not. Phase 5 remains the only BOX/STAY_OUT authority: a
+skipped lap is not decided.
 """
 from __future__ import annotations
 
@@ -95,7 +102,8 @@ from telemetry.strategy_model import fit_prior, forecast
 from telemetry.red_flag_strategy import decide_under_red_flag
 from telemetry.red_flag_strategy import unavailable as red_unavailable
 from telemetry.track_position import Car, cars_from_progress
-from telemetry.track_status import TrackEvent, TrackStatusWatcher
+from telemetry.session_lifecycle import known_circuit, note_authoritative_udp_session
+from telemetry.track_status import TrackEvent, TrackStatusWatcher, is_telemetry_gap
 from telemetry.live_diagnostics import (
     JsonlLog,
     build_lap_record,
@@ -124,6 +132,14 @@ DEFAULT_LIVE_PULSE_S = 20.0
 DEFAULT_TELEMETRY_URL = "http://127.0.0.1:8000/telemetry"
 # race_state.RACE_START_RULES. "off" = phase5_v2 as validated; "standing_start" is pending review.
 LIVE_RACE_START_RULE = "off"
+# Polls to wait for an official lap time before skipping that lap.
+# At the default one-second poll this is about eight seconds: long enough
+# for the lap builder to commit, short enough that a red-flag hole cannot
+# stall the rest of the race.
+LAP_RECORD_WAIT_POLLS = 8
+# A lower completed-lap reading must repeat before it is a flashback.
+# One empty or older read is a telemetry gap.
+FLASHBACK_CONFIRM_POLLS = 2
 
 
 # ---------------------------------------------------------------------------
@@ -307,6 +323,49 @@ def resolve_watch_target(
     return uid, vid
 
 
+def note_live_session(
+    telemetry: Optional[dict[str, Any]],
+    noted: Optional[tuple[int, int]] = None,
+) -> Optional[tuple[int, int]]:
+    """Record one authoritative UDP session from the race-engineer poll.
+
+    Called beside the existing session switch. ``note_authoritative_udp_session``
+    runs once for a ``(session_uid, track_id)`` pair and again only when that
+    pair changes, not on every poll. A telemetry gap — no packet, or a missing
+    or zero ``session_uid`` — returns without calling.
+
+    The circuit comes from the session packet. When ``session_data`` carries a
+    ``session_uid``, it has to be this same session: a previous circuit left on
+    the snapshot is not applied to a new uid. An id outside the F1 26 list is
+    not a known track, so it is not recorded. ``track_name`` is passed through
+    and is not used to choose the circuit.
+    """
+    if is_telemetry_gap(telemetry) or not isinstance(telemetry, dict):
+        return noted
+    uid = to_pg_session_uid(telemetry.get("session_uid"))
+    if uid in (None, 0):
+        return noted
+    session_data = telemetry.get("session_data") if isinstance(telemetry.get("session_data"), dict) else {}
+    if "session_uid" in session_data:
+        packet_uid = to_pg_session_uid(session_data.get("session_uid"))
+        if packet_uid != uid:
+            return noted
+    session = telemetry.get("session") if isinstance(telemetry.get("session"), dict) else {}
+    circuit = known_circuit(session_data.get("track_id", session.get("track_id")))
+    if circuit is None:
+        return noted
+    track_id = circuit[0]
+    key = (int(uid), track_id)
+    if key == noted:
+        return noted
+    try:
+        note_authoritative_udp_session(uid, track_id, track_name=session.get("track_name"))
+    except Exception:
+        logger.exception("could not record authoritative session %s", uid)
+        return noted
+    return key
+
+
 class DbLapSource:
     """Live/historical Postgres. Rebuilds ``lap`` / ``lap_feature`` via existing builders."""
 
@@ -426,6 +485,8 @@ class MemoryLapSource:
         self.gaps = gaps or {}
         self.refresh_calls = 0
         self.fail_refresh = False
+        self.fail_newest = False
+        self.hide_completed = False
         self._total_laps = total_laps
         self.wing = wing or {}
         self.pit_contexts = pit_contexts or {}
@@ -444,6 +505,10 @@ class MemoryLapSource:
             self.completed.append(int(lap_number))
 
     def newest_completed_lap(self) -> Optional[int]:
+        if self.fail_newest:
+            raise RuntimeError("completed-lap read failed")
+        if self.hide_completed:
+            return None
         return max(self.completed) if self.completed else None
 
     def flashback_to(self, lap_number: int) -> None:
@@ -549,6 +614,67 @@ def _in_pit(race_state: Any) -> bool:
         return False
 
 
+def lap_record_disposition(
+    *,
+    lap: int,
+    newest: int,
+    waited_polls: int,
+    has_record: bool,
+    abandon_before: Optional[int],
+    wait_budget: int = LAP_RECORD_WAIT_POLLS,
+) -> str:
+    """``process``, ``wait`` or ``skip`` for one completed-lap candidate.
+
+    A lap behind a later completed lap is a hole (red flag, omitted restart
+    number) and is skipped at once. The newest lap waits, but only up to
+    ``wait_budget`` polls. A restart abandons the wait for laps before the
+    lap racing resumed on. A lap that already has an official record is processed.
+    """
+    if has_record:
+        return "process"
+    abandoned = abandon_before is not None and lap < int(abandon_before)
+    if abandoned or lap < int(newest) or waited_polls >= max(1, int(wait_budget)):
+        return "skip"
+    return "wait"
+
+
+def drop_stale_queued_messages(
+    *,
+    other_than: Optional[int] = None,
+    drop_actions: Optional[set[str]] = None,
+    path: Optional[Path] = None,
+) -> int:
+    """Mark still-queued radio skipped so it cannot play after a session change.
+
+    ``other_than`` drops every queued row when the feed belongs to a different
+    session. ``drop_actions`` drops queued rows with that action in the current
+    session (a green-lap BOX left queued when the red flag comes out). Played
+    rows stay. Missing feed files are left uncreated.
+    """
+    from telemetry.live_message_feed import read_live_messages, update_playback
+
+    feed = read_live_messages(path)
+    messages = feed.get("messages") or []
+    if not messages:
+        return 0
+    feed_uid = feed.get("session_uid")
+    other_session = other_than is not None and feed_uid not in (None, str(other_than))
+    actions = {str(a) for a in (drop_actions or set())}
+    dropped = 0
+    for message in messages:
+        if not isinstance(message, dict) or message.get("playback") != "queued":
+            continue
+        event_id = message.get("event_id")
+        if not event_id:
+            continue
+        if other_session or str(message.get("action") or "") in actions:
+            if update_playback(str(event_id), "skipped", path):
+                dropped += 1
+    if dropped:
+        logger.info("dropped %s queued radio message(s) from an old session or a stale pit call", dropped)
+    return dropped
+
+
 def publish_radio(radio: Optional[dict[str, Any]], *, kind: str) -> None:
     """Write the brief every time. Open the radio feed only when this lap should be spoken."""
     if not radio:
@@ -625,6 +751,49 @@ def _controls_preserving(telemetry: dict[str, Any], previous: dict[str, Any]) ->
     return controls
 
 
+def player_drs_ahead(telemetry: Optional[dict[str, Any]]) -> Optional[bool]:
+    """Player DRS open flag for the car ahead, or None when the snapshot has none.
+
+    The live poll already stores the open flag on ``driver_inputs.drs`` and on
+    each row of ``cars_telemetry[].drs`` (1 open, any other number closed). That
+    is the flag the battle rule uses as an entry condition. The car-status
+    DRS-allowed field is not parsed onto this snapshot, and the F1 26 overtake
+    flags are a different system, so neither is substituted. A missing flag is
+    None, which the brief treats as DRS not open.
+    """
+    if not isinstance(telemetry, dict):
+        return None
+
+    def _open(value: Any) -> Optional[bool]:
+        if value is None or value == "" or isinstance(value, bool):
+            return None
+        try:
+            return int(value) == 1
+        except (TypeError, ValueError):
+            return None
+
+    inputs = telemetry.get("driver_inputs")
+    if isinstance(inputs, dict) and "drs" in inputs:
+        return _open(inputs.get("drs"))
+    rows = telemetry.get("cars_telemetry")
+    if not isinstance(rows, list):
+        return None
+    try:
+        index = int(telemetry.get("player_car_index") or 0)
+    except (TypeError, ValueError):
+        index = 0
+    for row in rows:
+        if not isinstance(row, dict) or "drs" not in row:
+            continue
+        try:
+            if int(row.get("index")) != index:
+                continue
+        except (TypeError, ValueError):
+            continue
+        return _open(row.get("drs"))
+    return None
+
+
 def radio_from_completed(
     result: ProcessResult,
     gaps: GapContext,
@@ -656,6 +825,7 @@ def radio_from_completed(
         gap_ahead_ms=gaps.avg_delta_to_front_ms,
         gap_behind_ms=behind_ms,
         gap_leader_ms=gaps.avg_delta_to_leader_ms,
+        drs_ahead=player_drs_ahead(telemetry),
         repair_reasons=[],
         driver_controls=_controls_with_setup(telemetry, decision.get("setup")),
         pace=pace,
@@ -690,6 +860,7 @@ def radio_from_inlap(
         gap_ahead_ms=_num(rs.get("delta_to_car_in_front")),
         gap_behind_ms=gap_behind_ms(telemetry),
         gap_leader_ms=_num(rs.get("delta_to_leader")),
+        drs_ahead=player_drs_ahead(telemetry),
         tyre_age=_num(tyres.get("tyre_age_laps")),
         repair_reasons=repairs,
         driver_controls=_controls_preserving(telemetry, previous),
@@ -723,15 +894,17 @@ def react_to_track_events(
     emit: bool = True,
     decider: Optional[Callable[[TrackEvent], Optional[dict[str, Any]]]] = None,
     red_decider: Optional[Callable[[TrackEvent], Optional[dict[str, Any]]]] = None,
+    on_event: Optional[Callable[[TrackEvent], None]] = None,
 ) -> list[dict[str, Any]]:
     """Feed one live snapshot to the watcher. Each transition opens the radio at once.
 
     Runs on every poll, not at the end of a lap, so a safety car is heard in seconds.
     For a safety car or VSC deployment, ``decider`` (``LiveOrchestrator.track_decision``) then
     makes the strategy call and a second message follows the immediate "Stand by".
-    A failure here must never stop the lap loop.
+    A failure here must never stop the lap loop. A missing packet is not a transition:
+    the watcher is left as it was.
     """
-    if not telemetry:
+    if not telemetry or is_telemetry_gap(telemetry):
         return []
     radios: list[dict[str, Any]] = []
     try:
@@ -741,6 +914,18 @@ def react_to_track_events(
         return []
     for event in events:
         logger.info("track status: %s (phase=%s lap=%s)", event.kind, event.phase, event.lap)
+        if on_event is not None:
+            try:
+                on_event(event)
+            except Exception:
+                logger.exception("track event hook failed for %s", event.kind)
+        if event.kind in ("red_flag", "restart"):
+            # The green-lap BOX already in the feed is stale. The call published
+            # below for this event has not been written yet.
+            try:
+                drop_stale_queued_messages(drop_actions={"BOX"})
+            except Exception:
+                logger.exception("could not drop a stale pit call for %s", event.kind)
         try:
             radio = radio_from_track(event, telemetry, read_brief())
         except Exception:
@@ -853,6 +1038,16 @@ class InLapPulser:
             _publish_race_cue(self, telemetry)
         return result
 
+    def clear_carried_box(self) -> None:
+        """A green-lap BOX must not be repeated after a red flag."""
+        if (self.last_decision or {}).get("action") == "BOX":
+            self.last_decision = None
+
+    def resume_after_interruption(self) -> None:
+        """Speak again after a restart. A carried BOX is not repeated."""
+        self.clear_carried_box()
+        self._last_emit_at = None
+
 
 def _publish_race_cue(pulser: InLapPulser, telemetry: dict[str, Any]) -> None:
     """One pre-recorded start or final-lap line. Skipped when the MP3 is not on disk."""
@@ -914,6 +1109,17 @@ class LiveOrchestrator:
     multistop_trace: bool = False
     grid_position: Optional[int] = None
     opening_sent: bool = False
+    # Recovery. These do not change a Phase 5 BOX/STAY_OUT rule.
+    gap_polls: int = 0
+    _wait_polls: dict[int, int] = field(default_factory=dict)
+    _decided: set[tuple[int, int, int]] = field(default_factory=set)
+    _skipped: set[tuple[int, int, int]] = field(default_factory=set)
+    _regression_lap: Optional[int] = None
+    _regression_polls: int = 0
+    # Laps strictly before this number are red-flag holes. None until a restart.
+    _abandon_before: Optional[int] = None
+    _race_phase: str = "green"
+    _interrupted_lap: Optional[int] = None
 
     def update_field(self, telemetry: Optional[dict[str, Any]]) -> None:
         """Keep the gaps, last laps and tyres of every car from one live poll. Never raises."""
@@ -970,6 +1176,7 @@ class LiveOrchestrator:
         """A flashback took back laps already processed: drop them so they are analysed again."""
         removed = self.source.discard_laps_after(lap)
         self._set_last(lap)
+        self._forget_after(lap)
         self.last_window_call = None
         self.setup_advisor.reset()
         if self.emit:
@@ -982,9 +1189,62 @@ class LiveOrchestrator:
             removed,
         )
 
+    def note_telemetry_gap(self) -> None:
+        """A missing packet. Does not rewind, skip a lap, or clear the strategy call."""
+        self.gap_polls += 1
+
+    def note_track_event(self, event: TrackEvent) -> None:
+        """Race-control input. Does not choose BOX or STAY_OUT.
+
+        A red flag records the interrupted lap. A restart stops the wait for an
+        official time on the laps before racing resumes. Other events only
+        update the phase so a gap cannot be mistaken for them.
+        """
+        if event.kind == "red_flag":
+            self._race_phase = "red"
+            self._interrupted_lap = event.lap
+            logger.info(
+                "red flag at lap %s; the interrupted lap will not be allowed to stall the restart",
+                event.lap,
+            )
+            return
+        if event.kind == "restart":
+            self._race_phase = "green"
+            boundary = event.lap
+            if boundary is None and self._interrupted_lap is not None:
+                boundary = int(self._interrupted_lap) + 1
+            if boundary is not None:
+                self._abandon_before = int(boundary)
+                logger.info(
+                    "restart at lap %s; stop waiting for an official time before that lap",
+                    boundary,
+                )
+            else:
+                logger.info("restart; official-time waits stay bounded")
+            return
+        if event.kind in ("sc_deployed", "vsc_deployed", "sc_ending"):
+            self._race_phase = event.phase
+
+    def _lap_key(self, lap: int) -> tuple[int, int, int]:
+        return (int(self.source.session_uid), int(self.source.vehicle_idx), int(lap))
+
+    def _forget_after(self, lap: int) -> None:
+        """A confirmed flashback may be analysed again. Later decisions are not kept."""
+        uid = int(self.source.session_uid)
+        vid = int(self.source.vehicle_idx)
+        self._decided = {k for k in self._decided if k[0] != uid or k[1] != vid or k[2] <= lap}
+        self._skipped = {k for k in self._skipped if k[0] != uid or k[1] != vid or k[2] <= lap}
+        self._wait_polls = {n: c for n, c in self._wait_polls.items() if n <= lap}
+
     def history_upto(self, snapshots: Sequence[LapSnapshot], lap_number: int) -> list[LapSnapshot]:
-        """Hard boundary: never pass lap > N into Race State / ML / Decision."""
-        return [s for s in snapshots if s.lap_number <= lap_number]
+        """Hard boundary: never pass lap > N, or another session's laps, into the decision."""
+        uid = self.source.session_uid
+        vid = self.source.vehicle_idx
+        return [
+            s
+            for s in snapshots
+            if s.lap_number <= lap_number and s.session_uid == uid and s.vehicle_idx == vid
+        ]
 
     def process_completed_lap(self, lap_number: int) -> Optional[ProcessResult]:
         snaps = self.history_upto(self.source.snapshots(), lap_number)
@@ -1358,42 +1618,136 @@ class LiveOrchestrator:
         except Exception:
             logger.exception("opening-lap radio was not published")
 
+    def _confirm_regression(self, observed: int) -> bool:
+        """True when a lower completed-lap reading has repeated often enough to be a flashback."""
+        if observed == self._regression_lap:
+            self._regression_polls += 1
+        else:
+            self._regression_lap = observed
+            self._regression_polls = 1
+        if self._regression_polls < FLASHBACK_CONFIRM_POLLS:
+            logger.info(
+                "completed lap read %s is behind processed %s (%s/%s); holding, not a flashback yet",
+                observed,
+                self.last_processed_lap,
+                self._regression_polls,
+                FLASHBACK_CONFIRM_POLLS,
+            )
+            return False
+        self._regression_lap = None
+        self._regression_polls = 0
+        return True
+
+    def _skip_without_decision(self, lap: int, newest: int, reason: str) -> None:
+        """Move past a lap that will not be decided. No BOX/STAY_OUT call is made."""
+        key = self._lap_key(lap)
+        self._skipped.add(key)
+        self._wait_polls.pop(lap, None)
+        abandoned = self._abandon_before is not None and lap < self._abandon_before
+        # A hole behind a later lap is expected after a red flag. The timeout
+        # and the restart are the cases that would otherwise stall the engineer.
+        log = logger.warning if abandoned or lap >= newest else logger.info
+        log(
+            "lap %s session=%s skipped without a decision (%s)",
+            lap,
+            self.source.session_uid,
+            reason,
+        )
+        # A hole behind a later completed lap does not move the mark on its own:
+        # the later timed lap does. A restart, or the newest lap after the wait
+        # budget, must move it or the engineer stalls on the hole.
+        if abandoned or lap >= newest:
+            self._set_last(lap)
+
     def tick(self) -> list[ProcessResult]:
         """Process newly completed laps in order. Does not advance on failure.
 
         An untimed lap behind a later completed lap is skipped. A red flag leaves
         the interrupted lap without an official time, and the restart can omit a
-        lap number entirely. Waiting on that hole blocks every later lap. The
-        newest completed lap still waits: its time can arrive on the next refresh.
+        lap number. That hole is not waited on forever: the newest lap waits at
+        most ``LAP_RECORD_WAIT_POLLS`` polls, and a restart abandons the wait for
+        laps before racing resumes. A missing completed-lap read is not a flashback
+        until the same lower reading repeats. A skipped lap is not decided.
         """
-        newest = self.source.newest_completed_lap()
+        try:
+            newest = self.source.newest_completed_lap()
+        except Exception:
+            logger.exception(
+                "completed-lap read failed session=%s; holding at lap %s (telemetry gap, not a flashback)",
+                getattr(self.source, "session_uid", None),
+                self.last_processed_lap,
+            )
+            self.note_telemetry_gap()
+            return []
         last = self.last_processed_lap
-        if last is not None and (newest or 0) < last:
-            self._rewind(newest or 0)
-            last = newest or 0
+        if newest is None and last is None:
+            return []
+        observed = 0 if newest is None else int(newest)
+        if last is not None and observed < last:
+            if not self._confirm_regression(observed):
+                return []
+            self._rewind(observed)
+            last = self.last_processed_lap
+            if newest is None:
+                return []
+        else:
+            self._regression_lap = None
+            self._regression_polls = 0
         if newest is None:
             return []
         start = 1 if last is None else last + 1
         emitted: list[ProcessResult] = []
         for lap in range(start, newest + 1):
+            key = self._lap_key(lap)
+            if key in self._decided:
+                logger.info(
+                    "lap %s already decided for session %s; not repeating",
+                    lap,
+                    self.source.session_uid,
+                )
+                self._set_last(lap)
+                continue
+            if key in self._skipped:
+                abandoned = self._abandon_before is not None and lap < self._abandon_before
+                if abandoned or lap >= newest:
+                    self._set_last(lap)
+                continue
             try:
                 self.source.refresh_tables()
                 has_time = True
                 if hasattr(self.source, "lap_has_time"):
                     has_time = bool(self.source.lap_has_time(lap))
-                if not has_time:
-                    if lap < newest:
-                        logger.info(
-                            "lap %s has no official time while lap %s is already complete; skip",
-                            lap,
-                            newest,
-                        )
-                        continue
-                    logger.info("lap %s not timed in lap table yet; wait", lap)
-                    break
-                result = self.process_completed_lap(lap)
+                result: Optional[ProcessResult] = None
+                if has_time:
+                    result = self.process_completed_lap(lap)
                 if result is None:
-                    break
+                    waited = self._wait_polls.get(lap, 0) + 1
+                    self._wait_polls[lap] = waited
+                    disposition = lap_record_disposition(
+                        lap=lap,
+                        newest=newest,
+                        waited_polls=waited,
+                        has_record=False,
+                        abandon_before=self._abandon_before,
+                    )
+                    if disposition == "wait":
+                        logger.info(
+                            "lap %s not timed yet; wait (%s/%s)",
+                            lap,
+                            waited,
+                            LAP_RECORD_WAIT_POLLS,
+                        )
+                        break
+                    if lap < newest and self._abandon_before is None:
+                        reason = f"no official time while lap {newest} is already complete"
+                    elif self._abandon_before is not None and lap < self._abandon_before:
+                        reason = f"red-flag restart resumed at lap {self._abandon_before}"
+                    else:
+                        reason = f"no official time after {waited} polls"
+                    self._skip_without_decision(lap, newest, reason)
+                    continue
+                self._wait_polls.pop(lap, None)
+                self._decided.add(key)
                 self._set_last(lap)
                 emitted.append(result)
                 if self.emit:
@@ -1500,6 +1854,9 @@ def run_loop(
     shadow_worker = ShadowStrategyWorker(diag_log.root if diag_log is not None else default_log_root())
 
     watcher = TrackStatusWatcher()
+    # Last (session_uid, track_id) handed to the session lifecycle. A later poll
+    # of the same pair does not call again.
+    noted_session: Optional[tuple[int, int]] = None
 
     def resolve_target(tel: Optional[dict[str, Any]]) -> tuple[Optional[int], int]:
         return resolve_watch_target(
@@ -1512,6 +1869,30 @@ def run_loop(
     while True:
         n_polls += 1
         live = fetch_live_telemetry(telemetry_url)
+        # A missing packet is not a session change. Keep the race we already
+        # have and still drain completed laps from the database. T1's pre-race
+        # lifecycle owns main.py; this loop is the live owner of recovery.
+        if is_telemetry_gap(live) and orch is not None:
+            logger.info(
+                "telemetry gap; holding session_uid=%s vehicle_idx=%s",
+                orch.source.session_uid,
+                orch.source.vehicle_idx,
+            )
+            orch.note_telemetry_gap()
+            try:
+                completed = orch.tick()
+            except Exception:
+                logger.exception("lap processing failed during a telemetry gap")
+                completed = []
+            if orch.rewound_to is not None:
+                pulser.last_decision = None
+                orch.rewound_to = None
+            if completed:
+                pulser.last_decision = completed[-1].decision
+            if once or (max_polls is not None and n_polls >= max_polls):
+                return 0
+            time.sleep(poll_interval)
+            continue
         uid, vid = resolve_target(live)
         if uid is None:
             if not idle_logged:
@@ -1531,6 +1912,15 @@ def run_loop(
             or orch.source.vehicle_idx != vid
         ):
             replaced = orch is not None
+            if orch is not None:
+                try:
+                    orch.snapshot_recorder.drop_queued()
+                except Exception:
+                    logger.exception("could not drop queued snapshots for the previous session")
+                try:
+                    drop_stale_queued_messages(other_than=uid)
+                except Exception:
+                    logger.exception("could not drop queued radio for the previous session")
             src = (source_factory(uid, vid) if source_factory else DbLapSource(uid, vid))
             orch = LiveOrchestrator(
                 source=src, progress=progress, bundle=bundle, strategy_prior=prior, damage_cost=cost,
@@ -1545,6 +1935,10 @@ def run_loop(
                 logger.info("from-lap: last_processed_lap=%s", from_lap)
             logger.info("watching session_uid=%s vehicle_idx=%s last_processed=%s",
                         uid, vid, orch.last_processed_lap)
+        # Beside the session switch above. A new authoritative session (non-zero
+        # uid and a known track) is recorded once. A repeat poll is not, and a
+        # missing or zero uid is not either.
+        noted_session = note_live_session(live, noted_session)
         orch.diag_log = diag_log
         loaded_now = False
         if bundle_uid != uid:
@@ -1627,7 +2021,21 @@ def run_loop(
             pulser.last_decision = None
             pulser._last_emit_at = None
         orch.update_field(live)
-        react_to_track_events(watcher, live, decider=orch.track_decision, red_decider=orch.red_flag_decision)
+
+        def _on_track(event: TrackEvent) -> None:
+            orch.note_track_event(event)
+            if event.kind == "red_flag":
+                pulser.clear_carried_box()
+            elif event.kind == "restart":
+                pulser.resume_after_interruption()
+
+        react_to_track_events(
+            watcher,
+            live,
+            decider=orch.track_decision,
+            red_decider=orch.red_flag_decision,
+            on_event=_on_track,
+        )
         completed = orch.tick()
         if orch.rewound_to is not None:
             pulser.last_decision = None
