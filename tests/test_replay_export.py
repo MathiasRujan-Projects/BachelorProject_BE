@@ -39,15 +39,15 @@ from telemetry.replay.contract import ReplaySafetyError, require_isolated_db  # 
 from telemetry.replay.export_db import (  # noqa: E402
     ExportError,
     _execute,
-    columns_from_source,
     connection_summary,
+    analyse_sql,
     export_session,
     format_session_report,
     list_sessions,
     main,
+    read_export_records,
     redact_dsn,
     require_columns,
-    scan_writer_columns,
 )
 
 SECRET = "super-secret-value"
@@ -71,6 +71,7 @@ COLUMNS = [
     _column("session", "track_id", 2, "integer", "int4"),
     _column("session", "session_type", 3, "integer", "int4"),
     _column("session", "weather", 4, "USER-DEFINED", "weather_kind"),
+    _column("session", "id", 5),
     _column("track", "track_id", 1, "integer", "int4"),
     _column("track", "name", 2, "text", "text"),
     _column("lap", "lap_id", 1),
@@ -83,7 +84,21 @@ COLUMNS = [
     _column("race_state", "session_time", 2, "double precision", "float8"),
     _column("race_state", "frame_id", 3, "integer", "int4"),
     _column("race_state", "not_in_code", 4, "text", "text"),
+    _column("car_motion", "session_uid", 1),
+    _column("car_motion", "id", 2),
 ]
+COLUMNS.append(
+    {
+        "table_schema": "flashback_backup",
+        "table_name": "race_state",
+        "column_name": "session_uid",
+        "data_type": "bigint",
+        "udt_schema": "pg_catalog",
+        "udt_name": "int8",
+        "is_nullable": "YES",
+        "ordinal_position": 1,
+    }
+)
 ENUMS = [
     {"schema_name": "public", "type_name": "weather_kind", "label": "dry", "sort_order": 1},
     {"schema_name": "public", "type_name": "weather_kind", "label": "wet", "sort_order": 2},
@@ -168,8 +183,26 @@ def _dispatch(sql: str, _params):
         return FKS, None
     if "COUNT(*)" in text:
         return [
-            {"session_uid": 7, "track": "Austria", "session_type": 15, "lap_count": 2, "frame_rows": 3},
-            {"session_uid": 8, "track": "Austria", "session_type": 15, "lap_count": 1, "frame_rows": 4},
+            {
+                "session_uid": 7,
+                "track": "Austria",
+                "session_type": 15,
+                "lap_count": 2,
+                "race_state_rows": 50220,
+                "session_event_rows": 3,
+                "car_motion_rows": 50218,
+                "opponent_lap_rows": 20,
+            },
+            {
+                "session_uid": 8,
+                "track": "Austria",
+                "session_type": 15,
+                "lap_count": 1,
+                "race_state_rows": 10,
+                "session_event_rows": 0,
+                "car_motion_rows": 10,
+                "opponent_lap_rows": 0,
+            },
         ], None
     if "lap_feature" in text:
         return [{"lap_id": 1, "feature_version": 3}], None
@@ -179,6 +212,8 @@ def _dispatch(sql: str, _params):
         return [{"lap_id": 1, "session_uid": 7, "lap_number": 1, "lap_time_ms": 90000}], None
     if '"session"' in text:
         return [{"session_uid": 7, "track_id": 4, "session_type": 15, "weather": "dry"}], None
+    if "car_motion" in text:
+        return [{"session_uid": 7, "id": 1}], None
     raise AssertionError(text)
 
 
@@ -231,10 +266,13 @@ class ExportTests(unittest.TestCase):
             )
             self.assertEqual(meta["fidelity"], "processed")
             self.assertFalse(meta["synthetic"])
-            text = "\n".join(path.read_text(encoding="utf-8") for path in destination.iterdir())
+            text = _export_text(destination)
             self.assertNotIn(SECRET, text)
+            self.assertFalse((destination / "tables" / "flashback_backup.race_state.jsonl.gz").exists())
             self.assertIn("***", (destination / "meta.json").read_text(encoding="utf-8"))
             schema = json.loads((destination / "schema.json").read_text(encoding="utf-8"))
+            self.assertIn("flashback_backup", schema["schemas_omitted"])
+            self.assertNotIn("flashback_backup", schema["schemas_included"])
             weather = next(
                 column
                 for table in schema["tables"]
@@ -247,17 +285,19 @@ class ExportTests(unittest.TestCase):
             with self.assertRaises(ExportError):
                 require_columns(schema, "race_state", ["no_such_column"])
             mismatch = json.loads((destination / "schema_mismatch.json").read_text(encoding="utf-8"))
-            missing = {(item["table"], item["column"]) for item in mismatch["code_expects_missing_in_db"]}
+            missing = {(item["table"], item["column"]) for item in mismatch["real_missing"]}
             self.assertIn(("race_state", "pit_lane_timer_active"), missing)
-            extra = {(item["table"], item["column"]) for item in mismatch["db_columns_not_named_by_code"]}
-            self.assertIn(("race_state", "not_in_code"), extra)
-            lines = [
-                json.loads(line)
-                for line in (destination / "processed.jsonl").read_text(encoding="utf-8").splitlines()
-            ]
-            tables = {line["table"] for line in lines}
-            self.assertIn("lap_feature", tables)
-            self.assertIn("race_state", tables)
+            extra = {
+                (item["table"], item["column"], item["classification"]) for item in mismatch["db_only"]
+            }
+            self.assertIn(("race_state", "not_in_code", "genuinely_unused_column"), extra)
+            self.assertIn(("session", "id", "bookkeeping"), extra)
+            self.assertIn("real_missing=", mismatch["summary"])
+            lines = read_export_records(destination)
+            tables = {line["qualified"] for line in lines}
+            self.assertIn("public.lap_feature", tables)
+            self.assertIn("public.race_state", tables)
+            self.assertTrue(all(line["schema"] == "public" for line in lines))
             frames = [
                 json.loads(line)
                 for line in (destination / "reconstruct_frames.jsonl").read_text(encoding="utf-8").splitlines()
@@ -294,8 +334,10 @@ class ExportTests(unittest.TestCase):
         conn = FakeConn(_dispatch)
         rows = list_sessions(connect=lambda: conn)
         report = format_session_report(rows)
-        self.assertIn("7\tAustria\t15\t2\t3", report)
-        self.assertIn("sessions=2 circuits=1 laps=3 frames=7", report)
+        self.assertIn("7\tAustria\t15\t2\t50220\t3\t50218\t20", report)
+        self.assertIn("sessions=2 circuits=1 laps=3", report)
+        self.assertNotIn("frames=", report)
+        self.assertIn("race_state_rows=", report)
         self.assertEqual(conn.statements[0], "SET TRANSACTION READ ONLY")
         stdout = io.StringIO()
         stderr = io.StringIO()
@@ -311,6 +353,96 @@ class ExportTests(unittest.TestCase):
             self.assertIn("read-only export of database telemetry", stderr.getvalue())
             self.assertIn("public", stdout.getvalue())
 
+    def test_a_failed_export_can_be_retried_and_a_finished_one_is_kept(self) -> None:
+        import tempfile
+
+        calls = {"n": 0}
+
+        def flaky_dispatch(sql, params):
+            text = " ".join(sql.split())
+            if text.startswith("SELECT * FROM") and '"public"."session"' not in text:
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    raise RuntimeError("disk full")
+            return _dispatch(sql, params)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "session"
+            parent = out.parent
+            with self.assertRaises(RuntimeError):
+                export_session(7, out, connect=lambda: FakeConn(flaky_dispatch))
+            self.assertFalse(out.exists())
+            leftovers = list(parent.glob("session.partial-*"))
+            self.assertEqual(leftovers, [])
+            export_session(7, out, connect=lambda: FakeConn(_dispatch))
+            self.assertTrue((out / "meta.json").is_file())
+            with self.assertRaises(ExportError):
+                export_session(7, out, connect=lambda: FakeConn(_dispatch))
+            self.assertTrue((out / "meta.json").is_file())
+            again = export_session(7, out, overwrite=True, connect=lambda: FakeConn(_dispatch))
+            self.assertEqual(again["fidelity"], "processed")
+            self.assertFalse(list(parent.glob("session.partial-*")))
+            self.assertFalse(list(parent.glob("session.replacing-*")))
+            stderr = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(stderr):
+                refused = main(
+                    ["export", "--session-uid", "7", "--out", str(out)],
+                    connect=lambda: FakeConn(_dispatch),
+                )
+            self.assertEqual(refused, 1)
+            self.assertIn("--overwrite", stderr.getvalue())
+            self.assertTrue((out / "meta.json").is_file())
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                replaced = main(
+                    ["export", "--session-uid", "7", "--out", str(out), "--overwrite"],
+                    connect=lambda: FakeConn(_dispatch),
+                )
+            self.assertEqual(replaced, 0)
+            self.assertFalse(list(parent.glob("session.partial-*")))
+            self.assertFalse(list(parent.glob("session.replacing-*")))
+
+    def test_connect_and_commit_failures_delete_the_staging_directory(self) -> None:
+        import tempfile
+
+        class CommitFails(FakeConn):
+            def __exit__(self, exc_type, exc, tb) -> bool:
+                if exc_type is None:
+                    raise RuntimeError("commit failed")
+                return False
+
+        def down():
+            raise RuntimeError("cannot connect")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            out = parent / "session"
+            with self.assertRaises(RuntimeError):
+                export_session(7, out, connect=down)
+            self.assertFalse(out.exists())
+            self.assertEqual(list(parent.glob("session.partial-*")), [])
+            with self.assertRaises(RuntimeError):
+                export_session(7, out, connect=lambda: CommitFails(_dispatch))
+            self.assertFalse(out.exists())
+            self.assertEqual(list(parent.glob("session.partial-*")), [])
+            self.assertEqual(list(parent.glob("session.replacing-*")), [])
+
+    def test_replay_min_skips_high_rate_tables_and_keeps_public(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            meta = export_session(
+                7,
+                Path(tmp),
+                profile="replay-min",
+                connect=lambda: FakeConn(_dispatch),
+            )
+        names = {table["qualified"] for table in meta["tables"] if table["present"]}
+        self.assertIn("public.race_state", names)
+        self.assertIn("public.lap", names)
+        self.assertNotIn("public.car_motion", names)
+        self.assertNotIn("flashback_backup.race_state", names)
+        self.assertEqual(meta["profile"], "replay-min")
+
     def test_allowlist_marks_a_missing_table(self) -> None:
         import tempfile
 
@@ -325,17 +457,52 @@ class ExportTests(unittest.TestCase):
         self.assertTrue(names["race_state"])
         self.assertFalse(names["not_a_table"])
 
-    def test_writer_scan_reads_the_pg_sink(self) -> None:
-        sample = """
-        INSERT INTO race_state (session_uid, frame_id) VALUES (%s, %s);
-        SELECT session_type, track_id FROM session WHERE session_uid = %s;
+    def test_sql_snippets_from_the_writers_are_not_false_missing_columns(self) -> None:
+        # Copied from telemetry/lap_builder.py WINDOWS_SQL and the feature
+        # builder's lateral driver_input aggregate. Aliases and AS names must
+        # not be reported as columns the database lacks.
+        lap_window = """
+        WITH lap_win AS (
+          SELECT
+            vehicle_idx,
+            lap_number,
+            MIN(session_time) AS t_start,
+            MAX(session_time) AS t_end,
+            BOOL_OR(pit_status <> 0) AS in_pit
+          FROM race_state
+          WHERE session_uid = %s AND lap_number >= 1
+          GROUP BY vehicle_idx, lap_number
+        )
+        SELECT lw.t_start, lw.vehicle_idx
+        FROM lap_win lw
         """
-        found = columns_from_source(sample)
-        self.assertEqual(found["race_state"], {"session_uid", "frame_id"})
-        self.assertIn("session_type", found["session"])
-        live = scan_writer_columns()
-        self.assertIn("pit_lane_timer_active", live["race_state"])
-        self.assertIn("pg_sink.py", live["race_state"]["pit_lane_timer_active"])
+        feature = """
+        SELECT
+          AVG(x.speed)::double precision AS avg_speed_kmh
+        FROM lap l
+        LEFT JOIN LATERAL (
+          SELECT d.speed
+          FROM driver_input d
+          WHERE d.session_uid = l.session_uid
+        ) di ON TRUE
+        """
+        catalog = "SELECT column_name FROM information_schema.columns WHERE table_name = %s"
+        db = {
+            "race_state": {"session_uid", "session_time", "lap_number", "vehicle_idx", "pit_status"},
+            "lap": {"session_uid", "vehicle_idx"},
+            "lap_feature": {"avg_speed_kmh"},
+            "driver_input": {"session_uid", "speed"},
+        }
+        window_findings, _tables, _named = analyse_sql(lap_window, db, filename="lap_builder.py", line=70)
+        feature_findings, _tables, _named = analyse_sql(feature, db, filename="feature_builder.py", line=401)
+        catalog_findings, _tables, _named = analyse_sql(catalog, db, filename="pg_sink.py", line=626)
+        classified = {(item["classification"], item["column"]) for item in window_findings + feature_findings}
+        self.assertIn(("derived_alias", "t_start"), classified)
+        self.assertIn(("derived_alias", "in_pit"), classified)
+        self.assertIn(("keyword", "bool_or"), classified)
+        self.assertIn(("wrong_attribution_resolved", "avg_speed_kmh"), classified)
+        self.assertFalse(any(item["classification"] == "real_missing" for item in catalog_findings))
+        self.assertFalse(any(item.get("table") == "information_schema" for item in catalog_findings))
 
 
 class SanitizerTests(unittest.TestCase):
@@ -399,6 +566,20 @@ class DockerCommandTests(unittest.TestCase):
         with mock.patch.dict("os.environ", {"F1_PG_ENABLED": "1", "F1_PG_DATABASE": "telemetry"}):
             with self.assertRaises(ReplaySafetyError):
                 require_isolated_db()
+
+
+def _export_text(root):
+    import gzip
+
+    chunks = []
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        if path.name.endswith(".gz"):
+            chunks.append(gzip.open(path, "rt", encoding="utf-8").read())
+        else:
+            chunks.append(path.read_text(encoding="utf-8"))
+    return "\n".join(chunks)
 
 
 def tempfile_dir():

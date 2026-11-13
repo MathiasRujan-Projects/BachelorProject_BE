@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import threading
 import time
 import unittest
@@ -588,6 +589,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_worker_and_tts_failures_are_recoverable(self):
         broken = self._service(recognizer=ScriptRecognizer(RuntimeError("stt down")), synthesizer=Synth(wav=TimeoutError("tts")))
+        self._isolate_audio(broken)
         audio = broken._answer_audio(b"\xff\x0f" * 8000)
         self.assertEqual(audio["reason"], "stt_failed")
         self.assertGreaterEqual(broken.failures, 1)
@@ -596,7 +598,27 @@ class PipelineTests(unittest.TestCase):
         self.assertIn(text["playback"], ("no_audio", "error"))
         self.assertGreaterEqual(broken.failures, 2)
         again = TalkbackService(load_config(), context_provider=lambda: _ctx(), synthesizer=Synth(b"ok"), player=ListPlayer())
+        self._isolate_audio(again)
         self.assertEqual(again.ask_text("How are my tyres?").get("playback"), "played")
+
+    def _isolate_audio(self, service: TalkbackService) -> None:
+        """Keep this case off the shared lease and audio bus.
+
+        Those files use wall-clock expiry. A claim left by an earlier test
+        makes the next ask return deferred until the hold expires.
+        """
+        import json
+        import tempfile
+
+        from telemetry.voice_talkback.lease import lease_path
+
+        lease = lease_path()
+        lease.parent.mkdir(parents=True, exist_ok=True)
+        lease.write_text(json.dumps({"until": 0, "priority": 0, "seconds": 0}), encoding="utf-8")
+        folder = Path(tempfile.mkdtemp(prefix="talkback-bus-"))
+        self.addCleanup(shutil.rmtree, folder, True)
+        if service.arbiter is not None:
+            service.arbiter.bus_path = folder / "audio_owner.json"
 
     def test_critical_message_rule(self):
         self.assertTrue(is_critical_message({"speak": True, "kind": "damage", "importance": 4}))

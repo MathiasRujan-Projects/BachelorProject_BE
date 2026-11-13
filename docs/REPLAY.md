@@ -24,16 +24,29 @@ Forecast samples are not stored. An old race cannot be replayed for its weather 
 
 ## Recording a new F1 26 race
 
-Another part of the work implements capture. The contract already fixes the layout. `recordings/` is gitignored. The stamp is UTC. The directory key is one session uid in decimal, or `unknown` until a uid has been seen.
+`recordings/` is gitignored. The stamp is UTC. The directory is created as `unknown` and renamed to the first non-zero session uid. A uid of 0 is the game's unset value: it is ignored, it is not stored in `session_uids`, and it does not name the directory. On Windows a directory that holds an open capture file cannot be renamed, so the rename is retried when recording stops and the file has been closed.
 
 ```text
 recordings/<YYYYMMDD_HHMMSS>_<session_uid|unknown>/capture.f1udp
 recordings/<YYYYMMDD_HHMMSS>_<session_uid|unknown>/meta.json
 ```
 
-`capture.f1udp` starts with `F1UDP` and a JSON metadata line, then one record per datagram from `recvfrom`: both receive clocks, the source address, and the raw payload. The packet id is the uint8 at byte 6.
+`F1_UDP_RECORD` accepts `1`, `true`, `yes` or `on`. Any other value leaves recording off.
 
-Start a capture with `F1_UDP_RECORD=1` on the UDP listener process, or with:
+```text
+F1_RECORDINGS_DIR
+F1_UDP_RECORD_QUEUE_MAX
+F1_UDP_RECORD_MAX_FILE_BYTES
+F1_UDP_RECORD_MAX_RECORDING_BYTES
+F1_UDP_RECORD_MAX_DURATION_S
+F1_UDP_RECORD_FLUSH_S
+```
+
+`F1_RECORDINGS_DIR` replaces the `recordings` root. The queue default is 8192. Each byte cap defaults to 8 GiB and `0` means unlimited. Duration is unlimited unless set. The flush interval defaults to 1 second.
+
+`capture.f1udp` starts with `F1UDP` and a JSON metadata line, then one record per datagram from `recvfrom`. The packet id is the uint8 at byte 6.
+
+Start a capture with the environment variable, or with:
 
 ```text
 POST /api/recording/start
@@ -49,14 +62,17 @@ The CLI loads `telemetry.replay.harness` lazily and calls `run_scenario`, `run_a
 
 ```text
 python -m telemetry.replay list
-python -m telemetry.replay run <scenario.json> --out <dir>
-python -m telemetry.replay test <scenario.json> --out <dir>
-python -m telemetry.replay test-all --out <dir>
+python -m telemetry.replay run --capture <capture.f1udp>
+python -m telemetry.replay test --scenario <scenario.json>
+python -m telemetry.replay test-all --dir <scenarios> --out <dir>
 python -m telemetry.replay compare <baseline-report.json> <new-report.json>
-python -m telemetry.replay reconstruct <processed.jsonl> --out <dir>
-python replay.py list
-python replay.py run <scenario.json> --out <dir>
+python -m telemetry.replay reconstruct --input <export-dir-or-jsonl> --out <file.f1udp>
+python replay.py reconstruct --input <export-dir-or-jsonl> --out <file.f1udp>
 ```
+
+`reconstruct --input` is an export directory, or `processed.jsonl` / `reconstruct_frames.jsonl` with `schema.json` beside it. Optional `--session-uid` and `--track` fill a row that omits them. `--out` is one `.f1udp` file, not a directory.
+
+Reconstruct maps only `session`, `race_state` and `session_event`. `session_condition` is not mapped, so weather and safety-car fields that live only on that table are not in the synthetic datagrams. Rows from every other table are skipped. The capture is `reconstructed_udp` and `synthetic` is true.
 
 `test-all` runs every `*.json` file directly inside the scenario directory. A tag filter keeps a scenario when any of its tags is requested. An empty tag list runs nothing. Recommended tags are `red_flag`, `pit`, `battle`, and `multi_circuit`.
 
@@ -102,18 +118,31 @@ The expectations allowlist is a list of exact dotted paths. `classify_change` ma
 
 `python -m telemetry.replay.export_db` is read-only. The owner runs it locally. Agents do not point it at the live database. It discovers tables and columns from `information_schema.columns`, `pg_catalog`, and `pg_enum`. It does not carry a hardcoded column list.
 
-A table is exported when it has `session_uid` or `session_id` (the session key), or one foreign key to a table that has that key. `--tables` is an allowlist. The default is every session-scoped table. Timescale internal schemas are skipped so chunk tables are not exported twice.
+A table is exported when it has `session_uid` or `session_id`, or one foreign key to a table that has that key. The default schema is `public`. `--schemas public,flashback_backup` opts in to other schemas. Every meta row, `schema.json` entry and JSONL object carries `schema`, `name` and `qualified` (`public.race_state`). One schema never shares a file with another.
 
-Large tables are read with a server-side cursor (`fetchmany`, default batch 1000). `--max-rows` caps each table.
+`--profile replay-min` (or `--exclude-high-rate`) keeps the tables the completed-lap path reads: `session`, `session_participant`, `lap`, `lap_feature`, `race_state`, `session_event`, `session_condition`, `strategy_state`, `tyre_set`, `tyre_state`, and the `opponent_*` tables. It skips `car_motion`, `driver_input` and `car_damage`. `tyre_state` stays because `lap_builder` reads compound and tyre age from it. `strategy_state` stays because that same query reads fuel. `--profile full` is the default.
+
+Large tables are read with a server-side cursor (`fetchmany`, default batch 1000). `--max-rows` caps each table. `--single-file` also writes the old `processed.jsonl`. The default is one gzip file per table. The export is written in a sibling directory named `<out>.partial-<pid>` and renamed onto `<out>` only after it succeeds. A failure deletes that sibling, so the same `--out` can be retried. An existing export is left unchanged unless `--overwrite` is passed.
 
 ```text
 python -m telemetry.replay.export_db schema
-python -m telemetry.replay.export_db schema --out replay_exports/schema
 python -m telemetry.replay.export_db --list-sessions
-python -m telemetry.replay.export_db list-sessions
-python -m telemetry.replay.export_db --session-uid <uid> --out replay_exports/session_<uid>
-python -m telemetry.replay.export_db --session-uid <uid> --out replay_exports/session_<uid> --tables race_state,lap --max-rows 1000 --reconstruct
+python -m telemetry.replay.export_db --session-uid <uid> --out replay_exports/session_<uid> --profile replay-min
+python -m telemetry.replay.export_db --session-uid <uid> --out replay_exports/session_<uid> --schemas public,flashback_backup
 ```
+
+Re-export one session after this change, from the backend directory. This is the command to run for Austria:
+
+```powershell
+$env:F1_PG_HOST = "127.0.0.1"
+$env:F1_PG_PORT = "5433"
+$env:F1_PG_USER = "postgres"
+$env:F1_PG_PASSWORD = "<typed in this shell only>"
+$env:F1_PG_DATABASE = "telemetry"
+python -m telemetry.replay.export_db --session-uid 2700679692537707 --out replay_exports\austria_2700679692537707 --profile replay-min
+```
+
+`--list-sessions` prints `laps` from `public.lap` and row counts for `public.race_state`, `public.session_event`, `public.car_motion` and `public.opponent_lap`. It does not print a `frames` total. The previous `frames` column was `COUNT(*)` of the `race_state` whose schema name sorted first. `flashback_backup` sorts before `public`, and that backup copy is empty for every session except Madrid (`-401192628050706849`, 730 rows). `public.race_state` is the live table. This repository does not create `flashback_backup`; nothing in git writes it. `public.race_state` has been written by `telemetry/pg_sink.py` since commit `7216144` (2026-08-19). Session rows have `first_seen_at` and `last_seen_at`.
 
 The connection is `F1_PG_HOST`, `F1_PG_PORT`, `F1_PG_USER`, `F1_PG_PASSWORD`, and `F1_PG_DATABASE`, or a DSN in `F1_PG_DSN` or `--dsn`. Put the password in the environment only. It is not written to `meta.json`, `schema.json`, or any other output. A DSN is stored only in redacted form (`password=***`).
 
@@ -126,19 +155,34 @@ The connection is `F1_PG_HOST`, `F1_PG_PORT`, `F1_PG_USER`, `F1_PG_PASSWORD`, an
 - `telemetry/strategy_snapshot.py`
 - `telemetry/live_race_engineer.py` (the `DbLapSource` queries)
 
-`code_expects_missing_in_db` is a column the writers name and the database lacks. `db_columns_not_named_by_code` is the reverse, limited to session-scoped tables.
+`schema_mismatch.json` classifies every name it looks at:
 
-`--list-sessions` prints session uid, track, type, lap count, and `race_state` frame rows, then `sessions`, `circuits`, `laps`, and `frames`. That summary is how the owner checks a published corpus count such as 20 sessions, 19 circuits, and 1100 laps. The tool prints the database totals. It does not treat that figure as a pass or a fail.
+| Class | Meaning |
+| --- | --- |
+| `real_missing` | The code reads or writes this column on a resolved table, and no selected table has it. `file` and `line` are included. |
+| `derived_alias` | An `AS` name or a CTE name, not a stored column. |
+| `wrong_attribution_resolved` | The name was next to the wrong table. `resolved_table` is the table that has the column. |
+| `keyword` | A SQL function, or a `FROM`/`JOIN` alias such as `l` or `r`. |
+| `unused_table` | A session-scoped table the scanned writers never mention. |
+| `bookkeeping` | `id`, `created_at`, `updated_at`, `last_updated_at` or `last_seen_at` on a table the code does use. |
+| `genuinely_unused_column` | A column on a used table that the scanned SQL never names. |
+
+`summary` is one line of those counts. Catalog schemas such as `information_schema` are not tables.
+
+`--list-sessions` prints the database totals. It does not treat a published corpus count as a pass or a fail. One run of the previous exporter reported 30 sessions, 20 circuits and 1216 laps, with a misleading frames total of 730.
 
 An export directory contains:
 
 | File | Role |
 | --- | --- |
-| `schema.json` | Discovered columns, types, and enums |
-| `schema_mismatch.json` | Code versus database columns |
-| `meta.json` | `fidelity` `processed`, `synthetic` false, tables present or missing |
-| `processed.jsonl` | One object per row |
-| `reconstruct_frames.jsonl` | Only with `--reconstruct` |
+| `schema.json` | Discovered columns, types, enums, and `qualified` names |
+| `schema_mismatch.json` | Classified comparison with the writers |
+| `meta.json` | `fidelity` `processed`, `synthetic` false, one entry per qualified table |
+| `tables/<schema>.<table>.jsonl.gz` | That table's rows |
+| `processed.jsonl` | Only with `--single-file` |
+| `reconstruct_frames.jsonl` | Only with `--reconstruct`, and only `race_state` and `session_event` |
+
+`python -m telemetry.replay reconstruct --input` reads `processed.jsonl` when it is present, otherwise the gzip files for `session`, `race_state` and `session_event`. It does not load `car_motion`.
 
 `replay_exports/` is gitignored. Copy a small fixture out of that folder if it should be committed. Do not write an export under `recordings/`.
 
@@ -173,15 +217,15 @@ An export directory contains:
 
 A downstream tool maps from this document. If it needs a column that is absent, it fails. It does not guess a column that the file does not list.
 
-### processed.jsonl
+### tables/<schema>.<table>.jsonl.gz
 
-One JSON object per line:
+One JSON object per line, gzip-compressed:
 
 ```json
-{"schema": "public", "table": "race_state", "row": {"frame_id": 10, "session_time": 1.5, "session_uid": 7}}
+{"qualified": "public.race_state", "schema": "public", "table": "race_state", "row": {"frame_id": 10, "session_time": 1.5, "session_uid": 7}}
 ```
 
-Numbers stay numbers. `datetime` values are ISO-8601 text. This file is `processed` fidelity. It is not raw UDP.
+Numbers stay numbers. `datetime` values are ISO-8601 text. This file is `processed` fidelity. It is not raw UDP. `--single-file` writes the same objects to `processed.jsonl` as well.
 
 ### reconstruct_frames.jsonl
 
@@ -252,8 +296,46 @@ $env:F1_PG_PASSWORD = "<typed in this shell only>"
 $env:F1_PG_DATABASE = "telemetry"
 python -m telemetry.replay.export_db --list-sessions
 python -m telemetry.replay.export_db schema --out replay_exports\schema
-python -m telemetry.replay.export_db --session-uid <uid> --out replay_exports\session_<uid>
+python -m telemetry.replay.export_db --session-uid 2700679692537707 --out replay_exports\austria_2700679692537707 --profile replay-min
 ```
+
+### Export several sessions
+
+Put the password in this shell only. `--session-uid=$uid` keeps a negative uid, such as Madrid, from being read as another flag. `--profile replay-min` skips `car_motion`, `driver_input` and `car_damage`.
+
+```powershell
+$env:F1_PG_HOST = "127.0.0.1"
+$env:F1_PG_PORT = "5433"
+$env:F1_PG_USER = "postgres"
+$env:F1_PG_PASSWORD = "<typed in this shell only>"
+$env:F1_PG_DATABASE = "telemetry"
+
+$uids = @(
+    2700679692537707
+    -401192628050706849
+)
+New-Item -ItemType Directory -Force -Path replay_exports | Out-Null
+$uids | ForEach-Object { "$_" } | Set-Content -Encoding utf8 replay_exports\sessions.txt
+
+python -m telemetry.replay.export_db schema --out replay_exports\schema
+
+foreach ($uid in $uids) {
+    python -m telemetry.replay.export_db --session-uid=$uid --out "replay_exports\session_$uid" --profile replay-min
+}
+
+$pack = @(
+    "replay_exports\sessions.txt",
+    "replay_exports\schema"
+)
+foreach ($uid in $uids) {
+    $pack += "replay_exports\session_$uid"
+}
+Compress-Archive -Path $pack -DestinationPath replay_exports\sessions.zip -Force
+
+Remove-Item Env:F1_PG_PASSWORD
+```
+
+`sessions.zip` contains the export folders, `sessions.txt`, and the schema folder. It does not contain `replay_exports\telemetry_schema.sql`. Leave that unsanitized dump out of the archive.
 
 For the isolated database, change only the database name and, if you used the throwaway container, the port:
 

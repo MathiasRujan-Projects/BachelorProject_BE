@@ -68,6 +68,8 @@ from telemetry.replay.contract import (
 from telemetry.replay.export_db import (
     PROCESSED_FILENAME,
     SCHEMA_FILENAME,
+    TABLES_DIRNAME,
+    read_export_records,
     ExportError,
     require_columns,
 )
@@ -336,13 +338,18 @@ def _load_export_directory(
     schema: str | Path | Mapping[str, Any] | None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any], str]:
     processed = path / PROCESSED_FILENAME
+    tables = path / TABLES_DIRNAME
     schema_path = path / SCHEMA_FILENAME
-    if not processed.is_file():
-        raise ReconstructError(f"{path} has no {PROCESSED_FILENAME}")
+    if not processed.is_file() and not tables.is_dir():
+        raise ReconstructError(f"{path} has no {PROCESSED_FILENAME} or {TABLES_DIRNAME}/")
     if schema is None and not schema_path.is_file():
         raise ReconstructError(f"{path} has no {SCHEMA_FILENAME}")
     schema_doc = _coerce_schema(schema) if schema is not None else _read_schema_file(schema_path)
-    return adapt_export_records(_read_export_records(processed), schema_doc)
+    # Gzip tables are the default export. Only the three mapped tables are
+    # read, so car_motion and the other high-rate files stay on disk.
+    # processed.jsonl is still accepted for an older single-file export.
+    records = read_export_records(path, tables=tuple(_EXPORT_REQUIRED))
+    return adapt_export_records(records, schema_doc)
 
 
 def _schema_for_file(jsonl: Path, schema: str | Path | Mapping[str, Any] | None) -> dict[str, Any]:
