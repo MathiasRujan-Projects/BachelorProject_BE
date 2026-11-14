@@ -7,6 +7,9 @@ import time
 import unittest
 from unittest import mock
 
+os.environ.setdefault("F1_PG_ENABLED", "0")
+os.environ.setdefault("F1_RADIO_PLANNER", "rules")
+
 from telemetry.engineer_v2.contract import Dialogue, Fact, RaceFacts, Utterance
 from telemetry.engineer_v2.p6_tick import (
     P6TickThread,
@@ -16,6 +19,7 @@ from telemetry.engineer_v2.p6_tick import (
 )
 from telemetry.engineer_v2.trace import validate_trace_record
 from telemetry.session_lifecycle import LIVE_CONFIRMED
+from tests.test_engineer_v2_undercut_speech import _tool_rows, _undercut_session
 
 
 class P6ShadowFlagTests(unittest.TestCase):
@@ -49,7 +53,9 @@ class P6TickTests(unittest.TestCase):
 
     def test_sim_alternative_loss_candidate_and_trace(self) -> None:
         facts = self._facts()
-        result = run_p6_tick(None, facts, Dialogue(), alternative_loss_s=2.4, shadow=True)
+        session = _undercut_session()
+        rows = _tool_rows(session)
+        result = run_p6_tick(None, facts, Dialogue(), tool_rows=rows, shadow=True)
         self.assertIsNotNone(result)
         assert result is not None
         self.assertFalse(result.published)
@@ -57,6 +63,7 @@ class P6TickTests(unittest.TestCase):
         self.assertEqual(result.candidates[0].detector_id, "sim_alternative_loss")
         self.assertIn("2.4", result.spoken_text)
         self.assertEqual(result.trace_record["kind"], "proactive_p6")
+        self.assertIsNone(result.trace_record.get("fallback_reason"))
         self.assertEqual(validate_trace_record(result.trace_record), [])
 
     def test_policy_utterance_preferred_over_sim_candidate(self) -> None:
@@ -69,27 +76,61 @@ class P6TickTests(unittest.TestCase):
             session_uid="race-p6",
             gap_ahead_s=Fact(1.5, "observed_udp", fresh=True, unit="s"),
             live_lap=Fact(5, "observed_udp", fresh=True, unit="laps"),
+            decision_fresh=True,
+            action="STAY_OUT",
         )
-        result = run_p6_tick(prev, now, Dialogue(), alternative_loss_s=3.0, shadow=True)
+        session = _undercut_session(alternative_loss_s=3.0)
+        rows = _tool_rows(session)
+        result = run_p6_tick(prev, now, Dialogue(), tool_rows=rows, shadow=True)
         self.assertIsNotNone(result)
         assert result is not None
         self.assertTrue(result.utterances)
         self.assertIn("1.5", result.spoken_text)
 
-    def test_collect_skips_low_loss(self) -> None:
-        facts = self._facts()
-        self.assertEqual(collect_p6_candidates(facts, alternative_loss_s=1.0), [])
+    def test_gate_rejects_direction_mismatch(self) -> None:
+        session = _undercut_session(plan="lap 30 C4", alternative="lap 35 C4")
+        rows = _tool_rows(session, eval_lap=35)
+        candidates, reason = collect_p6_candidates(self._facts(), tool_rows=rows)
+        self.assertEqual(candidates, [])
+        self.assertEqual(reason, "direction_mismatch")
+
+    def test_gate_rejects_direction_unknown(self) -> None:
+        session = _undercut_session(plan="no stop", alternative="lap 32 C4")
+        rows = _tool_rows(session)
+        candidates, reason = collect_p6_candidates(self._facts(), tool_rows=rows)
+        self.assertEqual(candidates, [])
+        self.assertEqual(reason, "direction_unknown")
+
+    def test_gate_rejects_bool_alternative_loss(self) -> None:
+        session = _undercut_session()
+        rows = _tool_rows(session)
+        for row in rows:
+            if row["name"] == "strategy_alternatives":
+                row["result"]["alternative_loss_s"] = True
+        candidates, reason = collect_p6_candidates(self._facts(), tool_rows=rows)
+        self.assertEqual(candidates, [])
+        self.assertEqual(reason, "sim_figure_missing")
+
+    def test_trace_records_gate_reason_when_rejected(self) -> None:
+        session = _undercut_session(plan="no stop", alternative="lap 32 C4")
+        rows = _tool_rows(session)
+        result = run_p6_tick(None, self._facts(), Dialogue(), tool_rows=rows, shadow=True)
+        assert result is not None
+        self.assertEqual(result.candidates, [])
+        self.assertEqual(result.trace_record.get("fallback_reason"), "direction_unknown")
 
 
 class P6TickThreadTests(unittest.TestCase):
     def test_thread_invokes_callback_when_shadow_on(self) -> None:
         facts = RaceFacts(session_uid="t", decision_fresh=True, action="STAY_OUT")
+        session = _undercut_session()
+        rows = _tool_rows(session)
         hits: list[str] = []
         ready = threading.Event()
 
         def read_inputs():
             ready.set()
-            return None, facts, Dialogue(), False, 2.5
+            return None, facts, Dialogue(), False, rows
 
         def on_result(result) -> None:
             hits.append(result.spoken_text)
@@ -103,7 +144,46 @@ class P6TickThreadTests(unittest.TestCase):
                 time.sleep(0.05)
             tick.stop()
         self.assertTrue(hits)
-        self.assertIn("2.5", hits[0])
+        self.assertIn("2.4", hits[0])
+
+    def test_thread_survives_read_inputs_error(self) -> None:
+        facts = RaceFacts(session_uid="t", decision_fresh=True, action="STAY_OUT")
+        session = _undercut_session()
+        rows = _tool_rows(session)
+        calls = {"n": 0}
+        errors: list[BaseException] = []
+        hits: list[str] = []
+
+        def read_inputs():
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise RuntimeError("transient")
+            return None, facts, Dialogue(), False, rows
+
+        def on_result(result) -> None:
+            hits.append(result.spoken_text)
+
+        def on_error(exc: BaseException) -> None:
+            errors.append(exc)
+
+        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_SHADOW": "1"}):
+            tick = P6TickThread(
+                tick_s=0.05,
+                read_inputs=read_inputs,
+                on_result=on_result,
+                on_error=on_error,
+            )
+            start = time.monotonic()
+            tick.start()
+            deadline = time.monotonic() + 3.0
+            while not hits and time.monotonic() < deadline:
+                time.sleep(0.05)
+            tick.stop()
+            elapsed_stop = time.monotonic() - start
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(tick.tick_errors, 1)
+        self.assertTrue(hits)
+        self.assertLess(elapsed_stop, 2.5)
 
 
 if __name__ == "__main__":

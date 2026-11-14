@@ -1,19 +1,23 @@
 """P6 proactive tick loop — shadow mode first (ORCHESTRATOR_P6_DESIGN §6)."""
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Mapping, Optional, Sequence
 
 from telemetry.engineer_v2.contract import Dialogue, RaceFacts, Utterance
 from telemetry.engineer_v2.conversation import guard_phase5_text
 from telemetry.engineer_v2.policy import decide
 from telemetry.engineer_v2.trace import new_trace_id, utc_now_iso, validate_trace_record
+from telemetry.engineer_v2.undercut_speech import sim_seconds_from_rows
+
+_LOG = logging.getLogger(__name__)
 
 DEFAULT_TICK_S = 1.0
-_SIM_ALT_LOSS_THRESHOLD_S = 2.0
+_MAX_ERROR_BACKOFF_S = 30.0
 
 
 def p6_shadow_enabled() -> bool:
@@ -39,36 +43,35 @@ class P6TickResult:
 
 def detect_sim_alternative_loss(
     facts: RaceFacts,
-    *,
-    alternative_loss_s: Optional[float],
-    threshold: float = _SIM_ALT_LOSS_THRESHOLD_S,
-) -> Optional[P6Candidate]:
-    if not facts.decision_fresh or alternative_loss_s is None:
-        return None
-    try:
-        loss = float(alternative_loss_s)
-    except (TypeError, ValueError):
-        return None
-    if loss < threshold:
-        return None
+    tool_rows: Sequence[Mapping[str, Any]],
+) -> tuple[Optional[P6Candidate], Optional[str]]:
+    if not facts.decision_fresh:
+        return None, None
+    loss, source = sim_seconds_from_rows(tool_rows)
+    if loss is None:
+        return None, source
     text = f"Alternative plan is about {loss:g} seconds slower on the sim."
-    return P6Candidate(
-        "sim_alternative_loss",
-        (f"alternative_loss_s={loss:g}",),
-        text,
+    return (
+        P6Candidate(
+            "sim_alternative_loss",
+            (f"alternative_loss_s={loss:g}", f"sim_source={source}"),
+            text,
+            disposition="kept",
+        ),
+        None,
     )
 
 
 def collect_p6_candidates(
     facts: RaceFacts,
     *,
-    alternative_loss_s: Optional[float] = None,
-) -> list[P6Candidate]:
-    out: list[P6Candidate] = []
-    candidate = detect_sim_alternative_loss(facts, alternative_loss_s=alternative_loss_s)
+    tool_rows: Optional[Sequence[Mapping[str, Any]]] = None,
+) -> tuple[list[P6Candidate], Optional[str]]:
+    rows = list(tool_rows or ())
+    candidate, reject_reason = detect_sim_alternative_loss(facts, rows)
     if candidate is not None:
-        out.append(candidate)
-    return out
+        return [candidate], None
+    return [], reject_reason
 
 
 def build_proactive_trace_record(
@@ -80,6 +83,7 @@ def build_proactive_trace_record(
     guards: dict[str, Any],
     session_uid: Optional[str] = None,
     lap: Optional[int] = None,
+    fallback_reason: Optional[str] = None,
 ) -> dict[str, Any]:
     evidence = [f"policy:{row.topic}" for row in utterances if row.topic]
     for row in candidates:
@@ -128,7 +132,7 @@ def build_proactive_trace_record(
             }
             for row in candidates
         ],
-        "fallback_reason": None,
+        "fallback_reason": fallback_reason,
         "latencies": {
             "stt_ms": None,
             "ack_ms": None,
@@ -145,7 +149,7 @@ def run_p6_tick(
     dialogue: Dialogue,
     *,
     ptt_down: bool = False,
-    alternative_loss_s: Optional[float] = None,
+    tool_rows: Optional[Sequence[Mapping[str, Any]]] = None,
     shadow: Optional[bool] = None,
 ) -> Optional[P6TickResult]:
     """One P6 tick. Returns None when shadow mode is off or trace validation fails."""
@@ -153,7 +157,7 @@ def run_p6_tick(
     if not shadow_mode:
         return None
     utterances = decide(previous, facts, dialogue, ptt_down)
-    candidates = collect_p6_candidates(facts, alternative_loss_s=alternative_loss_s)
+    candidates, gate_reason = collect_p6_candidates(facts, tool_rows=tool_rows)
     spoken_parts = [row.text for row in utterances if row.text]
     if candidates and not spoken_parts:
         spoken_parts = [candidates[0].spoken_candidate]
@@ -171,6 +175,7 @@ def run_p6_tick(
         candidates=candidates,
         utterances=utterances,
         guards=guards,
+        fallback_reason=gate_reason,
     )
     if validate_trace_record(trace):
         return None
@@ -192,20 +197,29 @@ class P6TickThread:
         tick_s: float = DEFAULT_TICK_S,
         read_inputs: Callable[
             [],
-            tuple[Optional[RaceFacts], RaceFacts, Dialogue, bool, Optional[float]],
+            tuple[Optional[RaceFacts], RaceFacts, Dialogue, bool, Sequence[Mapping[str, Any]]],
         ],
         on_result: Optional[Callable[[P6TickResult], None]] = None,
+        on_error: Optional[Callable[[BaseException], None]] = None,
     ) -> None:
         self._tick_s = max(0.05, float(tick_s))
         self._read_inputs = read_inputs
         self._on_result = on_result
+        self._on_error = on_error
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self._consecutive_errors = 0
+        self._tick_errors = 0
+
+    @property
+    def tick_errors(self) -> int:
+        return self._tick_errors
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
             return
         self._stop.clear()
+        self._consecutive_errors = 0
         self._thread = threading.Thread(target=self._loop, name="engineer_v2_p6_tick", daemon=True)
         self._thread.start()
 
@@ -217,19 +231,33 @@ class P6TickThread:
 
     def _loop(self) -> None:
         while not self._stop.is_set():
-            if p6_shadow_enabled():
-                previous, facts, dialogue, ptt_down, alt_loss = self._read_inputs()
-                result = run_p6_tick(
-                    previous,
-                    facts,
-                    dialogue,
-                    ptt_down=ptt_down,
-                    alternative_loss_s=alt_loss,
-                    shadow=True,
-                )
-                if result is not None and self._on_result is not None:
-                    self._on_result(result)
-            if self._stop.wait(self._tick_s):
+            delay = self._tick_s
+            try:
+                if p6_shadow_enabled():
+                    previous, facts, dialogue, ptt_down, tool_rows = self._read_inputs()
+                    result = run_p6_tick(
+                        previous,
+                        facts,
+                        dialogue,
+                        ptt_down=ptt_down,
+                        tool_rows=tool_rows,
+                        shadow=True,
+                    )
+                    if result is not None and self._on_result is not None:
+                        self._on_result(result)
+                self._consecutive_errors = 0
+            except Exception as exc:
+                self._consecutive_errors += 1
+                self._tick_errors += 1
+                _LOG.exception("engineer_v2_p6_tick iteration failed")
+                if self._on_error is not None:
+                    self._on_error(exc)
+                if self._consecutive_errors >= 3:
+                    delay = min(
+                        self._tick_s * (2 ** min(self._consecutive_errors - 2, 4)),
+                        _MAX_ERROR_BACKOFF_S,
+                    )
+            if self._stop.wait(delay):
                 break
 
 
