@@ -129,6 +129,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _player():
+    import os
+
+    if (os.getenv("F1_ENGINEER_V2_LIVE") or "").strip().lower() in {"1", "true", "yes", "on"}:
+        # The browser is the only renderer. This process must not open winsound.
+        return None
     from telemetry.voice_talkback.arbiter import WindowsPlayer
 
     return WindowsPlayer()

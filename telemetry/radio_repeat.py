@@ -150,9 +150,13 @@ def pit_window_context_reminder(*, window_radio, strategy, live_lap: int, wear_d
     return None
 
 def call_is_new(hit, memory, lap, *, mode_gap: int, modes):
+    code = str(hit.get("code") or "")
+    # Race control is spoken by plan_track_radio and is never a repeatable topic.
+    # Driver questions and holding lines are turns, not lap-radio state.
+    if code.startswith("track:") or code in {"talkback", "talkback_ack"}:
+        return True
     if hit.get("suppressed") or int(hit.get("score") or 0) < 4:
         return False
-    code = str(hit.get("code") or "")
     topics = memory.get("topics") if isinstance(memory.get("topics"), dict) else {}
     prev = topics.get(memory_key(code))
     if code.startswith("repair:") or code in _SAFETY_EVERY_LAP_CODES:

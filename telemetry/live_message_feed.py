@@ -168,7 +168,11 @@ def publish_live_message(
         if same_id:
             # The time bucket wrapped onto an older row. This is a new occurrence.
             entry["event_id"] = entry["event_id"] + ":" + hashlib.sha256(now.encode("utf-8")).hexdigest()[:8]
-        automatic = (entry.get("source") or "automatic") == "automatic"
+        # Lap-radio dedup stays. A driver question, its holding line, and a
+        # separate safety-car / VSC / red-flag row stay even when the words
+        # match. Only a second publish of the same event id is a replay.
+        separate_event = str(kind or "") in {"talkback", "talkback_ack", "track"}
+        automatic = (entry.get("source") or "automatic") == "automatic" and not separate_event
         if automatic and any(m.get("logical_key") == entry["logical_key"] for m in messages):
             prior = next(m for m in reversed(messages) if m.get("logical_key") == entry["logical_key"])
             log_delivery("duplicate", str(prior.get("event_id") or entry["event_id"]), reason="repeat_wording")
@@ -209,6 +213,8 @@ def update_playback(event_id: str, playback: str, path: Optional[Path] = None) -
         for message in feed.get("messages") or []:
             if isinstance(message, dict) and message.get("event_id") == event_id:
                 message["playback"] = playback
+                if playback == "interrupted":
+                    message["speak"] = False
                 found = True
         if not found:
             return False

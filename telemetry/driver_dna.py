@@ -24,7 +24,13 @@ from typing import Any, Optional, Sequence
 from telemetry.feature_validator import COMPOUND_NAMES
 from telemetry.lap_builder import connect, find_backend_dir
 from telemetry.parser import TRACK_ID_TO_NAME, session_uid_to_api_str, session_uid_to_pg
-from telemetry.synthetic_race import is_synthetic_session_uid
+
+def is_synthetic_session_uid(session_uid: Any) -> bool:
+    """Defer the synthetic-race import. It pulls scikit-learn, which a live turn does not need."""
+    from telemetry.synthetic_race import is_synthetic_session_uid as synthetic_uid
+
+    return bool(synthetic_uid(session_uid))
+
 
 SCHEMA_VERSION = "driver_dna_v1"
 METHODOLOGY_VERSION = "driver_dna_v1"
