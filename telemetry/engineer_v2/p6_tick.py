@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-import time
 import os
 import threading
 import time
@@ -180,21 +179,33 @@ def run_p6_tick(
         tool_rows=tool_rows,
         tick_started=tick_started,
     )
+    draft_line = phrase_out.draft_text or spoken_raw
     if phrase_out.dropped:
-        spoken_raw = ""
-    elif phrase_out.spoken_text:
-        spoken_raw = phrase_out.spoken_text
-    spoken = guard_phase5_text(spoken_raw, facts) if spoken_raw else ""
-    if not p6_llm_phrasing_enabled():
-        grounding = "n/a"
-    elif phrase_out.grounding_passed:
-        grounding = "passed"
-    elif phrase_out.llm_calls:
-        grounding = "rejected"
+        candidate = ""
     else:
-        grounding = "n/a"
+        candidate = phrase_out.spoken_text
+    guarded = guard_phase5_text(candidate, facts) if candidate else ""
+    phase5_rejected = bool(candidate) and guarded != candidate
+    if phase5_rejected:
+        spoken = "" if phrase_out.dropped else draft_line
+        phase5_text = "rejected"
+        grounding = "rejected" if p6_llm_phrasing_enabled() else "n/a"
+    else:
+        spoken = guarded
+        if not p6_llm_phrasing_enabled():
+            grounding = "n/a"
+            phase5_text = "allowed" if spoken == candidate or not candidate else "held"
+        elif phrase_out.grounding_passed:
+            grounding = "passed"
+            phase5_text = "allowed"
+        elif phrase_out.llm_calls:
+            grounding = "rejected"
+            phase5_text = "allowed"
+        else:
+            grounding = "n/a"
+            phase5_text = "allowed" if spoken == candidate or not candidate else "held"
     guards = {
-        "phase5_text": "allowed" if spoken == spoken_raw or not spoken_raw else "held",
+        "phase5_text": phase5_text,
         "phase5_quote": "n/a",
         "grounding": grounding,
         "reason": None,

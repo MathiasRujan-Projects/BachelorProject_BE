@@ -1,6 +1,7 @@
 """P6-7 proactive LLM phrasing — drop or rephrase only (ORCHESTRATOR_P6_DESIGN §6)."""
 from __future__ import annotations
 
+import atexit
 import os
 import re
 import time
@@ -9,25 +10,28 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Optional, Protocol, Sequence
 
 from telemetry.engineer_v2.contract import RaceFacts
-from telemetry.engineer_v2.llm import FakeLlm, _numbers_equal, phrasing_grounded
-from telemetry.engineer_v2.speech_numbers import spoken_numeric_values
+from telemetry.engineer_v2.llm import FakeLlm, phrasing_grounded
 from telemetry.engineer_v2.tool_orchestrator import tool_results_grounded
 from telemetry.engineer_v2.turn import live_llm_cap_s
 
 _PROACTIVE_DROP = "__P6_DROP__"
+_PROACTIVE_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="p6-phrase")
 
-_POLARITY_EN = frozenset({"faster", "slower", "earlier", "later", "undercut", "overcut"})
-_POLARITY_IT_SIMPLE = frozenset({"prima", "dopo"})
-_POLARITY_IT_COMPOUND = (
-    ("più_veloce", re.compile(r"\bpiù\s+veloce\b", re.I)),
-    ("più_lento", re.compile(r"\bpiù\s+lento\b", re.I)),
+atexit.register(lambda: _PROACTIVE_EXECUTOR.shutdown(wait=False, cancel_futures=True))
+
+_NEGATION = re.compile(r"\b(not|never|no|non|mai|n't)\b", re.I)
+_HEDGE = re.compile(
+    r"\b(maybe|perhaps|but|doubt|ignore|forse|ma|però)\b",
+    re.I,
 )
-_OPPOSES = (
-    ("faster", "slower"),
-    ("earlier", "later"),
-    ("undercut", "overcut"),
-    ("prima", "dopo"),
-    ("più_veloce", "più_lento"),
+_STRATEGY_PHRASES = (
+    ("pit", re.compile(r"\bpit\b", re.I)),
+    ("box", re.compile(r"\bbox\b", re.I)),
+    ("stay out", re.compile(r"\bstay\s+out\b", re.I)),
+    ("push", re.compile(r"\bpush\b", re.I)),
+    ("should", re.compile(r"\bshould\b", re.I)),
+    ("dovremmo", re.compile(r"\bdovremmo\b", re.I)),
+    ("rientra", re.compile(r"\brientra\b", re.I)),
 )
 
 
@@ -53,41 +57,32 @@ class ProactivePhraseOutcome:
     disposition: str
     used_phrasing: bool = False
     grounding_passed: bool = False
+    draft_text: str = ""
 
 
-def _polarity_tokens(text: str) -> set[str]:
-    lower = " ".join(str(text or "").split()).lower()
-    found: set[str] = set()
-    for token in _POLARITY_EN | _POLARITY_IT_SIMPLE:
-        if re.search(rf"\b{re.escape(token)}\b", lower):
-            found.add(token)
-    for label, pattern in _POLARITY_IT_COMPOUND:
-        if pattern.search(lower):
-            found.add(label)
-    return found
-
-
-def proactive_polarity_matches(draft: str, phrased: str) -> bool:
-    """Polarity/direction tokens in the rephrasing must match the draft exactly."""
-    expected = _polarity_tokens(draft)
-    if not expected:
-        return True
-    got = _polarity_tokens(phrased)
-    if got != expected:
+def proactive_paraphrase_style_ok(phrased: str, draft: str) -> bool:
+    """Constrain free paraphrase: one sentence, no negation/hedges, no new strategy verbs, length cap."""
+    spoken = " ".join(str(phrased or "").split())
+    base = " ".join(str(draft or "").split())
+    if not spoken or not base:
         return False
-    for left, right in _OPPOSES:
-        if left in got and right in got:
+    trimmed = spoken.rstrip()
+    if re.search(r"(?<!\d)[.!?](?!\d)\S", trimmed):
+        return False
+    if len(re.findall(r"(?<!\d)[!?](?!\d)", trimmed)) > 0:
+        return False
+    lower = spoken.lower()
+    draft_lower = base.lower()
+    if _NEGATION.search(lower):
+        return False
+    if _HEDGE.search(lower):
+        return False
+    if len(spoken) > len(base) * 1.4:
+        return False
+    for _label, pattern in _STRATEGY_PHRASES:
+        if pattern.search(lower) and not pattern.search(draft_lower):
             return False
     return True
-
-
-def proactive_numeric_values_match(draft: str, phrased: str) -> bool:
-    """Spoken numeric value multiset must match between draft and phrased line."""
-    left = sorted(spoken_numeric_values(draft))
-    right = sorted(spoken_numeric_values(phrased))
-    if len(left) != len(right):
-        return False
-    return all(_numbers_equal(a, b) for a, b in zip(left, right))
 
 
 def proactive_phrase_meaning_ok(
@@ -96,14 +91,14 @@ def proactive_phrase_meaning_ok(
     facts: RaceFacts,
     tool_rows: Sequence[Mapping[str, Any]],
 ) -> bool:
+    if not tool_rows:
+        return False
+    if not proactive_paraphrase_style_ok(phrased, draft):
+        return False
     allowed = facts.public()
-    if not proactive_numeric_values_match(draft, phrased):
-        return False
-    if not proactive_polarity_matches(draft, phrased):
-        return False
     if not phrasing_grounded(phrased, draft, allowed):
         return False
-    if tool_rows and not tool_results_grounded(phrased, tool_rows, facts=allowed):
+    if not tool_results_grounded(phrased, tool_rows, facts=allowed):
         return False
     return True
 
@@ -120,26 +115,27 @@ def apply_proactive_llm_phrasing(
     text = str(draft or "").strip()
     rows = tuple(tool_rows or ())
     if not text or not p6_llm_phrasing_enabled():
-        return ProactivePhraseOutcome(text, False, (), "kept")
+        return ProactivePhraseOutcome(text, False, (), "kept", draft_text=text)
     started = float(tick_started if tick_started is not None else time.perf_counter())
     remaining = max(0.0, live_llm_cap_s() - (time.perf_counter() - started))
     if remaining <= 0:
-        return ProactivePhraseOutcome(text, False, (), "kept")
+        return ProactivePhraseOutcome(text, False, (), "kept", draft_text=text)
     model = llm if llm is not None else FakeLlm()
     phrased_raw = ""
     llm_ms = 0.0
+    call_started = time.perf_counter()
+    future = _PROACTIVE_EXECUTOR.submit(model.phrase_proactive, text, facts=facts, timeout_s=remaining)
     try:
-        call_started = time.perf_counter()
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(model.phrase_proactive, text, facts=facts, timeout_s=remaining)
-            phrased_raw = future.result(timeout=remaining)
+        phrased_raw = future.result(timeout=remaining)
         llm_ms = (time.perf_counter() - call_started) * 1000.0
     except (FuturesTimeout, TimeoutError):
+        future.cancel()
         return ProactivePhraseOutcome(
             text,
             False,
             (_llm_call_record(text, "", dropped=False, latency_ms=round(remaining * 1000, 3), reason="timeout"),),
             "kept",
+            draft_text=text,
         )
     phrased = str(phrased_raw or "").strip()
     if not phrased or phrased == _PROACTIVE_DROP:
@@ -155,6 +151,7 @@ def apply_proactive_llm_phrasing(
                 ),
             ),
             "dropped",
+            draft_text=text,
         )
     if not proactive_phrase_meaning_ok(phrased, text, facts, rows):
         return ProactivePhraseOutcome(
@@ -170,6 +167,7 @@ def apply_proactive_llm_phrasing(
                 ),
             ),
             "kept",
+            draft_text=text,
         )
     return ProactivePhraseOutcome(
         phrased,
@@ -178,6 +176,7 @@ def apply_proactive_llm_phrasing(
         "kept",
         used_phrasing=True,
         grounding_passed=True,
+        draft_text=text,
     )
 
 
@@ -209,7 +208,6 @@ __all__ = [
     "ProactivePhraseLlm",
     "apply_proactive_llm_phrasing",
     "p6_llm_phrasing_enabled",
-    "proactive_numeric_values_match",
-    "proactive_polarity_matches",
+    "proactive_paraphrase_style_ok",
     "proactive_phrase_meaning_ok",
 ]
