@@ -165,7 +165,7 @@ def build_fixture(
         "laps": laps,
         "events": in_window,
         "lights_out": lights_out,
-        "safety_car_status": [s for s in status if t_lo - 1e-6 <= s[0] <= t_hi + 1e-6 or s is status[0]],
+        "safety_car_status": [s for s in status if t_lo - 1e-6 <= s[0] <= t_hi + 1e-6],
         "status_before_window": next(
             (s[1] for s in reversed(status) if s[0] < t_lo), status[0][1] if status else 0
         ),
@@ -180,11 +180,18 @@ def load_fixture(path: str | Path) -> dict[str, Any]:
 
 
 def _status_at(fixture: dict[str, Any], t: float) -> int:
-    value = fixture.get("status_before_window") or 0
+    value = int(fixture.get("status_before_window") or 0)
+    window_start = min(
+        lap["session_time_start"]
+        for lap in fixture["laps"]
+        if lap.get("session_time_start") is not None
+    )
     for at, status in fixture.get("safety_car_status") or []:
+        if at < window_start - 1e-6:
+            continue  # pre-window samples; status_before_window is the seed
         if at <= t + 1e-6:
-            value = status
-    return int(value or 0)
+            value = int(status or 0)
+    return value
 
 
 def to_source(fixture: dict[str, Any], *, path: str = "") -> ProcessedSource:
