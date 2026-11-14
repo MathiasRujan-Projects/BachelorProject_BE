@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import time
 import os
 import threading
 import time
@@ -12,7 +13,7 @@ from telemetry.engineer_v2.contract import Dialogue, RaceFacts, Utterance
 from telemetry.engineer_v2.conversation import guard_phase5_text
 from telemetry.engineer_v2.policy import decide
 from telemetry.engineer_v2.trace import new_trace_id, utc_now_iso, validate_trace_record
-from telemetry.engineer_v2.p6_phrase import apply_proactive_llm_phrasing
+from telemetry.engineer_v2.p6_phrase import apply_proactive_llm_phrasing, p6_llm_phrasing_enabled
 from telemetry.engineer_v2.undercut_speech import sim_seconds_from_rows
 
 _LOG = logging.getLogger(__name__)
@@ -166,22 +167,36 @@ def run_p6_tick(
     shadow_mode = p6_shadow_enabled() if shadow is None else shadow
     if not shadow_mode:
         return None
+    tick_started = time.perf_counter()
     utterances = decide(previous, facts, dialogue, ptt_down)
     candidates, gate_reason = collect_p6_candidates(facts, tool_rows=tool_rows)
     spoken_parts = [row.text for row in utterances if row.text]
     if candidates and not spoken_parts:
         spoken_parts = [candidates[0].spoken_candidate]
     spoken_raw = spoken_parts[0] if spoken_parts else ""
-    phrase_out = apply_proactive_llm_phrasing(spoken_raw, facts)
+    phrase_out = apply_proactive_llm_phrasing(
+        spoken_raw,
+        facts,
+        tool_rows=tool_rows,
+        tick_started=tick_started,
+    )
     if phrase_out.dropped:
         spoken_raw = ""
     elif phrase_out.spoken_text:
         spoken_raw = phrase_out.spoken_text
     spoken = guard_phase5_text(spoken_raw, facts) if spoken_raw else ""
+    if not p6_llm_phrasing_enabled():
+        grounding = "n/a"
+    elif phrase_out.grounding_passed:
+        grounding = "passed"
+    elif phrase_out.llm_calls:
+        grounding = "rejected"
+    else:
+        grounding = "n/a"
     guards = {
         "phase5_text": "allowed" if spoken == spoken_raw or not spoken_raw else "held",
         "phase5_quote": "n/a",
-        "grounding": "passed" if phrase_out.disposition == "kept" and spoken_raw else "n/a",
+        "grounding": grounding,
         "reason": None,
     }
     trace = build_proactive_trace_record(

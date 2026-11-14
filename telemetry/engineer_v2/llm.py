@@ -210,8 +210,8 @@ class FakeLlm:
         del facts_allowed
         return draft
 
-    def phrase_proactive(self, draft: str, *, facts: Any = None) -> str:
-        del facts
+    def phrase_proactive(self, draft: str, *, facts: Any = None, timeout_s: Optional[float] = None) -> str:
+        del facts, timeout_s
         return draft
 
 
