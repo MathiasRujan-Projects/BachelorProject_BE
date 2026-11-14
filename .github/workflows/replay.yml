@@ -6,13 +6,17 @@ on:
   push:
     branches:
       - feature/race-engineer-baseline
+      - feature/v2-orchestrator
       - cursor/w3-*
       - cursor/v2-**
+      - cursor/p6-**
   pull_request:
     branches:
       - feature/race-engineer-baseline
+      - feature/v2-orchestrator
       - cursor/w3-*
       - cursor/v2-**
+      - cursor/p6-**
   workflow_dispatch:
 
 permissions:
