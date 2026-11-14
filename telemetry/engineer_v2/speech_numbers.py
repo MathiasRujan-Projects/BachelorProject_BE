@@ -105,19 +105,22 @@ _ARTICLE = frozenset({"un", "una", "a", "an", "one"})
 _FILLER_AFTER_ONE = frozenset({"moment", "momento", "attimo"})
 _DETERMINER = frozenset({"the", "il", "lo", "la", "i", "gli", "le"})
 _TIME_UNIT = frozenset({"second", "seconds", "sec", "secs", "secondo", "secondi"})
-_SPAN_TRAILING_UNIT = _TIME_UNIT | frozenset(
-    {
-        "lap",
-        "laps",
-        "giro",
-        "giri",
-        "meter",
-        "meters",
-        "metre",
-        "metres",
-        "metro",
-        "metri",
-    }
+_SPAN_TRAILING_UNIT = (
+    frozenset({"seconds", "secs", "secondi", "sec"})
+    | frozenset(
+        {
+            "lap",
+            "laps",
+            "giro",
+            "giri",
+            "meter",
+            "meters",
+            "metre",
+            "metres",
+            "metro",
+            "metri",
+        }
+    )
 )
 _ORDINAL_CONTEXT = frozenset(
     {
@@ -443,6 +446,9 @@ def _is_time_unit(tokens: list[str], index: int) -> bool:
     word = _norm(tokens[index])
     if word not in _TIME_UNIT:
         return False
+    if word in {"second", "secondo"} and index + 1 < len(tokens):
+        if _norm(tokens[index + 1]) in _ORDINAL_CONTEXT:
+            return False
     if index > 0 and _DIGIT.match(tokens[index - 1]):
         return True
     prev = _norm(tokens[index - 1])
@@ -460,14 +466,10 @@ def _is_time_unit(tokens: list[str], index: int) -> bool:
     if word in {"second", "seconds"}:
         if index > 0 and _norm(tokens[index - 1]) == "half":
             return True
-        if index + 1 < len(tokens) and _norm(tokens[index + 1]) in _ORDINAL_CONTEXT:
-            return False
     if word == "secondo" and index + 1 < len(tokens):
         nxt = _norm(tokens[index + 1])
         if nxt in {"me", "te"}:
             return True
-        if nxt in _ORDINAL_CONTEXT:
-            return False
     return True
 
 
@@ -634,6 +636,33 @@ def _parse_phrase(tokens: list[str], start: int) -> tuple[Optional[float], int]:
     return None, 0
 
 
+def _token_ends_span_before_ordinal(tokens: list[str], index: int) -> bool:
+    if index + 1 >= len(tokens):
+        return False
+    w = _norm(tokens[index])
+    nxt = _norm(tokens[index + 1])
+    if w in ("second", "secondo") and nxt in _ORDINAL_CONTEXT:
+        return True
+    if w in _ORDINAL_EN and nxt in _ORDINAL_CONTEXT:
+        return True
+    if nxt in _DETERMINER and index + 2 < len(tokens) and _norm(tokens[index + 2]) in _ORDINAL_CONTEXT:
+        if w in ("second", "secondo") or w in _ORDINAL_EN:
+            return True
+    return False
+
+
+def _span_trailing_duration_unit(tokens: list[str], index: int) -> bool:
+    raw = tokens[index]
+    w = _norm(raw)
+    if w in _SPAN_TRAILING_UNIT:
+        return True
+    if w in ("second", "secondo"):
+        return not _token_ends_span_before_ordinal(tokens, index)
+    if w in _TIME_UNIT:
+        return True
+    return False
+
+
 def _contiguous_numeric_span_end(tokens: list[str], start: int) -> int:
     end = start
     saw_number = False
@@ -645,16 +674,20 @@ def _contiguous_numeric_span_end(tokens: list[str], start: int) -> int:
             continue
         w = _norm(raw)
         if w in _DETERMINER:
+            if saw_number:
+                break
             end += 1
             continue
         if w in _JOINER and saw_number:
             end += 1
             continue
         if _looks_numeric_token(raw):
+            if saw_number and _token_ends_span_before_ordinal(tokens, end):
+                break
             saw_number = True
             end += 1
             continue
-        if saw_number and (_is_time_unit_word(raw) or _norm(raw) in _SPAN_TRAILING_UNIT):
+        if saw_number and _span_trailing_duration_unit(tokens, end):
             end += 1
             break
         break

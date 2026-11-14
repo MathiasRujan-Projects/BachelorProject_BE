@@ -119,6 +119,13 @@ class SpeechNumberParserTests(unittest.TestCase):
         self.assertEqual(spoken_numeric_values("one hundred and five seconds"), [105.0])
         self.assertEqual(spoken_numeric_values("a hundred and five seconds"), [105.0])
         self.assertEqual(spoken_numeric_values("twenty and thirty seconds"), [20.0, 30.0])
+
+    def test_singular_second_not_unit_before_ordinal(self) -> None:
+        self.assertEqual(spoken_numeric_values("one hundred and five, the second car"), [105.0, 2.0])
+        self.assertEqual(spoken_numeric_values("one hundred and five second car"), [105.0, 2.0])
+        self.assertEqual(spoken_numeric_values("cento e cinque, il secondo pilota"), [105.0, 2.0])
+        rows = [{"name": "t", "basis": {}, "result": {"distance_m": 105, "position": 2}}]
+        self.assertTrue(tool_results_grounded("Offset one hundred and five, the second car.", rows))
         rows = [
             {
                 "name": "t",
