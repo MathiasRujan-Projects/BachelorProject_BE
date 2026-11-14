@@ -6,7 +6,7 @@ import unittest
 
 os.environ.setdefault("F1_PG_ENABLED", "0")
 
-from telemetry.engineer_v2.speech_numbers import spoken_numeric_values
+from telemetry.engineer_v2.speech_numbers import spoken_numeric_values, spoken_numeric_unparsed
 from telemetry.engineer_v2.tool_orchestrator import tool_results_grounded
 
 
@@ -18,10 +18,74 @@ class SpeechNumberParserTests(unittest.TestCase):
         self.assertEqual(spoken_numeric_values("two point five"), [2.5])
         self.assertEqual(spoken_numeric_values("due virgola cinque"), [2.5])
 
+    def test_italian_elision_parses(self) -> None:
+        for word, value in (
+            ("ventuno", 21.0),
+            ("ventotto", 28.0),
+            ("trentuno", 31.0),
+            ("quarantotto", 48.0),
+            ("cinquantuno", 51.0),
+            ("sessantotto", 68.0),
+            ("trentatré", 33.0),
+        ):
+            self.assertEqual(spoken_numeric_values(word), [value], msg=word)
+
+    def test_joiners_compose_scales(self) -> None:
+        self.assertEqual(spoken_numeric_values("one hundred and five"), [105.0])
+        self.assertEqual(spoken_numeric_values("a hundred and five"), [105.0])
+        self.assertEqual(spoken_numeric_values("cento e venti"), [120.0])
+
+    def test_lap_five_and_six_not_one_number(self) -> None:
+        self.assertEqual(spoken_numeric_values("lap five and six"), [5.0, 6.0])
+        self.assertFalse(spoken_numeric_unparsed("lap five and six"))
+
+    def test_article_before_time_unit(self) -> None:
+        self.assertEqual(spoken_numeric_values("un secondo"), [1.0])
+        self.assertEqual(spoken_numeric_values("a second"), [1.0])
+        self.assertEqual(spoken_numeric_values("un secondo e mezzo"), [1.5])
+        self.assertEqual(spoken_numeric_values("one and a half seconds"), [1.5])
+
+    def test_ordinals_beyond_place(self) -> None:
+        self.assertEqual(spoken_numeric_values("the second car"), [2.0])
+        self.assertEqual(spoken_numeric_values("il secondo pilota"), [2.0])
+
+    def test_fail_closed_on_garbled_numeric(self) -> None:
+        self.assertTrue(spoken_numeric_unparsed("ventiquarant"))
+        rows = [{"name": "t", "basis": {}, "result": {"lap": 44}}]
+        self.assertFalse(tool_results_grounded("ventiquarant", rows))
+
     def test_reviewer_ungrounded_forms(self) -> None:
         rows = [{"name": "t", "basis": {}, "result": {"tyre_wear": 27.5}}]
-        for line in ("twentyseven", "cento", "sessanta", "tré", "mezzo secondo"):
+        for line in ("twentyseven", "cento", "sessanta", "tré", "mezzo secondo", "trentuno", "ventotto"):
             self.assertFalse(tool_results_grounded(line, rows), msg=line)
+
+    def test_elision_grounded_accept_reject(self) -> None:
+        grounded = [{"name": "t", "basis": {}, "result": {"lap": 31, "stint_s": 28}}]
+        bare = [{"name": "t", "basis": {}, "result": {"tyre_wear": 27.5}}]
+        self.assertTrue(tool_results_grounded("Lap trentuno.", grounded))
+        self.assertTrue(tool_results_grounded("Gap ventotto seconds.", grounded))
+        self.assertFalse(tool_results_grounded("Lap trentuno.", bare))
+
+    def test_joiner_grounding(self) -> None:
+        rows = [{"name": "t", "basis": {}, "result": {"distance_m": 105, "gap_m": 120}}]
+        self.assertTrue(tool_results_grounded("Offset one hundred and five.", rows))
+        self.assertTrue(tool_results_grounded("Gap cento e venti.", rows))
+        self.assertFalse(tool_results_grounded("Offset one hundred and five.", [{"name": "t", "basis": {}, "result": {}}]))
+
+    def test_time_article_grounding(self) -> None:
+        rows = [{"name": "t", "basis": {}, "result": {"gap_ahead_s": 1.0, "pit_time_s": 1.5}}]
+        self.assertTrue(tool_results_grounded("un secondo", rows))
+        self.assertTrue(tool_results_grounded("a second", rows))
+        self.assertTrue(tool_results_grounded("un secondo e mezzo", rows))
+        self.assertTrue(tool_results_grounded("one and a half seconds", rows))
+        self.assertFalse(tool_results_grounded("un secondo e mezzo", [{"name": "t", "basis": {}, "result": {"gap_ahead_s": 2.0}}]))
+
+    def test_ordinal_grounding(self) -> None:
+        rows = [{"name": "t", "basis": {}, "result": {"position": 2}}]
+        self.assertTrue(tool_results_grounded("the second car", rows))
+        self.assertTrue(tool_results_grounded("il secondo pilota", rows))
+        self.assertTrue(tool_results_grounded("second place", rows))
+        self.assertFalse(tool_results_grounded("the second car", [{"name": "t", "basis": {}, "result": {"position": 3}}]))
 
     def test_homograph_guards_accept(self) -> None:
         rows = [{"name": "t", "basis": {}, "result": {"gap_ahead_s": 2.5, "position": 2}}]
@@ -29,6 +93,12 @@ class SpeechNumberParserTests(unittest.TestCase):
         self.assertTrue(tool_results_grounded("secondo me", rows))
         self.assertTrue(tool_results_grounded("2.5 second", rows))
         self.assertTrue(tool_results_grounded("second place", rows))
+
+    def test_lap_five_and_six_grounding(self) -> None:
+        both = [{"name": "t", "basis": {}, "result": {"lap_a": 5, "lap_b": 6}}]
+        one = [{"name": "t", "basis": {}, "result": {"lap": 5}}]
+        self.assertTrue(tool_results_grounded("lap five and six", both))
+        self.assertFalse(tool_results_grounded("lap five and six", one))
 
 
 if __name__ == "__main__":

@@ -101,9 +101,36 @@ _TENS_IT = {
 _SCALE_EN = {"hundred": 100, "thousand": 1000}
 _SCALE_IT = {"cento": 100, "mille": 1000, "mila": 1000}
 
-_ARTICLES = frozenset({"un", "una", "a", "an"})
+_ARTICLE = frozenset({"un", "una", "a", "an", "one"})
+_DETERMINER = frozenset({"the", "il", "lo", "la", "i", "gli", "le"})
 _TIME_UNIT = frozenset({"second", "seconds", "sec", "secs", "secondo", "secondi"})
-_ORDINAL_PLACE = frozenset({"place", "posto", "position", "platz"})
+_ORDINAL_CONTEXT = frozenset(
+    {
+        "place",
+        "posto",
+        "position",
+        "platz",
+        "car",
+        "cars",
+        "pilota",
+        "piloti",
+        "driver",
+        "drivers",
+        "row",
+        "fila",
+    }
+)
+_JOINER = frozenset({"and", "e"})
+_IT_ELIDE_TENS = {
+    "vent": 20,
+    "trent": 30,
+    "quarant": 40,
+    "cinquant": 50,
+    "sessant": 60,
+    "settant": 70,
+    "ottant": 80,
+    "novant": 90,
+}
 
 _ALL_STEMS = tuple(
     sorted(
@@ -114,10 +141,27 @@ _ALL_STEMS = tuple(
         | set(_ONES_IT)
         | set(_TENS_IT)
         | set(_SCALE_IT)
+        | set(_IT_ELIDE_TENS)
         | {"half", "mezzo", "point", "virgola", "punto"},
         key=len,
         reverse=True,
     )
+)
+
+_NUM_WORDS = (
+    set(_ONES_EN)
+    | set(_TENS_EN)
+    | set(_ORDINAL_EN)
+    | set(_SCALE_EN)
+    | set(_ONES_IT)
+    | set(_TENS_IT)
+    | set(_SCALE_IT)
+    | {"half", "mezzo", "hundred", "cento", "mille", "mila"}
+)
+
+_IT_ELIDE_RE = re.compile(
+    r"^(vent|trent|quarant|cinquant|sessant|settant|ottant|novant)"
+    r"(uno|un|due|tre|tré|quattro|cinque|sei|sette|otto|nove)$"
 )
 
 
@@ -127,10 +171,11 @@ def _strip_accents(word: str) -> str:
 
 
 def _norm(word: str) -> str:
-    w = _strip_accents(word)
-    if w == "tre":
-        return "tre"
-    return w
+    return _strip_accents(word)
+
+
+def _is_time_unit_word(word: str) -> bool:
+    return _norm(word) in _TIME_UNIT
 
 
 def _word_value(word: str) -> Optional[int]:
@@ -142,32 +187,67 @@ def _word_value(word: str) -> Optional[int]:
     return None
 
 
-def _combine_parts(parts: Sequence[str]) -> Optional[float]:
+def _italian_elided(word: str) -> Optional[float]:
+    w = _norm(word)
+    match = _IT_ELIDE_RE.match(w)
+    if not match:
+        return None
+    tens = _IT_ELIDE_TENS[match.group(1)]
+    suffix = match.group(2)
+    suffix_val = _ONES_IT.get(suffix)
+    if suffix == "un":
+        suffix_val = 1
+    if suffix_val is None:
+        return None
+    return float(tens + suffix_val)
+
+
+def _combine_parts(parts: Sequence[str], *, allow_joiners: bool = True) -> Optional[float]:
     if not parts:
         return None
-    if any(_norm(p) in {"half", "mezzo"} for p in parts) and len(parts) == 1:
+    filtered: list[str] = []
+    for raw in parts:
+        w = _norm(raw)
+        if allow_joiners and w in _JOINER:
+            continue
+        if w == "a" and not filtered:
+            filtered.append("one")
+            continue
+        filtered.append(raw)
+    if not filtered:
+        return None
+    if any(_norm(p) in {"half", "mezzo"} for p in filtered) and len(filtered) == 1:
         return 0.5
     total = 0
     current = 0
-    for raw in parts:
+    saw_scale = False
+    for raw in filtered:
         w = _norm(raw)
+        if w in _JOINER:
+            continue
         if w in _ONES_EN or w in _ONES_IT:
             val = _ONES_EN.get(w, _ONES_IT.get(w))
-            current += val
+            if saw_scale and val < 10:
+                current += val
+            else:
+                current += val
             continue
         if w in _TENS_EN or w in _TENS_IT:
             current += _TENS_EN.get(w, _TENS_IT.get(w))
             continue
         if w in _SCALE_EN:
+            saw_scale = True
             current = max(1, current) * _SCALE_EN[w]
             continue
         if w in _SCALE_IT:
+            saw_scale = True
             if w in {"mille", "mila"} and current > 0:
                 current *= 1000
             else:
                 current = max(1, current) * _SCALE_IT[w]
             continue
         if w == "cento":
+            saw_scale = True
             current = max(1, current) * 100
             continue
         return None
@@ -178,6 +258,9 @@ def _split_glued(word: str) -> Optional[float]:
     w = _norm(word)
     if not w.isalpha():
         return None
+    elided = _italian_elided(word)
+    if elided is not None:
+        return elided
     parts: list[str] = []
     pos = 0
     while pos < len(w):
@@ -200,15 +283,37 @@ def _tokens(text: str) -> list[str]:
     return [m.group(0) for m in _TOKEN.finditer(text)]
 
 
-def _is_article(tokens: list[str], index: int) -> bool:
-    word = _norm(tokens[index])
-    if word in _ARTICLES:
+def _looks_numeric_token(token: str) -> bool:
+    if _DIGIT.match(token):
         return True
-    if word == "uno" and index + 1 < len(tokens):
-        nxt = _norm(tokens[index + 1])
-        if nxt not in _ONES_IT and nxt not in _TENS_IT and nxt not in _SCALE_IT and nxt not in {"half", "mezzo", "point", "virgola"}:
-            return True
+    w = _norm(token)
+    if w in _NUM_WORDS or w in _ORDINAL_EN:
+        return True
+    if _split_glued(token) is not None:
+        return True
+    if _italian_elided(token) is not None:
+        return True
+    if _IT_ELIDE_RE.match(w):
+        return True
+    if any(w.startswith(p) and len(w) > len(p) for p in _IT_ELIDE_TENS):
+        return True
     return False
+
+
+def _is_pit_or_opinion_after_article(tokens: list[str], index: int) -> bool:
+    word = _norm(tokens[index])
+    if word not in _ARTICLE and word != "uno":
+        return False
+    if index + 1 >= len(tokens):
+        return word in _ARTICLE
+    nxt = _norm(tokens[index + 1])
+    if _is_time_unit_word(tokens[index + 1]):
+        return False
+    if nxt in {"pit", "box", "stop"}:
+        return True
+    if word == "uno" and nxt not in _ONES_IT and nxt not in _TENS_IT and nxt not in _SCALE_IT:
+        return True
+    return word in {"un", "una", "a", "an"}
 
 
 def _is_time_unit(tokens: list[str], index: int) -> bool:
@@ -217,38 +322,113 @@ def _is_time_unit(tokens: list[str], index: int) -> bool:
         return False
     if index > 0 and _DIGIT.match(tokens[index - 1]):
         return True
-    if index > 0 and _norm(tokens[index - 1]) in _ONES_EN | _TENS_EN | _ONES_IT | _TENS_IT:
+    prev = _norm(tokens[index - 1])
+    if index > 0 and (
+        prev in _ONES_EN
+        or prev in _TENS_EN
+        or prev in _ONES_IT
+        or prev in _TENS_IT
+        or prev in _ARTICLE
+        or prev == "uno"
+    ):
         return True
     if index > 0 and _split_glued(tokens[index - 1]) is not None:
         return True
-    if word in {"second", "seconds"} and index + 1 < len(tokens) and _norm(tokens[index + 1]) in _ORDINAL_PLACE:
-        return False
+    if word in {"second", "seconds"}:
+        if index > 0 and _norm(tokens[index - 1]) == "half":
+            return True
+        if index + 1 < len(tokens) and _norm(tokens[index + 1]) in _ORDINAL_CONTEXT:
+            return False
     if word == "secondo" and index + 1 < len(tokens):
         nxt = _norm(tokens[index + 1])
         if nxt in {"me", "te"}:
             return True
-        if nxt == "posto":
+        if nxt in _ORDINAL_CONTEXT:
             return False
     return True
+
+
+def _ordinal_value(tokens: list[str], start: int) -> tuple[Optional[float], int]:
+    index = start
+    if index < len(tokens) and _norm(tokens[index]) in _DETERMINER:
+        index += 1
+    if index >= len(tokens):
+        return None, 0
+    w0 = _norm(tokens[index])
+    if w0 in _ORDINAL_EN:
+        nxt = _norm(tokens[index + 1]) if index + 1 < len(tokens) else ""
+        if nxt in _ORDINAL_CONTEXT:
+            return float(_ORDINAL_EN[w0]), (index - start) + 2
+        return None, 0
+    if w0 == "second" and index + 1 < len(tokens) and _norm(tokens[index + 1]) in _ORDINAL_CONTEXT:
+        return 2.0, (index - start) + 2
+    if w0 == "secondo" and index + 1 < len(tokens) and _norm(tokens[index + 1]) in _ORDINAL_CONTEXT:
+        return 2.0, (index - start) + 2
+    return None, 0
+
+
+def _parse_article_time(tokens: list[str], start: int) -> tuple[Optional[float], int]:
+    if start >= len(tokens):
+        return None, 0
+    w0 = _norm(tokens[start])
+    if w0 not in _ARTICLE and w0 != "uno":
+        return None, 0
+    if start + 1 >= len(tokens) or not _is_time_unit_word(tokens[start + 1]):
+        return None, 0
+    end = start + 2
+    value = 1.0
+    if end < len(tokens) and _norm(tokens[end]) in _JOINER:
+        if end + 1 < len(tokens) and _norm(tokens[end + 1]) in {"half", "mezzo"}:
+            value = 1.5
+            end += 3
+            if end < len(tokens) and _is_time_unit_word(tokens[end]):
+                end += 1
+        elif end + 2 < len(tokens) and _norm(tokens[end + 1]) in {"a", "un"} and _norm(tokens[end + 2]) == "half":
+            value = 1.5
+            end += 3
+            if end < len(tokens) and _is_time_unit_word(tokens[end]):
+                end += 1
+    return value, end - start
+
+
+def _parse_one_and_a_half(tokens: list[str], start: int) -> tuple[Optional[float], int]:
+    if start + 3 >= len(tokens):
+        return None, 0
+    if _norm(tokens[start]) != "one":
+        return None, 0
+    if _norm(tokens[start + 1]) not in _JOINER:
+        return None, 0
+    if _norm(tokens[start + 2]) not in {"a", "an"}:
+        return None, 0
+    if _norm(tokens[start + 3]) != "half":
+        return None, 0
+    end = start + 4
+    if end < len(tokens) and _is_time_unit_word(tokens[end]):
+        end += 1
+    return 1.5, end - start
 
 
 def _parse_phrase(tokens: list[str], start: int) -> tuple[Optional[float], int]:
     if start >= len(tokens):
         return None, 0
-    w0 = _norm(tokens[start])
-    if w0 in {"half", "mezzo"} and (start + 1 >= len(tokens) or _norm(tokens[start + 1]) not in _TIME_UNIT):
-        return 0.5, 1
-    if w0 in _ORDINAL_EN:
-        nxt = _norm(tokens[start + 1]) if start + 1 < len(tokens) else ""
-        if nxt in _ORDINAL_PLACE:
-            return float(_ORDINAL_EN[w0]), 2
-        return None, 0
-    if w0 == "second" and start + 1 < len(tokens) and _norm(tokens[start + 1]) in _ORDINAL_PLACE:
-        return 2.0, 2
-    if w0 == "secondo" and start + 1 < len(tokens) and _norm(tokens[start + 1]) == "posto":
-        return 2.0, 2
 
-    max_end = min(len(tokens), start + 8)
+    ordinal_val, ordinal_step = _ordinal_value(tokens, start)
+    if ordinal_val is not None:
+        return ordinal_val, ordinal_step
+
+    article_time, at_step = _parse_article_time(tokens, start)
+    if article_time is not None:
+        return article_time, at_step
+
+    one_half, oh_step = _parse_one_and_a_half(tokens, start)
+    if one_half is not None:
+        return one_half, oh_step
+
+    w0 = _norm(tokens[start])
+    if w0 in {"half", "mezzo"} and (start + 1 >= len(tokens) or not _is_time_unit_word(tokens[start + 1])):
+        return 0.5, 1
+
+    max_end = min(len(tokens), start + 10)
     for end in range(max_end, start, -1):
         chunk = tokens[start:end]
         for sep in range(1, len(chunk)):
@@ -260,24 +440,95 @@ def _parse_phrase(tokens: list[str], start: int) -> tuple[Optional[float], int]:
             frac = _combine_parts(right)
             if whole is not None and frac is not None:
                 return whole + frac / (10 ** len(str(int(frac)))), end - start
-        words = []
+
+        if _norm(chunk[-1]) in _JOINER:
+            continue
+
+        trailing_non_number = _norm(chunk[-1]) not in _NUM_WORDS and _norm(chunk[-1]) not in _JOINER
+        if trailing_non_number and len(chunk) > 1 and not _is_time_unit_word(chunk[-1]):
+            continue
+
+        words: list[str] = []
         for raw in chunk:
             if _DIGIT.match(raw):
+                continue
+            if _norm(raw) in _DETERMINER:
                 continue
             if "-" in raw:
                 words.extend(_norm(x) for x in raw.split("-") if x)
             else:
                 words.append(_norm(raw))
+
+        if len(words) >= 3 and _norm(words[1]) in _JOINER:
+            if _word_value(words[0]) is not None and _word_value(words[2]) is not None:
+                if _norm(words[0]) not in _SCALE_EN and _norm(words[0]) not in _SCALE_IT and _norm(words[0]) != "cento":
+                    if _norm(words[0]) not in _TENS_EN and _norm(words[0]) not in _TENS_IT:
+                        continue
+
         val = _combine_parts(words)
         if val is not None and words:
             return val, end - start
+
     glued = _split_glued(tokens[start])
     if glued is not None:
         return glued, 1
+    elided = _italian_elided(tokens[start])
+    if elided is not None:
+        return elided, 1
     single = _word_value(tokens[start])
     if single is not None:
         return float(single), 1
     return None, 0
+
+
+def _contiguous_numeric_span_end(tokens: list[str], start: int) -> int:
+    end = start
+    saw_number = False
+    while end < len(tokens) and end < start + 12:
+        raw = tokens[end]
+        if _DIGIT.match(raw):
+            saw_number = True
+            end += 1
+            continue
+        w = _norm(raw)
+        if w in _DETERMINER:
+            end += 1
+            continue
+        if w in _JOINER and saw_number:
+            end += 1
+            continue
+        if _looks_numeric_token(raw):
+            saw_number = True
+            end += 1
+            continue
+        if saw_number and _is_time_unit_word(raw):
+            end += 1
+            break
+        break
+    return end if saw_number else start
+
+
+def _phrase_looks_numeric(tokens: list[str], start: int) -> bool:
+    if start >= len(tokens):
+        return False
+    if _DIGIT.match(tokens[start]):
+        return False
+    if _parse_article_time(tokens, start)[0] is not None:
+        return False
+    if _parse_one_and_a_half(tokens, start)[0] is not None:
+        return False
+    if _ordinal_value(tokens, start)[0] is not None:
+        return False
+    end = _contiguous_numeric_span_end(tokens, start)
+    if end <= start and not _looks_numeric_token(tokens[start]):
+        return False
+    parsed, step = _parse_phrase(tokens, start)
+    if parsed is not None and step > 0:
+        return False
+    span_end = end if end > start else start + 1
+    if any(_IT_ELIDE_RE.match(_norm(t)) or _italian_elided(t) is not None for t in tokens[start:span_end] if not _DIGIT.match(t)):
+        return True
+    return _looks_numeric_token(tokens[start])
 
 
 def spoken_numeric_values(text: str) -> list[float]:
@@ -294,10 +545,13 @@ def spoken_numeric_values(text: str) -> list[float]:
         if _DIGIT.match(tokens[index]):
             index += 1
             continue
-        if _is_article(tokens, index):
+        if _norm(tokens[index]) in _DETERMINER:
             index += 1
             continue
         if index > 0 and _norm(tokens[index]) == "me" and _norm(tokens[index - 1]) == "secondo":
+            index += 2 if index + 1 < len(tokens) else 1
+            continue
+        if _is_pit_or_opinion_after_article(tokens, index):
             index += 1
             continue
         if _is_time_unit(tokens, index):
@@ -312,11 +566,45 @@ def spoken_numeric_values(text: str) -> list[float]:
     return values
 
 
+def spoken_numeric_unparsed(text: str) -> bool:
+    cleaned = " ".join(str(text or "").split())
+    if not cleaned:
+        return False
+    tokens = _tokens(cleaned)
+    index = 0
+    while index < len(tokens):
+        if _DIGIT.match(tokens[index]):
+            index += 1
+            continue
+        if _norm(tokens[index]) in _DETERMINER:
+            index += 1
+            continue
+        if index > 0 and _norm(tokens[index]) == "me" and _norm(tokens[index - 1]) == "secondo":
+            index += 2 if index + 1 < len(tokens) else 1
+            continue
+        if _is_pit_or_opinion_after_article(tokens, index):
+            index += 1
+            continue
+        if _is_time_unit(tokens, index):
+            index += 1
+            continue
+        parsed, step = _parse_phrase(tokens, index)
+        if parsed is not None and step > 0:
+            index += step
+            continue
+        if _phrase_looks_numeric(tokens, index):
+            return True
+        index += 1
+    return False
+
+
 def spoken_values_grounded(text: str, allowed: Any) -> bool:
+    if spoken_numeric_unparsed(text):
+        return False
     for value in spoken_numeric_values(text):
         if not _has_number(allowed, value):
             return False
     return True
 
 
-__all__ = ["spoken_numeric_values", "spoken_values_grounded"]
+__all__ = ["spoken_numeric_values", "spoken_numeric_unparsed", "spoken_values_grounded"]
