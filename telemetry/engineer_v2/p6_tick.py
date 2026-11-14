@@ -13,6 +13,7 @@ from telemetry.engineer_v2.conversation import guard_phase5_text
 from telemetry.engineer_v2.policy import decide
 from telemetry.engineer_v2.trace import new_trace_id, utc_now_iso, validate_trace_record
 from telemetry.engineer_v2.p6_phrase import apply_proactive_llm_phrasing, p6_llm_phrasing_enabled
+from telemetry.engineer_v2.p6_render import format_sim_alternative_draft
 from telemetry.engineer_v2.undercut_speech import sim_seconds_from_rows
 
 _LOG = logging.getLogger(__name__)
@@ -55,11 +56,7 @@ def detect_sim_alternative_loss(
         return None, source
     if loss == 0:
         return None, "sim_margin_zero"
-    mag = abs(loss)
-    if loss > 0:
-        text = f"Alternative plan is about {mag:g} seconds slower on the sim."
-    else:
-        text = f"Alternative plan is about {mag:g} seconds faster on the sim."
+    text = format_sim_alternative_draft(loss)
     return (
         P6Candidate(
             "sim_alternative_loss",

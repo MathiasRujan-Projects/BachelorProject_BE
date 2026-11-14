@@ -13,6 +13,7 @@ from telemetry.engineer_v2.llm import FakeLlm
 from telemetry.engineer_v2.p6_phrase import apply_proactive_llm_phrasing, p6_llm_phrasing_enabled
 from telemetry.engineer_v2.p6_render import (
     build_proactive_render_context,
+    format_sim_alternative_draft,
     proactive_variant_ids,
     render_proactive_variant,
 )
@@ -152,6 +153,62 @@ class P6PhraseTests(unittest.TestCase):
             )
         self.assertEqual(out.spoken_text, _candidate().spoken_candidate)
         self.assertEqual(out.llm_calls[0].get("reason"), "empty_tool_rows")
+
+    def test_empty_tool_rows_honors_valid_drop(self) -> None:
+        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_LLM": "1"}):
+            out = apply_proactive_llm_phrasing(
+                _candidate(),
+                _facts(),
+                tool_rows=(),
+                llm=_json_llm(
+                    {"decision": "drop", "variant_id": "0", "priority": "low", "reason": "no rows ok"}
+                ),
+            )
+        self.assertTrue(out.dropped)
+        self.assertEqual(out.spoken_text, "")
+        self.assertTrue(out.llm_calls[0].get("dropped"))
+        self.assertEqual(out.selection_reason, "no rows ok")
+
+    def test_it_variants_noun_agreement(self) -> None:
+        facts = _facts()
+        for loss, expect in ((2.4, "più lenta"), (-1.0, "più veloce")):
+            cand = _candidate(loss)
+            ctx = build_proactive_render_context(
+                detector_id=cand.detector_id,
+                evidence=cand.evidence,
+                spoken_candidate=cand.spoken_candidate,
+                facts=facts,
+            )
+            assert ctx is not None
+            it3 = render_proactive_variant("sim_alt_it_3", ctx)
+            assert it3
+            self.assertIn("Secondo il sim", it3)
+            self.assertIn("l'alternativa è circa", it3)
+            self.assertIn(expect, it3)
+            it1 = render_proactive_variant("sim_alt_it_1", ctx)
+            assert it1
+            self.assertIn("più lento" if loss > 0 else "più veloce", it1)
+
+    def test_singular_second_when_margin_is_one(self) -> None:
+        session = _undercut_session(alternative_loss_s=1.0)
+        rows = _tool_rows(session)
+        facts = _facts()
+        cand = _candidate(1.0)
+        self.assertIn("1 second ", format_sim_alternative_draft(1.0))
+        self.assertNotIn("seconds", format_sim_alternative_draft(1.0))
+        ctx = build_proactive_render_context(
+            detector_id=cand.detector_id,
+            evidence=cand.evidence,
+            spoken_candidate=cand.spoken_candidate,
+            facts=facts,
+        )
+        assert ctx is not None
+        en = render_proactive_variant("sim_alt_en_1", ctx)
+        it = render_proactive_variant("sim_alt_it_1", ctx)
+        assert en and it
+        self.assertIn("1 second slower", en)
+        self.assertIn("1 secondo ", it)
+        self.assertTrue(tool_results_grounded(en, rows, facts=facts.public()))
 
     def test_timeout_uses_draft(self) -> None:
         class SlowLlm(FakeLlm):

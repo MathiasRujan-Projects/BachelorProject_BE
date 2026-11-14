@@ -111,7 +111,12 @@ def apply_proactive_llm_phrasing(
     llm: Optional[ProactivePhraseLlm] = None,
     tick_started: Optional[float] = None,
 ) -> ProactivePhraseOutcome:
-    """Select a vetted variant or drop. Spoken text is always template-rendered."""
+    """Select a vetted variant or drop. Spoken text is always template-rendered.
+
+    Empty tool rows: ``keep`` needs grounding and falls back to draft. A valid
+    ``drop`` is fail-safe (no spoken line) and is honored without tool rows;
+    ``llm_calls`` records ``dropped`` plus the model ``reason`` for the trace.
+    """
     rows = tuple(tool_rows or ())
     if candidate is None:
         text = str(fallback_draft or "").strip()
@@ -183,6 +188,7 @@ def apply_proactive_llm_phrasing(
         )
 
     trace_reason = parsed.reason or None
+    # Drop before grounding: silence is safe even when tool rows are missing.
     if parsed.decision == "drop":
         return ProactivePhraseOutcome(
             "",

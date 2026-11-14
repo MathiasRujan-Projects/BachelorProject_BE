@@ -1,6 +1,7 @@
 """Deterministic proactive line variants (P6-7). All spoken words are vetted templates."""
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Callable, Literal, Optional
 
@@ -18,6 +19,27 @@ class ProactiveRenderContext:
     decision_fresh: bool
     uncertainty: str
     draft: str
+
+
+def _is_one_second(value_s: float) -> bool:
+    return math.isclose(value_s, 1.0, rel_tol=0.0, abs_tol=1e-9)
+
+
+def en_duration_word(value_s: float) -> str:
+    return "second" if _is_one_second(value_s) else "seconds"
+
+
+def it_duration_word(value_s: float) -> str:
+    return "secondo" if _is_one_second(value_s) else "secondi"
+
+
+def format_sim_alternative_draft(loss: float) -> str:
+    """English draft for ``sim_alternative_loss`` (sign: positive alt slower, negative faster)."""
+    mag = abs(loss)
+    unit = en_duration_word(mag)
+    if loss > 0:
+        return f"Alternative plan is about {mag:g} {unit} slower on the sim."
+    return f"Alternative plan is about {mag:g} {unit} faster on the sim."
 
 
 def _parse_loss_from_evidence(evidence: tuple[str, ...]) -> Optional[float]:
@@ -48,6 +70,7 @@ def build_proactive_render_context(
     for item in evidence:
         if item.startswith("traffic="):
             uncertainty = item.split("=", 1)[1]
+    draft = spoken_candidate or format_sim_alternative_draft(loss)
     return ProactiveRenderContext(
         detector_id=detector_id,
         value_s=abs(loss),
@@ -55,12 +78,14 @@ def build_proactive_render_context(
         phase5_action=action,
         decision_fresh=bool(facts.decision_fresh),
         uncertainty=uncertainty,
-        draft=spoken_candidate,
+        draft=draft,
     )
 
 
-def _it_direction(direction: Direction) -> str:
-    return "lento" if direction == "slower" else "veloce"
+def _it_comparative(direction: Direction, *, feminine: bool) -> str:
+    if direction == "slower":
+        return "più lenta" if feminine else "più lento"
+    return "più veloce"
 
 
 _Renderer = Callable[[ProactiveRenderContext], str]
@@ -68,22 +93,28 @@ _Renderer = Callable[[ProactiveRenderContext], str]
 _SIM_ALT_VARIANTS: dict[str, _Renderer] = {
     "0": lambda ctx: ctx.draft,
     "sim_alt_en_1": lambda ctx: (
-        f"Alternative plan is about {ctx.value_s:g} seconds {ctx.direction} on the sim."
+        f"Alternative plan is about {ctx.value_s:g} {en_duration_word(ctx.value_s)} "
+        f"{ctx.direction} on the sim."
     ),
     "sim_alt_en_2": lambda ctx: (
-        f"On the sim, the other plan is about {ctx.value_s:g} seconds {ctx.direction}."
+        f"On the sim, the other plan is about {ctx.value_s:g} {en_duration_word(ctx.value_s)} "
+        f"{ctx.direction}."
     ),
     "sim_alt_en_3": lambda ctx: (
-        f"The sim shows the alternative is about {ctx.value_s:g} seconds {ctx.direction}."
+        f"The sim shows the alternative is about {ctx.value_s:g} {en_duration_word(ctx.value_s)} "
+        f"{ctx.direction}."
     ),
     "sim_alt_it_1": lambda ctx: (
-        f"Il piano alternativo è circa {ctx.value_s:g} secondi più {_it_direction(ctx.direction)} al sim."
+        f"Il piano alternativo è circa {ctx.value_s:g} {it_duration_word(ctx.value_s)} "
+        f"{_it_comparative(ctx.direction, feminine=False)} al sim."
     ),
     "sim_alt_it_2": lambda ctx: (
-        f"Al sim, l'altro piano è circa {ctx.value_s:g} secondi più {_it_direction(ctx.direction)}."
+        f"Al sim, l'altro piano è circa {ctx.value_s:g} {it_duration_word(ctx.value_s)} "
+        f"{_it_comparative(ctx.direction, feminine=False)}."
     ),
     "sim_alt_it_3": lambda ctx: (
-        f"Il sim indica l'alternativa circa {ctx.value_s:g} secondi più {_it_direction(ctx.direction)}."
+        f"Secondo il sim, l'alternativa è circa {ctx.value_s:g} {it_duration_word(ctx.value_s)} "
+        f"{_it_comparative(ctx.direction, feminine=True)}."
     ),
 }
 
@@ -113,6 +144,9 @@ def render_proactive_variant(variant_id: str, ctx: ProactiveRenderContext) -> Op
 __all__ = [
     "ProactiveRenderContext",
     "build_proactive_render_context",
+    "en_duration_word",
+    "format_sim_alternative_draft",
+    "it_duration_word",
     "proactive_variant_ids",
     "render_proactive_variant",
 ]
