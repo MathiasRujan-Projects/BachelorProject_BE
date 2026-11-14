@@ -1,6 +1,7 @@
 """§5 gates for grounded undercut/overcut advisory speech (not a pit call)."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional, Sequence
 
@@ -12,8 +13,7 @@ from telemetry.engineer_v2.trace import new_trace_id, utc_now_iso, validate_trac
 
 _STRATEGY_RECOMMENDATIONS = _UNDERCUT_KEYS
 _HIGH_TRAFFIC = frozenset({"close_group", "pit_train", "close_traffic", "slower_traffic"})
-_UNDERCUT_ALTS = frozenset({"undercut", "undercut_opportunity"})
-_OVERCUT_ALTS = frozenset({"overcut", "overcut_opportunity"})
+_PLAN_LAP_RE = re.compile(r"\blap\s+(\d+)\b", re.IGNORECASE)
 
 
 def _row(rows: Sequence[Mapping[str, Any]], name: str) -> Mapping[str, Any]:
@@ -45,11 +45,42 @@ def _fresh_row(row: Mapping[str, Any]) -> bool:
     return _row_basis(row).get("decision_fresh") is True
 
 
-def _alternative_matches(mode: str, alternative: Any) -> bool:
-    label = str(alternative or "").lower().replace("-", "_")
-    if mode == "overcut":
-        return any(token in label for token in _OVERCUT_ALTS)
-    return any(token in label for token in _UNDERCUT_ALTS)
+def _plan_pit_laps(plan: Any) -> list[int]:
+    return [int(match.group(1)) for match in _PLAN_LAP_RE.finditer(str(plan or ""))]
+
+
+def _alternative_mode_match(
+    mode: str,
+    *,
+    plan: Any,
+    alternative: Any,
+    rival_pit_lap: Any = None,
+) -> Optional[bool]:
+    """True when pit timing supports ``mode``; False when it contradicts; None if unknown."""
+    plan_laps = _plan_pit_laps(plan)
+    alt_laps = _plan_pit_laps(alternative)
+    if not plan_laps and not alt_laps:
+        return None
+    plan_lap = plan_laps[0] if plan_laps else None
+    alt_lap = alt_laps[0] if alt_laps else None
+    rival_lap: Optional[int] = None
+    if rival_pit_lap is not None:
+        try:
+            rival_lap = int(rival_pit_lap)
+        except (TypeError, ValueError):
+            rival_lap = None
+    if plan_lap is not None and alt_lap is not None:
+        if alt_lap < plan_lap:
+            return mode == "undercut"
+        if alt_lap > plan_lap:
+            return mode == "overcut"
+        return False
+    if plan_lap is not None and rival_lap is not None:
+        if rival_lap < plan_lap:
+            return mode == "undercut"
+        if rival_lap > plan_lap:
+            return mode == "overcut"
+    return None
 
 
 def sim_seconds_from_rows(
@@ -57,27 +88,40 @@ def sim_seconds_from_rows(
     *,
     overcut: bool = False,
 ) -> tuple[Optional[float], str]:
-    """Published simulator margin gated on tool availability and plan match."""
+    """Published simulator margin gated on tool availability and plan match.
+
+    ``evaluate_proposal`` publishes ``status='evaluated'`` with ``delta_s`` on
+    success. ``status='conditional'`` is rejected here: the §5 undercut line does
+    not state the safety-car stop-cost caveat (see ``speak_proposal``).
+    """
     mode = "overcut" if overcut else "undercut"
     alt_row = _row(tool_rows, "strategy_alternatives")
     if _row_available(alt_row) and _fresh_row(alt_row):
         result = _row_result(alt_row)
         loss = result.get("alternative_loss_s")
+        plan = result.get("plan")
         alternative = result.get("alternative")
-        if _is_sim_number(loss) and _alternative_matches(mode, alternative):
+        rival_lap = result.get("rival_expected_pit_lap")
+        direction = _alternative_mode_match(
+            mode,
+            plan=plan,
+            alternative=alternative,
+            rival_pit_lap=rival_lap,
+        )
+        if _is_sim_number(loss) and direction is True:
             return float(loss), "strategy_alternatives"
-        if _is_sim_number(loss):
-            return None, "alternative_mismatch"
 
     stop_row = _row(tool_rows, "evaluate_stop_counterfactual")
     if _row_available(stop_row) and _fresh_row(stop_row):
         result = _row_result(stop_row)
         status = str(result.get("status") or "")
-        if status == "ok":
+        if status == "evaluated":
             delta = result.get("delta_s")
             if _is_sim_number(delta):
                 return float(delta), "evaluate_stop_counterfactual"
-        if status and status != "ok":
+        if status == "conditional":
+            return None, "counterfactual_status"
+        if status and status not in ("evaluated", "conditional"):
             return None, "counterfactual_status"
     return None, "sim_figure_missing"
 
@@ -224,11 +268,15 @@ def build_undercut_trace_record(
         "phase5_action": {
             "action": facts.action,
             "decision_fresh": facts.decision_fresh,
-            "target_lap": None,
+            "target_lap": facts.target_lap,
         },
         "evidence": [
             f"shadow:{verdict.recommendation}",
-            f"sim:{verdict.sim_source}={verdict.sim_loss_s}",
+            (
+                f"sim:alternative_loss_s={verdict.sim_loss_s}"
+                if verdict.sim_source == "strategy_alternatives"
+                else f"sim:counterfactual_delta_s={verdict.sim_loss_s}"
+            ),
             f"phase5:{facts.action}",
         ],
         "spoken_text": spoken_text,
@@ -241,14 +289,8 @@ def build_undercut_trace_record(
             "speech_end_to_audio_ms": None,
             "orchestration_ms": None,
         },
-        "candidates": [
-            {
-                "detector_id": "shadow_undercut_open",
-                "evidence": [f"shadow:{verdict.recommendation}", f"sim:{verdict.sim_loss_s}"],
-                "spoken_candidate": spoken_text,
-                "disposition": "kept" if verdict.speakable else "dropped",
-            }
-        ],
+        # Driver-turn rows keep ``candidates`` empty per ORCHESTRATOR_P6_DESIGN §4.1.1 / §4.2.
+        "candidates": [],
         "fallback_reason": None if verdict.speakable else verdict.reason,
     }
 
@@ -270,7 +312,7 @@ def draft_undercut_line(
     uncertainty = "Traffic not costed." if verdict.traffic_high else "No validated uncertainty band."
     if facts.decision_fresh and facts.action:
         call = _phase5_phrase(facts)
-        phase5_clause = f"Current call stays {call}."
+        phase5_clause = f"Current call: {call}."
     else:
         phase5_clause = "The strategy brief is not current."
     draft = f"{name} shows about {loss:g} seconds on the sim. {phase5_clause} This is a shadow estimate. {uncertainty}"
