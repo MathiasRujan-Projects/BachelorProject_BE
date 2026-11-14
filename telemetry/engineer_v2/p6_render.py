@@ -1,0 +1,118 @@
+"""Deterministic proactive line variants (P6-7). All spoken words are vetted templates."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable, Literal, Optional
+
+from telemetry.engineer_v2.contract import RaceFacts
+
+Direction = Literal["slower", "faster"]
+
+
+@dataclass(frozen=True)
+class ProactiveRenderContext:
+    detector_id: str
+    value_s: float
+    direction: Direction
+    phase5_action: Optional[str]
+    decision_fresh: bool
+    uncertainty: str
+    draft: str
+
+
+def _parse_loss_from_evidence(evidence: tuple[str, ...]) -> Optional[float]:
+    for item in evidence:
+        if item.startswith("alternative_loss_s="):
+            try:
+                return float(item.split("=", 1)[1])
+            except ValueError:
+                return None
+    return None
+
+
+def build_proactive_render_context(
+    *,
+    detector_id: str,
+    evidence: tuple[str, ...],
+    spoken_candidate: str,
+    facts: RaceFacts,
+) -> Optional[ProactiveRenderContext]:
+    if detector_id != "sim_alternative_loss":
+        return None
+    loss = _parse_loss_from_evidence(evidence)
+    if loss is None or loss == 0:
+        return None
+    direction: Direction = "slower" if loss > 0 else "faster"
+    action = facts.action if facts.decision_fresh else None
+    uncertainty = ""
+    for item in evidence:
+        if item.startswith("traffic="):
+            uncertainty = item.split("=", 1)[1]
+    return ProactiveRenderContext(
+        detector_id=detector_id,
+        value_s=abs(loss),
+        direction=direction,
+        phase5_action=action,
+        decision_fresh=bool(facts.decision_fresh),
+        uncertainty=uncertainty,
+        draft=spoken_candidate,
+    )
+
+
+def _it_direction(direction: Direction) -> str:
+    return "lento" if direction == "slower" else "veloce"
+
+
+_Renderer = Callable[[ProactiveRenderContext], str]
+
+_SIM_ALT_VARIANTS: dict[str, _Renderer] = {
+    "0": lambda ctx: ctx.draft,
+    "sim_alt_en_1": lambda ctx: (
+        f"Alternative plan is about {ctx.value_s:g} seconds {ctx.direction} on the sim."
+    ),
+    "sim_alt_en_2": lambda ctx: (
+        f"On the sim, the other plan is about {ctx.value_s:g} seconds {ctx.direction}."
+    ),
+    "sim_alt_en_3": lambda ctx: (
+        f"The sim shows the alternative is about {ctx.value_s:g} seconds {ctx.direction}."
+    ),
+    "sim_alt_it_1": lambda ctx: (
+        f"Il piano alternativo è circa {ctx.value_s:g} secondi più {_it_direction(ctx.direction)} al sim."
+    ),
+    "sim_alt_it_2": lambda ctx: (
+        f"Al sim, l'altro piano è circa {ctx.value_s:g} secondi più {_it_direction(ctx.direction)}."
+    ),
+    "sim_alt_it_3": lambda ctx: (
+        f"Il sim indica l'alternativa circa {ctx.value_s:g} secondi più {_it_direction(ctx.direction)}."
+    ),
+}
+
+_DETECTORS: dict[str, frozenset[str]] = {
+    "sim_alternative_loss": frozenset(_SIM_ALT_VARIANTS),
+}
+
+
+def proactive_variant_ids(detector_id: str) -> tuple[str, ...]:
+    keys = _DETECTORS.get(detector_id)
+    if not keys:
+        return ("0",)
+    return tuple(sorted(keys, key=lambda k: (k != "0", k)))
+
+
+def render_proactive_variant(variant_id: str, ctx: ProactiveRenderContext) -> Optional[str]:
+    allowed = _DETECTORS.get(ctx.detector_id)
+    if not allowed or variant_id not in allowed:
+        return None
+    renderer = _SIM_ALT_VARIANTS.get(variant_id)
+    if renderer is None:
+        return None
+    text = renderer(ctx)
+    return " ".join(str(text).split())
+
+
+__all__ = [
+    "ProactiveRenderContext",
+    "build_proactive_render_context",
+    "proactive_variant_ids",
+    "render_proactive_variant",
+]

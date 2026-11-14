@@ -170,12 +170,15 @@ def run_p6_tick(
     utterances = decide(previous, facts, dialogue, ptt_down)
     candidates, gate_reason = collect_p6_candidates(facts, tool_rows=tool_rows)
     spoken_parts = [row.text for row in utterances if row.text]
-    if candidates and not spoken_parts:
-        spoken_parts = [candidates[0].spoken_candidate]
-    spoken_raw = spoken_parts[0] if spoken_parts else ""
+    proactive_candidate = candidates[0] if candidates and not spoken_parts else None
+    if proactive_candidate is not None and not spoken_parts:
+        spoken_raw = proactive_candidate.spoken_candidate
+    else:
+        spoken_raw = spoken_parts[0] if spoken_parts else ""
     phrase_out = apply_proactive_llm_phrasing(
-        spoken_raw,
+        proactive_candidate,
         facts,
+        fallback_draft=spoken_raw,
         tool_rows=tool_rows,
         tick_started=tick_started,
     )
@@ -208,7 +211,7 @@ def run_p6_tick(
         "phase5_text": phase5_text,
         "phase5_quote": "n/a",
         "grounding": grounding,
-        "reason": None,
+        "reason": phrase_out.selection_reason,
     }
     trace = build_proactive_trace_record(
         facts=facts,
