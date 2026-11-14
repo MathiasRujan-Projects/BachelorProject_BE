@@ -855,7 +855,7 @@ def _consume_numeric_span(tokens: list[str], start: int) -> tuple[list[float], i
         ordinal, ord_step = _ordinal_value(tokens, start)
         if ordinal is not None and ord_step > 0:
             return [ordinal], _span_end(start, ord_step, token_count)
-        return [], start + 1
+        return [], start
     return [], start
 
 
