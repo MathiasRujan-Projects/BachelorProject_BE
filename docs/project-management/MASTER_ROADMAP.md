@@ -12,7 +12,7 @@ Through 18 December the project has two primary outcomes:
 1. **A real conversational Race Engineer** — live voice pipeline (PTT → STT → V2 conversation grounded in telemetry/ML/Phase 5 → consistent ElevenLabs voice), **live-validated** in an EA F1 26 session.
 2. **Both VIA reports** — Project Report and Process Report, drafted in parallel from now, using official guidelines recorded in [VIA_COMPLIANCE.md](VIA_COMPLIANCE.md).
 
-V2 product intent and completion criteria are in `/workspace/v2/SPEC.md` and `/workspace/v2/VISION.md` (box only, not in the repo). In short: the engineer must feel like a teammate in a Grand Prix; Phase 5 remains the only pit authority; the LLM never invents telemetry or silently changes strategy.
+V2 product intent and completion criteria are in `/workspace/v2/SPEC.md` and `/workspace/v2/VISION.md` (box only, not in the repo). In short: the engineer must feel like a teammate in a Grand Prix; Phase 5 remains the sole authority for optional BOX/STAY_OUT calls (separate safety paths exist for mandatory, damage-repair and critical-tyre BOX); the LLM never invents telemetry or silently changes strategy.
 
 ## Milestone table
 

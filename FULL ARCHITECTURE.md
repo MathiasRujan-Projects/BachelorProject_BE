@@ -17,7 +17,8 @@
                               │          │                         │   race_state, car_motion, car_damage, session_condition, session_event
                               │          │                         ├ relational: session, track, session_participant, car_setup,
                               │          │                         │   tyre_set, lap, lap_feature, opponent_* (4 tables)
-                              │          │                         └ unused: recommendations, session_summary, setup_adjust, team, driver
+                              │          │                         └ unused in live product path: recommendations, session_summary
+                              │          │                         └ catalog upserts from ingestion: team, driver, setup_adjust (see pg_sink flush)
                               │          └─► MySQL sink (legacy, off by default: F1_MYSQL_ENABLED)
                               │
                               ├─ REST: /telemetry, /sessions, /session/{uid}/*, /api/race-engineer/*, /api/radio/*
@@ -27,7 +28,8 @@
    GET /telemetry ─► resolve_watch_target ─► at session start, fit everything from the DB (other sessions only):
         Phase 4 Ridge bundle · Phase 5 v2 prior and damage cost · pit_loss v1 · pit_window v1 calibration
    every poll: TrackStatusWatcher (SC / VSC / red flag / restart) ─► sc_strategy / red_flag_strategy
-               orch.tick(): lap_builder + feature_builder refresh ─► race_state ─► predict (Ridge)
+               orch.tick(): lap_builder + feature_builder refresh ─► race_state ─► predict_bundle (Ridge on payload;
+                            decision_engine live mode scores use LORO naive baselines; Ridge fields diagnostic only)
                             ─► strategy_model forecast ─► strategy_sim plans ─► pit_window.decide
                             ─► decision_engine.decide ─► race_brief.plan_radio ─► radio_importance.select_call
                             ─► radio_orchestrator (GPT-4.1-mini plan, or rules) ─► live_messages.json / race_brief.json
@@ -261,7 +263,7 @@ Performance risks:
 **Analytics** (`analytics-dashboard`, React/Vite, built to `/analytics/`):
 
 - Session charts (inputs, tyres, strategy, race state, motion), race-event overlays, lap compare with a chase map, and a sessions page with delete.
-- **Proven bug:** `fetchSessionMlReadiness` and `fetchCorpusMlReadiness` call `/session/{uid}/ml-readiness` and `/ml-readiness` (`client.ts` lines 75–88). No backend route exists (grep across Backend finds none), so **the ML readiness page always errors**.
+- **ML readiness:** Backend exposes `GET /session/{session_uid}/ml-readiness` and `GET /ml-readiness` (`main.py`). The analytics page still errors when the API returns 503 (no DB / empty corpus) or the frontend base URL is wrong — not because the routes are missing.
 
 **Other:**
 
