@@ -79,16 +79,13 @@ def e0_forecast_report_path() -> Path:
 
 def forecast_beats_naive_from_e0() -> bool:
     """§7.3: forecast outlook only; never from Ridge naive keys."""
+    from telemetry.engineer_v2.e0_forecast_gate import e0_gate_passed, load_e0_artifact_dict
+
     path = e0_forecast_report_path()
-    if not path.is_file():
+    data = load_e0_artifact_dict(path)
+    if data is None:
         return False
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return False
-    if not isinstance(data, dict):
-        return False
-    return bool(data.get("beats_persistence") or data.get("forecast_beats_persistence"))
+    return e0_gate_passed(data)
 
 
 def _num(value: Any) -> Optional[float]:

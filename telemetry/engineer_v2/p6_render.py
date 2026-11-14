@@ -117,8 +117,45 @@ _SIM_ALT_VARIANTS: dict[str, _Renderer] = {
     ),
 }
 
+def en_lap_word(laps: int) -> str:
+    return "lap" if f"{laps:d}" == "1" else "laps"
+
+
+def it_lap_word(laps: int) -> str:
+    return "giro" if f"{laps:d}" == "1" else "giri"
+
+
+def format_cliff_draft(laps: int) -> str:
+    return f"Tyre life is about {laps} {en_lap_word(laps)} to the cliff."
+
+
+def round_sim_loss_for_speech(loss: float, *, decimals: int = 1) -> float:
+    return round(float(loss), decimals)
+
+
+_CLIFF_VARIANTS: dict[str, Callable[[int], str]] = {
+    "0": format_cliff_draft,
+    "cliff_en_1": lambda laps: f"Tyre life is about {laps} {en_lap_word(laps)} to the cliff.",
+    "cliff_en_2": lambda laps: f"About {laps} {en_lap_word(laps)} to the tyre cliff on the forecast.",
+    "cliff_en_3": lambda laps: f"The forecast shows about {laps} {en_lap_word(laps)} to the cliff.",
+    "cliff_it_1": lambda laps: f"Vita gomme circa {laps} {it_lap_word(laps)} al limite.",
+    "cliff_it_2": lambda laps: f"Circa {laps} {it_lap_word(laps)} al cliff delle gomme secondo il forecast.",
+    "cliff_it_3": lambda laps: f"Il forecast indica circa {laps} {it_lap_word(laps)} al limite gomme.",
+}
+
+
+def render_cliff_variant(variant_id: str, laps: int) -> str:
+    renderer = _CLIFF_VARIANTS.get(variant_id) or _CLIFF_VARIANTS["0"]
+    return " ".join(renderer(laps).split())
+
+
+def cliff_variant_ids() -> tuple[str, ...]:
+    return tuple(sorted(_CLIFF_VARIANTS, key=lambda k: (k != "0", k)))
+
+
 _DETECTORS: dict[str, frozenset[str]] = {
     "sim_alternative_loss": frozenset(_SIM_ALT_VARIANTS),
+    "forecast_tyre_cliff": frozenset(_CLIFF_VARIANTS),
 }
 
 
@@ -133,6 +170,9 @@ def render_proactive_variant(variant_id: str, ctx: ProactiveRenderContext) -> Op
     allowed = _DETECTORS.get(ctx.detector_id)
     if not allowed or variant_id not in allowed:
         return None
+    if ctx.detector_id == "forecast_tyre_cliff":
+        laps = int(ctx.value_s)
+        return render_cliff_variant(variant_id, laps)
     renderer = _SIM_ALT_VARIANTS.get(variant_id)
     if renderer is None:
         return None
@@ -143,9 +183,15 @@ def render_proactive_variant(variant_id: str, ctx: ProactiveRenderContext) -> Op
 __all__ = [
     "ProactiveRenderContext",
     "build_proactive_render_context",
+    "cliff_variant_ids",
     "en_duration_word",
+    "en_lap_word",
+    "format_cliff_draft",
     "format_sim_alternative_draft",
     "it_duration_word",
+    "it_lap_word",
     "proactive_variant_ids",
+    "render_cliff_variant",
     "render_proactive_variant",
+    "round_sim_loss_for_speech",
 ]

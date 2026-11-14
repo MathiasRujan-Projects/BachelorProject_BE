@@ -269,7 +269,7 @@ class P6PhraseTests(unittest.TestCase):
                     self.assertTrue(tool_results_grounded(text, rows, facts=allowed))
                     self.assertEqual(guard_phase5_text(text, facts), text)
 
-    def test_tick_grounding_n_a_when_flag_off(self) -> None:
+    def test_tick_grounding_passed_on_sim_when_llm_flag_off(self) -> None:
         facts = _facts()
         rows = _tool_rows(_undercut_session())
         env = os.environ.copy()
@@ -277,7 +277,7 @@ class P6PhraseTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {**env, "F1_ENGINEER_V2_P6_SHADOW": "1"}, clear=True):
             result = run_p6_tick(None, facts, Dialogue(), tool_rows=rows, shadow=True)
         assert result is not None
-        self.assertEqual(result.trace_record["guards"]["grounding"], "n/a")
+        self.assertEqual(result.trace_record["guards"]["grounding"], "passed")
 
     def test_tick_records_proactive_llm_call(self) -> None:
         facts = _facts()
