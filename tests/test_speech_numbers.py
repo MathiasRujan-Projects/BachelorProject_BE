@@ -35,6 +35,19 @@ class SpeechNumberParserTests(unittest.TestCase):
         self.assertEqual(spoken_numeric_values("a hundred and five"), [105.0])
         self.assertEqual(spoken_numeric_values("cento e venti"), [120.0])
 
+    def test_decimal_fraction_rules(self) -> None:
+        self.assertEqual(spoken_numeric_values("one hundred and five point two five"), [105.25])
+        self.assertEqual(spoken_numeric_values("twenty and thirty point five"), [])
+        self.assertEqual(spoken_numeric_values("twenty point five and thirty point five"), [])
+        self.assertTrue(spoken_numeric_unparsed("twenty and thirty point five"))
+
+    def test_scale_decimal_joiner_phrases(self) -> None:
+        self.assertEqual(spoken_numeric_values("one hundred and five point two"), [105.2])
+        self.assertEqual(spoken_numeric_values("a hundred and five point two"), [105.2])
+        self.assertEqual(spoken_numeric_values("cento e cinque virgola due"), [105.2])
+        self.assertEqual(spoken_numeric_values("one hundred and five point two second gap"), [105.2])
+        self.assertEqual(spoken_numeric_values("two point five second gap"), [2.5])
+
     def test_lap_five_and_six_not_one_number(self) -> None:
         self.assertEqual(spoken_numeric_values("lap five and six"), [5.0, 6.0])
         self.assertFalse(spoken_numeric_unparsed("lap five and six"))
@@ -119,6 +132,21 @@ class SpeechNumberParserTests(unittest.TestCase):
         self.assertEqual(spoken_numeric_values("one hundred and five seconds"), [105.0])
         self.assertEqual(spoken_numeric_values("a hundred and five seconds"), [105.0])
         self.assertEqual(spoken_numeric_values("twenty and thirty seconds"), [20.0, 30.0])
+
+    def test_singular_second_duration_vs_ordinal(self) -> None:
+        self.assertEqual(spoken_numeric_values("one hundred and five second"), [105.0])
+        self.assertEqual(spoken_numeric_values("one hundred and five second gap"), [105.0])
+        self.assertEqual(spoken_numeric_values("twenty and thirty second gap"), [20.0, 30.0])
+        self.assertEqual(spoken_numeric_values("one hundred and five, the second car"), [105.0, 2.0])
+        self.assertEqual(spoken_numeric_values("one hundred and five second car"), [105.0, 2.0])
+        self.assertEqual(spoken_numeric_values("the second macchina"), [2.0])
+        self.assertEqual(spoken_numeric_values("cento e cinque, il secondo pilota"), [105.0, 2.0])
+        gap = [{"name": "t", "basis": {}, "result": {"gap_ahead_s": 105.0, "gap_behind_s": 20.0, "lap_b": 30.0}}]
+        self.assertTrue(tool_results_grounded("Gap one hundred and five second.", gap))
+        self.assertTrue(tool_results_grounded("Gap one hundred and five second gap.", gap))
+        self.assertTrue(tool_results_grounded("Offsets twenty and thirty second gap.", gap))
+        ordinal = [{"name": "t", "basis": {}, "result": {"distance_m": 105, "position": 2}}]
+        self.assertTrue(tool_results_grounded("Offset one hundred and five, the second car.", ordinal))
         rows = [
             {
                 "name": "t",
