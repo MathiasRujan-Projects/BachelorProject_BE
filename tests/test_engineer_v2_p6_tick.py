@@ -119,6 +119,29 @@ class P6TickTests(unittest.TestCase):
         self.assertEqual(result.candidates, [])
         self.assertEqual(result.trace_record.get("fallback_reason"), "direction_unknown")
 
+    def test_stale_brief_records_brief_stale(self) -> None:
+        facts = self._facts()
+        facts.decision_fresh = False
+        session = _undercut_session()
+        rows = _tool_rows(session)
+        candidates, reason = collect_p6_candidates(facts, tool_rows=rows)
+        self.assertEqual(candidates, [])
+        self.assertEqual(reason, "brief_stale")
+        result = run_p6_tick(None, facts, Dialogue(), tool_rows=rows, shadow=True)
+        assert result is not None
+        self.assertEqual(result.trace_record.get("fallback_reason"), "brief_stale")
+
+    def test_negative_sim_margin_described_as_faster(self) -> None:
+        facts = self._facts()
+        session = _undercut_session(alternative_loss_s=-1.5)
+        rows = _tool_rows(session)
+        result = run_p6_tick(None, facts, Dialogue(), tool_rows=rows, shadow=True)
+        assert result is not None
+        self.assertEqual(len(result.candidates), 1)
+        self.assertIn("faster", result.candidates[0].spoken_candidate)
+        self.assertIn("1.5", result.spoken_text)
+        self.assertNotIn("slower", result.spoken_text)
+
 
 class P6TickThreadTests(unittest.TestCase):
     def test_thread_invokes_callback_when_shadow_on(self) -> None:
@@ -184,6 +207,58 @@ class P6TickThreadTests(unittest.TestCase):
         self.assertEqual(tick.tick_errors, 1)
         self.assertTrue(hits)
         self.assertLess(elapsed_stop, 2.5)
+
+    def test_on_error_callback_failure_does_not_stop_thread(self) -> None:
+        facts = RaceFacts(session_uid="t", decision_fresh=True, action="STAY_OUT")
+        session = _undercut_session()
+        rows = _tool_rows(session)
+        hits: list[str] = []
+        calls = {"n": 0}
+
+        def read_inputs():
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise RuntimeError("transient")
+            return None, facts, Dialogue(), False, rows
+
+        def on_result(result) -> None:
+            hits.append(result.spoken_text)
+
+        def on_error(_exc: BaseException) -> None:
+            raise ValueError("on_error broke")
+
+        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_SHADOW": "1"}):
+            tick = P6TickThread(
+                tick_s=0.05,
+                read_inputs=read_inputs,
+                on_result=on_result,
+                on_error=on_error,
+            )
+            tick.start()
+            deadline = time.monotonic() + 3.0
+            while not hits and time.monotonic() < deadline:
+                time.sleep(0.05)
+            tick.stop()
+        self.assertTrue(hits)
+
+    def test_stop_keeps_handle_when_read_inputs_blocks(self) -> None:
+        facts = RaceFacts(session_uid="t", decision_fresh=True, action="STAY_OUT")
+        entered = threading.Event()
+        gate = threading.Lock()
+        gate.acquire()
+
+        def read_inputs():
+            entered.set()
+            gate.acquire()
+            return None, facts, Dialogue(), False, []
+
+        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_SHADOW": "1"}):
+            tick = P6TickThread(tick_s=0.05, read_inputs=read_inputs)
+            tick.start()
+            self.assertTrue(entered.wait(1.0))
+            tick.stop()
+            self.assertTrue(tick.thread_alive)
+        gate.release()
 
 
 if __name__ == "__main__":

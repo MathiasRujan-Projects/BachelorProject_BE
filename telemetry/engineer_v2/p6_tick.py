@@ -18,6 +18,7 @@ _LOG = logging.getLogger(__name__)
 
 DEFAULT_TICK_S = 1.0
 _MAX_ERROR_BACKOFF_S = 30.0
+_STOP_JOIN_TIMEOUT_S = 5.0
 
 
 def p6_shadow_enabled() -> bool:
@@ -45,12 +46,19 @@ def detect_sim_alternative_loss(
     facts: RaceFacts,
     tool_rows: Sequence[Mapping[str, Any]],
 ) -> tuple[Optional[P6Candidate], Optional[str]]:
+    """Sim margin sign: positive ``alternative_loss_s`` means the alt is slower; negative means faster."""
     if not facts.decision_fresh:
-        return None, None
+        return None, "brief_stale"
     loss, source = sim_seconds_from_rows(tool_rows)
     if loss is None:
         return None, source
-    text = f"Alternative plan is about {loss:g} seconds slower on the sim."
+    if loss == 0:
+        return None, "sim_margin_zero"
+    mag = abs(loss)
+    if loss > 0:
+        text = f"Alternative plan is about {mag:g} seconds slower on the sim."
+    else:
+        text = f"Alternative plan is about {mag:g} seconds faster on the sim."
     return (
         P6Candidate(
             "sim_alternative_loss",
@@ -215,6 +223,10 @@ class P6TickThread:
     def tick_errors(self) -> int:
         return self._tick_errors
 
+    @property
+    def thread_alive(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
             return
@@ -225,9 +237,17 @@ class P6TickThread:
 
     def stop(self) -> None:
         self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout=self._tick_s + 1.0)
-            self._thread = None
+        if self._thread is None:
+            return
+        join_timeout = max(self._tick_s + 1.0, _STOP_JOIN_TIMEOUT_S)
+        self._thread.join(timeout=join_timeout)
+        if self._thread.is_alive():
+            _LOG.warning(
+                "engineer_v2_p6_tick thread still alive after stop(); join timed out after %ss",
+                join_timeout,
+            )
+            return
+        self._thread = None
 
     def _loop(self) -> None:
         while not self._stop.is_set():
@@ -251,7 +271,10 @@ class P6TickThread:
                 self._tick_errors += 1
                 _LOG.exception("engineer_v2_p6_tick iteration failed")
                 if self._on_error is not None:
-                    self._on_error(exc)
+                    try:
+                        self._on_error(exc)
+                    except Exception:
+                        _LOG.exception("engineer_v2_p6_tick on_error callback failed")
                 if self._consecutive_errors >= 3:
                     delay = min(
                         self._tick_s * (2 ** min(self._consecutive_errors - 2, 4)),
