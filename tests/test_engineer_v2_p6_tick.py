@@ -11,9 +11,11 @@ os.environ.setdefault("F1_PG_ENABLED", "0")
 os.environ.setdefault("F1_RADIO_PLANNER", "rules")
 
 from telemetry.engineer_v2.contract import Dialogue, Fact, RaceFacts, Utterance
+from telemetry.engineer_v2.model_facts import ModelFacts
 from telemetry.engineer_v2.p6_tick import (
     P6TickThread,
     collect_p6_candidates,
+    detect_forecast_tyre_cliff,
     p6_shadow_enabled,
     run_p6_tick,
 )
@@ -87,6 +89,90 @@ class P6TickTests(unittest.TestCase):
         self.assertTrue(result.utterances)
         self.assertIn("1.5", result.spoken_text)
 
+    def _model_cliff(self, laps: int = 2) -> ModelFacts:
+        return ModelFacts(
+            tyre_laps_to_cliff=Fact(laps, "phase5_forecast", True, "laps"),
+        )
+
+    def test_forecast_cliff_shadow_without_e0(self) -> None:
+        cand, reason = detect_forecast_tyre_cliff(self._facts(), self._model_cliff(2))
+        self.assertIsNone(reason)
+        assert cand is not None
+        self.assertEqual(cand.disposition, "shadow")
+        self.assertIn("e0_gate=blocked", cand.evidence)
+
+    def _forecast_rows(self, laps: int = 2) -> list[dict]:
+        return [
+            {
+                "name": "forecast_outlook",
+                "available": True,
+                "result": {"tyre_laps_to_cliff": laps, "beats_naive": False},
+            }
+        ]
+
+    def test_forecast_cliff_tick_records_shadow_candidate(self) -> None:
+        with mock.patch(
+            "telemetry.engineer_v2.p6_tick.forecast_beats_naive_from_e0",
+            return_value=False,
+        ):
+            result = run_p6_tick(
+                None,
+                self._facts(),
+                Dialogue(),
+                shadow=True,
+                model=self._model_cliff(2),
+                tool_rows=self._forecast_rows(2),
+            )
+        assert result is not None
+        cliff = [row for row in result.candidates if row.detector_id == "forecast_tyre_cliff"]
+        self.assertEqual(len(cliff), 1)
+        self.assertEqual(cliff[0].disposition, "shadow")
+        self.assertEqual(result.spoken_text, "")
+
+    def test_forecast_cliff_spoken_when_e0_passes(self) -> None:
+        with mock.patch(
+            "telemetry.engineer_v2.p6_tick.forecast_beats_naive_from_e0",
+            return_value=True,
+        ):
+            result = run_p6_tick(
+                None,
+                self._facts(),
+                Dialogue(),
+                shadow=True,
+                model=self._model_cliff(2),
+                tool_rows=self._forecast_rows(2),
+            )
+        assert result is not None
+        self.assertIn("cliff", result.spoken_text.lower())
+        self.assertEqual(result.trace_record["guards"]["grounding"], "passed")
+        self.assertEqual(result.trace_record["models_used"][0]["name"], "phase5_forecast")
+
+    def test_thread_passes_model_for_cliff_candidate(self) -> None:
+        model = self._model_cliff(2)
+        facts = self._facts()
+        rows = self._forecast_rows(2)
+        seen: list[str] = []
+
+        def read_inputs():
+            return None, facts, Dialogue(), False, rows, model
+
+        def on_result(result) -> None:
+            for row in result.candidates:
+                seen.append(row.detector_id)
+
+        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_SHADOW": "1"}):
+            with mock.patch(
+                "telemetry.engineer_v2.p6_tick.forecast_beats_naive_from_e0",
+                return_value=False,
+            ):
+                tick = P6TickThread(tick_s=0.05, read_inputs=read_inputs, on_result=on_result)
+                tick.start()
+                deadline = time.monotonic() + 2.0
+                while "forecast_tyre_cliff" not in seen and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                tick.stop()
+        self.assertIn("forecast_tyre_cliff", seen)
+
     def test_gate_rejects_direction_mismatch(self) -> None:
         session = _undercut_session(plan="lap 30 C4", alternative="lap 35 C4")
         rows = _tool_rows(session, eval_lap=35)
@@ -153,7 +239,7 @@ class P6TickThreadTests(unittest.TestCase):
 
         def read_inputs():
             ready.set()
-            return None, facts, Dialogue(), False, rows
+            return None, facts, Dialogue(), False, rows, None
 
         def on_result(result) -> None:
             hits.append(result.spoken_text)
@@ -181,7 +267,7 @@ class P6TickThreadTests(unittest.TestCase):
             calls["n"] += 1
             if calls["n"] == 1:
                 raise RuntimeError("transient")
-            return None, facts, Dialogue(), False, rows
+            return None, facts, Dialogue(), False, rows, None
 
         def on_result(result) -> None:
             hits.append(result.spoken_text)
@@ -219,7 +305,7 @@ class P6TickThreadTests(unittest.TestCase):
             calls["n"] += 1
             if calls["n"] == 1:
                 raise RuntimeError("transient")
-            return None, facts, Dialogue(), False, rows
+            return None, facts, Dialogue(), False, rows, None
 
         def on_result(result) -> None:
             hits.append(result.spoken_text)
@@ -250,7 +336,7 @@ class P6TickThreadTests(unittest.TestCase):
         def read_inputs():
             entered.set()
             gate.acquire()
-            return None, facts, Dialogue(), False, []
+            return None, facts, Dialogue(), False, [], None
 
         with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_SHADOW": "1"}):
             tick = P6TickThread(tick_s=0.05, read_inputs=read_inputs)

@@ -12,8 +12,12 @@ from telemetry.engineer_v2.contract import Dialogue, RaceFacts, Utterance
 from telemetry.engineer_v2.conversation import guard_phase5_text
 from telemetry.engineer_v2.policy import decide
 from telemetry.engineer_v2.trace import new_trace_id, utc_now_iso, validate_trace_record
+from telemetry.engineer_v2.model_facts import ModelFacts
+from telemetry.engineer_v2.p6_cliff import cliff_laps_from_forecast_row, normalize_cliff_laps, render_cliff_candidate
 from telemetry.engineer_v2.p6_phrase import apply_proactive_llm_phrasing, p6_llm_phrasing_enabled
-from telemetry.engineer_v2.p6_render import format_sim_alternative_draft
+from telemetry.engineer_v2.p6_grounding import proactive_results_grounded
+from telemetry.engineer_v2.p6_render import format_sim_alternative_draft, round_sim_loss_for_speech, sim_spoken_magnitude
+from telemetry.engineer_v2.tools_registry import forecast_beats_naive_from_e0
 from telemetry.engineer_v2.undercut_speech import sim_seconds_from_rows
 
 _LOG = logging.getLogger(__name__)
@@ -21,6 +25,7 @@ _LOG = logging.getLogger(__name__)
 DEFAULT_TICK_S = 1.0
 _MAX_ERROR_BACKOFF_S = 30.0
 _STOP_JOIN_TIMEOUT_S = 5.0
+FORECAST_TYRE_CLIFF_MAX_LAPS = 3
 
 
 def p6_shadow_enabled() -> bool:
@@ -54,16 +59,59 @@ def detect_sim_alternative_loss(
     loss, source = sim_seconds_from_rows(tool_rows)
     if loss is None:
         return None, source
-    if loss == 0:
+    loss_spoken = round_sim_loss_for_speech(loss)
+    if loss_spoken == 0 or sim_spoken_magnitude(loss) is None:
         return None, "sim_margin_zero"
     text = format_sim_alternative_draft(loss)
+    if not text:
+        return None, "sim_margin_zero"
     return (
         P6Candidate(
             "sim_alternative_loss",
-            (f"alternative_loss_s={loss:g}", f"sim_source={source}"),
+            (f"alternative_loss_s={loss_spoken:g}", f"sim_source={source}"),
             text,
             disposition="kept",
         ),
+        None,
+    )
+
+
+def detect_forecast_tyre_cliff(
+    facts: RaceFacts,
+    model: Optional[ModelFacts] = None,
+    *,
+    tool_rows: Optional[Sequence[Mapping[str, Any]]] = None,
+) -> tuple[Optional[P6Candidate], Optional[str]]:
+    """Shadow until E0 artifact passes (``forecast_beats_naive_from_e0``)."""
+    if not facts.decision_fresh:
+        return None, "brief_stale"
+    if model is None:
+        return None, "model_facts_missing"
+    cliff_fact = model.tyre_laps_to_cliff
+    if cliff_fact is None or not cliff_fact.fresh or cliff_fact.value is None:
+        return None, "forecast_missing"
+    laps = normalize_cliff_laps(cliff_fact.value)
+    if laps is None:
+        return None, "forecast_invalid"
+    if laps > FORECAST_TYRE_CLIFF_MAX_LAPS:
+        return None, "cliff_band_clear"
+    rows = tuple(tool_rows or ())
+    if rows:
+        row_laps = cliff_laps_from_forecast_row(rows)
+        if row_laps is None:
+            return None, "forecast_tool_missing"
+        if row_laps != laps:
+            return None, "forecast_tool_mismatch"
+    e0_ok = forecast_beats_naive_from_e0()
+    disposition = "kept" if e0_ok else "shadow"
+    text = render_cliff_candidate(laps)
+    evidence = (
+        f"tyre_laps_to_cliff={laps}",
+        f"e0_gate={'passed' if e0_ok else 'blocked'}",
+        "source=phase5_forecast",
+    )
+    return (
+        P6Candidate("forecast_tyre_cliff", evidence, text, disposition=disposition),
         None,
     )
 
@@ -72,12 +120,19 @@ def collect_p6_candidates(
     facts: RaceFacts,
     *,
     tool_rows: Optional[Sequence[Mapping[str, Any]]] = None,
+    model: Optional[ModelFacts] = None,
 ) -> tuple[list[P6Candidate], Optional[str]]:
     rows = list(tool_rows or ())
-    candidate, reject_reason = detect_sim_alternative_loss(facts, rows)
-    if candidate is not None:
-        return [candidate], None
-    return [], reject_reason
+    candidates: list[P6Candidate] = []
+    sim, sim_reason = detect_sim_alternative_loss(facts, rows)
+    if sim is not None:
+        candidates.append(sim)
+    cliff, cliff_reason = detect_forecast_tyre_cliff(facts, model, tool_rows=rows)
+    if cliff is not None:
+        candidates.append(cliff)
+    if candidates:
+        return candidates, None
+    return [], sim_reason or cliff_reason
 
 
 def build_proactive_trace_record(
@@ -102,6 +157,8 @@ def build_proactive_trace_record(
     models: list[dict[str, str]] = []
     if any(row.detector_id == "sim_alternative_loss" for row in candidates):
         models.append({"name": "phase5_sim", "version": "alternative_loss_s"})
+    if any(row.detector_id == "forecast_tyre_cliff" for row in candidates):
+        models.append({"name": "phase5_forecast", "version": "tyre_cliff"})
     detector_id = candidates[0].detector_id if candidates else None
     if detector_id is None and utterances:
         detector_id = utterances[0].topic or None
@@ -158,6 +215,7 @@ def run_p6_tick(
     ptt_down: bool = False,
     tool_rows: Optional[Sequence[Mapping[str, Any]]] = None,
     shadow: Optional[bool] = None,
+    model: Optional[ModelFacts] = None,
 ) -> Optional[P6TickResult]:
     """One P6 tick. Returns None when shadow mode is off or trace validation fails."""
     shadow_mode = p6_shadow_enabled() if shadow is None else shadow
@@ -165,13 +223,20 @@ def run_p6_tick(
         return None
     tick_started = time.perf_counter()
     utterances = decide(previous, facts, dialogue, ptt_down)
-    candidates, gate_reason = collect_p6_candidates(facts, tool_rows=tool_rows)
+    candidates, gate_reason = collect_p6_candidates(facts, tool_rows=tool_rows, model=model)
     spoken_parts = [row.text for row in utterances if row.text]
-    proactive_candidate = candidates[0] if candidates and not spoken_parts else None
-    if proactive_candidate is not None and not spoken_parts:
-        spoken_raw = proactive_candidate.spoken_candidate
+    speakable = [row for row in candidates if row.disposition != "shadow"]
+    proactive_candidate = None
+    active_detector: Optional[str] = None
+    if speakable and not spoken_parts:
+        first = speakable[0]
+        active_detector = first.detector_id
+        if first.detector_id == "sim_alternative_loss":
+            proactive_candidate = first
+        spoken_raw = first.spoken_candidate
     else:
         spoken_raw = spoken_parts[0] if spoken_parts else ""
+    rows = tuple(tool_rows or ())
     phrase_out = apply_proactive_llm_phrasing(
         proactive_candidate,
         facts,
@@ -186,29 +251,54 @@ def run_p6_tick(
         candidate = phrase_out.spoken_text
     guarded = guard_phase5_text(candidate, facts) if candidate else ""
     phase5_rejected = bool(candidate) and guarded != candidate
+    grounding_reason: Optional[str] = phrase_out.selection_reason
     if phase5_rejected:
-        spoken = "" if phrase_out.dropped else draft_line
+        spoken = ""
         phase5_text = "rejected"
-        grounding = "rejected" if p6_llm_phrasing_enabled() else "n/a"
+        grounding = "rejected"
+        grounding_reason = grounding_reason or "phase5_guard"
     else:
         spoken = guarded
-        if not p6_llm_phrasing_enabled():
+        phase5_text = "allowed" if spoken == candidate or not candidate else "held"
+        if active_detector in ("sim_alternative_loss", "forecast_tyre_cliff") and spoken:
+            if not rows:
+                spoken = ""
+                grounding = "rejected"
+                grounding_reason = grounding_reason or "empty_tool_rows"
+            elif proactive_results_grounded(
+                spoken,
+                rows,
+                detector_id=active_detector,
+                facts=facts.public(),
+            ):
+                grounding = "passed"
+            else:
+                spoken = ""
+                grounding = "rejected"
+                grounding_reason = grounding_reason or "grounding"
+        elif spoken_parts:
             grounding = "n/a"
-            phase5_text = "allowed" if spoken == candidate or not candidate else "held"
-        elif phrase_out.grounding_passed:
+        elif p6_llm_phrasing_enabled() and phrase_out.grounding_passed and spoken:
             grounding = "passed"
-            phase5_text = "allowed"
-        elif phrase_out.llm_calls:
+        elif p6_llm_phrasing_enabled() and phrase_out.llm_calls:
+            spoken = ""
             grounding = "rejected"
-            phase5_text = "allowed"
+            grounding_reason = grounding_reason or "grounding"
+        elif active_detector and not spoken:
+            grounding = "rejected"
+            grounding_reason = grounding_reason or "no_line"
+        elif active_detector:
+            grounding = "n/a"
         else:
             grounding = "n/a"
-            phase5_text = "allowed" if spoken == candidate or not candidate else "held"
+    if grounding == "rejected":
+        spoken = ""
+    published = (not shadow_mode) and bool(spoken) and grounding == "passed"
     guards = {
         "phase5_text": phase5_text,
         "phase5_quote": "n/a",
         "grounding": grounding,
-        "reason": phrase_out.selection_reason,
+        "reason": grounding_reason,
     }
     trace = build_proactive_trace_record(
         facts=facts,
@@ -226,7 +316,7 @@ def run_p6_tick(
         candidates=candidates,
         spoken_text=spoken,
         trace_record=trace,
-        published=False,
+        published=published,
     )
 
 
@@ -238,8 +328,15 @@ class P6TickThread:
         *,
         tick_s: float = DEFAULT_TICK_S,
         read_inputs: Callable[
-            [],
-            tuple[Optional[RaceFacts], RaceFacts, Dialogue, bool, Sequence[Mapping[str, Any]]],
+            ...,
+            tuple[
+                Optional[RaceFacts],
+                RaceFacts,
+                Dialogue,
+                bool,
+                Sequence[Mapping[str, Any]],
+                Optional[ModelFacts],
+            ],
         ],
         on_result: Optional[Callable[[P6TickResult], None]] = None,
         on_error: Optional[Callable[[BaseException], None]] = None,
@@ -288,7 +385,7 @@ class P6TickThread:
             delay = self._tick_s
             try:
                 if p6_shadow_enabled():
-                    previous, facts, dialogue, ptt_down, tool_rows = self._read_inputs()
+                    previous, facts, dialogue, ptt_down, tool_rows, model = self._read_inputs()
                     result = run_p6_tick(
                         previous,
                         facts,
@@ -296,6 +393,7 @@ class P6TickThread:
                         ptt_down=ptt_down,
                         tool_rows=tool_rows,
                         shadow=True,
+                        model=model,
                     )
                     if result is not None and self._on_result is not None:
                         self._on_result(result)
@@ -325,6 +423,8 @@ __all__ = [
     "P6TickThread",
     "build_proactive_trace_record",
     "collect_p6_candidates",
+    "FORECAST_TYRE_CLIFF_MAX_LAPS",
+    "detect_forecast_tyre_cliff",
     "detect_sim_alternative_loss",
     "p6_shadow_enabled",
     "run_p6_tick",

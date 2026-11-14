@@ -80,7 +80,19 @@ class BeatsNaiveSplitTests(unittest.TestCase):
     def test_forecast_beats_naive_reads_e0_only(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "phase5_forecast_vs_persistence.json"
-            path.write_text(json.dumps({"beats_persistence": True}), encoding="utf-8")
+            path.write_text(
+                json.dumps(
+                    {
+                        "schema": "phase5_forecast_vs_persistence_v1",
+                        "beats_persistence": True,
+                        "generated_at_utc": "2026-11-14T12:00:00Z",
+                        "laps_evaluated": 250,
+                        "phase5_model_version": "phase5_v2",
+                        "data_version": "tests/replay/real",
+                    }
+                ),
+                encoding="utf-8",
+            )
             with mock.patch(
                 "telemetry.engineer_v2.tools_registry.e0_forecast_report_path",
                 return_value=path,

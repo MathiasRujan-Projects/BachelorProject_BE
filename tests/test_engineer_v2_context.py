@@ -62,6 +62,12 @@ _NETWORK_IMPORT_ALLOWLIST = frozenset(
         "llm_openai.py",
     }
 )
+# Offline E0 replay eval (scripts-driven); not on the live turn path.
+_STRATEGY_SIM_ALLOWLIST = frozenset(
+    {
+        "e0_forecast_eval.py",
+    }
+)
 _DECISION_STRATEGY_DB_BANNED = frozenset(
     {
         "telemetry.pit_window",
@@ -359,6 +365,8 @@ class RaceFactsTests(unittest.TestCase):
             if path.name in _NETWORK_IMPORT_ALLOWLIST:
                 hits = _hits_banned(modules, _DECISION_STRATEGY_DB_BANNED)
                 self.assertEqual(hits, [], f"{path.name} must not import decision/db modules: {hits}")
+                continue
+            if path.name in _STRATEGY_SIM_ALLOWLIST:
                 continue
             for module in modules:
                 for name in banned_all:

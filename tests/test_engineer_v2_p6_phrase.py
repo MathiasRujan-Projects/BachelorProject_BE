@@ -13,19 +13,19 @@ from telemetry.engineer_v2.llm import FakeLlm
 from telemetry.engineer_v2.p6_phrase import apply_proactive_llm_phrasing, p6_llm_phrasing_enabled
 from telemetry.engineer_v2.p6_render import (
     build_proactive_render_context,
+    en_duration_word,
     format_sim_alternative_draft,
+    it_duration_word,
     proactive_variant_ids,
     render_proactive_variant,
 )
 from telemetry.engineer_v2.p6_tick import P6Candidate, run_p6_tick
-from telemetry.engineer_v2.tool_orchestrator import tool_results_grounded
+from telemetry.engineer_v2.p6_grounding import proactive_results_grounded
 from tests.test_engineer_v2_undercut_speech import _tool_rows, _undercut_session
 
 
 def _candidate(loss: float = 2.4) -> P6Candidate:
-    mag = abs(loss)
-    direction = "slower" if loss > 0 else "faster"
-    text = f"Alternative plan is about {mag:g} seconds {direction} on the sim."
+    text = format_sim_alternative_draft(loss) or ""
     return P6Candidate(
         "sim_alternative_loss",
         (f"alternative_loss_s={loss:g}", "sim_source=strategy_row"),
@@ -151,7 +151,8 @@ class P6PhraseTests(unittest.TestCase):
                     {"decision": "keep", "variant_id": "sim_alt_en_2", "priority": "normal", "reason": "x"}
                 ),
             )
-        self.assertEqual(out.spoken_text, _candidate().spoken_candidate)
+        self.assertEqual(out.spoken_text, "")
+        self.assertTrue(out.dropped)
         self.assertEqual(out.llm_calls[0].get("reason"), "empty_tool_rows")
 
     def test_empty_tool_rows_honors_valid_drop(self) -> None:
@@ -189,6 +190,17 @@ class P6PhraseTests(unittest.TestCase):
             assert it1
             self.assertIn("più lento" if loss > 0 else "più veloce", it1)
 
+    def test_singular_second_only_when_spoken_digit_is_one(self) -> None:
+        self.assertEqual(en_duration_word(1.0), "second")
+        self.assertEqual(it_duration_word(1.0), "secondo")
+        self.assertEqual(en_duration_word(1.0000004), "second")
+        self.assertEqual(it_duration_word(1.0000004), "secondo")
+        self.assertEqual(en_duration_word(1.04), "seconds")
+        self.assertIn("1 second", format_sim_alternative_draft(1.0))
+        self.assertIn("1 second", format_sim_alternative_draft(-1.0))
+        self.assertIn("1 second", format_sim_alternative_draft(1.0000004))
+        self.assertIn("1 second", format_sim_alternative_draft(1.04))
+
     def test_singular_second_when_margin_is_one(self) -> None:
         session = _undercut_session(alternative_loss_s=1.0)
         rows = _tool_rows(session)
@@ -208,7 +220,14 @@ class P6PhraseTests(unittest.TestCase):
         assert en and it
         self.assertIn("1 second slower", en)
         self.assertIn("1 secondo ", it)
-        self.assertTrue(tool_results_grounded(en, rows, facts=facts.public()))
+        self.assertTrue(
+            proactive_results_grounded(
+                en,
+                rows,
+                detector_id="sim_alternative_loss",
+                facts=facts.public(),
+            )
+        )
 
     def test_timeout_uses_draft(self) -> None:
         class SlowLlm(FakeLlm):
@@ -253,10 +272,17 @@ class P6PhraseTests(unittest.TestCase):
                 text = render_proactive_variant(vid, ctx)
                 assert text
                 with self.subTest(action=action, fresh=fresh, variant=vid):
-                    self.assertTrue(tool_results_grounded(text, rows, facts=allowed))
+                    self.assertTrue(
+                        proactive_results_grounded(
+                            text,
+                            rows,
+                            detector_id="sim_alternative_loss",
+                            facts=allowed,
+                        )
+                    )
                     self.assertEqual(guard_phase5_text(text, facts), text)
 
-    def test_tick_grounding_n_a_when_flag_off(self) -> None:
+    def test_tick_grounding_passed_on_sim_when_llm_flag_off(self) -> None:
         facts = _facts()
         rows = _tool_rows(_undercut_session())
         env = os.environ.copy()
@@ -264,7 +290,7 @@ class P6PhraseTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {**env, "F1_ENGINEER_V2_P6_SHADOW": "1"}, clear=True):
             result = run_p6_tick(None, facts, Dialogue(), tool_rows=rows, shadow=True)
         assert result is not None
-        self.assertEqual(result.trace_record["guards"]["grounding"], "n/a")
+        self.assertEqual(result.trace_record["guards"]["grounding"], "passed")
 
     def test_tick_records_proactive_llm_call(self) -> None:
         facts = _facts()
