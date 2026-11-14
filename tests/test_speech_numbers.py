@@ -120,12 +120,20 @@ class SpeechNumberParserTests(unittest.TestCase):
         self.assertEqual(spoken_numeric_values("a hundred and five seconds"), [105.0])
         self.assertEqual(spoken_numeric_values("twenty and thirty seconds"), [20.0, 30.0])
 
-    def test_singular_second_not_unit_before_ordinal(self) -> None:
+    def test_singular_second_duration_vs_ordinal(self) -> None:
+        self.assertEqual(spoken_numeric_values("one hundred and five second"), [105.0])
+        self.assertEqual(spoken_numeric_values("one hundred and five second gap"), [105.0])
+        self.assertEqual(spoken_numeric_values("twenty and thirty second gap"), [20.0, 30.0])
         self.assertEqual(spoken_numeric_values("one hundred and five, the second car"), [105.0, 2.0])
         self.assertEqual(spoken_numeric_values("one hundred and five second car"), [105.0, 2.0])
+        self.assertEqual(spoken_numeric_values("the second macchina"), [2.0])
         self.assertEqual(spoken_numeric_values("cento e cinque, il secondo pilota"), [105.0, 2.0])
-        rows = [{"name": "t", "basis": {}, "result": {"distance_m": 105, "position": 2}}]
-        self.assertTrue(tool_results_grounded("Offset one hundred and five, the second car.", rows))
+        gap = [{"name": "t", "basis": {}, "result": {"gap_ahead_s": 105.0, "gap_behind_s": 20.0, "lap_b": 30.0}}]
+        self.assertTrue(tool_results_grounded("Gap one hundred and five second.", gap))
+        self.assertTrue(tool_results_grounded("Gap one hundred and five second gap.", gap))
+        self.assertTrue(tool_results_grounded("Offsets twenty and thirty second gap.", gap))
+        ordinal = [{"name": "t", "basis": {}, "result": {"distance_m": 105, "position": 2}}]
+        self.assertTrue(tool_results_grounded("Offset one hundred and five, the second car.", ordinal))
         rows = [
             {
                 "name": "t",
