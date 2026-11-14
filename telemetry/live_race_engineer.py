@@ -25,7 +25,7 @@ Session recovery stays in this module. A missing telemetry packet is not a
 new session and not a flashback. A red flag, a restart and a real session
 change are. Session lifecycle is written only by the API process. This loop
 reads ``session_lifecycle`` from the ``/telemetry`` payload and does not
-record a session. Phase 5 remains the only BOX/STAY_OUT authority: a
+record a session. Phase 5 remains the only optional BOX/STAY_OUT authority: a
 skipped lap is not decided.
 """
 from __future__ import annotations

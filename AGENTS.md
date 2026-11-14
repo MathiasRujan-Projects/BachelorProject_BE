@@ -35,7 +35,9 @@ Phase 10 stays non-operational. `operational_promoted` remains false. Do not pro
 
 ## Branches, keys, and databases
 
-Do not commit to `main` and do not force-push. Feature work targets `feature/race-engineer-baseline`.
+Merging fully validated work into `feature/race-engineer-baseline`, the frontend baseline (`feature/race-engineer-ui-baseline`), and `main` is allowed under the owner's standing authorization (D06, 14 Nov 2026) when: all required automated tests and CI pass; dependencies and merge order are correct; the combined integration is verified before merging into `main`; a rollback point (tag or recorded SHA) is created before every merge; no force-push and no discarding existing work; and there are no known regressions or unverified changes. Changes reach `main` only through pull requests, never direct commits.
+
+Do not force-push. Feature work targets `feature/race-engineer-baseline`.
 
 Do not add real API keys. Do not call paid ElevenLabs or OpenAI endpoints. Tests set `F1_RADIO_PLANNER=rules` and mock those clients.
 

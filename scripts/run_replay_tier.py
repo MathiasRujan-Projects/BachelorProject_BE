@@ -81,8 +81,11 @@ def _load_suite(paths: Sequence[Path], root: Path) -> unittest.TestSuite:
             raise RuntimeError(f"cannot load {path}")
         module = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = module
-        spec.loader.exec_module(module)
-        suite.addTests(loader.loadTestsFromModule(module))
+        try:
+            spec.loader.exec_module(module)
+            suite.addTests(loader.loadTestsFromModule(module))
+        finally:
+            sys.modules.pop(module_name, None)
     return suite
 
 
