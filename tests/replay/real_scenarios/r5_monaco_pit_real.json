@@ -53,6 +53,9 @@
       36,
       37
     ],
+    "coverage_gaps": [
+      "window laps 33-42 of 78; progress seeded at lap 32, the Phase 5 prior sees only the window"
+    ],
     "data_origin": "REAL_PROCESSED",
     "skipped_laps": [],
     "track_events": []

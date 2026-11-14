@@ -377,6 +377,10 @@ def summarize(report: Any) -> dict[str, Any]:
         "track_codes": [(r.get("code"), r.get("lap")) for r in track_rows],
         "exceptions": len(report.exceptions),
         "assertions_failed": [a.name for a in report.assertions if not a.passed],
+        "result": report.result,
+        "coverage": report.coverage,
+        "coverage_gaps": list(report.coverage_gaps),
+        "synthetic": report.synthetic,
         "assertions": len(report.assertions),
         "duration_s": report.duration_s,
     }
@@ -433,17 +437,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"wrote {out} ({out.stat().st_size} bytes, {len(fixture['laps'])} laps)")
         return 0
     tags = [t for t in args.tags.split(",") if t] if args.tags else None
-    failed = 0
+    counts = {"pass": 0, "fail": 0, "skip": 0}
     for report in run_dir(args.dir, args.out, tags):
         facts = summarize(report)
-        ok = not facts["assertions_failed"] and not facts["exceptions"]
-        failed += 0 if ok else 1
+        result = report.result or "fail"
+        if result == "pass" and facts["assertions_failed"]:
+            result = "fail"
+        counts[result] += 1
         print(
-            f"{'PASS' if ok else 'FAIL'} {report.scenario_id}: laps={facts['laps_processed']} "
+            f"{result.upper()} {report.scenario_id}: coverage={report.coverage} "
+            f"synthetic={str(report.synthetic).lower()} laps={facts['laps_processed']} "
             f"box={facts['box_laps']} skipped={facts['skipped_laps']} radio={facts['radio_events']} "
             f"track={facts['track_codes']} failed={facts['assertions_failed']}"
         )
-    return 1 if failed else 0
+    print(f"scenarios: {sum(counts.values())} pass={counts['pass']} fail={counts['fail']} skip={counts['skip']}")
+    return 1 if counts["fail"] else 0
 
 
 if __name__ == "__main__":

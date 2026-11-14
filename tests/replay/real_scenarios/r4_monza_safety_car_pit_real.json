@@ -56,6 +56,10 @@
     "box_laps": [
       42
     ],
+    "coverage_gaps": [
+      "window laps 40-52 of 53; progress seeded at lap 39, the Phase 5 prior sees only the window",
+      "one poll per lap"
+    ],
     "critical_codes": [
       "track:sc_deployed",
       "track:sc_ending",

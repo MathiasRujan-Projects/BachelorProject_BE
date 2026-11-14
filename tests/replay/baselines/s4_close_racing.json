@@ -99,6 +99,11 @@
     "radio_orchestrator",
     "radio_delivery"
   ],
+  "coverage": "synthetic",
+  "coverage_gaps": [
+    "synthetic data: generated or reconstructed, not recorded from the game",
+    "processed: no socket, parser, listener or database writer"
+  ],
   "duration_s": 0.0,
   "exceptions": [],
   "fidelity": "processed",
@@ -206,6 +211,7 @@
     }
   ],
   "replay_format_version": 1,
+  "result": "pass",
   "scenario_id": "s4_close_racing",
   "session_transitions": [
     {
@@ -412,7 +418,7 @@
     }
   ],
   "started_unix_ns": 0,
-  "synthetic": false,
+  "synthetic": true,
   "talkback": [],
   "unknown_packet_ids": []
 }

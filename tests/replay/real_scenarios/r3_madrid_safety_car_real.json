@@ -54,6 +54,10 @@
   "description": "REAL_PROCESSED Madrid session -401192628050706849, laps 36-46. Full safety car: safety_car_status 1 from 4064.1 s to 4341.7 s (laps 41-44), SCAR returning on lap 43. Progress is seeded at lap 35. Decoded Postgres rows, not raw UDP. Engineer outputs are the observed baseline on 48faca7.",
   "expected": {
     "box_laps": [],
+    "coverage_gaps": [
+      "window laps 36-46 of 57; progress seeded at lap 35, the Phase 5 prior sees only the window",
+      "one poll per lap: the 1 s VSC at 4058.6 s is not seen"
+    ],
     "critical_codes": [
       "track:sc_deployed",
       "track:sc_ending",

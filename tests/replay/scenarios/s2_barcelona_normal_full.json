@@ -165,7 +165,7 @@
   "session_uid": 11336482973709551615,
   "source_path": "models/phase6/synthetic_race_barcelona/v2/scenario_A_normal.jsonl",
   "speed": 1000.0,
-  "synthetic": false,
+  "synthetic": true,
   "tags": [
     "synthetic",
     "full_race"

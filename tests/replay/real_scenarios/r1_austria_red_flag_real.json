@@ -60,6 +60,10 @@
     "box_laps": [
       24
     ],
+    "coverage_gaps": [
+      "lap 18 is not stored; laps 17 and 36 have no official time",
+      "one poll per lap: sub-lap safety-car status changes are not seen"
+    ],
     "critical_codes": [
       "track:red_flag",
       "track:restart"

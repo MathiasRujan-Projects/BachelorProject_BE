@@ -58,6 +58,10 @@
   "description": "REAL_PROCESSED Spa session 1188892817753959727, laps 1-16 (lap 13 is not in the database, lap 12 has no official time). RDFL at 1337.0 s on lap 12, LGOT at 1947.1 s on lap 14. Decoded Postgres rows, not raw UDP. Engineer outputs are the observed baseline on 48faca7.",
   "expected": {
     "box_laps": [],
+    "coverage_gaps": [
+      "window laps 1-16 of 44; lap 13 is not stored",
+      "one poll per lap: sub-lap safety-car status changes are not seen"
+    ],
     "critical_codes": [
       "track:red_flag",
       "track:restart"

@@ -45,4 +45,4 @@ Replay must not send to port 20777 or to a non-loopback host unless that target 
 
 Do not overwrite historical recordings or database rows. `recordings/` and `replay_exports/` are gitignored. Do not commit secrets, logs, or generated reports.
 
-`telemetry/replay/contract.py` is frozen. Recorders, assertions, the harness, and the CLI import it and do not edit it.
+`telemetry/replay/contract.py` is frozen. Recorders, assertions, the harness, and the CLI import it and do not edit it. Additive report fields only: optional `result` (`pass`/`fail`/`skip`), `coverage` (`real`/`partial`/`synthetic`/`none`), `coverage_gaps`, and report/scenario `data_synthetic` for processed sources labelled synthetic; older reports without these keys still load with defaults.

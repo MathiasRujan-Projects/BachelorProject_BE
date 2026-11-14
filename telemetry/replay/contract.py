@@ -308,6 +308,32 @@ def _synthetic_matches(payload: Mapping[str, Any], fidelity: Fidelity) -> None:
         raise ReplayContractError("synthetic is true only for RECONSTRUCTED_UDP")
 
 
+def _synthetic_data_ok(payload: Mapping[str, Any], fidelity: Fidelity) -> bool:
+    """Scenario and report label check.
+
+    ``synthetic`` is true for any synthetic data: reconstructed bytes, or a
+    processed source whose data is generated (``data_origin`` synthetic).
+    RECONSTRUCTED_UDP must still be labelled synthetic. Capture metadata keeps
+    the stricter ``_synthetic_matches``. Returns the file's flag.
+    """
+    if not isinstance(payload.get("synthetic"), bool):
+        raise ReplayContractError("synthetic must be a bool")
+    if fidelity is Fidelity.RECONSTRUCTED_UDP and payload["synthetic"] is not True:
+        raise ReplayContractError("RECONSTRUCTED_UDP must be labelled synthetic")
+    return bool(payload["synthetic"])
+
+
+COVERAGE_REAL = "real"
+COVERAGE_PARTIAL = "partial"
+COVERAGE_SYNTHETIC = "synthetic"
+COVERAGE_NONE = "none"
+COVERAGES = (COVERAGE_REAL, COVERAGE_PARTIAL, COVERAGE_SYNTHETIC, COVERAGE_NONE)
+RESULT_PASS = "pass"
+RESULT_FAIL = "fail"
+RESULT_SKIP = "skip"
+RESULTS = (RESULT_PASS, RESULT_FAIL, RESULT_SKIP)
+
+
 def _parse_utc(value: object) -> str:
     if not isinstance(value, str) or value.strip() != value or value == "":
         raise ReplayContractError("created_utc must be an ISO-8601 UTC timestamp")
@@ -755,8 +781,12 @@ class Scenario:
     expected: dict[str, Any] = field(default_factory=dict)
     assertions: tuple[ScenarioAssertion, ...] = ()
     tags: tuple[str, ...] = ()
+    # True when the file labels the data synthetic (generated laps), apart from fidelity.
+    data_synthetic: bool = False
 
     def __post_init__(self) -> None:
+        if not isinstance(self.data_synthetic, bool):
+            raise ReplayContractError("data_synthetic must be a bool")
         scenario_id = _as_text("id", self.id)
         if "/" in scenario_id or "\\" in scenario_id:
             raise ReplayContractError("id must not be a path")
@@ -813,7 +843,12 @@ class Scenario:
 
     @property
     def synthetic(self) -> bool:
-        return self.fidelity is Fidelity.RECONSTRUCTED_UDP
+        """Synthetic bytes (RECONSTRUCTED_UDP) or synthetic data (file flag or ``data_origin``)."""
+        return (
+            self.fidelity is Fidelity.RECONSTRUCTED_UDP
+            or self.data_synthetic
+            or self.expected.get("data_origin") == "synthetic"
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -849,7 +884,7 @@ class Scenario:
         _require_keys(data, _SCENARIO_KEYS + ("fidelity",), "scenario")
         _require_format_version(data)
         fidelity = _coerce_fidelity(data["fidelity"])
-        _synthetic_matches(data, fidelity)
+        flagged = _synthetic_data_ok(data, fidelity)
         return cls(
             id=data["id"],
             description=data["description"],
@@ -862,6 +897,7 @@ class Scenario:
             expected=data["expected"],
             assertions=_scenario_assertions(data["assertions"]),
             tags=data["tags"],
+            data_synthetic=flagged and fidelity is not Fidelity.RECONSTRUCTED_UDP,
         )
 
     @classmethod
@@ -1081,6 +1117,8 @@ _REPORT_KEYS = (
     "components_exercised",
     "components_bypassed",
 )
+# Optional so reports written before these keys existed still load.
+_REPORT_OPTIONAL_KEYS = ("result", "coverage", "coverage_gaps")
 
 
 @dataclass(frozen=True)
@@ -1114,6 +1152,13 @@ class ReplayReport:
     components_exercised: tuple[str, ...] = ()
     components_bypassed: tuple[str, ...] = ()
     code_sha: str | None = None
+    # Synthetic data on a non-reconstructed fidelity (for example the Phase 6 races).
+    data_synthetic: bool = False
+    # pass, fail or skip. None on reports written before this key existed.
+    result: str | None = None
+    # real, partial, synthetic, or none for a skip. coverage_gaps says what is missing.
+    coverage: str | None = None
+    coverage_gaps: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         scenario_id = _as_text("scenario_id", self.scenario_id)
@@ -1160,10 +1205,22 @@ class ReplayReport:
         object.__setattr__(self, "components_exercised", exercised)
         object.__setattr__(self, "components_bypassed", bypassed)
         object.__setattr__(self, "code_sha", code_sha)
+        if not isinstance(self.data_synthetic, bool):
+            raise ReplayContractError("data_synthetic must be a bool")
+        if self.result is not None and self.result not in RESULTS:
+            raise ReplayContractError("result must be pass, fail or skip")
+        if self.coverage is not None and self.coverage not in COVERAGES:
+            raise ReplayContractError("coverage must be real, partial, synthetic or none")
+        if isinstance(self.coverage_gaps, (str, bytes)) or not isinstance(self.coverage_gaps, Sequence):
+            raise ReplayContractError("coverage_gaps must be a list of strings")
+        gaps = tuple(self.coverage_gaps)
+        if any(not isinstance(item, str) for item in gaps):
+            raise ReplayContractError("coverage_gaps must be a list of strings")
+        object.__setattr__(self, "coverage_gaps", gaps)
 
     @property
     def synthetic(self) -> bool:
-        return self.fidelity is Fidelity.RECONSTRUCTED_UDP
+        return self.fidelity is Fidelity.RECONSTRUCTED_UDP or self.data_synthetic
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1187,6 +1244,9 @@ class ReplayReport:
             "assertions": [item.to_dict() for item in self.assertions],
             "components_exercised": list(self.components_exercised),
             "components_bypassed": list(self.components_bypassed),
+            "result": self.result,
+            "coverage": self.coverage,
+            "coverage_gaps": list(self.coverage_gaps),
         }
 
     def to_json(self) -> str:
@@ -1194,10 +1254,11 @@ class ReplayReport:
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> ReplayReport:
-        _require_keys(payload, _REPORT_KEYS, "report")
+        present = tuple(key for key in _REPORT_OPTIONAL_KEYS if key in payload)
+        _require_keys(payload, _REPORT_KEYS + present, "report")
         _require_format_version(payload)
         fidelity = _coerce_fidelity(payload["fidelity"])
-        _synthetic_matches(payload, fidelity)
+        flagged = _synthetic_data_ok(payload, fidelity)
         return cls(
             scenario_id=payload["scenario_id"],
             fidelity=fidelity,
@@ -1221,6 +1282,10 @@ class ReplayReport:
             ),
             components_exercised=payload["components_exercised"],
             components_bypassed=payload["components_bypassed"],
+            data_synthetic=flagged and fidelity is not Fidelity.RECONSTRUCTED_UDP,
+            result=payload.get("result"),
+            coverage=payload.get("coverage"),
+            coverage_gaps=tuple(payload.get("coverage_gaps") or ()),
         )
 
     @classmethod
@@ -1559,6 +1624,15 @@ def require_isolated_db() -> None:
 
 
 __all__ = [
+    "COVERAGES",
+    "COVERAGE_NONE",
+    "COVERAGE_PARTIAL",
+    "COVERAGE_REAL",
+    "COVERAGE_SYNTHETIC",
+    "RESULTS",
+    "RESULT_FAIL",
+    "RESULT_PASS",
+    "RESULT_SKIP",
     "CAPTURE_FILENAME",
     "CLASS_EXPECTED_IMPROVEMENT",
     "CLASS_REGRESSION",

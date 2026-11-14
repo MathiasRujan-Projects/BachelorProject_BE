@@ -104,7 +104,9 @@ Port 20777 is refused unless the send is explicitly configured with `--allow-liv
 
 ## Scenarios, assertions, and the expectations allowlist
 
-A scenario is one JSON object: `id`, `description`, `fidelity` (or `mode`), `synthetic`, `source_path`, `session_uid`, `track`, `pace`, `speed`, `expected`, `assertions`, and `tags`. `synthetic` is true only for `reconstructed_udp`. `source_path` is not opened by the loader.
+A scenario is one JSON object: `id`, `description`, `fidelity` (or `mode`), `synthetic`, `source_path`, `session_uid`, `track`, `pace`, `speed`, `expected`, `assertions`, and `tags`. `synthetic` is true for synthetic data: always for `reconstructed_udp`, and for a processed scenario whose `expected.data_origin` is `synthetic` (the Phase 6 Catalunya races S2, S3 and S4). `source_path` is not opened by the loader.
+
+Every report has `result` (`pass`, `fail` or `skip`), `coverage` and `coverage_gaps`. A scenario with `expected.skip_reason` reports `skip`, never `pass`, and a skip is not a failure (exit code 0). `test-all` ends with `scenarios: N pass=a fail=b skip=c failed=false`. `coverage` is `real` (REAL_PROCESSED rows or a raw UDP capture), `partial` (real data with documented gaps, such as the derived S1 fixture), `synthetic` (generated or reconstructed data), or `none` for a skip. `coverage_gaps` says what is missing; a processed run always lists that the socket, parser, listener and database writer were not run. `expected.coverage` may lower the class but never raise it, and `expected.coverage_gaps` adds scenario-specific gaps. Capture metadata keeps the stricter rule: `synthetic` is true only for `reconstructed_udp` captures.
 
 An assertion is `{ "name", "params" }`. Plugins register with `register_assertion`. The function is `fn(report, scenario, **params) -> AssertionResult`. Registering a second function under the same name is an error.
 

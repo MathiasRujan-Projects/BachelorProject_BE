@@ -55,6 +55,14 @@ from telemetry.replay.contract import (
     PACE_SESSION_TIME,
     PROCESSED_BYPASS,
     REPORT_FILENAME,
+    COVERAGE_NONE,
+    COVERAGE_PARTIAL,
+    COVERAGE_REAL,
+    COVERAGE_SYNTHETIC,
+    COVERAGES,
+    RESULT_FAIL,
+    RESULT_PASS,
+    RESULT_SKIP,
     SEVERITY_FAIL,
     AssertionResult,
     CaptureMetadata,
@@ -1209,6 +1217,62 @@ def _empty_body(exc: BaseException) -> dict[str, Any]:
     }
 
 
+REAL_ORIGINS = frozenset({"REAL_PROCESSED", "raw_udp"})
+_DEFAULT_GAPS = {
+    COVERAGE_SYNTHETIC: "synthetic data: generated or reconstructed, not recorded from the game",
+    COVERAGE_PARTIAL: "derived from a real session but not its stored rows",
+}
+_PROCESSED_GAP = "processed: no socket, parser, listener or database writer"
+
+
+def classify_coverage(scenario: Scenario) -> tuple[str, tuple[str, ...]]:
+    """``real``, ``partial``, ``synthetic`` or ``none`` (a skip), and what is missing.
+
+    Synthetic data is never real or partial. ``REAL_PROCESSED`` and a raw UDP
+    capture are real. A derived fixture is partial. Anything else is partial
+    with a gap that names its ``data_origin``. ``expected.coverage`` may only
+    lower the class (real to partial), and ``expected.coverage_gaps`` adds the
+    scenario's own gaps.
+    """
+    expected = scenario.expected
+    gaps = [str(item) for item in (expected.get("coverage_gaps") or [])]
+    if expected.get("skip_reason"):
+        return COVERAGE_NONE, (f"skipped: {expected['skip_reason']}", *gaps)
+    origin = str(expected.get("data_origin") or "")
+    if scenario.synthetic:
+        coverage = COVERAGE_SYNTHETIC
+    elif scenario.fidelity is Fidelity.RAW_UDP or origin in REAL_ORIGINS:
+        coverage = COVERAGE_REAL
+    elif origin == "derived fixture":
+        coverage = COVERAGE_PARTIAL
+    else:
+        coverage = COVERAGE_PARTIAL
+        gaps.insert(0, f"data_origin {origin or 'unset'} is not labelled real")
+    explicit = expected.get("coverage")
+    if explicit is not None:
+        if explicit not in COVERAGES:
+            raise ReplayContractError("expected.coverage must be real, partial, synthetic or none")
+        order = (COVERAGE_SYNTHETIC, COVERAGE_PARTIAL, COVERAGE_REAL)
+        if explicit in order and order.index(explicit) > order.index(coverage):
+            raise ReplayContractError(f"expected.coverage {explicit} is stronger than the data ({coverage})")
+        coverage = explicit
+    if not gaps and coverage in _DEFAULT_GAPS:
+        gaps.append(_DEFAULT_GAPS[coverage])
+    if scenario.fidelity is Fidelity.PROCESSED and _PROCESSED_GAP not in gaps:
+        gaps.append(_PROCESSED_GAP)
+    return coverage, tuple(gaps)
+
+
+def _result_of(report: ReplayReport, skipped: bool) -> str:
+    if skipped:
+        return RESULT_SKIP
+    if report.exceptions:
+        return RESULT_FAIL
+    if any(item.severity == SEVERITY_FAIL and not item.passed for item in report.assertions):
+        return RESULT_FAIL
+    return RESULT_PASS
+
+
 def _assemble(scenario: Scenario, body: dict[str, Any], started_ns: int) -> ReplayReport:
     unknown = body.get("unknown_packet_ids") or []
     return ReplayReport(
@@ -1229,6 +1293,7 @@ def _assemble(scenario: Scenario, body: dict[str, Any], started_ns: int) -> Repl
         components_exercised=_uniq(body.get("exercised") or []),
         components_bypassed=_uniq(body.get("bypassed") or []),
         code_sha=None,
+        data_synthetic=scenario.synthetic and scenario.fidelity is not Fidelity.RECONSTRUCTED_UDP,
     )
 
 
@@ -1510,8 +1575,10 @@ def run_scenario(
     for logger in loggers:
         logger.addHandler(caught)
     body: dict[str, Any]
+    skipped = bool(scenario.expected.get("skip_reason"))
+    coverage, coverage_gaps = classify_coverage(scenario)
     try:
-        if scenario.expected.get("skip_reason"):
+        if skipped:
             body = _skip_body(scenario)
         elif scenario.fidelity is Fidelity.PROCESSED:
             sandbox = destination / "_sandbox"
@@ -1555,7 +1622,10 @@ def run_scenario(
         assertions=results,
         duration_s=round(duration, 6),
         code_sha=_code_sha(),
+        coverage=coverage,
+        coverage_gaps=coverage_gaps,
     )
+    report = replace(report, result=_result_of(report, skipped))
     (destination / REPORT_FILENAME).write_text(report.to_json(), encoding="utf-8")
     return report
 
