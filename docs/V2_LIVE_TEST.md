@@ -53,14 +53,17 @@ Without `--yes` it exits and calls nothing. It runs one OpenAI classify-and-phra
 
 On a cold Windows process the old gap inside `total_ms` was the scikit-learn import pulled in by `driver_dna` reading a profile. That import is deferred. The stage lines show whatever is left.
 
-## 1. Start the API, then talkback
+## 1. Start the API, the lap engineer, then talkback
 
 From `Backend/`:
 
 ```text
 python -m uvicorn main:app --host 127.0.0.1 --port 8000
+python -m telemetry.live_race_engineer
 python -m telemetry.voice_talkback
 ```
+
+`python -m telemetry.live_race_engineer` has to run beside the API. The API ingests UDP and serves `/telemetry`, the brief, and the feed. It does not decide laps and it does not watch the safety car. That process polls `/telemetry` and completed laps, writes the Phase 5 brief, and publishes safety-car, VSC, red-flag, and lap radio. Without it, V2 live has no current call to quote and no track radio. Talkback and `talkback_ack` are published by the API. The lap-radio dedup does not apply to those rows, and it does not suppress a safety call.
 
 Open the race control page from the frontend branch. With `F1_ENGINEER_V2_LIVE=1` the API publishes the pre-race intro once. The talkback process only captures, transcribes, and posts to `POST /api/race-engineer/talk`. It also posts button state to `POST /api/race-engineer/ptt`. It must not call `winsound`.
 

@@ -168,7 +168,10 @@ def publish_live_message(
         if same_id:
             # The time bucket wrapped onto an older row. This is a new occurrence.
             entry["event_id"] = entry["event_id"] + ":" + hashlib.sha256(now.encode("utf-8")).hexdigest()[:8]
-        automatic = (entry.get("source") or "automatic") == "automatic"
+        # Lap-radio dedup stays. A driver question and its holding line are new
+        # even when the words match a line already on the feed.
+        conversation = str(kind or "") in {"talkback", "talkback_ack"}
+        automatic = (entry.get("source") or "automatic") == "automatic" and not conversation
         if automatic and any(m.get("logical_key") == entry["logical_key"] for m in messages):
             prior = next(m for m in reversed(messages) if m.get("logical_key") == entry["logical_key"])
             log_delivery("duplicate", str(prior.get("event_id") or entry["event_id"]), reason="repeat_wording")

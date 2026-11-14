@@ -255,6 +255,69 @@ class SafetyCriticalTests(unittest.TestCase):
             self.assertTrue(brief["speak"], kind)
             self.assertTrue(str(brief["radio_code"]).startswith("track:"), kind)
 
+    def test_talkback_rows_are_not_deduped(self) -> None:
+        from telemetry.radio_repeat import call_is_new
+
+        memory = {
+            "topics": {
+                "talkback": {"armed": True, "lap": 4, "token": "same"},
+                "talkback_ack": {"armed": True, "lap": 4, "token": "same"},
+            }
+        }
+        for code in ("talkback", "talkback_ack"):
+            hit = {"score": 1, "code": code, "suppressed": True, "token": "same"}
+            self.assertTrue(call_is_new(hit, memory, 4, mode_gap=3, modes=frozenset()))
+        track = {"score": 1, "code": "track:sc_deployed", "suppressed": True}
+        self.assertTrue(call_is_new(track, memory, 4, mode_gap=3, modes=frozenset()))
+
+    def test_feed_keeps_a_repeated_talkback_and_still_dedups_lap_radio(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from telemetry.live_message_feed import publish_live_message, read_live_messages
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "messages.json"
+            for event_id in ("evt_talk_1", "evt_talk_2"):
+                publish_live_message(
+                    lap_number=4,
+                    text="He's two seconds back.",
+                    kind="talkback",
+                    source="automatic",
+                    event_id=event_id,
+                    path=path,
+                )
+            for event_id in ("evt_ack_1", "evt_ack_2"):
+                publish_live_message(
+                    lap_number=4,
+                    text="Copy, give me a second.",
+                    kind="talkback_ack",
+                    source="automatic",
+                    event_id=event_id,
+                    path=path,
+                )
+            publish_live_message(
+                lap_number=4,
+                text="Stay out.",
+                kind="lap_radio",
+                source="automatic",
+                event_id="evt_lap_1",
+                path=path,
+            )
+            publish_live_message(
+                lap_number=4,
+                text="Stay out.",
+                kind="lap_radio",
+                source="automatic",
+                event_id="evt_lap_2",
+                path=path,
+            )
+            messages = read_live_messages(path)["messages"]
+        kinds = [item.get("kind") for item in messages]
+        self.assertEqual(kinds.count("talkback"), 2)
+        self.assertEqual(kinds.count("talkback_ack"), 2)
+        self.assertEqual(kinds.count("lap_radio"), 1)
+
     def test_first_fuel_critical_is_not_suppressed(self) -> None:
         brief = plan_radio(
             {},
