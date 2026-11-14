@@ -118,7 +118,7 @@ _LAP_SPEED_TRAP = 52
 
 _EVENT_CODE_SIZE = 4
 _EVENT_DETAIL_SIZE = 12
-_SUPPORTED_EVENTS = frozenset({"RDFL", "SCAR"})
+_SUPPORTED_EVENTS = frozenset({"RDFL", "SCAR", "LGOT", "SEND", "CHQF"})
 _WIRE_UID_MOD = 1 << 64
 
 # Columns this adapter reads. Names come from schema.json; a missing name fails.
@@ -509,7 +509,10 @@ def _export_note(skipped_other: int, skipped_events: int) -> str:
             "session, race_state, and session_event."
         )
     if skipped_events:
-        parts.append(f"Skipped {skipped_events} session_event rows that are not RDFL or SCAR.")
+        parts.append(
+            f"Skipped {skipped_events} session_event rows outside "
+            f"{', '.join(sorted(_SUPPORTED_EVENTS))}."
+        )
     return " ".join(parts)
 
 
@@ -796,7 +799,9 @@ def _event_packet(row: Mapping[str, Any], defaults: Mapping[str, Any]) -> tuple[
             view[key] = row[key]
     event_type = view.get("event_type")
     if not isinstance(event_type, str) or event_type not in _SUPPORTED_EVENTS:
-        raise ReconstructError("event reconstruction only supports RDFL and SCAR")
+        raise ReconstructError(
+            f"event reconstruction only supports {', '.join(sorted(_SUPPORTED_EVENTS))}"
+        )
     packet_format, game_year, session_time, frame, player, uid, major, minor, version, overall, secondary = (
         _header_values(row, defaults, view)
     )

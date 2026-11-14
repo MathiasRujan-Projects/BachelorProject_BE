@@ -26,6 +26,7 @@ import logging
 import os
 import socket
 import struct
+import shutil
 import subprocess
 import time
 from contextlib import contextmanager
@@ -743,11 +744,108 @@ def _lap_facts(source: MemoryLapSource, lap: int) -> tuple[int | None, bool]:
     return None, False
 
 
+def _prepare_radio_sandbox(root: Path) -> None:
+    """Remove leftover radio feed files from an earlier run into the same ``--out`` folder."""
+    if root.exists():
+        shutil.rmtree(root)
+    root.mkdir(parents=True, exist_ok=True)
+
+
+def _append_tick_emissions(
+    emitted: Sequence[Any],
+    *,
+    orch: LiveOrchestrator,
+    src: MemoryLapSource,
+    waits: dict[int, int],
+    decisions: list[dict[str, Any]],
+    laps: list[LapProcessed],
+    simulate_mode: str,
+) -> tuple[str | None, int | None]:
+    """Record orchestrator decisions from one ``tick()`` (including decider catch-up)."""
+    last_action: str | None = None
+    last_lap: int | None = None
+    suppressed = _battle_suppressed()
+    for result in emitted:
+        compound, pit_this_lap = _lap_facts(src, result.lap_number)
+        decisions.append(
+            _decision_row(
+                result,
+                waited=waits.get(result.lap_number, 0),
+                compound=compound,
+                pit_this_lap=pit_this_lap,
+                suppressed=suppressed,
+                simulate_mode=simulate_mode,
+            )
+        )
+        radio = result.radio if isinstance(result.radio, dict) else {}
+        laps.append(
+            LapProcessed(
+                lap=int(result.lap_number),
+                action=_token((result.decision or {}).get("action")),
+                radio_code=_radio_code(radio),
+            )
+        )
+        last_action = _token((result.decision or {}).get("action"))
+        last_lap = int(result.lap_number)
+    return last_action, last_lap
+
+
+def _install_tick_recorder(
+    orch: LiveOrchestrator,
+    *,
+    src: MemoryLapSource,
+    waits: dict[int, int],
+    decisions: list[dict[str, Any]],
+    laps: list[LapProcessed],
+    latencies: list[float],
+    simulate_mode: str,
+    state: dict[str, Any],
+) -> None:
+    """Wrap ``tick`` so decider catch-up emissions are recorded in the replay report."""
+
+    original = orch.tick
+
+    def _recording_tick() -> list[Any]:
+        started = time.perf_counter()
+        emitted = original()
+        latencies.append((time.perf_counter() - started) * 1000.0)
+        _observe_waits(orch, waits)
+        last_action, last_lap = _append_tick_emissions(
+            emitted,
+            orch=orch,
+            src=src,
+            waits=waits,
+            decisions=decisions,
+            laps=laps,
+            simulate_mode=simulate_mode,
+        )
+        if last_action is not None:
+            state["last_action"] = last_action
+        if last_lap is not None:
+            state["last_lap"] = last_lap
+        return emitted
+
+    orch.tick = _recording_tick  # type: ignore[method-assign]
+
+
 def _radio_code(radio: dict[str, Any]) -> str | None:
     raw = radio.get("radio_code")
     if not isinstance(raw, str) or raw.strip() != raw or raw == "" or any(ch.isspace() for ch in raw):
         return None
     return raw
+
+
+def _memory_progress_for_source(source: ProcessedSource) -> MemoryProgress:
+    """Seed progress when a trimmed window starts after lap 1 (REAL_PROCESSED exports)."""
+    store = MemoryProgress()
+    first_lap = min((snap.lap_number for snap in source.snapshots), default=1)
+    if (
+        first_lap > 1
+        and source.session_uid is not None
+        and source.vehicle_idx is not None
+    ):
+        store.set(int(source.session_uid), int(source.vehicle_idx), first_lap - 1)
+    return store
 
 
 def _play_jsonl(
@@ -767,7 +865,7 @@ def _play_jsonl(
     )
     orch = LiveOrchestrator(
         source=src,
-        progress=MemoryProgress(),
+        progress=_memory_progress_for_source(source),
         bundle=None,
         emit=True,
         strategy_prior=fit_prior([]),
@@ -781,8 +879,17 @@ def _play_jsonl(
     skipped: list[dict[str, Any]] = []
     laps: list[LapProcessed] = []
     backlog = 0
-    last_action: str | None = None
-    last_lap: int | None = None
+    tick_state: dict[str, Any] = {"last_action": None, "last_lap": None}
+    _install_tick_recorder(
+        orch,
+        src=src,
+        waits=waits,
+        decisions=decisions,
+        laps=laps,
+        latencies=latencies,
+        simulate_mode="real",
+        state=tick_state,
+    )
     for snap in source.snapshots:
         orch.strategy_prior = fit_prior([row for row in source.snapshots if row.lap_number <= snap.lap_number])
         src.complete(snap.lap_number)
@@ -806,34 +913,7 @@ def _play_jsonl(
         last = orch.last_processed_lap or 0
         backlog = max(backlog, max(0, int(newest) - int(last)))
         before = set(orch._skipped)
-        started = time.perf_counter()
-        emitted = orch.tick()
-        elapsed = (time.perf_counter() - started) * 1000.0
-        latencies.append(elapsed)
-        _observe_waits(orch, waits)
-        suppressed = _battle_suppressed()
-        for result in emitted:
-            compound, pit_this_lap = _lap_facts(src, result.lap_number)
-            decisions.append(
-                _decision_row(
-                    result,
-                    waited=waits.get(result.lap_number, 0),
-                    compound=compound,
-                    pit_this_lap=pit_this_lap,
-                    suppressed=suppressed,
-                    simulate_mode="real",
-                )
-            )
-            radio = result.radio if isinstance(result.radio, dict) else {}
-            laps.append(
-                LapProcessed(
-                    lap=int(result.lap_number),
-                    action=_token((result.decision or {}).get("action")),
-                    radio_code=_radio_code(radio),
-                )
-            )
-            last_action = _token((result.decision or {}).get("action"))
-            last_lap = int(result.lap_number)
+        orch.tick()
         for key in set(orch._skipped) - before:
             skipped.append(
                 {
@@ -850,8 +930,8 @@ def _play_jsonl(
         "skipped": skipped,
         "latencies": latencies,
         "backlog": backlog,
-        "last_action": last_action,
-        "last_lap": last_lap,
+        "last_action": tick_state.get("last_action"),
+        "last_lap": tick_state.get("last_lap"),
         "simulate_mode": "real",
         "pit_window": calibration is not None,
     }
@@ -1582,7 +1662,7 @@ def run_scenario(
             body = _skip_body(scenario)
         elif scenario.fidelity is Fidelity.PROCESSED:
             sandbox = destination / "_sandbox"
-            sandbox.mkdir(parents=True, exist_ok=True)
+            _prepare_radio_sandbox(sandbox)
             session_clock = None
             if replay_speed is not None:
                 session_clock = _SessionClock(ReplayClock(), float(replay_speed))

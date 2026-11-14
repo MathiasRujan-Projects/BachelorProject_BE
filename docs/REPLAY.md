@@ -368,13 +368,14 @@ python -m tests.replay.real_processed run --out reports/real
 python -m tests.replay.real_processed run --tags red_flag --out reports/real
 ```
 
-Use a new `--out` folder for every run. The harness keeps `<out>/<scenario>/_sandbox` between runs, so a second run into the same folder counts the first run's radio again.
+`telemetry.replay.processed.load_processed` also accepts a full `export_db` session folder (`meta.json` + `tables/*.jsonl.gz`) without building a JSON fixture first.
+
+Each harness run clears `<out>/<scenario>/_sandbox` first, so a second run into the same `--out` folder does not count radio from the first run.
 
 Limits of this path:
 
 - One poll per lap. The live engineer polls about once a second. The safety-car status is debounced over two readings, so a safety car shorter than two lap ends is not seen here. The event packets (`RDFL`, `LGOT`, `SCAR`) are exact.
 - A window that starts after lap 1 seeds the progress store at the lap before it. The Phase 5 prior then sees only the laps in the window, so a window can decide differently from the full race (Madrid lap 42 is BOX in the full race and STAY_OUT in the 36-46 window).
-- A lap decided inside a safety-car or red-flag decider's catch-up `tick()` is not in `laps_processed`. The harness only records what its own `tick()` returns (Madrid lap 42 and Monza lap 46 in the full races).
 - Engineer outputs in `tests/replay/real_scenarios/*.json` (`box_laps`, `decided_laps`, `critical_codes`) are the observed baseline at 48faca7. They are not ground truth. The real driver's in-laps are in each description for comparison.
 
 ## What each fidelity proves
@@ -382,11 +383,11 @@ Limits of this path:
 | Component | `raw_udp` capture | `reconstructed_udp` from export rows | `processed` / `REAL_PROCESSED` |
 | --- | --- | --- | --- |
 | UDP socket and `recvfrom` | Yes, game bytes | Yes, synthetic bytes | No |
-| Packet parser (`telemetry/parser.py`) | Yes, every family the game sent | Only session (1), lap data (2) and RDFL/SCAR events (3), player car only | No |
+| Packet parser (`telemetry/parser.py`) | Yes, every family the game sent | Session (1), lap data (2), and RDFL/SCAR/LGOT/SEND/CHQF events (3), player car only | No |
 | Listener, `TelemetryState`, session lifecycle | Yes | Yes | No (lifecycle row says no UDP session) |
 | Postgres writer (`pg_sink`), lap builder, feature builder | Only with an isolated database | Only with an isolated database | No. The lap features are the ones the live writer stored |
 | Completed-lap engineer path (`LiveOrchestrator`, Phase 5, decision engine, pit window) | Needs an isolated database for `race_state` rows | Same | Yes, through `MemoryLapSource` |
-| Track status watcher, SC/VSC/red-flag deciders | Yes | RDFL and SCAR only. `LGOT` is not rebuilt, so a red flag never restarts | Yes, lap-granular |
+| Track status watcher, SC/VSC/red-flag deciders | Yes | RDFL, SCAR, LGOT, SEND and CHQF from `session_event` rows | Yes, lap-granular |
 | Strategy arbiter, lease, audio bus, PTT polling | Wall clock | Wall clock | Wall clock. Not paced by the replay clock |
 | Radio planner | Rules | Rules | Rules (`F1_RADIO_PLANNER=rules`) |
 | ElevenLabs / system TTS / audio playback | Mocked or off | Off | Off. Recorded clip library is not loaded on CI |
