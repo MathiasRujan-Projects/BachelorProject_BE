@@ -1,0 +1,455 @@
+{
+  "schema": "engineer_v2_mock_session_v1",
+  "synthetic": true,
+  "label": "SYNTHETIC MOCK DATA. Not a captured F1 26 UDP session and not a database export.",
+  "note": "Identity and the three lap times are copied from tests/fixtures/barcelona_gap_recovery.json (session -7110261100000000001, vehicle 21, Catalunya, 66 laps, compound 17, lap times 77693 / 79131 / 77915). Everything else is invented for this demo. Do not treat these frames as observed race history. brief.updated_utc uses the tokens fresh and stale; RaceContextBuilder resolves them against the clock so the file does not go stale. Pace formula: opponent_last_lap_ms - player_last_lap_ms, source calc:last_lap_delta. Player last lap is 79131, car ahead 77693, car behind 77915. The telemetry objects omit provenance. The normalizer then treats the shaped rows as observed_udp. That is a fixture choice so gaps can be read. It is not a claim that a UDP packet was captured. Driver names Car Ahead and Car Behind are placeholders.",
+  "frames": [
+    {
+      "id": "pre_udp",
+      "index": 0,
+      "beat": "pre_udp_idle",
+      "synthetic": true,
+      "summary": "No UDP yet. Intro may only be the fixed line. No circuit, weather, grid, or strategy.",
+      "expected_intro": "fixed_line",
+      "telemetry": {
+        "session_lifecycle": {
+          "phase": "idle",
+          "label": "No session",
+          "provisional": false,
+          "identity": "none",
+          "bound_to_session": false,
+          "operational_promoted": false,
+          "user_choice": null,
+          "live": null,
+          "binding": {
+            "bound_to_session": false,
+            "session_uid": null,
+            "track_id": null,
+            "prior_session_uids": []
+          }
+        }
+      },
+      "brief": {},
+      "feed": null
+    },
+    {
+      "id": "manual_confirm",
+      "index": 1,
+      "beat": "manual_confirm_provisional",
+      "synthetic": true,
+      "summary": "Driver confirmed Catalunya. The name is provisional and not confirmed by UDP. No weather, grid, or strategy.",
+      "expected_intro": "circuit_name_not_confirmed_by_udp",
+      "telemetry": {
+        "session_lifecycle": {
+          "phase": "pre_race_provisional",
+          "label": "Provisional circuit",
+          "provisional": true,
+          "identity": "provisional",
+          "bound_to_session": false,
+          "operational_promoted": false,
+          "user_choice": {
+            "track_id": 4,
+            "track_name": "Catalunya",
+            "source": "manual",
+            "provisional": true
+          },
+          "live": null,
+          "binding": {
+            "bound_to_session": false,
+            "session_uid": null,
+            "track_id": null,
+            "prior_session_uids": []
+          }
+        }
+      },
+      "brief": {},
+      "feed": null
+    },
+    {
+      "id": "green_p6_gap_2_5",
+      "index": 2,
+      "beat": "live_mid_race",
+      "synthetic": true,
+      "summary": "Live P6. Gap ahead 2.5s. Car behind about 2.0s. STAY_OUT brief is fresh. Question frame.",
+      "telemetry": {
+        "session_uid": -7110261100000000001,
+        "session_time": 2400.0,
+        "cars_progress_session_time": 2400.0,
+        "cars_compounds_session_time": 2400.0,
+        "cars_damage_session_time": 2400.0,
+        "weather_session_time": 2400.0,
+        "player_car_index": 21,
+        "lap": {
+          "current_lap_num": 19
+        },
+        "session": {
+          "track_id": 4,
+          "track_name": "Catalunya",
+          "total_laps": 66,
+          "weather": 0,
+          "air_temperature": 24,
+          "track_temperature": 42,
+          "safety_car_status": 0,
+          "session_type": 15
+        },
+        "session_lifecycle": {
+          "phase": "live_confirmed",
+          "label": "Live session",
+          "provisional": false,
+          "identity": "verified_binding",
+          "bound_to_session": true,
+          "operational_promoted": false,
+          "user_choice": {
+            "track_id": 4,
+            "track_name": "Catalunya",
+            "source": "manual",
+            "provisional": false
+          },
+          "live": {
+            "session_uid": "-7110261100000000001",
+            "track_id": 4,
+            "track_name": "Catalunya",
+            "session_type": 15,
+            "authoritative": true
+          },
+          "binding": {
+            "bound_to_session": true,
+            "session_uid": "-7110261100000000001",
+            "track_id": 4,
+            "prior_session_uids": []
+          }
+        },
+        "cars_progress": [
+          {
+            "index": 10,
+            "position": 5,
+            "delta_to_car_in_front_ms": 800,
+            "delta_to_leader_ms": 9500,
+            "delta_source": "observed_udp",
+            "position_source": "observed_udp",
+            "current_lap_num": 19,
+            "result_status": 2,
+            "pit_status": 0,
+            "last_lap_time_ms": 77693,
+            "penalties": 0
+          },
+          {
+            "index": 21,
+            "position": 6,
+            "delta_to_car_in_front_ms": 2500,
+            "delta_to_leader_ms": 12000,
+            "delta_source": "observed_udp",
+            "position_source": "observed_udp",
+            "current_lap_num": 19,
+            "result_status": 2,
+            "pit_status": 0,
+            "last_lap_time_ms": 79131,
+            "penalties": 0
+          },
+          {
+            "index": 3,
+            "position": 7,
+            "delta_to_car_in_front_ms": 2000,
+            "delta_to_leader_ms": 14000,
+            "delta_source": "observed_udp",
+            "position_source": "observed_udp",
+            "current_lap_num": 19,
+            "result_status": 2,
+            "pit_status": 0,
+            "last_lap_time_ms": 77915,
+            "penalties": 0
+          }
+        ],
+        "participants": [
+          {
+            "vehicle_idx": 21,
+            "name": "Player",
+            "your_telemetry": 1
+          },
+          {
+            "vehicle_idx": 10,
+            "name": "Car Ahead",
+            "your_telemetry": 1
+          },
+          {
+            "vehicle_idx": 3,
+            "name": "Car Behind",
+            "your_telemetry": 1
+          }
+        ],
+        "tyre_data": {
+          "tyre_wear_fl": 22.0,
+          "tyre_wear_fr": 24.0,
+          "tyre_wear_rl": 31.0,
+          "tyre_wear_rr": 33.0,
+          "tyre_age_laps": 12,
+          "tyre_compound_actual": 17,
+          "tyre_compound_visual": 17,
+          "timestamp": 2400.0
+        },
+        "cars_compounds": [
+          {
+            "index": 21,
+            "tyre_compound_actual": 17,
+            "tyre_compound_visual": 17,
+            "tyres_age_laps": 12
+          }
+        ],
+        "fuel": {
+          "remaining_laps": 18.4
+        },
+        "battery": {
+          "ers_store_pct": 0.62
+        },
+        "race_state": {
+          "lap_number": 19,
+          "position": 6,
+          "penalties": 0,
+          "warnings": 0
+        },
+        "car_damage": {
+          "front_wing_damage": 0,
+          "front_wing_damage_left": 0,
+          "front_wing_damage_right": 0,
+          "rear_wing_damage": 0,
+          "floor_damage": 0,
+          "diffuser_damage": 0,
+          "sidepod_damage": 0,
+          "engine_damage": 0,
+          "gearbox_damage": 0,
+          "drs_fault": 0
+        }
+      },
+      "brief": {
+        "updated_utc": "fresh",
+        "session_uid": "-7110261100000000001",
+        "lap": 18,
+        "live_lap": 19,
+        "action": "STAY_OUT",
+        "decision_reason": "Staying out. The window is still open.",
+        "box_source": "phase5_strategy_sim",
+        "radio_action": "STAY_OUT",
+        "position": 6,
+        "strategy": {
+          "available": true,
+          "call": "STAY_OUT",
+          "call_reason": "in_or_before_window",
+          "target_lap": 28,
+          "total_laps": 66,
+          "mandatory_stop": false,
+          "pit_window": {
+            "first_lap": 26,
+            "last_lap": 32,
+            "laps": [
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32
+            ]
+          }
+        },
+        "track": {}
+      },
+      "feed": null
+    },
+    {
+      "id": "safety_car_gap_1_5",
+      "index": 3,
+      "beat": "safety_car",
+      "synthetic": true,
+      "summary": "Later frame. Gap ahead has closed to 1.5s and the safety car is out. Arbiter interrupt frame.",
+      "telemetry": {
+        "session_uid": -7110261100000000001,
+        "session_time": 2410.0,
+        "cars_progress_session_time": 2410.0,
+        "cars_compounds_session_time": 2410.0,
+        "cars_damage_session_time": 2410.0,
+        "weather_session_time": 2410.0,
+        "player_car_index": 21,
+        "lap": {
+          "current_lap_num": 19
+        },
+        "session": {
+          "track_id": 4,
+          "track_name": "Catalunya",
+          "total_laps": 66,
+          "weather": 0,
+          "air_temperature": 24,
+          "track_temperature": 42,
+          "safety_car_status": 1,
+          "session_type": 15
+        },
+        "session_lifecycle": {
+          "phase": "live_confirmed",
+          "label": "Live session",
+          "provisional": false,
+          "identity": "verified_binding",
+          "bound_to_session": true,
+          "operational_promoted": false,
+          "user_choice": {
+            "track_id": 4,
+            "track_name": "Catalunya",
+            "source": "manual",
+            "provisional": false
+          },
+          "live": {
+            "session_uid": "-7110261100000000001",
+            "track_id": 4,
+            "track_name": "Catalunya",
+            "session_type": 15,
+            "authoritative": true
+          },
+          "binding": {
+            "bound_to_session": true,
+            "session_uid": "-7110261100000000001",
+            "track_id": 4,
+            "prior_session_uids": []
+          }
+        },
+        "cars_progress": [
+          {
+            "index": 10,
+            "position": 5,
+            "delta_to_car_in_front_ms": 800,
+            "delta_to_leader_ms": 9500,
+            "delta_source": "observed_udp",
+            "position_source": "observed_udp",
+            "current_lap_num": 19,
+            "result_status": 2,
+            "pit_status": 0,
+            "last_lap_time_ms": 77693,
+            "penalties": 0
+          },
+          {
+            "index": 21,
+            "position": 6,
+            "delta_to_car_in_front_ms": 1500,
+            "delta_to_leader_ms": 11000,
+            "delta_source": "observed_udp",
+            "position_source": "observed_udp",
+            "current_lap_num": 19,
+            "result_status": 2,
+            "pit_status": 0,
+            "last_lap_time_ms": 79131,
+            "penalties": 0
+          },
+          {
+            "index": 3,
+            "position": 7,
+            "delta_to_car_in_front_ms": 2000,
+            "delta_to_leader_ms": 13000,
+            "delta_source": "observed_udp",
+            "position_source": "observed_udp",
+            "current_lap_num": 19,
+            "result_status": 2,
+            "pit_status": 0,
+            "last_lap_time_ms": 77915,
+            "penalties": 0
+          }
+        ],
+        "participants": [
+          {
+            "vehicle_idx": 21,
+            "name": "Player",
+            "your_telemetry": 1
+          },
+          {
+            "vehicle_idx": 10,
+            "name": "Car Ahead",
+            "your_telemetry": 1
+          },
+          {
+            "vehicle_idx": 3,
+            "name": "Car Behind",
+            "your_telemetry": 1
+          }
+        ],
+        "tyre_data": {
+          "tyre_wear_fl": 22.0,
+          "tyre_wear_fr": 24.0,
+          "tyre_wear_rl": 31.0,
+          "tyre_wear_rr": 33.0,
+          "tyre_age_laps": 12,
+          "tyre_compound_actual": 17,
+          "tyre_compound_visual": 17,
+          "timestamp": 2410.0
+        },
+        "cars_compounds": [
+          {
+            "index": 21,
+            "tyre_compound_actual": 17,
+            "tyre_compound_visual": 17,
+            "tyres_age_laps": 12
+          }
+        ],
+        "fuel": {
+          "remaining_laps": 18.4
+        },
+        "battery": {
+          "ers_store_pct": 0.62
+        },
+        "race_state": {
+          "lap_number": 19,
+          "position": 6,
+          "penalties": 0,
+          "warnings": 0
+        },
+        "car_damage": {
+          "front_wing_damage": 0,
+          "front_wing_damage_left": 0,
+          "front_wing_damage_right": 0,
+          "rear_wing_damage": 0,
+          "floor_damage": 0,
+          "diffuser_damage": 0,
+          "sidepod_damage": 0,
+          "engine_damage": 0,
+          "gearbox_damage": 0,
+          "drs_fault": 0
+        }
+      },
+      "brief": {
+        "updated_utc": "fresh",
+        "session_uid": "-7110261100000000001",
+        "lap": 18,
+        "live_lap": 19,
+        "action": "STAY_OUT",
+        "decision_reason": "Staying out. The window is still open.",
+        "box_source": "phase5_strategy_sim",
+        "radio_action": "STAY_OUT",
+        "position": 6,
+        "strategy": {
+          "available": true,
+          "call": "STAY_OUT",
+          "call_reason": "in_or_before_window",
+          "target_lap": 28,
+          "total_laps": 66,
+          "mandatory_stop": false,
+          "pit_window": {
+            "first_lap": 26,
+            "last_lap": 32,
+            "laps": [
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32
+            ]
+          }
+        },
+        "track": {
+          "phase": "sc"
+        }
+      },
+      "feed": {
+        "kind": "track",
+        "importance": 5,
+        "text": "Safety car"
+      }
+    }
+  ]
+}
