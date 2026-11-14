@@ -1,0 +1,501 @@
+"""Tool-calling orchestrator for P6-3 (F1_ENGINEER_V2_TOOLS=1).
+
+Read-only tools only. Falls back to :func:`conversation._render` on timeout,
+grounding failure, or controller errors. Never writes ``brief.action``.
+"""
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable, Mapping, Optional, Protocol, Sequence
+
+from telemetry.engineer_v2.conversation import (
+    ConversationLayer,
+    _allowed_map,
+    _render,
+    guard_phase5_text,
+)
+from telemetry.engineer_v2.contract import Dialogue, RaceFacts, Utterance
+from telemetry.engineer_v2.llm import (
+    UNKNOWN,
+    _NUMBER,
+    _claims_supported,
+    _call_order_supported,
+    _has_number,
+    phrasing_grounded,
+)
+from telemetry.engineer_v2.tools_registry import (
+    ALL_TOOL_NAMES,
+    ToolSession,
+    invoke_tool,
+    tool_report_for_trace,
+    tools_v2_enabled,
+)
+from telemetry.engineer_v2.trace import append_trace_record, new_trace_id, utc_now_iso
+
+MAX_MODEL_ROUNDS = 2
+
+
+def _flatten_tool_payloads(tool_rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {"tools": []}
+    for row in tool_rows:
+        chunk: dict[str, Any] = {"name": row.get("name")}
+        basis = row.get("basis")
+        result = row.get("result")
+        if isinstance(basis, dict):
+            chunk["basis"] = basis
+        if isinstance(result, dict):
+            chunk["result"] = result
+        out["tools"].append(chunk)
+        for part in (basis, result):
+            if isinstance(part, dict):
+                for key, value in part.items():
+                    out[str(key)] = value
+    return out
+
+
+def tool_results_grounded(
+    spoken: str,
+    tool_rows: Sequence[Mapping[str, Any]],
+    *,
+    facts: Optional[Mapping[str, Any]] = None,
+) -> bool:
+    """Every spoken number must appear in a tool basis/result for this turn."""
+    text = " ".join(str(spoken or "").split())
+    if not text:
+        return False
+    allowed = _flatten_tool_payloads(tool_rows)
+    try:
+        corpus = json.dumps(allowed, default=str, ensure_ascii=True).lower()
+    except (TypeError, ValueError):
+        corpus = str(allowed).lower()
+    facts_map = dict(facts or {})
+    facts_map.update(allowed)
+    for token in _NUMBER.findall(text):
+        if not _has_number(allowed, float(token)):
+            return False
+    if not _claims_supported(text, corpus):
+        return False
+    if not _call_order_supported(text, facts_map):
+        return False
+    return True
+
+
+def tool_openai_definitions() -> list[dict[str, Any]]:
+    """Model-facing tool list: any combination allowed."""
+    defs: list[dict[str, Any]] = []
+    for name in sorted(ALL_TOOL_NAMES):
+        parameters: dict[str, Any] = {"type": "object", "properties": {}, "additionalProperties": False}
+        if name == "evaluate_stop_counterfactual":
+            parameters = {
+                "type": "object",
+                "properties": {
+                    "lap": {"type": "integer"},
+                    "compound": {"type": "string"},
+                    "two_stop": {"type": "boolean"},
+                },
+                "required": ["lap"],
+                "additionalProperties": False,
+            }
+        elif name in ("weather_speech_bundle", "v1_bridge_answer"):
+            parameters = {
+                "type": "object",
+                "properties": {"question": {"type": "string"}, "timeout_s": {"type": "number"}},
+                "additionalProperties": False,
+            }
+        defs.append(
+            {
+                "type": "function",
+                "function": {
+                    "name": name,
+                    "description": (
+                        f"Read-only race engineer tool `{name}`. "
+                        "Combine freely with other tools; results are advisory only."
+                    ),
+                    "parameters": parameters,
+                },
+            }
+        )
+    return defs
+
+
+@dataclass
+class ToolRound:
+    tool_calls: list[dict[str, Any]] = field(default_factory=list)
+    content: str = ""
+    usage: Optional[dict[str, Any]] = None
+
+
+class ToolController(Protocol):
+    def classify_intent(self, question: str, dialogue: Any) -> str: ...
+
+    def complete_round(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        *,
+        timeout_s: float,
+    ) -> ToolRound: ...
+
+
+@dataclass
+class EmptyToolController:
+    """Immediate fallback when tools are on but no model controller is configured."""
+
+    def classify_intent(self, question: str, dialogue: Any = None) -> str:
+        from telemetry.engineer_v2.llm import FakeLlm
+
+        return FakeLlm().classify_intent(question, dialogue)
+
+    def complete_round(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        *,
+        timeout_s: float,
+    ) -> ToolRound:
+        del messages, tools, timeout_s
+        return ToolRound()
+
+
+class OpenAiToolController:
+    """Chat Completions tool rounds using the existing OpenAI provider key/config."""
+
+    def __init__(self, provider: Any) -> None:
+        self._provider = provider
+        self._dialogue: Any = None
+
+    def classify_intent(self, question: str, dialogue: Any = None) -> str:
+        self._dialogue = dialogue
+        return self._provider.classify_intent(question, dialogue)
+
+    def complete_round(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        *,
+        timeout_s: float,
+    ) -> ToolRound:
+        from telemetry.engineer_v2.llm_openai import OpenAiLlmMissingKeyError, _post_json, api_key
+
+        key = api_key()
+        if not key:
+            raise OpenAiLlmMissingKeyError("OPENAI_API_KEY is not set")
+        model = self._provider._config.resolved_model()
+        body = {
+            "model": model,
+            "temperature": self._provider._config.temperature,
+            "messages": messages,
+            "tools": tools,
+            "tool_choice": "auto",
+        }
+        payload, _ms = _post_json(body, key, max(0.1, float(timeout_s)))
+        choices = payload.get("choices")
+        if not isinstance(choices, list) or not choices:
+            return ToolRound()
+        message = choices[0].get("message") if isinstance(choices[0], dict) else {}
+        if not isinstance(message, dict):
+            return ToolRound()
+        content = str(message.get("content") or "").strip()
+        raw_calls = message.get("tool_calls")
+        parsed: list[dict[str, Any]] = []
+        if isinstance(raw_calls, list):
+            for item in raw_calls:
+                if not isinstance(item, dict):
+                    continue
+                fn = item.get("function") if isinstance(item.get("function"), dict) else {}
+                parsed.append(
+                    {
+                        "id": item.get("id"),
+                        "name": fn.get("name"),
+                        "arguments": fn.get("arguments") or {},
+                    }
+                )
+        return ToolRound(tool_calls=parsed, content=content)
+
+
+@dataclass
+class ToolScriptLlm:
+    """Scripted model rounds for tests (parallel tool_calls supported)."""
+
+    rounds: list[ToolRound]
+    _index: int = 0
+
+    def classify_intent(self, question: str, dialogue: Any = None) -> str:
+        del question, dialogue
+        return UNKNOWN
+
+    def complete_round(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        *,
+        timeout_s: float,
+    ) -> ToolRound:
+        del messages, tools, timeout_s
+        if self._index >= len(self.rounds):
+            return ToolRound(content="")
+        row = self.rounds[self._index]
+        self._index += 1
+        return row
+
+
+@dataclass
+class OrchestratorTurnResult:
+    text: str
+    tool_rows: list[dict[str, Any]]
+    llm_calls: list[dict[str, Any]]
+    fallback_reason: Optional[str]
+    intent: str
+    orchestration_ms: float
+    trace_record: Optional[dict[str, Any]] = None
+
+
+def _facts_mapping(facts: Any) -> dict[str, Any]:
+    if hasattr(facts, "public") and callable(facts.public):
+        return dict(facts.public())
+    if isinstance(facts, Mapping):
+        return dict(facts)
+    out: dict[str, Any] = {}
+    for key in ("action", "session_uid", "position", "decision_fresh", "live_lap"):
+        if hasattr(facts, key):
+            out[key] = getattr(facts, key)
+    return out
+
+
+def _minimal_trace(
+    *,
+    question: str,
+    intent: str,
+    spoken: str,
+    tool_rows: list[dict[str, Any]],
+    llm_calls: list[dict[str, Any]],
+    facts: Any,
+    fallback_reason: Optional[str],
+    orchestration_ms: float,
+) -> dict[str, Any]:
+    facts_map = _facts_mapping(facts)
+    lap_value = facts_map.get("live_lap")
+    if lap_value is not None and not isinstance(lap_value, bool):
+        try:
+            lap_value = int(lap_value)
+        except (TypeError, ValueError):
+            lap_value = None
+    return {
+        "trace_id": new_trace_id(),
+        "timestamp_utc": utc_now_iso(),
+        "session_uid": str(facts_map.get("session_uid") or "") or None,
+        "lap": lap_value,
+        "kind": "driver_turn",
+        "trigger": {
+            "driver_text": question,
+            "intent": intent,
+            "detector_id": None,
+            "source": "voice",
+        },
+        "telemetry_inputs": [],
+        "tools_called": tool_rows,
+        "models_used": [],
+        "predicted_outcomes": [],
+        "phase5_action": {
+            "action": facts_map.get("action"),
+            "decision_fresh": bool(facts_map.get("decision_fresh")),
+            "target_lap": facts_map.get("target_lap"),
+        },
+        "evidence": [f"tool:{row.get('name')}" for row in tool_rows],
+        "spoken_text": spoken,
+        "guards": {
+            "phase5_text": "allowed",
+            "phase5_quote": "n/a",
+            "grounding": "passed" if not fallback_reason else "rejected",
+            "reason": fallback_reason,
+        },
+        "llm_calls": llm_calls,
+        "candidates": [],
+        "fallback_reason": fallback_reason,
+        "latencies": {
+            "stt_ms": None,
+            "ack_ms": None,
+            "tts_ms": None,
+            "speech_end_to_audio_ms": None,
+            "orchestration_ms": round(orchestration_ms, 3),
+        },
+    }
+
+
+def _fallback_utterance(
+    question: str,
+    facts: RaceFacts,
+    dialogue: Dialogue,
+    snapshot: Mapping[str, Any],
+    intent: str,
+    reason: str,
+) -> str:
+    layer = ConversationLayer()
+    draft = _render(intent, question, facts, dialogue, snapshot)
+    allowed = _allowed_map(facts, draft.facts_used)
+    try:
+        spoken = layer._llm.phrase(draft.text, allowed)
+    except Exception:
+        spoken = draft.text
+    if not isinstance(spoken, str) or not phrasing_grounded(spoken, draft.text, allowed):
+        spoken = draft.text
+    guarded = guard_phase5_text(" ".join(str(spoken).split()), facts)
+    return guarded or draft.text
+
+
+def run_tool_turn(
+    question: str,
+    facts: RaceFacts,
+    snapshot: Mapping[str, Any],
+    *,
+    brief: Mapping[str, Any],
+    shadow: Optional[Mapping[str, Any]] = None,
+    dialogue: Optional[Dialogue] = None,
+    deadline_s: float,
+    controller: ToolController,
+    write_trace: bool = True,
+) -> OrchestratorTurnResult:
+    """At most two model rounds; each round may request parallel tool calls."""
+    started = time.perf_counter()
+    dialogue = dialogue or Dialogue()
+    intent = controller.classify_intent(question, dialogue)
+    session = ToolSession(
+        snapshot=dict(snapshot),
+        brief=dict(brief),
+        shadow=dict(shadow) if isinstance(shadow, dict) else None,
+        question=question,
+        facts=facts,
+    )
+    deadline = started + max(0.0, float(deadline_s))
+    messages: list[dict[str, Any]] = [
+        {
+            "role": "system",
+            "content": (
+                "You are the race engineer controller. Call read-only tools to gather facts, "
+                "then answer in one short radio sentence using only tool outputs."
+            ),
+        },
+        {"role": "user", "content": " ".join(str(question).split())},
+    ]
+    tools = tool_openai_definitions()
+    tool_rows: list[dict[str, Any]] = []
+    llm_calls: list[dict[str, Any]] = []
+    spoken = ""
+    fallback: Optional[str] = None
+
+    for _round in range(MAX_MODEL_ROUNDS):
+        remaining = deadline - time.perf_counter()
+        if remaining <= 0:
+            fallback = "timeout"
+            break
+        round_started = time.perf_counter()
+        try:
+            model_round = controller.complete_round(messages, tools, timeout_s=remaining)
+        except Exception:
+            fallback = "controller_error"
+            break
+        llm_calls.append(
+            {
+                "model": "scripted",
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "est_cost_usd": 0.0,
+                "latency_ms": round((time.perf_counter() - round_started) * 1000.0, 3),
+                "role": "prefetch" if _round == 0 else "speak",
+            }
+        )
+        if model_round.content:
+            spoken = " ".join(model_round.content.split())
+            messages.append({"role": "assistant", "content": spoken})
+            break
+        if not model_round.tool_calls:
+            fallback = "empty_round"
+            break
+        assistant_tools = []
+        tool_messages: list[dict[str, Any]] = []
+        for call in model_round.tool_calls:
+            call_id = str(call.get("id") or f"call_{len(tool_rows)}")
+            name = str(call.get("name") or "")
+            raw_args = call.get("arguments") or {}
+            args = raw_args if isinstance(raw_args, dict) else {}
+            if isinstance(raw_args, str):
+                try:
+                    args = json.loads(raw_args)
+                except json.JSONDecodeError:
+                    args = {}
+            report, latency_ms = invoke_tool(name, session, args)
+            row = tool_report_for_trace(report, args=args, latency_ms=latency_ms)
+            tool_rows.append(row)
+            assistant_tools.append(
+                {
+                    "id": call_id,
+                    "type": "function",
+                    "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=True)},
+                }
+            )
+            tool_messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call_id,
+                    "content": json.dumps(report.public(), ensure_ascii=True),
+                }
+            )
+        messages.append({"role": "assistant", "tool_calls": assistant_tools})
+        messages.extend(tool_messages)
+
+    orchestration_ms = (time.perf_counter() - started) * 1000.0
+    facts_map = _facts_mapping(facts)
+    if not fallback and spoken:
+        if not tool_results_grounded(spoken, tool_rows, facts=facts_map):
+            fallback = "grounding"
+    if not spoken or fallback:
+        reason = fallback or "no_speech"
+        spoken = _fallback_utterance(question, facts, dialogue, snapshot, intent, reason)
+        if not fallback:
+            fallback = reason
+
+    trace = _minimal_trace(
+        question=question,
+        intent=intent,
+        spoken=spoken,
+        tool_rows=tool_rows,
+        llm_calls=llm_calls,
+        facts=facts,
+        fallback_reason=fallback,
+        orchestration_ms=orchestration_ms,
+    )
+    if write_trace:
+        try:
+            append_trace_record(trace)
+        except (OSError, ValueError):
+            pass
+
+    return OrchestratorTurnResult(
+        text=spoken,
+        tool_rows=tool_rows,
+        llm_calls=llm_calls,
+        fallback_reason=fallback,
+        intent=intent,
+        orchestration_ms=orchestration_ms,
+        trace_record=trace,
+    )
+
+
+def orchestrator_enabled() -> bool:
+    return tools_v2_enabled()
+
+
+__all__ = [
+    "MAX_MODEL_ROUNDS",
+    "EmptyToolController",
+    "OpenAiToolController",
+    "OrchestratorTurnResult",
+    "ToolRound",
+    "ToolScriptLlm",
+    "orchestrator_enabled",
+    "run_tool_turn",
+    "tool_openai_definitions",
+    "tool_results_grounded",
+]
