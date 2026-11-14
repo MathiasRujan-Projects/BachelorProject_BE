@@ -12,6 +12,7 @@ from telemetry.engineer_v2.contract import Dialogue, RaceFacts, Utterance
 from telemetry.engineer_v2.conversation import guard_phase5_text
 from telemetry.engineer_v2.policy import decide
 from telemetry.engineer_v2.trace import new_trace_id, utc_now_iso, validate_trace_record
+from telemetry.engineer_v2.p6_phrase import apply_proactive_llm_phrasing, p6_llm_phrasing_enabled
 from telemetry.engineer_v2.undercut_speech import sim_seconds_from_rows
 
 _LOG = logging.getLogger(__name__)
@@ -92,6 +93,7 @@ def build_proactive_trace_record(
     session_uid: Optional[str] = None,
     lap: Optional[int] = None,
     fallback_reason: Optional[str] = None,
+    llm_calls: Optional[Sequence[Mapping[str, Any]]] = None,
 ) -> dict[str, Any]:
     evidence = [f"policy:{row.topic}" for row in utterances if row.topic]
     for row in candidates:
@@ -130,7 +132,7 @@ def build_proactive_trace_record(
         "evidence": evidence,
         "spoken_text": spoken_text,
         "guards": guards,
-        "llm_calls": [],
+        "llm_calls": [dict(row) for row in llm_calls or ()],
         "candidates": [
             {
                 "detector_id": row.detector_id,
@@ -164,18 +166,52 @@ def run_p6_tick(
     shadow_mode = p6_shadow_enabled() if shadow is None else shadow
     if not shadow_mode:
         return None
+    tick_started = time.perf_counter()
     utterances = decide(previous, facts, dialogue, ptt_down)
     candidates, gate_reason = collect_p6_candidates(facts, tool_rows=tool_rows)
     spoken_parts = [row.text for row in utterances if row.text]
-    if candidates and not spoken_parts:
-        spoken_parts = [candidates[0].spoken_candidate]
-    spoken_raw = spoken_parts[0] if spoken_parts else ""
-    spoken = guard_phase5_text(spoken_raw, facts) if spoken_raw else ""
+    proactive_candidate = candidates[0] if candidates and not spoken_parts else None
+    if proactive_candidate is not None and not spoken_parts:
+        spoken_raw = proactive_candidate.spoken_candidate
+    else:
+        spoken_raw = spoken_parts[0] if spoken_parts else ""
+    phrase_out = apply_proactive_llm_phrasing(
+        proactive_candidate,
+        facts,
+        fallback_draft=spoken_raw,
+        tool_rows=tool_rows,
+        tick_started=tick_started,
+    )
+    draft_line = phrase_out.draft_text or spoken_raw
+    if phrase_out.dropped:
+        candidate = ""
+    else:
+        candidate = phrase_out.spoken_text
+    guarded = guard_phase5_text(candidate, facts) if candidate else ""
+    phase5_rejected = bool(candidate) and guarded != candidate
+    if phase5_rejected:
+        spoken = "" if phrase_out.dropped else draft_line
+        phase5_text = "rejected"
+        grounding = "rejected" if p6_llm_phrasing_enabled() else "n/a"
+    else:
+        spoken = guarded
+        if not p6_llm_phrasing_enabled():
+            grounding = "n/a"
+            phase5_text = "allowed" if spoken == candidate or not candidate else "held"
+        elif phrase_out.grounding_passed:
+            grounding = "passed"
+            phase5_text = "allowed"
+        elif phrase_out.llm_calls:
+            grounding = "rejected"
+            phase5_text = "allowed"
+        else:
+            grounding = "n/a"
+            phase5_text = "allowed" if spoken == candidate or not candidate else "held"
     guards = {
-        "phase5_text": "allowed" if spoken == spoken_raw or not spoken_raw else "held",
+        "phase5_text": phase5_text,
         "phase5_quote": "n/a",
-        "grounding": "n/a",
-        "reason": None,
+        "grounding": grounding,
+        "reason": phrase_out.selection_reason,
     }
     trace = build_proactive_trace_record(
         facts=facts,
@@ -184,6 +220,7 @@ def run_p6_tick(
         utterances=utterances,
         guards=guards,
         fallback_reason=gate_reason,
+        llm_calls=phrase_out.llm_calls,
     )
     if validate_trace_record(trace):
         return None

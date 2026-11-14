@@ -615,6 +615,7 @@ Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 | `F1_ENGINEER_V2_LLM_TIMEOUT_S` | 5.0 | Capped by `live_llm_cap_s` (`turn.py:114-143`) |
 | `F1_TALKBACK_ACK_S` | 1.5 | Holding ack (`voice_orchestrator.py:128-142`) |
 | `F1_ENGINEER_V2_P6_SHADOW` | `0` | Proactive shadow/replay |
+| `F1_ENGINEER_V2_P6_LLM` | `0` | Proactive line drop/phrase only (`p6_phrase.py`) |
 | `F1_PG_ENABLED` | `0` | No DB |
 | `F1_RADIO_PLANNER` | `rules` | Unchanged |
 

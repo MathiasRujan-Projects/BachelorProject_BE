@@ -16,7 +16,7 @@ from typing import Any, Mapping, Optional, Sequence
 from telemetry.lap_builder import find_backend_dir
 
 _KINDS = frozenset({"driver_turn", "proactive_p6"})
-_GUARD_PHASE5 = frozenset({"allowed", "held"})
+_GUARD_PHASE5 = frozenset({"allowed", "held", "rejected"})
 _GUARD_QUOTE = frozenset({"allowed", "stripped", "n/a"})
 _GUARD_GROUNDING = frozenset({"passed", "rejected", "n/a"})
 _LLM_ROLES = frozenset({"prefetch", "speak", "proactive_phrase"})

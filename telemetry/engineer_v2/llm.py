@@ -210,6 +210,24 @@ class FakeLlm:
         del facts_allowed
         return draft
 
+    def choose_proactive_variant(
+        self,
+        *,
+        variant_ids: list[str] | tuple[str, ...],
+        detector_id: str = "",
+        timeout_s: Optional[float] = None,
+    ) -> str:
+        del detector_id, timeout_s
+        preferred = "0" if "0" in variant_ids else (variant_ids[0] if variant_ids else "0")
+        return json.dumps(
+            {
+                "decision": "keep",
+                "variant_id": preferred,
+                "priority": "normal",
+                "reason": "fake_default",
+            }
+        )
+
 
 def _numbers_equal(left: float, right: float) -> bool:
     scale = max(1.0, abs(right))
