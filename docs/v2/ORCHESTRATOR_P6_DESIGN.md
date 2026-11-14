@@ -6,7 +6,7 @@
 
 ---
 
-## 0. Owner clarifications (20:07 UTC)
+## 0. Owner clarifications (20:07 CET)
 
 ### 0.1 E0 scope (forecast gate only)
 
