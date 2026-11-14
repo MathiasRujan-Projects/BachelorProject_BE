@@ -1,0 +1,94 @@
+@startuml D02_authority_layers
+' D02 - Decision authority and layers (who may issue BOX / STAY_OUT).
+' Provisional: Project Report §3.9, Fig 3.6. Evidence: BE 287f2131c477 (= 7e631d3 for code), PR #40 @b8e7449. See notes/D02_notes.md.
+' Round 5: readability pass only. Long labels moved to the numbered legend; no fact changes.
+!include ../style/plantandgo.skin.puml
+skinparam componentStyle rectangle
+skinparam nodesep 10
+skinparam ranksep 30
+skinparam padding 2
+skinparam defaultFontSize 19
+skinparam ArrowFontSize 18
+
+package "Data [1]" as L1 {
+  component "TelemetryState" as TS
+  component "lap / lap_feature" as LAPS
+}
+
+package "Estimators (inputs only, never a call)" as L2 {
+  component "Phase 4\npredictions [2]" as P4
+  component "Phase 5 forecast\nstrategy_model" as FC
+  component "pit_loss v1 ·\npit_window v1\ncalibration" as CAL
+}
+
+package "Decision authority (live_race_engineer)" as L3 {
+  component "Phase 5 strategy_sim\n+ pit_window.decide\nSOLE authority for\nOPTIONAL BOX / STAY_OUT" as P5 #FFCC66
+  component "Safety BOX [3]" as SAFE
+  component "Phase 4\ndecision_engine [4]" as DE
+  component "InLapPulser\nrepair_box_reasons [5]" as INLAP
+  component "Track events [6]" as TRK
+}
+
+package "Communication (reads the decision, never changes it)" as L4 {
+  component "race_brief.json /\nlive_messages.json" as BRIEF
+  component "radio_orchestrator [7]" as RO
+  component "V1 voice_talkback\n(read-only answers)" as V1
+  component "V2 memory +\nproposals [8]" as V2 <<AT>>
+}
+
+package "Advisory / shadow (no authority over the call)" as L5 {
+  component "Phase 8\nopponent shadow [9]" as P8 <<shadow>>
+  component "Phase 7 driver\nmodel [10]" as P7 <<shadow>>
+  component "Phase 10\npre-race planner [11]" as P10 <<shadow>>
+  component "setup_advisor [12]" as SET <<shadow>>
+}
+
+TS --> P4
+LAPS --> P4
+LAPS --> FC
+FC --> P5
+CAL --> P5
+P4 --> DE
+P5 --> DE : brief_strategy\n(call, box_this_lap)
+P5 --> SAFE : mandatory /\nonly_option /\nrepair flags
+SAFE --> DE
+TS --> INLAP : in-lap pulse
+INLAP --> BRIEF : BOX\n(damage)
+P5 <.. TRK : reuses
+DE --> BRIEF : action
+TRK --> BRIEF
+BRIEF --> RO
+BRIEF ..> V1 : read
+BRIEF ..> V2 : read
+V2 .up.> P5 : <color:#AA0000>no write path</color>
+P8 .up.> BRIEF : context only
+P7 .up.> P5 : <color:#AA0000>blocked</color>
+P10 .up.> P5 : <color:#AA0000>not promoted</color>
+SET .up.> DE : setup item
+
+' layout only: advisory as a 2 x 2 block
+P10 -[hidden]down-> SET
+P7 -[hidden]down-> P8
+
+
+legend bottom
+  <size:18>[1] UDP ingestion: Live data captured (recorded real sessions). TelemetryState via</size>
+  <size:18>      GET /telemetry; lap / lap_feature from lap_builder, feature_builder.</size>
+  <size:18>[2] Naive baselines live; Ridge diagnostics only.</size>
+  <size:18>[3] decision_engine safety BOX, not optional calls:</size>
+  <size:18>      • strategy_safety_box: mandatory / only_option / repair (from the Phase 5 strategy dict)</size>
+  <size:18>      • critical_tyre_condition: wear >= 70 % on a green lap; scored when there is no</size>
+  <size:18>        Phase 5 BOX score (degraded-mode substitute)</size>
+  <size:18>[4] BOX scored from Phase 5 (box_source phase5_strategy_sim); driving modes.</size>
+  <size:18>[5] In-lap damage repair BOX; bypasses decision_engine; feed kind damage.</size>
+  <size:18>[6] sc_strategy (SC/VSC, reuses simulator); red_flag_strategy (restart tyre).</size>
+  <size:18>[7] Clip plan; GPT by default for lap_radio + damage, else rules.</size>
+  <size:18>[8] V2 engineer_v2. Automated-tested (PR #40, not yet integrated);</size>
+  <size:18>      confirmed proposal: adopted_by_strategy = false.</size>
+  <size:18>[9] shadow_strategy.jsonl.  [10] Personalised; select for shadow, activate refused.</size>
+  <size:18>[11] operational_promoted = false.  [12] Setup item, ranked below BOX.</size>
+  <size:18>Orange = sole authority for OPTIONAL BOX / STAY_OUT. Solid border = baseline (status per PM).</size>
+  <size:18>Dashed border = Automated-tested (PR #40, not yet integrated). Grey = shadow / advisory.</size>
+  <size:18>Solid arrow = data or decision flow; dashed arrow = read-only or blocked.</size>
+endlegend
+@enduml

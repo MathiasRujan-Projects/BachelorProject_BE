@@ -1,0 +1,95 @@
+@startuml D05_packet_table_map
+' D05 - UDP packet to database table mapping (compact). Provisional: Project Report §3.5, Fig 3.3.
+' Packet ids/names: EA SPORTS F1 UDP specification (cited, not reproduced). Mapping: FULL ARCHITECTURE.md §2 @287f213,
+' table names verified against telemetry/pg_sink.py (full read by Dev Lead/Grok, diagram_check.md, BE 7e631d3 = 287f213 for telemetry/).
+' Opponent tables: opponent_telemetry.py. Derived lap/lap_feature: lap_builder / feature_builder.
+' Tables are "from writer code, DDL unverified". See notes/D05_notes.md.
+!include ../style/plantandgo.skin.puml
+left to right direction
+skinparam nodesep 6
+skinparam ranksep 55
+skinparam defaultFontSize 16
+skinparam ArrowFontSize 15
+skinparam legendFontSize 15
+skinparam rectangle {
+  FontStyle normal
+}
+
+package "UDP packets (port 20777,\nid = header byte 6)" as PK {
+  rectangle "0  Motion: car positions" as p0 #BBDDFF
+  rectangle "1  Session: weather,\ntrack, laps, SC status" as p1 #BBDDFF
+  rectangle "2  Lap data: timing and\nprogress, all cars" as p2 #BBDDFF
+  rectangle "3  Event: race-control\nevents" as p3 #BBDDFF
+  rectangle "4  Participants: driver list" as p4 #BBDDFF
+  rectangle "5  Car setups" as p5 #BBDDFF
+  rectangle "6  Car telemetry: inputs,\ntyres (player)" as p6 #BBDDFF
+  rectangle "7  Car status: fuel,\nERS, compound" as p7 #BBDDFF
+  rectangle "8  Final classification" as p8 #BBDDFF
+  rectangle "10 Car damage (player)" as p10 #BBDDFF
+  rectangle "11 Session history:\nlap/stint history" as p11 #BBDDFF
+  rectangle "12 Tyre sets (player)" as p12 #BBDDFF
+  rectangle "13 Motion extended" as p13 #BBDDFF
+  rectangle "16 Car telemetry 2 (2026)" as p16 #BBDDFF
+}
+
+package "TimescaleDB 'telemetry'\nfrom writer code, DDL unverified" as DB {
+  package "Hypertables (time series)" as HT {
+    rectangle "car_motion" as t_cm #FFFF99
+    rectangle "session_condition" as t_sc #FFFF99
+    rectangle "race_state" as t_rs #FFFF99
+    rectangle "session_event" as t_se #FFFF99
+    rectangle "driver_input" as t_di #FFFF99
+    rectangle "tyre_state" as t_ts #FFFF99
+    rectangle "strategy_state" as t_ss #FFFF99
+    rectangle "car_damage" as t_cd #FFFF99
+  }
+  package "Relational" as REL {
+    rectangle "session · track\n(flush session_meta)" as t_s #FFFF99
+    rectangle "driver · team\n(catalog upsert, player)" as t_dt #FFFF99
+    rectangle "setup_adjust\n(flush, on lap / MFD /\nsetup change; no single packet)" as t_sa #FFFF99
+    rectangle "session_participant\n(player)" as t_sp #FFFF99
+    rectangle "car_setup" as t_cs #FFFF99
+    rectangle "tyre_set" as t_tyre #FFFF99
+    rectangle "opponent_participant" as t_op #FFFF99
+    rectangle "opponent_lap" as t_ol #FFFF99
+    rectangle "opponent_stint" as t_ost #FFFF99
+    rectangle "opponent_result" as t_or #FFFF99
+    rectangle "lap → lap_feature\n(derived by lap_builder,\nfeature_builder)" as t_lap #FFFF99
+  }
+}
+rectangle "Not stored:\n13 → debug log only\n16 → merged into TelemetryState\n(battery, cars_telemetry_2)" as NS #EEEEEE
+
+p0 --> t_cm
+p1 --> t_sc
+p1 --> t_s : session_data → flush meta
+p2 --> t_rs : player
+p2 --> t_ol : cars_progress
+p3 --> t_se
+p4 --> t_sp
+p4 --> t_op
+p4 --> t_dt
+p5 --> t_cs
+p6 --> t_di
+p6 --> t_ts
+p7 --> t_ss
+p7 --> t_ts : tyre status
+p8 --> t_or
+p8 --> t_ost : classification
+p10 --> t_cd
+p11 --> t_ol
+p11 --> t_ost : history
+p12 --> t_tyre
+p13 ..> NS
+p16 ..> NS
+t_rs .[norank].> t_lap : derived
+
+legend bottom
+  Packets 9, 14, 15 are not parsed by the baseline parser
+  (a packet-15 decoder exists for Phase 8 opponent data).
+  UDP ingestion: Live data captured (recorded real sessions).
+  DB sink is opt-in (F1_PG_ENABLED=1).
+  Packet ids and contents: EA SPORTS (2025), Data Output
+  from F1 25: 2026 Season Pack v1.1.
+endlegend
+
+@enduml

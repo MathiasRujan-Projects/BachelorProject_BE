@@ -1,0 +1,65 @@
+@startuml D03_use_cases
+' D03 - Use case diagram. Provisional: Project Report §3.2, Fig 3.4 (replaces RW fig04).
+' Starting point: /workspace/reports/diagrams/fig04_use_case_diagram.puml (Report Writer F4, read-only).
+' Markers copied from /workspace/reports/use_cases.md summary table. UC10/UC11 are additions (see notes/D03_notes.md).
+!include ../style/plantandgo.skin.puml
+left to right direction
+skinparam nodesep 18
+skinparam ranksep 70
+
+' Set to %false() to remove the pending-verification layer (Phase 10) in one edit.
+!$SHOW_PHASE10 = %true()
+
+actor "Driver\n(Mathias)" as Driver #99EE66
+actor "Developer /\nevaluator (Mathias)" as Dev #66CCFF
+actor "F1 26 game" as Game <<system>> #DDDDDD
+actor "OpenAI API" as OpenAI <<secondary>> #FFCC33
+actor "ElevenLabs API" as Eleven <<secondary>> #FF9999
+
+rectangle "F1 26 Personal AI Race Engineer" {
+  usecase "UC1 Run live telemetry session\n[I (+AT via replay)]" as UC1
+  usecase "UC2 Receive pit-window / BOX call\n[I + AT]" as UC2
+  usecase "UC3 Receive race-event radio\n(SC / VSC / red flag / damage)\n[I + AT]" as UC3
+  usecase "UC4 Ask engineer via\npush-to-talk (V1)\n[I + AT]" as UC4
+  usecase "UC5 Review session analytics\n[I]" as UC5
+  usecase "UC6 Configure profile and\nradio button\n[I]" as UC6
+  usecase "UC7 Replay recorded /\nprocessed session\n[I + AT (CI)]" as UC7
+  usecase "UC8 Converse with V2 engineer\n[AT on open PR only]" as UC8 <<AT>>
+  usecase "UC9 Proactive V2 radio\n[P]" as UC9 <<P>>
+  usecase "UC10 Calibrate and compare\npersonalised driver model (Phase 7)\n[status per PM]" as UC10
+  !if $SHOW_PHASE10
+  rectangle "Pending verification (Q13)" as PEND #FFFFFF;line.dotted {
+    usecase "UC11 Plan pre-race strategy\n(Phase 10, non-operational)\n[pending verification]" as UC11 <<pending>>
+  }
+  !endif
+}
+
+Game -[#888888]- UC1
+Driver -[#4CAF50]- UC1
+Driver -[#4CAF50]- UC2
+Driver -[#4CAF50]- UC3
+Driver -[#4CAF50]- UC4
+Driver -[#4CAF50]- UC5
+Driver -[#4CAF50]- UC6
+Driver -[#4CAF50]- UC8
+Driver -[#4CAF50]- UC9
+Driver -[#4CAF50]- UC10
+!if $SHOW_PHASE10
+Driver -[#4CAF50]- UC11
+!endif
+Dev -[#1E88E5]- UC7
+UC4 -[#C99700]- OpenAI
+UC4 -[#D05050]- Eleven
+UC8 -[#C99700]- OpenAI
+UC8 -[#D05050]- Eleven
+UC2 .> UC1 : <<include>>
+UC3 .> UC1 : <<include>>
+UC8 .> UC4 : <<extend>>
+
+legend bottom left
+  Markers as in use_cases.md: I = implemented, AT = automated-tested, P = planned.
+  Dashed ellipse = AT on open PR #40 only; grey = planned.
+  UC10, UC11 are not in use_cases.md: UC10 status per PM;
+  UC11 in a removable pending-verification layer (Q13).
+endlegend
+@enduml

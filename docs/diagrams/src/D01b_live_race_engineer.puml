@@ -1,0 +1,62 @@
+@startuml D01b_live_race_engineer
+' D01b - live_race_engineer process, detail view of D01 (baseline). Project Report §3.3, Fig 3.2(b) (provisional).
+' Content moved here from the former single D01 (Round 4, verified); no fact changes.
+' Evidence: BE 287f2131c477 (= 7e631d3 for code). See notes/D01_notes.md.
+!include ../style/plantandgo.skin.puml
+skinparam componentStyle rectangle
+skinparam nodesep 10
+skinparam ranksep 34
+skinparam padding 2
+skinparam defaultFontSize 19
+skinparam ArrowFontSize 18
+
+component "API process\nGET /telemetry" as API #FFFFFF
+database "TimescaleDB [6]" as DB
+
+package "live_race_engineer process (1 s poll)" as LRE {
+  component "LiveOrchestrator\n<size:18>completed-lap tick,</size>\n<size:18>in-lap pulse, track events</size>" as Orch
+  component "Phase 4\ndecision_engine" as DE
+  component "Phase 5 strategy [1]\n<size:18>strategy_model ·</size>\n<size:18>strategy_sim · pit_window</size>" as P5
+  component "Safety BOX in\ndecision_engine [8]" as SAFE
+  component "InLapPulser\nrepair_box_reasons [9]" as INLAP
+  component "sc_strategy /\nred_flag_strategy" as SC
+  component "radio_orchestrator [2]" as RO
+  component "Phase 8\nshadow worker" as P8 <<shadow>>
+}
+
+artifact "race_brief.json\nlive_messages.json" as Files
+component "Clip library [10]" as Clips
+rectangle "OpenAI API" as OpenAI #FFCC33
+
+Orch ----> API : GET /telemetry
+Orch ----> DB : laps / features,\nrefit at session start
+Orch --> DE
+Orch --> INLAP : in-lap pulse\n(20 s)
+Orch --> SC
+Orch --> P8
+DE --> P5
+SAFE --> DE
+SC ..> P5 : reuses\nsimulator
+DE --> RO : decision\n→ radio
+INLAP ---> Files : kind damage
+RO --> Files : brief +\nradio feed
+RO --> OpenAI : planner [2]
+RO --> Clips
+
+legend bottom
+  <size:18>[1] Sole authority for OPTIONAL BOX/STAY_OUT calls.</size>
+  <size:18>[2] GPT planner gpt-4.1-mini, on by default</size>
+  <size:18>      (F1_RADIO_PLANNER=gpt; "rules" disables it), only</size>
+  <size:18>      for lap_radio and damage. BOX, pit window, repair</size>
+  <size:18>      and track lines are always rules.</size>
+  <size:18>[6] TimescaleDB 'telemetry' :5433, opt-in (F1_PG_ENABLED=1).</size>
+  <size:18>[8] Not optional calls: strategy_safety_box (mandatory /</size>
+  <size:18>      only_option / repair) · critical_tyre_condition</size>
+  <size:18>      (wear >= 70 %). Detail: D02.</size>
+  <size:18>[9] In-lap BOX; bypasses decision_engine.</size>
+  <size:18>[10] ElevenLabs-Radio clip library (RadioEngine,</size>
+  <size:18>      local, in-process).</size>
+  <size:18>Grey = shadow only (no radio command).</size>
+  <size:18>Numbers [n] match D01. Status: per PM.</size>
+endlegend
+@enduml

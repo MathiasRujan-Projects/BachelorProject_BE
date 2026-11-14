@@ -1,0 +1,79 @@
+@startuml D01_component_view
+' D01 - System component view, OVERVIEW (baseline). Project Report §3.3, Fig 3.2(a) (provisional).
+' Detail of the live_race_engineer process: D01b_live_race_engineer.puml.
+' Evidence: BE 287f2131c477 (= 7e631d3 for code), FE 45c0e8f8a92e. See notes/D01_notes.md.
+' Round 5: readability split only, no fact changes (all former labels kept here, in the legend, or in D01b).
+!include ../style/plantandgo.skin.puml
+skinparam nodesep 8
+skinparam ranksep 30
+skinparam componentStyle rectangle
+skinparam padding 2
+skinparam defaultFontSize 18
+skinparam ArrowFontSize 17
+skinparam legend {
+  FontSize 15
+}
+
+actor "Driver" as Driver #99EE66
+component "EA SPORTS F1 26\n(game)" as Game #DDDDDD
+
+component "<b>API process</b> (FastAPI :8000)\n<size:17>UDP :20777 → parser → TelemetryState</size>\n<size:17>PgSink · REST + WS /ws (0.1 s push)</size>\n<size:17>/api/radio/* · Realtime proxy [5]</size>" as API
+component "<b>live_race_engineer</b>\n<size:17>1 s poll · Phase 4/5 [1]</size>\n<size:17>radio_orchestrator [2]</size>\n<size:17>(detail: D01b)</size>" as LRE
+component "<b>voice_talkback</b> (:8765)\n<size:17>PTT → STT [3] → rules answer [4]</size>\n<size:17>→ RadioSynthesizer</size>" as VT
+component "<b>Frontend</b> (static :5173)\n<size:17>Race control (race-radio.js)</size>\n<size:17>Analytics (React + Vite)</size>" as FE
+artifact "race_brief.json\nlive_messages.json" as Files
+component "Clip library\n(local)" as Clips
+
+package "External services" as EXT {
+  database "Timescale\nDB [6]" as DB
+  rectangle "OpenAI\nAPI" as OpenAI #FFCC33
+  rectangle "ElevenLabs\nAPI" as Eleven #FF9999
+}
+
+Driver --> VT : push-to-talk
+Game -[#555555]-> API : UDP
+LRE --> API : GET /telemetry
+LRE --> Files : brief + feed
+VT --> Files : reads brief
+Files --> API : served
+API --> FE : WS / REST
+FE --> API : claim, render
+FE ..> API : WebRTC [5]
+API --> VT : speak
+API --> DB : INSERT
+DB ..> API : analytics
+LRE --> DB : laps, features
+LRE --> OpenAI : planner [2]
+VT ..> OpenAI : [3] [4]
+API ..> OpenAI : Realtime [5]
+LRE --> Clips
+VT --> Clips
+VT ..> Eleven : TTS [7]
+
+legend bottom
+  <size:17>[1] Phase 5 is the sole authority for OPTIONAL</size>
+  <size:17>      BOX/STAY_OUT. Safety BOX paths: D01b, D02.</size>
+  <size:17>[2] GPT planner gpt-4.1-mini, on by default</size>
+  <size:17>      (F1_RADIO_PLANNER=gpt; "rules" disables it),</size>
+  <size:17>      only for lap_radio and damage. BOX, pit window,</size>
+  <size:17>      repair and track lines are always rules.</size>
+  <size:17>[3] PTT: Right Ctrl / wheel button. STT: faster-</size>
+  <size:17>      whisper (local); OpenAI gpt-4o-mini-transcribe</size>
+  <size:17>      as fallback only.</size>
+  <size:17>[4] llm_intent (gpt-4o-mini), optional: only when</size>
+  <size:17>      OPENAI_API_KEY is set, for UNKNOWN_INTENT.</size>
+  <size:17>      Returns intent + lap only; spoken text always</size>
+  <size:17>      comes from the rules answer().</size>
+  <size:17>[5] /api/race-engineer/realtime/connect: optional</size>
+  <size:17>      on the baseline; HTTP 410 when</size>
+  <size:17>      F1_ENGINEER_V2_LIVE=1. WebRTC only in FE</size>
+  <size:17>      baseline 45c0e8f; FE #8 uses</size>
+  <size:17>      /api/race-engineer/talk.</size>
+  <size:17>[6] TimescaleDB 'telemetry' :5433, opt-in</size>
+  <size:17>      (F1_PG_ENABLED=1).</size>
+  <size:17>[7] ElevenLabs eleven_v4 TTS only when no clip fits.</size>
+  <size:17>Dashed arrow = optional or fallback (env / key).</size>
+  <size:17>UDP ingestion: Live data captured (recorded</size>
+  <size:17>real sessions). Baseline component status: per PM.</size>
+endlegend
+@enduml
