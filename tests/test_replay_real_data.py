@@ -33,7 +33,7 @@ MAX_FIXTURE_BYTES = 100_000
 class RealFixtureFilesTests(unittest.TestCase):
     def test_fixtures_are_small_labelled_and_have_provenance(self) -> None:
         paths = sorted(FIXTURES.glob("*.json"))
-        self.assertEqual(len(paths), 7)
+        self.assertEqual(len(paths), 11)
         total = 0
         for path in paths:
             size = path.stat().st_size
@@ -72,6 +72,46 @@ class RealFixtureFilesTests(unittest.TestCase):
         codes = [(e["event_type"], round(e["session_time"], 1)) for e in austria["events"]]
         self.assertIn(("RDFL", 1198.2), codes)
         self.assertIn(("LGOT", 1920.3), codes)
+
+
+class RadioRepetitionFixtureTests(unittest.TestCase):
+    def _run_fixture(self, path: str):
+        fixture = load_fixture(FIXTURES / path)
+        scenario = {
+            "id": f"radio_rep_{path}",
+            "source_path": str(FIXTURES / path),
+            "fidelity": "processed",
+            "synthetic": False,
+            "mode": "processed",
+            "pace": "flat",
+            "speed": 1000.0,
+            "tags": ["real_processed"],
+            "track": fixture["provenance"]["track"],
+            "session_uid": int(fixture["provenance"]["session_uid"]),
+            "replay_format_version": 1,
+            "description": "radio repetition fixture",
+            "assertions": [{"name": "no_unexpected_exceptions", "params": {}}],
+            "expected": {"data_origin": LABEL},
+        }
+        from telemetry.replay.processed import unsigned_session_uid
+
+        scenario["session_uid"] = unsigned_session_uid(int(fixture["provenance"]["session_uid"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            return run_fixture(fixture, scenario, Path(tmp) / scenario["id"])
+
+    def test_suzuka_early_fuel_not_every_lap(self) -> None:
+        report = self._run_fixture("suzuka_2370231410238204587_l1-12.json")
+        fuel = [
+            int(r["lap"])
+            for r in report.session_transitions
+            if r.get("kind") == "radio_timing" and r.get("code") == "fuel_critical"
+        ]
+        self.assertLessEqual(len(fuel), 4, fuel)
+
+    def test_monaco_pit_window_fixture_clean(self) -> None:
+        report = self._run_fixture("monaco_-4673527392356552328_l53-66.json")
+        failed = [a.name for a in report.assertions if not a.passed]
+        self.assertEqual(failed, [])
 
 
 class RealScenarioTests(unittest.TestCase):
