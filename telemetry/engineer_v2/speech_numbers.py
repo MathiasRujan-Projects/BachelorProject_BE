@@ -310,9 +310,28 @@ def _subhundred_parts(parts: Sequence[str]) -> bool:
     return val is not None and val < 100
 
 
+def _joiner_phrase_valid(words: Sequence[str]) -> bool:
+    """Joiner phrases must be a single and/e with a unique reading."""
+    join_positions = [i for i, w in enumerate(words) if _norm(w) in _JOINER]
+    if not join_positions:
+        return True
+    if len(join_positions) > 1:
+        return False
+    split = join_positions[0]
+    left = list(words[:split])
+    right = list(words[split + 1 :])
+    if _has_scale_in_parts(left) and _subhundred_parts(right):
+        return True
+    if _subhundred_parts(left) and _subhundred_parts(right):
+        return True
+    return False
+
+
 def _scale_joined_values(words: list[str]) -> list[float]:
     """Scale-anchored and/e joins only the next sub-hundred chunk."""
     if not words:
+        return []
+    if not _joiner_phrase_valid(words):
         return []
     join_positions = [i for i, w in enumerate(words) if _norm(w) in _JOINER]
     if not join_positions:
@@ -561,6 +580,10 @@ def _parse_phrase_list(tokens: list[str], start: int) -> tuple[list[float], int]
         if joined:
             return joined, end - start
 
+        has_joiner = any(_norm(w) in _JOINER for w in words)
+        if has_joiner and not _joiner_phrase_valid(words):
+            continue
+
         val = _combine_parts(words)
         if val is not None and words:
             return [val], end - start
@@ -609,6 +632,38 @@ def _contiguous_numeric_span_end(tokens: list[str], start: int) -> int:
             break
         break
     return end if saw_number else start
+
+
+def _span_word_list(tokens: list[str], start: int, end: int) -> list[str]:
+    words: list[str] = []
+    for raw in tokens[start:end]:
+        if _DIGIT.match(raw):
+            continue
+        w = _norm(raw)
+        if w in _DETERMINER:
+            continue
+        words.append(w)
+    return words
+
+
+def _joiner_span_fail_closed(tokens: list[str], start: int) -> tuple[bool, int]:
+    """True when a contiguous numeric span must not yield parsed values."""
+    if _parse_one_and_a_half(tokens, start)[0] is not None:
+        return False, start
+    if _parse_sec_and_a_half(tokens, start)[0] is not None:
+        return False, start
+    if _parse_article_time(tokens, start)[0] is not None:
+        return False, start
+    end = _contiguous_numeric_span_end(tokens, start)
+    if end <= start:
+        return False, start
+    words = _span_word_list(tokens, start, end)
+    join_count = sum(1 for w in words if w in _JOINER)
+    if join_count > 1:
+        return True, end
+    if join_count == 1 and not _joiner_phrase_valid(words):
+        return True, end
+    return False, end
 
 
 def _phrase_looks_numeric(tokens: list[str], start: int) -> bool:
@@ -665,6 +720,10 @@ def spoken_numeric_values(text: str) -> list[float]:
         if _is_time_unit(tokens, index):
             index += 1
             continue
+        fail_closed, span_end = _joiner_span_fail_closed(tokens, index)
+        if fail_closed:
+            index = span_end
+            continue
         parsed_list, step = _parse_phrase_list(tokens, index)
         if parsed_list and step > 0:
             values.extend(parsed_list)
@@ -699,6 +758,9 @@ def spoken_numeric_unparsed(text: str) -> bool:
         if _is_time_unit(tokens, index):
             index += 1
             continue
+        fail_closed, span_end = _joiner_span_fail_closed(tokens, index)
+        if fail_closed:
+            return True
         parsed_list, step = _parse_phrase_list(tokens, index)
         if parsed_list and step > 0:
             index += step

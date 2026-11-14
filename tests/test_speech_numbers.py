@@ -99,7 +99,21 @@ class SpeechNumberParserTests(unittest.TestCase):
         self.assertEqual(spoken_numeric_values("venti e trenta"), [20.0, 30.0])
         self.assertEqual(spoken_numeric_values("one hundred and five"), [105.0])
         self.assertEqual(spoken_numeric_values("two hundred and thirty"), [230.0])
-        self.assertEqual(spoken_numeric_values("one hundred and twenty and thirty"), [120.0, 30.0])
+        self.assertEqual(spoken_numeric_values("cento e venti"), [120.0])
+
+    def test_joiner_fail_closed_multi_and(self) -> None:
+        """More than one joiner, or non-unique composition, must not parse as numbers."""
+        for phrase in (
+            "twenty and one hundred and five",
+            "one hundred and twenty and five and six",
+            "one hundred and twenty and thirty",
+        ):
+            self.assertEqual(spoken_numeric_values(phrase), [], msg=phrase)
+            self.assertTrue(spoken_numeric_unparsed(phrase), msg=phrase)
+
+    def test_joiner_fail_closed_grounding(self) -> None:
+        rows = [{"name": "t", "basis": {}, "result": {"lap": 2105}}]
+        self.assertFalse(tool_results_grounded("twenty and one hundred and five", rows))
 
     def test_filler_one_not_measured(self) -> None:
         self.assertEqual(spoken_numeric_values("one moment"), [])
