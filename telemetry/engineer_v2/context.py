@@ -334,7 +334,7 @@ def _weather(ctx: Any) -> Optional[Fact]:
     snap = ctx.weather if isinstance(ctx.weather, dict) else {}
     if snap.get("freshness_status") != "fresh":
         return None
-    payload: dict[str, Any] = {}
+    payload: dict[str, Any] = {"freshness_status": "fresh"}
     if snap.get("current_weather"):
         payload["condition"] = snap["current_weather"]
     if snap.get("current_weather_code") is not None:
@@ -344,9 +344,13 @@ def _weather(ctx: Any) -> Optional[Fact]:
     if snap.get("air_temperature_c") is not None:
         payload["air_temperature_c"] = snap["air_temperature_c"]
     samples = snap.get("forecast_samples") if isinstance(snap.get("forecast_samples"), list) else []
+    if samples:
+        payload["forecast_samples"] = [dict(item) for item in samples if isinstance(item, dict)]
+    if snap.get("forecast_accuracy"):
+        payload["forecast_accuracy"] = snap["forecast_accuracy"]
     if samples and isinstance(samples[0], dict) and samples[0].get("rain_percentage") is not None:
         payload["rain_percentage"] = samples[0]["rain_percentage"]
-    if not payload:
+    if len(payload) <= 1:
         return None
     return _fact(payload, "live_udp")
 

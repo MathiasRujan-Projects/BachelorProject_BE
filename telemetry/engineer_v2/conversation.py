@@ -59,6 +59,7 @@ from telemetry.engineer_v2.llm import (
     phrasing_grounded,
     provider_from_config,
 )
+from telemetry.engineer_v2.weather_speech import forecast_question, snap_from_value, speak_weather_answer
 
 # A negative pace_delta_per_lap_ms means the other car is faster.
 FASTER_IF_NEGATIVE = True
@@ -109,7 +110,6 @@ _SAFETY = {
 }
 _ADVICE = re.compile(r"\b(box|boxing|pit|pitting|stay out)\b", re.I)
 _ACTION_TOKEN = re.compile(r"\b(BOX|STAY_OUT)\b")
-_FORECAST_Q = re.compile(r"\b(forecast|going to rain|when will it rain|when is the rain)\b", re.I)
 _PREDICTION_Q = re.compile(r"\b(predict(?:ion|ed|ions|s)?|ridge|model)\b", re.I)
 # Live tyre wear is quoted only when its packet stamp is inside this window.
 TYRE_MAX_AGE_S = 5.0
@@ -858,11 +858,16 @@ def _weather_sentence(fact: Fact, *, forecast: bool) -> Optional[str]:
 
 
 def _weather(facts: RaceFacts, question: str) -> _Draft:
-    forecast = _FORECAST_Q.search(question) is not None
+    forecast = forecast_question(question)
     fact = _usable(facts, "weather")
     noun = "a forecast" if forecast else "the weather"
     if fact is None:
         return _missing(noun, "weather", topic="weather")
+    snap = snap_from_value(fact.value)
+    if snap is not None:
+        grounded = speak_weather_answer(question, snap)
+        if grounded:
+            return _Draft(_finish(grounded), ("weather",), (), "weather", None, (("weather", fact.value),))
     sentence = _weather_sentence(fact, forecast=forecast)
     if not sentence:
         return _missing(noun, "weather", topic="weather")
