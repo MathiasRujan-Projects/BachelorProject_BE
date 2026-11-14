@@ -114,7 +114,12 @@ class ReplayTierTests(unittest.TestCase):
                 [sys.executable, str(BACKEND / "scripts" / "run_replay_tier.py"), "--root", str(root)],
                 cwd=str(BACKEND),
                 env=env,
+                capture_output=True,
+                text=True,
             )
+            for name in list(sys.modules):
+                if name.startswith("replay_tier_tests_"):
+                    sys.modules.pop(name, None)
         self.assertNotEqual(completed.returncode, 0)
 
     def test_live_database_is_refused_before_tests(self) -> None:
