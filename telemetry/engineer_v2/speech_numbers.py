@@ -337,8 +337,40 @@ def _has_scale_in_parts(parts: Sequence[str]) -> bool:
     return any(_norm(p) in _SCALE_EN or _norm(p) in _SCALE_IT or _norm(p) == "cento" for p in parts)
 
 
+def _decimal_parts_value(parts: Sequence[str]) -> Optional[float]:
+    if not parts:
+        return None
+    norm: list[str] = []
+    for raw in parts:
+        if _DIGIT.match(str(raw)):
+            continue
+        w = _norm(raw)
+        if w in _DETERMINER and not norm:
+            continue
+        norm.append(w)
+    for i, w in enumerate(norm):
+        if w not in {"point", "virgola", "punto"}:
+            continue
+        left = norm[:i]
+        right = norm[i + 1 :]
+        if not left or not right:
+            continue
+        whole = _combine_parts(left)
+        frac = _combine_parts(right)
+        if whole is not None and frac is not None:
+            return whole + frac / (10 ** len(str(int(frac))))
+    return None
+
+
+def _parts_numeric_value(parts: Sequence[str]) -> Optional[float]:
+    dec = _decimal_parts_value(parts)
+    if dec is not None:
+        return dec
+    return _combine_parts(parts)
+
+
 def _subhundred_parts(parts: Sequence[str]) -> bool:
-    val = _combine_parts(parts)
+    val = _parts_numeric_value(parts)
     return val is not None and val < 100
 
 
@@ -413,7 +445,7 @@ def _scale_joined_values(words: list[str]) -> list[float]:
         next_join2 = next((j for j in range(next_join + 1, len(words)) if _norm(words[j]) in _JOINER), len(words))
         right = words[next_join + 1 : next_join2]
         if _has_scale_in_parts(left) and _subhundred_parts(right):
-            merged = _combine_parts(left + right)
+            merged = _parts_numeric_value(left + right)
             if merged is not None:
                 values.append(merged)
                 index = next_join2

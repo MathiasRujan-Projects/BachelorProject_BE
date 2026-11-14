@@ -35,6 +35,13 @@ class SpeechNumberParserTests(unittest.TestCase):
         self.assertEqual(spoken_numeric_values("a hundred and five"), [105.0])
         self.assertEqual(spoken_numeric_values("cento e venti"), [120.0])
 
+    def test_scale_decimal_joiner_phrases(self) -> None:
+        self.assertEqual(spoken_numeric_values("one hundred and five point two"), [105.2])
+        self.assertEqual(spoken_numeric_values("a hundred and five point two"), [105.2])
+        self.assertEqual(spoken_numeric_values("cento e cinque virgola due"), [105.2])
+        self.assertEqual(spoken_numeric_values("one hundred and five point two second gap"), [105.2])
+        self.assertEqual(spoken_numeric_values("two point five second gap"), [2.5])
+
     def test_lap_five_and_six_not_one_number(self) -> None:
         self.assertEqual(spoken_numeric_values("lap five and six"), [5.0, 6.0])
         self.assertFalse(spoken_numeric_unparsed("lap five and six"))
