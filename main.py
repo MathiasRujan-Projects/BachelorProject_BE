@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import math
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -506,14 +507,85 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
     text = _clean_text(payload.get("text"))
     if not text:
         raise HTTPException(status_code=400, detail="text required")
-    from telemetry.voice_talkback.synth import RadioSynthesizer, _api_key, _voice_id
+    from telemetry.voice_talkback.audio_bus import snapshot
+    from telemetry.voice_talkback.synth import _api_key, _voice_id
 
+    event_id = str(payload.get("event_id") or "speak")
     if not _api_key() or not _voice_id():
+        _log_speak(event_id, {"tts_ms": 0.0, "tts_chars": len(text), "fallback": "voice_unconfigured", "cache_hit": False})
         raise HTTPException(status_code=409, detail="configured engineer voice is unavailable")
-    wav = await asyncio.to_thread(lambda: RadioSynthesizer()._tts(text, "calm"))
+    before = snapshot()
+
+    def render() -> tuple[bytes | None, dict[str, Any]]:
+        from telemetry.engineer_v2.voice_orchestrator import render_dynamic
+
+        return render_dynamic(text, "calm", 2.0)
+
+    wav, measured = await asyncio.to_thread(render)
+    after = snapshot()
+    preempted = int(after.get("priority") or 0) >= 40 and after.get("generation") != before.get("generation")
+    if preempted:
+        measured = {**measured, "fallback": "preempted", "tts_ms": measured.get("tts_ms")}
+        _log_speak(event_id, measured)
+        raise HTTPException(status_code=409, detail="preempted")
+    _log_speak(event_id, measured)
     if not wav:
         raise HTTPException(status_code=503, detail="engineer voice did not render")
     return Response(content=wav, media_type="audio/wav")
+
+
+def _log_speak(event_id: str, measured: dict[str, Any]) -> None:
+    from telemetry.engineer_v2.voice_orchestrator import scrub_log_fields
+    from telemetry.radio_delivery import log_delivery
+
+    fields = scrub_log_fields(dict(measured or {}))
+    state = "failed" if fields.get("fallback") else "completed"
+    log_delivery(state, event_id, **fields)
+
+
+_V2_TURN = None
+_V2_TURN_LOCK = threading.Lock()
+
+
+def _v2_turn():
+    """One dialogue for typed questions on this API process."""
+    global _V2_TURN
+    with _V2_TURN_LOCK:
+        if _V2_TURN is None:
+            from telemetry.engineer_v2.turn import LiveTurn
+            from telemetry.race_brief import read_brief
+
+            def snapshot() -> dict[str, Any]:
+                latest = telemetry_state.get_latest()
+                return latest if isinstance(latest, dict) else {}
+
+            def brief() -> dict[str, Any]:
+                try:
+                    payload = read_brief()
+                except Exception:
+                    return {}
+                return payload if isinstance(payload, dict) else {}
+
+            _V2_TURN = LiveTurn(snapshot_provider=snapshot, brief_provider=brief, player=None)
+        return _V2_TURN
+
+
+@app.post("/api/race-engineer/talk")
+async def api_race_engineer_talk(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """Typed question on the V2 turn path. Playback is a feed ticket for the browser."""
+    text = _clean_text(payload.get("text") or payload.get("question"))
+    if not text:
+        raise HTTPException(status_code=400, detail="text required")
+
+    def run() -> dict[str, Any]:
+        turn = _v2_turn()
+        turn.announce_intro()
+        result = turn.ask_text(text)
+        body = result.public()
+        body["voice"] = "elevenlabs" if result.speak else "text"
+        return body
+
+    return await asyncio.to_thread(run)
 
 
 @app.get("/api/race-engineer/prerace")
@@ -828,8 +900,6 @@ async def api_session_interrupted(payload: dict[str, Any] | None = Body(default=
 @app.get("/api/race-engineer/health")
 async def api_race_engineer_health() -> dict[str, Any]:
     def run() -> dict[str, Any]:
-        import os
-
         from telemetry.live_message_feed import read_live_messages
         from telemetry.race_brief import read_brief
         from telemetry.voice_talkback.audio_bus import snapshot
@@ -844,6 +914,9 @@ async def api_race_engineer_health() -> dict[str, Any]:
         code, voice = talkback_request("GET", "/status", None, 0.3)
         udp = udp_listener.get_status()
         latest = telemetry_state.get_latest()
+        from telemetry.engineer_v2.voice_orchestrator import credential_status
+
+        flags = credential_status()
         return {
             "udp_listening": bool(udp.get("listening")) if isinstance(udp, dict) else False,
             "udp_packet_count": udp.get("packet_count") if isinstance(udp, dict) else None,
@@ -853,8 +926,12 @@ async def api_race_engineer_health() -> dict[str, Any]:
             "strategy_plan": strategy.get("plan"),
             "talkback": "online" if code == 200 and isinstance(voice, dict) and voice.get("service") == "online" else "offline",
             "conversation_version": voice.get("conversation_version") if isinstance(voice, dict) and voice.get("conversation_version") else load_conversation_version(),
-            "openai_configured": bool(os.getenv("OPENAI_API_KEY")),
-            "elevenlabs_configured": bool(os.getenv("ELEVENLABS_API_KEY") and os.getenv("ELEVENLABS_VOICE_ID")),
+            "openai_configured": flags["openai_key_configured"],
+            "elevenlabs_configured": flags["elevenlabs_key_configured"] and flags["voice_id_configured"],
+            "openai_key_configured": flags["openai_key_configured"],
+            "elevenlabs_key_configured": flags["elevenlabs_key_configured"],
+            "voice_id_configured": flags["voice_id_configured"],
+            "engineer_v2_live": flags["engineer_v2_live"],
             "audio_owner": snapshot(),
             "last_automatic_utc": automatic[-1].get("emitted_utc") if automatic else None,
             "last_automatic_playback": automatic[-1].get("playback") if automatic else None,

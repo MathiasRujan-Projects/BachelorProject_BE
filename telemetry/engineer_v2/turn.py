@@ -1,0 +1,672 @@
+"""One live engineer turn.
+
+Desktop push-to-talk audio goes through the existing microphone and speech
+recogniser, then ``ConversationLayer``, then ``RadioArbiter.submit``. The
+orchestrator is what publishes the line. This module does not play audio and
+does not open a Realtime session.
+
+OpenAI, measured TTS, and model facts are imported when those packages are
+installed. Tests keep ``FakeLlm`` and never call a paid API.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any, Callable, Optional
+
+from telemetry.engineer_v2.context import RaceContextBuilder
+from telemetry.engineer_v2.contract import (
+    AUDIO_DYNAMIC,
+    PRIORITY_CONVERSATION,
+    Dialogue,
+    RaceFacts,
+    Utterance,
+    make_logical_key,
+)
+from telemetry.engineer_v2.conversation import ConversationLayer
+from telemetry.engineer_v2.llm import FakeLlm, ValidatingLlm, phrasing_grounded
+from telemetry.engineer_v2.voice_orchestrator import VoiceOrchestrator, scrub_log_fields
+from telemetry.radio_delivery import log_delivery
+
+logger = logging.getLogger("telemetry.engineer_v2.turn")
+
+STT_CAP_S = 2.5
+LLM_CAP_S = 1.5
+TTS_CAP_S = 2.0
+CAPTURE_MAX_S = 8.0
+MIN_RECORD_S = 0.25
+SILENCE_RMS = 250.0
+SAMPLE_RATE = 16000
+SAY_AGAIN = "Say again."
+
+SnapshotFn = Callable[[], dict[str, Any]]
+BriefFn = Callable[[], dict[str, Any]]
+
+
+def v2_live_enabled() -> bool:
+    from telemetry.engineer_v2.voice_orchestrator import v2_live_enabled as enabled
+
+    return enabled()
+
+
+@dataclass
+class TurnResult:
+    text: str
+    question: str = ""
+    event_id: Optional[str] = None
+    playback: str = "text"
+    audio: str = "none"
+    priority: int = PRIORITY_CONVERSATION
+    speak: bool = False
+    fallback: Optional[str] = None
+    reason: str = ""
+    latencies: dict[str, Any] = field(default_factory=dict)
+    ticket: dict[str, Any] = field(default_factory=dict)
+    voice: str = "text"
+
+    def public(self) -> dict[str, Any]:
+        return {
+            "text": self.text,
+            "question": self.question,
+            "driver": self.question,
+            "event_id": self.event_id,
+            "playback": self.playback,
+            "audio": self.audio,
+            "priority": self.priority,
+            "speak": self.speak,
+            "fallback": self.fallback,
+            "reason": self.reason,
+            "latencies": dict(self.latencies),
+            "ticket": dict(self.ticket),
+            "voice": self.voice,
+        }
+
+
+class _ReplyFacts:
+    """RaceFacts attributes plus model facts, for ``ConversationLayer.reply``."""
+
+    def __init__(self, composed: Any) -> None:
+        self._composed = composed
+
+    def fact(self, name: str) -> Any:
+        return self._composed.fact(name)
+
+    @property
+    def unknown(self) -> list[str]:
+        raw = self._composed.unknown
+        if callable(raw):
+            raw = raw()
+        return list(raw or [])
+
+    def __getattr__(self, name: str) -> Any:
+        race = self._composed.race
+        if name in getattr(race, "__dataclass_fields__", {}):
+            return getattr(race, name)
+        model = getattr(self._composed, "model", None)
+        if model is not None and hasattr(model, "fact"):
+            item = model.fact(name)
+            if item is not None:
+                return item
+        raise AttributeError(name)
+
+
+class LiveTurn:
+    """Persistent dialogue and one arbiter for the life of the process."""
+
+    def __init__(
+        self,
+        *,
+        microphone: Any = None,
+        recognizer: Any = None,
+        llm: Any = None,
+        orchestrator: Optional[VoiceOrchestrator] = None,
+        snapshot_provider: Optional[SnapshotFn] = None,
+        brief_provider: Optional[BriefFn] = None,
+        shadow_provider: Optional[Callable[[], Any]] = None,
+        dialogue: Optional[Dialogue] = None,
+        composer: Any = None,
+        feed_path: Any = None,
+        bus_path: Any = None,
+        claims_path: Any = None,
+        log_path: Any = None,
+        player: Any = None,
+        stt_cap_s: float = STT_CAP_S,
+        llm_cap_s: float = LLM_CAP_S,
+        min_record_s: float = MIN_RECORD_S,
+        silence_rms: float = SILENCE_RMS,
+        sample_rate: int = SAMPLE_RATE,
+        max_record_s: float = CAPTURE_MAX_S,
+    ) -> None:
+        self.microphone = microphone
+        self.recognizer = recognizer
+        self.llm = llm
+        self.snapshot_provider = snapshot_provider or (lambda: {})
+        self.brief_provider = brief_provider or (lambda: {})
+        self.shadow_provider = shadow_provider or (lambda: None)
+        self.dialogue = dialogue or Dialogue()
+        self.composer = composer
+        self._composer_loaded = composer is not None
+        self.log_path = log_path
+        self.stt_cap_s = float(stt_cap_s)
+        self.llm_cap_s = float(llm_cap_s)
+        self.min_record_s = float(min_record_s)
+        self.silence_rms = float(silence_rms)
+        self.sample_rate = int(sample_rate)
+        self.max_record_s = float(max_record_s)
+        self.orchestrator = orchestrator or VoiceOrchestrator(
+            player=player,
+            feed_path=feed_path,
+            bus_path=bus_path,
+            claims_path=claims_path,
+            log_path=log_path,
+        )
+        self._builder = RaceContextBuilder()
+        self._llm_calls = 0
+
+    def set_ptt(self, down: bool) -> list[dict[str, Any]]:
+        return self.orchestrator.set_ptt(down)
+
+    def announce_intro(self) -> Optional[dict[str, Any]]:
+        facts, _snapshot = self._load_facts()
+        return self.orchestrator.announce(facts)
+
+    def ask_text(self, question: str) -> TurnResult:
+        started = time.perf_counter()
+        facts, snapshot = self._load_facts()
+        self._maybe_announce(facts)
+        return self._from_question(question, facts, snapshot, started, stt_ms=None)
+
+    def ask_pcm(self, pcm: bytes) -> TurnResult:
+        """Transcribe one clip that was already recorded. No second capture."""
+        started = time.perf_counter()
+        return self._from_pcm(pcm or b"", started)
+
+    def ask_ptt(self, still_down: Callable[[], bool]) -> TurnResult:
+        """Record with the existing microphone until the button is released."""
+        started = time.perf_counter()
+        mic = self.microphone
+        if mic is None:
+            from telemetry.voice_talkback.capture import WindowsMicrophone
+
+            mic = WindowsMicrophone(sample_rate=self.sample_rate)
+        self.orchestrator.arbiter.ptt_down = True
+        try:
+            pcm = mic.record_until(still_down, self.max_record_s)
+        except Exception:
+            logger.warning("push-to-talk capture failed")
+            self.orchestrator.arbiter.ptt_down = False
+            return self._finish(
+                text="",
+                question="",
+                playback="skipped",
+                reason="mic_unavailable",
+                fallback=None,
+                started=started,
+                stt_ms=None,
+                llm_ms=None,
+                facts=None,
+                provider=None,
+            )
+        finally:
+            self.orchestrator.set_ptt(False)
+        return self._from_pcm(bytes(pcm or b""), started)
+
+    def preempt_critical(self, message: dict[str, Any]) -> dict[str, Any]:
+        return self.orchestrator.preempt_feed_row(message)
+
+    def _from_pcm(self, pcm: bytes, started: float) -> TurnResult:
+        if not self._audible(pcm):
+            reason = "empty" if len(pcm) < self._min_bytes() else "silence"
+            logger.info("push-to-talk clip was not sent to speech recognition (%s)", reason)
+            return self._finish(
+                text="",
+                question="",
+                playback="skipped",
+                reason=reason,
+                fallback=None,
+                started=started,
+                stt_ms=None,
+                llm_ms=None,
+                facts=None,
+                provider=None,
+            )
+        transcript, stt_ms, stt_fallback = self._transcribe(pcm)
+        if transcript is None:
+            facts, _snapshot = self._load_facts()
+            utterance = Utterance(
+                text=SAY_AGAIN,
+                priority=PRIORITY_CONVERSATION,
+                audio=AUDIO_DYNAMIC,
+                topic="say_again",
+                logical_key=make_logical_key(topic="say_again", text=SAY_AGAIN + " " + uuid.uuid4().hex[:8]),
+            )
+            played = self.orchestrator.submit(utterance, facts=facts, fallback=stt_fallback or "timeout")
+            return self._from_play(
+                played,
+                question="",
+                fallback=stt_fallback or "timeout",
+                reason=stt_fallback or "timeout",
+                started=started,
+                stt_ms=stt_ms,
+                llm_ms=None,
+                facts=facts,
+                provider=None,
+            )
+        facts, snapshot = self._load_facts()
+        self._maybe_announce(facts)
+        return self._from_question(transcript, facts, snapshot, started, stt_ms=stt_ms)
+
+    def _maybe_announce(self, facts: Any) -> None:
+        """Publish the pre-race intro once, without holding the speaker ahead of this answer."""
+        player = self.orchestrator.player
+        if player is not None and self.orchestrator._tts_allowed():
+            return
+        self.orchestrator.announce(facts)
+
+    def _from_question(
+        self,
+        question: str,
+        facts: Any,
+        snapshot: dict[str, Any],
+        started: float,
+        *,
+        stt_ms: Optional[float],
+    ) -> TurnResult:
+        llm, early_fallback, provider = self._resolve_llm()
+        utterance, llm_ms, fallback = self._reply(question, facts, snapshot, llm, provider)
+        reasons = [part for part in (early_fallback, fallback) if part]
+        played = self.orchestrator.submit(
+            utterance,
+            facts=facts,
+            question=question,
+            source="typed" if stt_ms is None else "voice",
+            fallback=",".join(reasons) if reasons else None,
+        )
+        if played.get("fallback"):
+            reasons.append(str(played["fallback"]))
+        return self._from_play(
+            played,
+            question=question,
+            fallback=_join(reasons),
+            reason=str(played.get("reason") or ""),
+            started=started,
+            stt_ms=stt_ms,
+            llm_ms=llm_ms,
+            facts=facts,
+            provider=provider,
+        )
+
+    def _reply(
+        self,
+        question: str,
+        facts: Any,
+        snapshot: dict[str, Any],
+        llm: Any,
+        provider: Any,
+    ) -> tuple[Utterance, Optional[float], Optional[str]]:
+        self._llm_calls += 1
+        if isinstance(llm, FakeLlm):
+            started = time.perf_counter()
+            utterance = ConversationLayer(llm=llm).reply(question, facts, self.dialogue, snapshot)
+            return utterance, (time.perf_counter() - started) * 1000.0, None
+        scratch = _copy_dialogue(self.dialogue)
+        holder: dict[str, Any] = {}
+
+        def run() -> None:
+            try:
+                holder["utterance"] = ConversationLayer(llm=llm).reply(question, facts, scratch, snapshot)
+            except Exception as exc:
+                holder["error"] = exc
+
+        worker = threading.Thread(target=run, name="engineer-v2-llm", daemon=True)
+        started = time.perf_counter()
+        worker.start()
+        worker.join(self.llm_cap_s)
+        elapsed = (time.perf_counter() - started) * 1000.0
+        if worker.is_alive():
+            logger.info("conversation reply missed the %.1fs cap", self.llm_cap_s)
+            utterance = ConversationLayer(llm=FakeLlm()).reply(question, facts, self.dialogue, snapshot)
+            return utterance, elapsed, "timeout"
+        error = holder.get("error")
+        if error is not None:
+            reason = _provider_fallback(error)
+            logger.info("conversation provider fell back (%s)", reason)
+            utterance = ConversationLayer(llm=FakeLlm()).reply(question, facts, self.dialogue, snapshot)
+            return utterance, elapsed, reason
+        self.dialogue.last_referent = scratch.last_referent
+        self.dialogue.recent_questions = list(scratch.recent_questions)
+        self.dialogue.recent_spoken = list(scratch.recent_spoken)
+        rejected = bool(getattr(provider, "grounding_rejected", False))
+        return holder["utterance"], elapsed, "grounding" if rejected else None
+
+    def _resolve_llm(self) -> tuple[Any, Optional[str], Any]:
+        if self.llm is not None:
+            return self.llm, None, getattr(self.llm, "provider", None)
+        mode = (os.getenv("F1_ENGINEER_V2_LLM") or "").strip().lower()
+        if mode != "openai":
+            return FakeLlm(), None, None
+        try:
+            from telemetry.engineer_v2.llm_openai import (
+                OpenAiLlmMissingKeyError,
+                OpenAiLlmProvider,
+                api_key as openai_api_key,
+            )
+        except ImportError:
+            logger.info("openai provider is not installed; using FakeLlm")
+            return FakeLlm(), "fake", None
+        if not openai_api_key():
+            logger.info("openai key is not configured; using FakeLlm")
+            return FakeLlm(), "fake", None
+        try:
+            provider = OpenAiLlmProvider()
+        except OpenAiLlmMissingKeyError:
+            logger.info("openai provider refused the missing key; using FakeLlm")
+            return FakeLlm(), "fake", None
+        original = provider.phrase
+
+        def phrase(draft: str, facts_allowed: Any) -> str:
+            spoken = original(draft, facts_allowed)
+            if isinstance(spoken, str) and not phrasing_grounded(spoken, draft, facts_allowed):
+                provider.grounding_rejected = True
+            return spoken
+
+        provider.phrase = phrase
+        provider.grounding_rejected = False
+        return ValidatingLlm(provider), None, provider
+
+    def _load_facts(self) -> tuple[Any, dict[str, Any]]:
+        try:
+            snapshot = dict(self.snapshot_provider() or {})
+        except Exception:
+            logger.warning("telemetry snapshot was not read")
+            snapshot = {}
+        try:
+            brief = self.brief_provider() or {}
+            brief = dict(brief) if isinstance(brief, dict) else {}
+        except Exception:
+            logger.warning("phase 5 brief was not read")
+            brief = {}
+        try:
+            shadow = self.shadow_provider()
+        except Exception:
+            shadow = None
+        race = self._builder.build(snapshot, brief, shadow if isinstance(shadow, dict) else None)
+        composed = self._compose(race, brief, snapshot, shadow if isinstance(shadow, dict) else None)
+        if composed is None:
+            return race, snapshot
+        if hasattr(composed, "decision_fresh") and not callable(getattr(composed, "unknown", None)):
+            return composed, snapshot
+        return _ReplyFacts(composed), snapshot
+
+    def _compose(self, race: RaceFacts, brief: dict[str, Any], snapshot: dict[str, Any], shadow: Any) -> Any:
+        composer = self.composer
+        if composer is None and not self._composer_loaded:
+            self._composer_loaded = True
+            try:
+                from telemetry.engineer_v2.model_facts import merge_beside_race_facts
+
+                composer = merge_beside_race_facts
+                self.composer = composer
+            except ImportError:
+                self.composer = False
+                return None
+        if not composer:
+            return None
+        try:
+            return composer(race, brief=brief, telemetry=snapshot, shadow=shadow)
+        except Exception:
+            logger.warning("model facts were not attached")
+            return None
+
+    def _transcribe(self, pcm: bytes) -> tuple[Optional[str], float, Optional[str]]:
+        recognizer = self._recognizer()
+        holder: dict[str, Any] = {}
+
+        def run() -> None:
+            try:
+                holder["value"] = recognizer.transcribe(pcm, self.sample_rate)
+            except Exception as exc:
+                holder["error"] = exc
+
+        worker = threading.Thread(target=run, name="engineer-v2-stt", daemon=True)
+        started = time.perf_counter()
+        worker.start()
+        worker.join(self.stt_cap_s)
+        elapsed = (time.perf_counter() - started) * 1000.0
+        if worker.is_alive():
+            logger.info("speech recognition missed the %.1fs cap", self.stt_cap_s)
+            return None, elapsed, "timeout"
+        if holder.get("error") is not None:
+            logger.info("speech recognition failed")
+            return None, elapsed, "timeout"
+        transcript = holder.get("value")
+        if transcript is None or not getattr(transcript, "accepted", False):
+            return None, elapsed, "timeout"
+        text = " ".join(str(getattr(transcript, "text", "") or "").split())
+        if not text:
+            return None, elapsed, "timeout"
+        return text, elapsed, None
+
+    def _recognizer(self) -> Any:
+        if self.recognizer is not None:
+            return self.recognizer
+        from telemetry.voice_talkback.config import load_config
+        from telemetry.voice_talkback.stt import build_recognizer
+
+        cfg = load_config()
+        self.recognizer = build_recognizer(
+            cfg.stt,
+            cfg.stt_model,
+            cfg.stt_device,
+            cfg.stt_compute,
+            cfg.stt_min_confidence,
+            cfg.language,
+            min(float(cfg.stt_timeout_s), self.stt_cap_s),
+        )
+        return self.recognizer
+
+    def _audible(self, pcm: bytes) -> bool:
+        if len(pcm) < self._min_bytes():
+            return False
+        from telemetry.voice_talkback.capture import pcm_rms
+
+        return pcm_rms(pcm) >= self.silence_rms
+
+    def _min_bytes(self) -> int:
+        return int(self.sample_rate * self.min_record_s * 2)
+
+    def _from_play(
+        self,
+        played: dict[str, Any],
+        *,
+        question: str,
+        fallback: Optional[str],
+        reason: str,
+        started: float,
+        stt_ms: Optional[float],
+        llm_ms: Optional[float],
+        facts: Any,
+        provider: Any,
+    ) -> TurnResult:
+        total_ms = (time.perf_counter() - started) * 1000.0
+        measurements = _measurements(provider, llm_ms, played.get("text") or "")
+        if fallback and measurements.get("fallback"):
+            measurements["fallback"] = _join([fallback, measurements["fallback"]])
+        elif fallback:
+            measurements["fallback"] = fallback
+        latencies = {
+            "stt_ms": None if stt_ms is None else round(stt_ms, 2),
+            "stt_s": None if stt_ms is None else round(stt_ms / 1000.0, 4),
+            "llm_ms": measurements.get("llm_ms"),
+            "tts_ms": measurements.get("tts_ms"),
+            "total_ms": round(total_ms, 2),
+            "fallback": measurements.get("fallback"),
+            "prompt_tokens": measurements.get("prompt_tokens"),
+            "completion_tokens": measurements.get("completion_tokens"),
+            "llm_est_cost_usd": measurements.get("llm_est_cost_usd"),
+            "tts_chars": measurements.get("tts_chars"),
+            "tts_cache_hit": measurements.get("tts_cache_hit"),
+            "cache_hit": measurements.get("cache_hit"),
+            "voice_id": measurements.get("voice_id"),
+            "tts_est_cost_usd": measurements.get("tts_est_cost_usd"),
+        }
+        result = TurnResult(
+            text=str(played.get("text") or ""),
+            question=question,
+            event_id=played.get("event_id"),
+            playback=str(played.get("playback") or "text"),
+            audio=str(played.get("audio") or "none"),
+            priority=int(played.get("priority") or PRIORITY_CONVERSATION),
+            speak=bool(played.get("speak")),
+            fallback=measurements.get("fallback"),
+            reason=reason,
+            latencies=latencies,
+            ticket={
+                "event_id": played.get("event_id"),
+                "logical_key": played.get("logical_key"),
+                "generation": played.get("generation"),
+                "priority": played.get("priority"),
+                "audio": played.get("audio"),
+                "preempted_event_id": played.get("preempted_event_id"),
+            },
+            voice="elevenlabs" if played.get("speak") else "text",
+        )
+        self._log(result, facts)
+        return result
+
+    def _finish(
+        self,
+        *,
+        text: str,
+        question: str,
+        playback: str,
+        reason: str,
+        fallback: Optional[str],
+        started: float,
+        stt_ms: Optional[float],
+        llm_ms: Optional[float],
+        facts: Any,
+        provider: Any,
+    ) -> TurnResult:
+        return self._from_play(
+            {"text": text, "playback": playback, "audio": "none", "speak": False, "priority": PRIORITY_CONVERSATION},
+            question=question,
+            fallback=fallback,
+            reason=reason,
+            started=started,
+            stt_ms=stt_ms,
+            llm_ms=llm_ms,
+            facts=facts,
+            provider=provider,
+        )
+
+    def _log(self, result: TurnResult, facts: Any) -> None:
+        fields = scrub_log_fields(
+            {
+                "kind": "engineer_v2_turn",
+                "playback": result.playback,
+                "reason": result.reason,
+                "priority": result.priority,
+                "audio": result.audio,
+                "voice": result.voice,
+                **result.latencies,
+            }
+        )
+        if facts is not None and hasattr(facts, "unknown"):
+            unknown = facts.unknown() if callable(facts.unknown) else facts.unknown
+            fields["unknown_count"] = len(list(unknown or []))
+        try:
+            log_delivery(
+                "completed" if result.text else "failed",
+                str(result.event_id or "turn"),
+                path=self.log_path,
+                **fields,
+            )
+        except Exception:
+            logger.warning("turn log was not written")
+
+
+def _copy_dialogue(source: Dialogue) -> Dialogue:
+    return Dialogue(
+        last_referent=source.last_referent,
+        recent_questions=list(source.recent_questions),
+        recent_spoken=list(source.recent_spoken),
+    )
+
+
+def _provider_fallback(exc: BaseException) -> str:
+    name = type(exc).__name__
+    if name == "OpenAiLlmMissingKeyError":
+        return "fake"
+    cause = getattr(exc, "__cause__", None)
+    if isinstance(exc, TimeoutError) or isinstance(cause, TimeoutError):
+        return "timeout"
+    if name == "OpenAiLlmError":
+        return "timeout" if "timeout" in str(exc).lower() else "fake"
+    return "fake"
+
+
+def _join(parts: list[str]) -> Optional[str]:
+    ordered: list[str] = []
+    for part in parts:
+        for item in str(part or "").split(","):
+            item = item.strip()
+            if item and item not in ordered:
+                ordered.append(item)
+    return ",".join(ordered) if ordered else None
+
+
+def _measurements(provider: Any, llm_ms: Optional[float], text: str) -> dict[str, Any]:
+    prompt = 0
+    completion = 0
+    measured: Optional[float] = None
+    model = ""
+    if provider is not None:
+        for attr in ("last_classify_usage", "last_phrase_usage"):
+            usage = getattr(provider, attr, None)
+            if usage is None:
+                continue
+            prompt += int(getattr(usage, "prompt_tokens", 0) or 0)
+            completion += int(getattr(usage, "completion_tokens", 0) or 0)
+            sample = getattr(usage, "llm_ms", None)
+            if sample is not None:
+                measured = (measured or 0.0) + float(sample)
+            model = str(getattr(usage, "model", "") or model)
+    cost = None
+    if provider is not None:
+        try:
+            from telemetry.engineer_v2.llm_openai import estimate_cost
+
+            cost = estimate_cost(prompt, completion, model or "gpt-4.1-mini")
+        except ImportError:
+            cost = None
+    from telemetry.radio_delivery import voice_decision
+
+    decision = voice_decision()
+    allowed = bool(decision.get("allow_tts"))
+    voice = decision.get("voice_id") if allowed else None
+    tts_cost = 0.0
+    try:
+        from telemetry.engineer_v2.tts_log import estimate_elevenlabs_cost
+
+        tts_cost = estimate_elevenlabs_cost(len(text)) if allowed and text else 0.0
+    except ImportError:
+        tts_cost = None
+    shown_ms = measured if measured is not None else (None if llm_ms is None else round(llm_ms, 2))
+    return {
+        "llm_ms": None if shown_ms is None else round(float(shown_ms), 2),
+        "prompt_tokens": prompt if provider is not None else None,
+        "completion_tokens": completion if provider is not None else None,
+        "llm_est_cost_usd": cost,
+        "tts_ms": 0.0 if not allowed else None,
+        "tts_chars": len(text),
+        "tts_cache_hit": False,
+        "cache_hit": False,
+        "voice_id": voice if isinstance(voice, str) else None,
+        "tts_est_cost_usd": tts_cost,
+        "fallback": None if allowed else "voice_unconfigured",
+    }

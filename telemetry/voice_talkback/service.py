@@ -94,6 +94,8 @@ class TalkbackService:
         self._audio_turns: dict[str, tuple[str, float]] = {}
 
     def ask_text(self, text: str, turn_id: Optional[str] = None) -> dict[str, Any]:
+        if self._v2_live():
+            return self._v2_ask_text(text)
         ctx = self._context()
         self._note_session(getattr(ctx, "session_uid", None))
         token = Token(self.gate.read(), getattr(ctx, "session_uid", None), self.gate)
@@ -117,6 +119,11 @@ class TalkbackService:
 
     def start(self, control_port: Optional[int] = None) -> bool:
         self._prime_feed()
+        if self._v2_live():
+            try:
+                self._v2_session().announce_intro()
+            except Exception:
+                logger.exception("v2 intro was not published")
         self._stop.clear()
         if self.poller is not None and self.capture is not None:
             self._threads.append(self._spawn(self._ptt_loop, "talkback-ptt"))
@@ -217,6 +224,11 @@ class TalkbackService:
             return
         self._close_reason = None
         self._set_mic("recording", overwrite=True)
+        if self._v2_live():
+            try:
+                self._v2_session().set_ptt(True)
+            except Exception:
+                logger.warning("v2 push-to-talk hold was not recorded")
         # A new question cancels an in-flight talkback reply. It must not
         # stop a BOX, safety-car, or damage call that already holds the speakers.
         if not self._speakers_blocked(default_bus=True):
@@ -236,6 +248,11 @@ class TalkbackService:
             error = "mic_failed"
         if self.machine.open:
             self.machine.force_close(wait_for_release=self._level_down())
+        if self._v2_live():
+            try:
+                self._v2_session().set_ptt(False)
+            except Exception:
+                logger.warning("v2 push-to-talk release was not recorded")
         reason = self._close_reason or error or "release"
         if reason == "timeout":
             logger.warning("push-to-talk recording timed out after %.1fs", self.machine.timeout_s)
@@ -307,6 +324,8 @@ class TalkbackService:
         self.config.wheel_api = str(match.get("api") or self.config.wheel_api)
 
     def _play_cue(self, kind: str, force: bool = False, max_s: Optional[float] = None) -> str:
+        if self._v2_live():
+            return "disabled"
         enabled = self.config.feedback_open if kind == "open" else self.config.feedback_close
         if not force and not enabled:
             return "disabled"
@@ -502,6 +521,15 @@ class TalkbackService:
                 self._seen.add(ident)
                 if not self._unsolicited_urgent(message):
                     continue
+                if self._v2_live():
+                    try:
+                        self._v2_session().preempt_critical(message)
+                    except Exception:
+                        logger.exception("v2 critical preemption failed")
+                    self.gate.bump()
+                    if self.player is not None:
+                        self.player.stop()
+                    continue
                 wav = None
                 play_here = False
                 if self.config.play_critical and self.synthesizer is not None and message.get("clips"):
@@ -540,8 +568,12 @@ class TalkbackService:
         except Exception:
             return
         for message in feed.get("messages") or []:
-            if isinstance(message, dict) and message.get("emitted_utc"):
+            if not isinstance(message, dict):
+                continue
+            if message.get("emitted_utc"):
                 self._seen.add(str(message["emitted_utc"]))
+            if message.get("event_id"):
+                self._seen.add(str(message["event_id"]))
 
     def _answer_audio(self, pcm: bytes, turn_id: Optional[str] = None) -> dict[str, Any]:
         self._set_mic("processing")
@@ -551,6 +583,8 @@ class TalkbackService:
             self._release_mic()
 
     def _answer_audio_body(self, pcm: bytes, turn_id: Optional[str] = None) -> dict[str, Any]:
+        if self._v2_live():
+            return self._v2_ask_pcm(pcm)
         turn = self._begin_turn(typed=False)
         if turn_id:
             turn["turn_id"] = str(turn_id)
@@ -989,6 +1023,65 @@ class TalkbackService:
             return int(playback_priority(message)) >= CRITICAL
         except (TypeError, ValueError):
             return False
+
+    def _v2_live(self) -> bool:
+        flag = getattr(self, "engineer_v2_live", None)
+        if flag is not None:
+            return bool(flag)
+        from telemetry.engineer_v2.turn import v2_live_enabled
+
+        return v2_live_enabled()
+
+    def _v2_session(self):
+        turn = getattr(self, "_v2_turn", None)
+        if turn is not None:
+            return turn
+        from telemetry.engineer_v2.turn import LiveTurn
+
+        turn = LiveTurn(
+            microphone=self.capture,
+            recognizer=self.recognizer,
+            snapshot_provider=getattr(self, "v2_snapshot_provider", None) or self._v2_snapshot,
+            brief_provider=getattr(self, "v2_brief_provider", None) or self._v2_brief,
+            feed_path=self.feed_path,
+            bus_path=getattr(self, "v2_bus_path", None),
+            claims_path=getattr(self, "v2_claims_path", None),
+            log_path=self.log_path,
+            player=None,
+        )
+        self._v2_turn = turn
+        return turn
+
+    def _v2_snapshot(self) -> dict[str, Any]:
+        try:
+            payload = _get_json(self.config.telemetry_url, self.config.telemetry_timeout_s)
+        except Exception:
+            logger.warning("live telemetry was not read")
+            return {}
+        return payload if isinstance(payload, dict) else {}
+
+    def _v2_brief(self) -> dict[str, Any]:
+        from telemetry.race_brief import read_brief
+
+        try:
+            brief = read_brief()
+        except Exception:
+            return {}
+        return brief if isinstance(brief, dict) else {}
+
+    def _v2_ask_text(self, text: str) -> dict[str, Any]:
+        result = self._v2_session().ask_text(text)
+        payload = result.public()
+        payload["speak"] = False
+        self._write_log(payload)
+        return payload
+
+    def _v2_ask_pcm(self, pcm: bytes) -> dict[str, Any]:
+        result = self._v2_session().ask_pcm(pcm)
+        payload = result.public()
+        payload["speak"] = False
+        self._write_log(payload)
+        return payload
 
     def _context(self):
         ctx = self.context_provider()
