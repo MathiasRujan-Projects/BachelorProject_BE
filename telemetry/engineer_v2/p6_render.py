@@ -1,7 +1,6 @@
 """Deterministic proactive line variants (P6-7). All spoken words are vetted templates."""
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from typing import Callable, Literal, Optional
 
@@ -21,16 +20,16 @@ class ProactiveRenderContext:
     draft: str
 
 
-def _is_one_second(value_s: float) -> bool:
-    return math.isclose(value_s, 1.0, rel_tol=0.0, abs_tol=1e-9)
+def _spoken_number_g(value_s: float) -> str:
+    return f"{value_s:g}"
 
 
 def en_duration_word(value_s: float) -> str:
-    return "second" if _is_one_second(value_s) else "seconds"
+    return "second" if _spoken_number_g(value_s) == "1" else "seconds"
 
 
 def it_duration_word(value_s: float) -> str:
-    return "secondo" if _is_one_second(value_s) else "secondi"
+    return "secondo" if _spoken_number_g(value_s) == "1" else "secondi"
 
 
 def format_sim_alternative_draft(loss: float) -> str:

@@ -13,7 +13,9 @@ from telemetry.engineer_v2.llm import FakeLlm
 from telemetry.engineer_v2.p6_phrase import apply_proactive_llm_phrasing, p6_llm_phrasing_enabled
 from telemetry.engineer_v2.p6_render import (
     build_proactive_render_context,
+    en_duration_word,
     format_sim_alternative_draft,
+    it_duration_word,
     proactive_variant_ids,
     render_proactive_variant,
 )
@@ -188,6 +190,17 @@ class P6PhraseTests(unittest.TestCase):
             it1 = render_proactive_variant("sim_alt_it_1", ctx)
             assert it1
             self.assertIn("più lento" if loss > 0 else "più veloce", it1)
+
+    def test_singular_second_only_when_spoken_digit_is_one(self) -> None:
+        self.assertEqual(en_duration_word(1.0), "second")
+        self.assertEqual(it_duration_word(1.0), "secondo")
+        self.assertEqual(en_duration_word(1.0000004), "seconds")
+        self.assertEqual(it_duration_word(1.0000004), "secondi")
+        self.assertEqual(en_duration_word(1.04), "seconds")
+        self.assertIn("1 second", format_sim_alternative_draft(1.0))
+        self.assertIn("1 second", format_sim_alternative_draft(-1.0))
+        self.assertIn("1.0000004 seconds", format_sim_alternative_draft(1.0000004))
+        self.assertIn("1.04 seconds", format_sim_alternative_draft(1.04))
 
     def test_singular_second_when_margin_is_one(self) -> None:
         session = _undercut_session(alternative_loss_s=1.0)
