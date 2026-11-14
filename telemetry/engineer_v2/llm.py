@@ -177,8 +177,10 @@ def _rules(text: str) -> str:
         return LAPS_REMAINING
     if re.search(r"\b(safety car|virtual safety car|red flag|yellow flag|race control|vsc)\b", question):
         return RACE_CONTROL
+    if re.search(r"\b(weather|forecast|rain|temperature)\b", question):
+        return WEATHER
     if re.search(
-        r"\b(weather|forecast|rain|temperature|meteo|tempo|previsione|previsioni|pioggia|piove|temperatura)\b",
+        r"\b(meteo|previsione|previsioni|pioggia|piove|temperatura|che tempo fa|com e il tempo)\b",
         question,
     ):
         return WEATHER

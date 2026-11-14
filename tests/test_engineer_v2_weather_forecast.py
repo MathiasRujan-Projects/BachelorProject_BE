@@ -10,6 +10,7 @@ os.environ["F1_PG_ENABLED"] = "0"
 from telemetry.engineer_v2.contract import Dialogue, Fact, RaceFacts  # noqa: E402
 from telemetry.engineer_v2.conversation import ConversationLayer  # noqa: E402
 from telemetry.engineer_v2.llm import FakeLlm  # noqa: E402
+from telemetry.engineer_v2.llm import UNKNOWN  # noqa: E402
 from telemetry.engineer_v2.weather_speech import speak_forecast  # noqa: E402
 
 
@@ -67,6 +68,45 @@ class WeatherForecastTests(unittest.TestCase):
         facts = RaceFacts(weather=Fact("Clear", "live_udp", True))
         spoken = ConversationLayer().reply("What's the weather?", facts, Dialogue())
         self.assertIn("clear", spoken.text.lower())
+
+    def test_air_temperature_unavailable_does_not_quote_clear(self) -> None:
+        facts = RaceFacts(weather=_weather_fact(air_temperature_c=None))
+        spoken = ConversationLayer().reply("What's the air temperature?", facts, Dialogue())
+        self.assertIn("air temperature not available", spoken.text.lower())
+        self.assertNotIn("clear", spoken.text.lower())
+
+    def test_forecast_without_rain_percent_does_not_claim_no_rain(self) -> None:
+        snap = {
+            "freshness_status": "fresh",
+            "forecast_samples": [
+                {
+                    "minutes_ahead": 12,
+                    "weather_condition": "Overcast",
+                    "wet": False,
+                }
+            ],
+        }
+        text = speak_forecast(snap)
+        self.assertIsNotNone(text)
+        self.assertIn("overcast", text.lower())
+        self.assertNotIn("no rain", text.lower())
+
+    def test_non_numeric_forecast_minutes_returns_none(self) -> None:
+        snap = {
+            "freshness_status": "fresh",
+            "forecast_samples": [
+                {
+                    "minutes_ahead": "soon",
+                    "weather_condition": "Overcast",
+                    "wet": False,
+                    "rain_percentage": 0,
+                }
+            ],
+        }
+        self.assertIsNone(speak_forecast(snap))
+
+    def test_quanto_tempo_is_not_weather(self) -> None:
+        self.assertEqual(FakeLlm().classify_intent("Quanto tempo per il giro?"), UNKNOWN)
 
 
 if __name__ == "__main__":

@@ -83,6 +83,61 @@ def _wet_sample(samples: list) -> Optional[dict[str, Any]]:
     return None
 
 
+def _as_int(value: Any) -> Optional[int]:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _samples_show_no_rain(samples: list) -> bool:
+    """True only when every sample is dry and rain percentage is known as zero."""
+    if not samples:
+        return False
+    for item in samples:
+        if not isinstance(item, dict):
+            return False
+        if item.get("wet"):
+            return False
+        rain = item.get("rain_percentage")
+        if rain is None:
+            return False
+        if _as_int(rain) != 0:
+            return False
+    return True
+
+
+def is_specific_weather_question(question: str) -> bool:
+    """Questions that must not fall back to the current-conditions sentence."""
+    text = question or ""
+    if _RAIN_ETA_Q.search(text):
+        return True
+    if _TRACK_TREND_Q.search(text):
+        return True
+    if _TRACK_TEMP_Q.search(text) and not _TRACK_TREND_Q.search(text):
+        return True
+    if _AIR_TEMP_Q.search(text):
+        return True
+    return forecast_question(text)
+
+
+def weather_unavailable_phrase(question: str) -> Optional[str]:
+    text = question or ""
+    if _AIR_TEMP_Q.search(text):
+        return "Air temperature not available."
+    if _TRACK_TREND_Q.search(text):
+        return "Track temperature trend not available."
+    if _TRACK_TEMP_Q.search(text) and not _TRACK_TREND_Q.search(text):
+        return "Track temperature not available."
+    if _RAIN_ETA_Q.search(text):
+        return "Rain timing not available."
+    if forecast_question(text):
+        return None
+    return None
+
+
 def speak_forecast(snap: Mapping[str, Any]) -> Optional[str]:
     """Forecast headline from session forecast samples (V1 ``_forecast`` logic)."""
     if snap.get("freshness_status") in ("stale", "unclocked"):
@@ -95,16 +150,16 @@ def speak_forecast(snap: Mapping[str, Any]) -> Optional[str]:
         return None
     wet = _wet_sample(samples)
     target = wet or sample
-    minutes = target.get("minutes_ahead")
+    minutes = _as_int(target.get("minutes_ahead"))
     condition = target.get("weather_condition")
-    rain = target.get("rain_percentage")
+    rain = _as_int(target.get("rain_percentage"))
     if minutes is None or not isinstance(condition, str):
         return None
-    if wet is None and rain in (None, 0):
+    if wet is None and _samples_show_no_rain(samples):
         return "No rain in the available forecast."
-    bits = [f"{condition} forecast around {_speak_int(int(minutes))} minutes."]
+    bits = [f"{condition} forecast around {_speak_int(minutes)} minutes."]
     if rain is not None:
-        bits.append(f"{_speak_int(int(rain))} percent rain.")
+        bits.append(f"{_speak_int(rain)} percent rain.")
     if snap.get("forecast_accuracy") == "game_marks_approximate":
         bits.append("The game marks the forecast as approximate.")
     return " ".join(bits)
@@ -114,12 +169,12 @@ def speak_rain_eta(snap: Mapping[str, Any]) -> Optional[str]:
     wet = _wet_sample(snap.get("forecast_samples") or [])
     if wet is None:
         return None
-    minutes = wet.get("minutes_ahead")
+    minutes = _as_int(wet.get("minutes_ahead"))
     condition = wet.get("weather_condition")
     if minutes is None or not isinstance(condition, str):
         return None
     return (
-        f"{condition} around {_speak_int(int(minutes))} minutes. "
+        f"{condition} around {_speak_int(minutes)} minutes. "
         "That is the forecast offset, not a measured start time."
     )
 
@@ -127,9 +182,6 @@ def speak_rain_eta(snap: Mapping[str, Any]) -> Optional[str]:
 def speak_track_trend(snap: Mapping[str, Any]) -> Optional[str]:
     sample = _first_sample(snap.get("forecast_samples") or [])
     if sample is None:
-        track = snap.get("track_temperature_c")
-        if track is None:
-            return None
         return None
     change = sample.get("track_temperature_change")
     if not isinstance(change, str) or not change:
@@ -169,15 +221,15 @@ def speak_weather_answer(question: str, snap: Mapping[str, Any]) -> Optional[str
     if _TRACK_TREND_Q.search(question or ""):
         return speak_track_trend(snap)
     if _TRACK_TEMP_Q.search(question or "") and not _TRACK_TREND_Q.search(question or ""):
-        track = snap.get("track_temperature_c")
+        track = _as_int(snap.get("track_temperature_c"))
         if track is None:
             return None
-        return f"Track temperature is {_speak_int(int(track))} degrees."
+        return f"Track temperature is {_speak_int(track)} degrees."
     if _AIR_TEMP_Q.search(question or ""):
-        air = snap.get("air_temperature_c")
+        air = _as_int(snap.get("air_temperature_c"))
         if air is None:
             return None
-        return f"Air temperature is {_speak_int(int(air))} degrees."
+        return f"Air temperature is {_speak_int(air)} degrees."
     if forecast_question(question):
         return speak_forecast(snap)
     return speak_current(snap)
@@ -185,10 +237,12 @@ def speak_weather_answer(question: str, snap: Mapping[str, Any]) -> Optional[str
 
 __all__ = [
     "forecast_question",
+    "is_specific_weather_question",
     "snap_from_value",
     "speak_current",
     "speak_forecast",
     "speak_rain_eta",
     "speak_track_trend",
     "speak_weather_answer",
+    "weather_unavailable_phrase",
 ]

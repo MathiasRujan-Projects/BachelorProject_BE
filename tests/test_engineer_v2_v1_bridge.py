@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import os
 import tempfile
+import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 os.environ["F1_RADIO_PLANNER"] = "rules"
 os.environ["F1_PG_ENABLED"] = "0"
@@ -13,7 +15,9 @@ os.environ["F1_PG_ENABLED"] = "0"
 from telemetry.engineer_v2.contract import Fact, RaceFacts  # noqa: E402
 from telemetry.engineer_v2.llm import FakeLlm  # noqa: E402
 from telemetry.engineer_v2.memory import ConversationMemory  # noqa: E402
+from telemetry.engineer_v2.conversation import guard_phase5_text  # noqa: E402
 from telemetry.engineer_v2.v1_bridge import bridge_question, should_bridge  # noqa: E402
+from telemetry.voice_talkback.query import Answer  # noqa: E402
 from telemetry.engineer_v2.context import _load_build_context  # noqa: E402
 
 build_context = _load_build_context()
@@ -125,6 +129,45 @@ class V1BridgeTests(unittest.TestCase):
         self.assertIsNotNone(spoken)
         self.assertIn("not changed", spoken.lower())
         self.assertNotRegex(spoken.lower(), r"\bbox this lap\b")
+
+    def test_bridge_timeout_falls_back_to_say_again(self) -> None:
+        ctx = build_context(_telemetry(), _brief(), None)
+        facts = _facts()
+
+        def slow_answer(*_args, **_kwargs) -> Answer:
+            time.sleep(5)
+            return Answer("Late.", "DAMAGE_STATUS", ["live_udp"], "informational")
+
+        with mock.patch("telemetry.voice_talkback.query.answer_text", slow_answer):
+            self.assertIsNone(bridge_question("how is the gearbox", ctx, facts, timeout_s=0.05))
+        with tempfile.TemporaryDirectory() as tmp:
+            memory = ConversationMemory("race-a", root=Path(tmp), load=False, llm=FakeLlm())
+            with mock.patch("telemetry.voice_talkback.query.answer_text", slow_answer):
+                with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_V1_BRIDGE_TIMEOUT_S": "0.05"}):
+                    turn = memory.respond("how is the gearbox", facts, ctx=ctx)
+        self.assertEqual(turn.route, "conversation")
+        self.assertEqual(turn.spoken, "Say again?")
+
+    def test_bridge_exception_falls_back_to_say_again(self) -> None:
+        ctx = build_context(_telemetry(), _brief(), None)
+        facts = _facts()
+
+        def boom(*_args, **_kwargs) -> Answer:
+            raise RuntimeError("v1 down")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            memory = ConversationMemory("race-a", root=Path(tmp), load=False, llm=FakeLlm())
+            with mock.patch("telemetry.voice_talkback.query.answer_text", boom):
+                turn = memory.respond("how is the gearbox", facts, ctx=ctx)
+        self.assertEqual(turn.spoken, "Say again?")
+
+    def test_fresh_brief_strips_unauthorized_pit_from_v1_line(self) -> None:
+        facts = _facts(action="STAY_OUT", decision_fresh=True)
+        held = guard_phase5_text("Pit on lap 28 for fresh tyres.", facts)
+        self.assertIn("not changed", held.lower())
+        self.assertNotRegex(held.lower(), r"\bpit on lap\b")
+        window = guard_phase5_text("The pit window is still open.", facts)
+        self.assertIn("pit window", window.lower())
 
 
 if __name__ == "__main__":

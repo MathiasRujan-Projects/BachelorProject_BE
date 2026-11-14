@@ -59,7 +59,13 @@ from telemetry.engineer_v2.llm import (
     phrasing_grounded,
     provider_from_config,
 )
-from telemetry.engineer_v2.weather_speech import forecast_question, snap_from_value, speak_weather_answer
+from telemetry.engineer_v2.weather_speech import (
+    forecast_question,
+    is_specific_weather_question,
+    snap_from_value,
+    speak_weather_answer,
+    weather_unavailable_phrase,
+)
 
 # A negative pace_delta_per_lap_ms means the other car is faster.
 FASTER_IF_NEGATIVE = True
@@ -868,7 +874,14 @@ def _weather(facts: RaceFacts, question: str) -> _Draft:
         grounded = speak_weather_answer(question, snap)
         if grounded:
             return _Draft(_finish(grounded), ("weather",), (), "weather", None, (("weather", fact.value),))
-    sentence = _weather_sentence(fact, forecast=forecast)
+        if is_specific_weather_question(question):
+            line = weather_unavailable_phrase(question)
+            if line:
+                return _Draft(_finish(line), (), ("weather",), "weather", None, ())
+            return _missing(noun, "weather", topic="weather")
+    if forecast or is_specific_weather_question(question):
+        return _missing(noun, "weather", topic="weather")
+    sentence = _weather_sentence(fact, forecast=False)
     if not sentence:
         return _missing(noun, "weather", topic="weather")
     return _Draft(_finish(sentence), ("weather",), (), "weather", None, (("weather", fact.value),))
@@ -1159,6 +1172,14 @@ def guard_phase5_text(text: str, facts: RaceFacts) -> str:
         return _HELD
     if action not in ("BOX", "STAY_OUT") and (says_box or says_stay):
         return _HELD
+    if facts.action != "BOX" and re.search(r"\bpit\b", residual, re.I):
+        informational = re.search(
+            r"\bpit (?:window|stop|lane|entry|exit|strategy|crew|loss)\b",
+            residual,
+            re.I,
+        )
+        if informational is None:
+            return _HELD
     return text
 
 
