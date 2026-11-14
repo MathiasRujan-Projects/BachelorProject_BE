@@ -1,0 +1,35 @@
+Project Report template (body text only)
+SOURCE: /home/box/agent-data/agents/92f1f17a-e969-4675-8073-6462bf1f0e3f/attachments/1460ba10680f96b05fb78fa5bfb3ec74385d64af0eea809c9694932432eb7af6.docx
+
+Section 1 header: [Title of the Project] – Project Report		
+Section 1 footer: 
+Section 2 header: [Title of the Project] – Project Report		
+Section 2 footer: 
+
+--- BODY ---
+[Normal]  [Title of the Project] – Project Report
+[Normal] [Name(s) of student(s), student number(s)]
+[Normal] [Name of supervisor(s)]
+[Normal] [Number of characters]
+[Normal]  [Study program]
+[Normal] [Semester]
+[Normal] [Date]
+[Normal] Table of content
+[Heading 1] Abstract
+[Brødtekst1] [Insert your text here. The entire chapter should be in italics]
+[Brødtekst1] For more information, see “Guidelines - Project Report”.
+[Heading 1] Introduction
+[Brødtekst1] [Insert your text here]
+[Brødtekst1] For more information, see “Guidelines - Project Report”.
+[Heading 1] Main section
+[Brødtekst1] [Insert your text here. You may introduce new sub-chapters, or change the numbering of the next chapters]
+[Brødtekst1] For more information, see “Guidelines - Project Report”.
+[Heading 1] Discussion
+[Brødtekst1] [Insert your text here]
+[Brødtekst1] For more information, see “Guidelines - Project Report”.
+[Heading 1] Conclusion and Recommendations
+[Brødtekst1] [Insert your text here]
+[Brødtekst1] For more information, see “Guidelines - Project Report”.
+[Heading 1] References
+[Brødtekst1] [Insert your text here]
+[Brødtekst1] For more information, see “Guidelines - Project Report”.

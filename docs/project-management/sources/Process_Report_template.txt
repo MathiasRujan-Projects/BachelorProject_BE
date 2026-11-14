@@ -1,0 +1,444 @@
+===== Process Report template =====
+SOURCE: /home/box/agent-data/agents/92f1f17a-e969-4675-8073-6462bf1f0e3f/attachments/843d258712caa968405a12b284d5de92c260dadfe0c7a2fe95c130656cba232d.docx
+Title: 
+Author: Michael Viuff (MIVI@via.dk)
+Subject: 
+Created: 2024-07-08 07:42:00+00:00
+Modified: 2026-09-19 12:58:00+00:00
+Comments (core): 
+
+--- STYLES PRESENT ---
+Balloon Text, Balloon Text Char, Bibliography, Brødtekst1, Brødtekst1 Tegn, Comment Subject Char, Comment Text Char, Default Paragraph Font, FollowedHyperlink, Footer, Footer Char, Header, Header Char, Heading 1, Heading 1 Char, Heading 2, Heading 2 Char, Heading 3, Heading 3 Char, Heading 4, Heading 4 Char, Heading 5, Heading 5 Char, Heading 6, Heading 6 Char, Heading 7, Heading 7 Char, Heading 8, Heading 8 Char, Heading 9, Heading 9 Char, Hyperlink, List Bullet, List Number, List Paragraph, No List, Normal, Normal (Web), Normal Table, Revision, TOC Heading, Table Grid, Unresolved Mention, annotation reference, annotation subject, annotation text, toc 1, toc 2, toc 3
+
+--- SECTION 1 ---
+page width=7560310, height=10692130
+margins L=1080135 R=1080135 T=720090 B=1080135
+  header:
+    [Title of the Project] – Process Report		
+  first_page_header:
+    Project Description Guideline - VIA Engineering Guidelines	
+  first_page_footer:
+    i
+
+--- SECTION 2 ---
+page width=7560310, height=10692130
+margins L=1080135 R=1080135 T=720090 B=1080135
+  header:
+    [Title of the Project] – Process Report		
+  first_page_header:
+    Project Description Guideline - VIA Engineering Guidelines	
+  first_page_footer:
+    i
+
+--- BODY (paragraphs and tables in document order) ---
+ [{bold,sz=32}Title of the Project{bold,sz=32}] – Process Report{bold,sz=32}
+[Name(s) of student(s), student number(s)]{bold,sz=32}
+[Name of supervisor(s)]{bold,sz=32}
+[{bold,sz=28}Number of characters]{bold,sz=32}
+ [Study program]{bold,sz=32}
+[Semester]{bold,sz=32}
+[Date]{bold,sz=32}
+Table of content{bold,sz=28}
+[SDT alias='' tag=''] 1.Introduction12.Group Work23.Project Initiation34.Project Execution45.Personal Reflections56.Reflect on Supervision67.Conclusion78.References8
+[TOC2] 
+[Heading1] 
+[Heading1 [numId=8 ilvl=0]] Introduction
+[ [numId=12 ilvl=0]] 1.1 Motivation and official objective{bold}
+The official objective of this Bachelor’s thesis is to develop a machine learning–based Personal Track Engineer (PTE) for sim racing: a system that analyses Formula 1 telemetry and provides real-time decision support. The data source is EA Sports F1, accessed through its UDP telemetry API. The intended channels include vehicle dynamics, driver inputs, lap performance, and tyre-related measurements. Machine learning is the planned means of modelling driver behaviour, predicting performance, and extracting patterns that can support racing decisions.
+That statement defines the destination{italic} of the work. It also implies a system, not a notebook. Decision support is only trustworthy if the same pipeline that advises the driver can collect data in real time, store it in a form that can be preprocessed and labelled, train and evaluate models on that history, and return the result as actionable feedback — not as an opaque score.
+The project description therefore focuses on six capabilities, which this thesis treats as a single stack:
+[ [numId=9 ilvl=0]] real-time telemetry collection and processing;
+[ [numId=9 ilvl=0]] data preprocessing and feature engineering;
+[ [numId=9 ilvl=0]] machine learning model training and evaluation;
+[ [numId=9 ilvl=0]] driver behaviour and performance analysis;
+[ [numId=9 ilvl=0]] real-time decision support and actionable feedback;
+[ [numId=9 ilvl=0]] visualisation and structured reporting of telemetry insights.
+Together they combine machine learning, data engineering, real-time processing, and software system design in a high-performance motorsport and sim-racing setting.
+[ [numId=12 ilvl=0]] 1.2 Why this problem is not “just a model”{bold}
+In professional motorsport, a track engineer sits between raw sensors and the driver. The job is interpretation under time pressure: tyre life, fuel, ERS, pit windows, damage, and whether the current lap is being lost in a specific sector. Consumer overlays already display{italic} much of this. They rarely close the loop from packet to archive to feature to advice, with a record of whether the advice was followed.
+Closing that loop on game telemetry is first an engineering problem. EA Sports F1 broadcasts a binary UDP protocol at roughly 20–60 Hz per car, for up to 24 cars. Packet types arrive at different rates and each carries only a fragment of the full state. The 2025 and 2026 formats differ on the wire. Packets are retransmitted and may arrive out of order. If the receiving thread waits on a database write, data is lost in the operating-system socket buffer. A full race can produce millions of time-series rows, which neither a naïve insert path nor a browser chart can consume raw.
+The storage problem is hybrid. Tick telemetry is time-series. Sessions, drivers, teams, tracks, laps, and recommendations are relational. A model trained on ad-hoc CSV exports is not the same contribution as a model trained on versioned lap features, with recommendations attributed to a source and scored by driver response.
+The thesis therefore treats data infrastructure as the first deliverable, and learning-based decision support as the layer designed to sit on top of it. That is consistent with the project description: collection, preprocessing, visualisation, and analysis are prerequisites for training, evaluation, and real-time feedback — not optional extras.
+[ [numId=12 ilvl=0]] 1.3 Scope of this document relative to the project description{bold}
+At the time of writing, the following parts of the official scope are implemented and validated end to end against the real game (and against a synthetic UDP harness that does not require the game to be installed):
+[ [numId=10 ilvl=0]] Real-time collection and processing. A FastAPI backend listens on the game’s UDP port, decodes nine packet types for both F1 25 and F1 26, merges them into a coherent live state, and streams that state to the browser over WebSocket at 10 Hz. Persistence is decoupled from ingestion via a bounded, batched sink.
+[ [numId=10 ilvl=0]] Visualisation and structured reporting. Live dashboards (including a pit-wall layout and a “simulated final” PTE view) show timing, inputs, tyres, damage, and strategy. A React analytics application lists stored sessions and plots downsampled driver inputs, tyre state, race state, motion, and session summaries (best/average lap, wear rate, fuel per lap, pit count, ERS mode mix).
+[ [numId=10 ilvl=0]] Performance analysis (descriptive). Session-level aggregates and time series already answer questions of the form “what happened?” — the same quantities a later model would be asked to predict rather than merely report.
+[ [numId=10 ilvl=0]] A schema ready for the remaining ML path. Seventeen tables in TimescaleDB, including designed but not yet populated lap, lap_feature, and recommendations relations, define the grain for feature matrices and the output surface for advice (type, source model, confidence, severity, acceptance status).
+The following parts of the official scope are specified and partially prototyped, not completed:
+[ [numId=11 ilvl=0]] Preprocessing and feature engineering at lap grain. Tick data is stored and downsampled for charts; automatic lap segmentation and versioned lap_feature rows are not yet written by the pipeline.
+[ [numId=11 ilvl=0]] Model training and evaluation. No supervised or unsupervised training loop is in the backend. The current “AI Engineer” panel uses rule-based heuristics (sector losses, speed and damage thresholds).
+[ [numId=11 ilvl=0]] Learned real-time decision support. The UI already has a team-radio / engineer surface and a recommendation table designed as an evaluable artefact. Wake-word voice interaction remains a target, not a delivered feature.
+This introduction therefore commits to the same system described in the project description, while being explicit that the contribution completed so far is the real-time data platform and analysis front-end on which the learning layer is meant to run.
+[ [numId=12 ilvl=0]] 1.4 Research questions{bold}
+Mapped onto the official focus list:
+[ [numId=12 ilvl=0]] Q1 — Collection under load. How can the F1 UDP broadcast be decoded, deduplicated, and persisted without coupling the live experience to database latency, and without losing a coherent session when formats, identifier ranges, or packet bursts misbehave?
+[ [numId=12 ilvl=0]] Q2 — A substrate for learning. What schema and interfaces are required so that preprocessing, lap-level features, model training, and recommendation logging can be added against a fixed target (the six capabilities above) rather than redesigned for every experiment?
+[ [numId=12 ilvl=0]] Q3 — From analysis to advice (design, then implementation). Once lap features exist, how should driver behaviour and performance be modelled so that feedback is actionable, attributable to a model, and comparable across sessions?
+Q1 and Q2 are already answerable from the implemented system. Q3 is the remaining thesis contribution named in the project description.
+[ [numId=12 ilvl=0]] 1.5 Contributions (current){bold}
+The work presented in the following chapters contributes:
+[ [numId=13 ilvl=0]] A dual-format UDP ingestion and parsing stack for F1 25/26, including practical boundary problems (unsigned session UIDs versus signed BIGINT, human-player IDs outside SMALLINT, formation-lap ranking when the game reports position 0).
+[ [numId=13 ilvl=0]] A producer/consumer persistence path with in-process deduplication, backpressure that prefers recent data, ordered referential flushes, and per-operation fault isolation — motivated by TimescaleDB’s constraint that uniqueness cannot omit the partition key.
+[ [numId=13 ilvl=0]] A hybrid TimescaleDB schema (catalogues, session entities, eight hypertables, and ML-oriented lap/recommendation tables) deployed as versioned SQL in Docker.
+[ [numId=13 ilvl=0]] A live and post-session interface that makes the archive inspectable: WebSocket telemetry, REST analytics with stride downsampling, track maps learned from motion rather than licensed geometry, and rule-based coaching as a stand-in for the future model.
+[ [numId=13 ilvl=0]] An end-to-end validation harness that synthesises F1 2026 packets and asserts parsing, deduplication, table coverage, burst behaviour, and analytics correctness.
+[ [numId=12 ilvl=0]] 1.6 Thesis structure{bold}
+Chapter 2 reviews related tools and prior work on telemetry, time-series storage, and driver-coaching systems, and positions PTE against “display-only” overlays. Chapter 3 states requirements derived from the official six-point scope and from the UDP workload.
+ Chapter 4 describes architecture and implementation of collection, storage, and 
+visualisation — the completed core. Chapter 5 describes the designed learning path (features, models, recommendation lifecycle, voice engineer) and the current heuristic baseline.
+ Chapter 6 reports validation and any experimental results available at submission.
+ Chapter 7 discusses limitations, ethical use of game data, and future work needed to fully discharge the project description.
+
+[Heading1 [numId=8 ilvl=0]] Group Work
+[Brdtekst1] [Insert your text here]
+[Brdtekst1] For more information, see “Guidelines - Process Report”.{color=FF0000}
+[Brdtekst1] 
+
+[Heading1 [numId=8 ilvl=0]] Project Initiation
+[Brdtekst1] [Insert your text here]
+[Brdtekst1] For more information, see “Guidelines - Process Report”.{color=FF0000}
+[Brdtekst1] 
+[Heading1 [numId=8 ilvl=0]] Project Execution
+[Brdtekst1] [Insert your text here]
+[Brdtekst1] For more information, see “Guidelines - Process Report”.{color=FF0000}
+[Brdtekst1] 
+[Heading1 [numId=8 ilvl=0]] Personal Reflections
+[Brdtekst1] [Insert your text here]
+[Brdtekst1] For more information, see “Guidelines - Process Report”.{color=FF0000}
+[Brdtekst1] 
+[Heading1 [numId=8 ilvl=0]] Reflect on Supervision
+[Brdtekst1] [Insert your text here]
+[Brdtekst1] For more information, see “Guidelines - Process Report”.{color=FF0000}
+[Brdtekst1] 
+[Heading1 [numId=8 ilvl=0]] Conclusion
+[Brdtekst1] [Insert your text here]
+[Brdtekst1] For more information, see “Guidelines - Process Report”.{color=FF0000}
+[Brdtekst1] 
+[Heading1 [numId=8 ilvl=0]] References
+[Brdtekst1] [Insert your text here]
+[Brdtekst1] For more information, see “Guidelines - Process Report”.{color=FF0000}
+[Brdtekst1] 
+
+--- FOOTNOTES / COMMENTS ---
+(no word/comments.xml)
+
+--- CUSTOM XML ---
+
+## customXml/item1.xml ##
+<p:properties xmlns:p="http://schemas.microsoft.com/office/2006/metadata/properties" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:pc="http://schemas.microsoft.com/office/infopath/2007/PartnerControls">
+  <documentManagement>
+    <_activity xmlns="b856de41-ffe9-4ffb-a61e-828c3cd98991" xsi:nil="true"/>
+  </documentManagement>
+</p:properties>
+
+
+## customXml/item2.xml ##
+<FormTemplates xmlns="http://schemas.microsoft.com/sharepoint/v3/contenttype/forms">
+  <Display>DocumentLibraryForm</Display>
+  <Edit>DocumentLibraryForm</Edit>
+  <New>DocumentLibraryForm</New>
+</FormTemplates>
+
+
+## customXml/item3.xml ##
+<b:Sources xmlns:b="http://schemas.openxmlformats.org/officeDocument/2006/bibliography" xmlns="http://schemas.openxmlformats.org/officeDocument/2006/bibliography" SelectedStyle="\HarvardAnglia2008OfficeOnline.xsl" StyleName="Harvard - Anglia" Version="2008">
+  <b:Source>
+    <b:Tag>Nat</b:Tag>
+    <b:SourceType>Report</b:SourceType>
+    <b:Guid>{FD74F6E0-8365-42B9-812E-9E81F9564E6D}</b:Guid>
+    <b:Title>Scientific and Technical Reports -</b:Title>
+    <b:Author>
+      <b:Author>
+        <b:Corporate>NISO</b:Corporate>
+      </b:Author>
+    </b:Author>
+    <b:Year>2010</b:Year>
+    <b:Publisher>National Information Standards Oganization</b:Publisher>
+    <b:City>Baltimore</b:City>
+    <b:RefOrder>2</b:RefOrder>
+  </b:Source>
+  <b:Source>
+    <b:Tag>VIAon</b:Tag>
+    <b:SourceType>Report</b:SourceType>
+    <b:Guid>{A48F483B-3911-4639-89D6-9C11B74A3A53}</b:Guid>
+    <b:Title>Confidential Student Reports</b:Title>
+    <b:Year>in preparation</b:Year>
+    <b:Author>
+      <b:Author>
+        <b:NameList>
+          <b:Person>
+            <b:Last>VIA Engineering</b:Last>
+          </b:Person>
+        </b:NameList>
+      </b:Author>
+    </b:Author>
+    <b:RefOrder>1</b:RefOrder>
+  </b:Source>
+</b:Sources>
+
+
+## customXml/item4.xml ##
+<ct:contentTypeSchema xmlns:ct="http://schemas.microsoft.com/office/2006/metadata/contentType" xmlns:ma="http://schemas.microsoft.com/office/2006/metadata/properties/metaAttributes" ct:_="" ma:_="" ma:contentTypeName="Dokument" ma:contentTypeID="0x0101009AAD82F1B4C2EE4AB7F2E05E744AEC40" ma:contentTypeVersion="17" ma:contentTypeDescription="Opret et nyt dokument." ma:contentTypeScope="" ma:versionID="602bd206a20b6b092909dcf91ac36978">
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:p="http://schemas.microsoft.com/office/2006/metadata/properties" xmlns:ns3="6ca02495-8b62-47f1-9da0-435dec440309" xmlns:ns4="b856de41-ffe9-4ffb-a61e-828c3cd98991" targetNamespace="http://schemas.microsoft.com/office/2006/metadata/properties" ma:root="true" ma:fieldsID="4010509d191229fef63b08c9777d5975" ns3:_="" ns4:_="">
+<xsd:import namespace="6ca02495-8b62-47f1-9da0-435dec440309"/>
+<xsd:import namespace="b856de41-ffe9-4ffb-a61e-828c3cd98991"/>
+<xsd:element name="properties">
+<xsd:complexType>
+<xsd:sequence>
+<xsd:element name="documentManagement">
+<xsd:complexType>
+<xsd:all>
+<xsd:element ref="ns3:SharedWithUsers" minOccurs="0"/>
+<xsd:element ref="ns3:SharedWithDetails" minOccurs="0"/>
+<xsd:element ref="ns3:SharingHintHash" minOccurs="0"/>
+<xsd:element ref="ns4:MediaServiceMetadata" minOccurs="0"/>
+<xsd:element ref="ns4:MediaServiceFastMetadata" minOccurs="0"/>
+<xsd:element ref="ns4:MediaServiceDateTaken" minOccurs="0"/>
+<xsd:element ref="ns4:MediaServiceAutoTags" minOccurs="0"/>
+<xsd:element ref="ns4:MediaServiceLocation" minOccurs="0"/>
+<xsd:element ref="ns4:MediaServiceOCR" minOccurs="0"/>
+<xsd:element ref="ns4:MediaServiceEventHashCode" minOccurs="0"/>
+<xsd:element ref="ns4:MediaServiceGenerationTime" minOccurs="0"/>
+<xsd:element ref="ns4:MediaServiceAutoKeyPoints" minOccurs="0"/>
+<xsd:element ref="ns4:MediaServiceKeyPoints" minOccurs="0"/>
+<xsd:element ref="ns4:MediaLengthInSeconds" minOccurs="0"/>
+<xsd:element ref="ns4:_activity" minOccurs="0"/>
+<xsd:element ref="ns4:MediaServiceObjectDetectorVersions" minOccurs="0"/>
+<xsd:element ref="ns4:MediaServiceSystemTags" minOccurs="0"/>
+</xsd:all>
+</xsd:complexType>
+</xsd:element>
+</xsd:sequence>
+</xsd:complexType>
+</xsd:element>
+</xsd:schema>
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:dms="http://schemas.microsoft.com/office/2006/documentManagement/types" xmlns:pc="http://schemas.microsoft.com/office/infopath/2007/PartnerControls" targetNamespace="6ca02495-8b62-47f1-9da0-435dec440309" elementFormDefault="qualified">
+<xsd:import namespace="http://schemas.microsoft.com/office/2006/documentManagement/types"/>
+<xsd:import namespace="http://schemas.microsoft.com/office/infopath/2007/PartnerControls"/>
+<xsd:element name="SharedWithUsers" ma:index="8" nillable="true" ma:displayName="Delt med" ma:description="" ma:internalName="SharedWithUsers" ma:readOnly="true">
+<xsd:complexType>
+<xsd:complexContent>
+<xsd:extension base="dms:UserMulti">
+<xsd:sequence>
+<xsd:element name="UserInfo" minOccurs="0" maxOccurs="unbounded">
+<xsd:complexType>
+<xsd:sequence>
+<xsd:element name="DisplayName" type="xsd:string" minOccurs="0"/>
+<xsd:element name="AccountId" type="dms:UserId" minOccurs="0" nillable="true"/>
+<xsd:element name="AccountType" type="xsd:string" minOccurs="0"/>
+</xsd:sequence>
+</xsd:complexType>
+</xsd:element>
+</xsd:sequence>
+</xsd:extension>
+</xsd:complexContent>
+</xsd:complexType>
+</xsd:element>
+<xsd:element name="SharedWithDetails" ma:index="9" nillable="true" ma:displayName="Delt med detaljer" ma:description="" ma:internalName="SharedWithDetails" ma:readOnly="true">
+<xsd:simpleType>
+<xsd:restriction base="dms:Note">
+<xsd:maxLength value="255"/>
+</xsd:restriction>
+</xsd:simpleType>
+</xsd:element>
+<xsd:element name="SharingHintHash" ma:index="10" nillable="true" ma:displayName="Hashværdi for deling" ma:description="" ma:hidden="true" ma:internalName="SharingHintHash" ma:readOnly="true">
+<xsd:simpleType>
+<xsd:restriction base="dms:Text"/>
+</xsd:simpleType>
+</xsd:element>
+</xsd:schema>
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:dms="http://schemas.microsoft.com/office/2006/documentManagement/types" xmlns:pc="http://schemas.microsoft.com/office/infopath/2007/PartnerControls" targetNamespace="b856de41-ffe9-4ffb-a61e-828c3cd98991" elementFormDefault="qualified">
+<xsd:import namespace="http://schemas.microsoft.com/office/2006/documentManagement/types"/>
+<xsd:import namespace="http://schemas.microsoft.com/office/infopath/2007/PartnerControls"/>
+<xsd:element name="MediaServiceMetadata" ma:index="11" nillable="true" ma:displayName="MediaServiceMetadata" ma:description="" ma:hidden="true" ma:internalName="MediaServiceMetadata" ma:readOnly="true">
+<xsd:simpleType>
+<xsd:restriction base="dms:Note"/>
+</xsd:simpleType>
+</xsd:element>
+<xsd:element name="MediaServiceFastMetadata" ma:index="12" nillable="true" ma:displayName="MediaServiceFastMetadata" ma:description="" ma:hidden="true" ma:internalName="MediaServiceFastMetadata" ma:readOnly="true">
+<xsd:simpleType>
+<xsd:restriction base="dms:Note"/>
+</xsd:simpleType>
+</xsd:element>
+<xsd:element name="MediaServiceDateTaken" ma:index="13" nillable="true" ma:displayName="MediaServiceDateTaken" ma:description="" ma:hidden="true" ma:internalName="MediaServiceDateTaken" ma:readOnly="true">
+<xsd:simpleType>
+<xsd:restriction base="dms:Text"/>
+</xsd:simpleType>
+</xsd:element>
+<xsd:element name="MediaServiceAutoTags" ma:index="14" nillable="true" ma:displayName="MediaServiceAutoTags" ma:description="" ma:internalName="MediaServiceAutoTags" ma:readOnly="true">
+<xsd:simpleType>
+<xsd:restriction base="dms:Text"/>
+</xsd:simpleType>
+</xsd:element>
+<xsd:element name="MediaServiceLocation" ma:index="15" nillable="true" ma:displayName="MediaServiceLocation" ma:description="" ma:internalName="MediaServiceLocation" ma:readOnly="true">
+<xsd:simpleType>
+<xsd:restriction base="dms:Text"/>
+</xsd:simpleType>
+</xsd:element>
+<xsd:element name="MediaServiceOCR" ma:index="16" nillable="true" ma:displayName="MediaServiceOCR" ma:internalName="MediaServiceOCR" ma:readOnly="true">
+<xsd:simpleType>
+<xsd:restriction base="dms:Note">
+<xsd:maxLength value="255"/>
+</xsd:restriction>
+</xsd:simpleType>
+</xsd:element>
+<xsd:element name="MediaServiceEventHashCode" ma:index="17" nillable="true" ma:displayName="MediaServiceEventHashCode" ma:hidden="true" ma:internalName="MediaServiceEventHashCode" ma:readOnly="true">
+<xsd:simpleType>
+<xsd:restriction base="dms:Text"/>
+</xsd:simpleType>
+</xsd:element>
+<xsd:element name="MediaServiceGenerationTime" ma:index="18" nillable="true" ma:displayName="MediaServiceGenerationTime" ma:hidden="true" ma:internalName="MediaServiceGenerationTime" ma:readOnly="true">
+<xsd:simpleType>
+<xsd:restriction base="dms:Text"/>
+</xsd:simpleType>
+</xsd:element>
+<xsd:element name="MediaServiceAutoKeyPoints" ma:index="19" nillable="true" ma:displayName="MediaServiceAutoKeyPoints" ma:hidden="true" ma:internalName="MediaServiceAutoKeyPoints" ma:readOnly="true">
+<xsd:simpleType>
+<xsd:restriction base="dms:Note"/>
+</xsd:simpleType>
+</xsd:element>
+<xsd:element name="MediaServiceKeyPoints" ma:index="20" nillable="true" ma:displayName="KeyPoints" ma:internalName="MediaServiceKeyPoints" ma:readOnly="true">
+<xsd:simpleType>
+<xsd:restriction base="dms:Note">
+<xsd:maxLength value="255"/>
+</xsd:restriction>
+</xsd:simpleType>
+</xsd:element>
+<xsd:element name="MediaLengthInSeconds" ma:index="21" nillable="true" ma:displayName="MediaLengthInSeconds" ma:hidden="true" ma:internalName="MediaLengthInSeconds" ma:readOnly="true">
+<xsd:simpleType>
+<xsd:restriction base="dms:Unknown"/>
+</xsd:simpleType>
+</xsd:element>
+<xsd:element name="_activity" ma:index="22" nillable="true" ma:displayName="_activity" ma:hidden="true" ma:internalName="_activity">
+<xsd:simpleType>
+<xsd:restriction base="dms:Note"/>
+</xsd:simpleType>
+</xsd:element>
+<xsd:element name="MediaServiceObjectDetectorVersions" ma:index="23" nillable="true" ma:displayName="MediaServiceObjectDetectorVersions" ma:description="" ma:hidden="true" ma:indexed="true" ma:internalName="MediaServiceObjectDetectorVersions" ma:readOnly="true">
+<xsd:simpleType>
+<xsd:restriction base="dms:Text"/>
+</xsd:simpleType>
+</xsd:element>
+<xsd:element name="MediaServiceSystemTags" ma:index="24" nillable="true" ma:displayName="MediaServiceSystemTags" ma:hidden="true" ma:internalName="MediaServiceSystemTags" ma:readOnly="true">
+<xsd:simpleType>
+<xsd:restriction base="dms:Note"/>
+</xsd:simpleType>
+</xsd:element>
+</xsd:schema>
+<xsd:schema xmlns="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:odoc="http://schemas.microsoft.com/internal/obd" targetNamespace="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" elementFormDefault="qualified" attributeFormDefault="unqualified" blockDefault="#all">
+<xsd:import namespace="http://purl.org/dc/elements/1.1/" schemaLocation="http://dublincore.org/schemas/xmls/qdc/2003/04/02/dc.xsd"/>
+<xsd:import namespace="http://purl.org/dc/terms/" schemaLocation="http://dublincore.org/schemas/xmls/qdc/2003/04/02/dcterms.xsd"/>
+<xsd:element name="coreProperties" type="CT_coreProperties"/>
+<xsd:complexType name="CT_coreProperties">
+<xsd:all>
+<xsd:element ref="dc:creator" minOccurs="0" maxOccurs="1"/>
+<xsd:element ref="dcterms:created" minOccurs="0" maxOccurs="1"/>
+<xsd:element ref="dc:identifier" minOccurs="0" maxOccurs="1"/>
+<xsd:element name="contentType" minOccurs="0" maxOccurs="1" type="xsd:string" ma:index="0" ma:displayName="Indholdstype"/>
+<xsd:element ref="dc:title" minOccurs="0" maxOccurs="1" ma:index="4" ma:displayName="Titel"/>
+<xsd:element ref="dc:subject" minOccurs="0" maxOccurs="1"/>
+<xsd:element ref="dc:description" minOccurs="0" maxOccurs="1"/>
+<xsd:element name="keywords" minOccurs="0" maxOccurs="1" type="xsd:string"/>
+<xsd:element ref="dc:language" minOccurs="0" maxOccurs="1"/>
+<xsd:element name="category" minOccurs="0" maxOccurs="1" type="xsd:string"/>
+<xsd:element name="version" minOccurs="0" maxOccurs="1" type="xsd:string"/>
+<xsd:element name="revision" minOccurs="0" maxOccurs="1" type="xsd:string">
+<xsd:annotation>
+<xsd:documentation>
+                        This value indicates the number of saves or revisions. The application is responsible for updating this value after each revision.
+                    </xsd:documentation>
+</xsd:annotation>
+</xsd:element>
+<xsd:element name="lastModifiedBy" minOccurs="0" maxOccurs="1" type="xsd:string"/>
+<xsd:element ref="dcterms:modified" minOccurs="0" maxOccurs="1"/>
+<xsd:element name="contentStatus" minOccurs="0" maxOccurs="1" type="xsd:string"/>
+</xsd:all>
+</xsd:complexType>
+</xsd:schema>
+<xs:schema xmlns:pc="http://schemas.microsoft.com/office/infopath/2007/PartnerControls" xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="http://schemas.microsoft.com/office/infopath/2007/PartnerControls" elementFormDefault="qualified" attributeFormDefault="unqualified">
+<xs:element name="Person">
+<xs:complexType>
+<xs:sequence>
+<xs:element ref="pc:DisplayName" minOccurs="0"/>
+<xs:element ref="pc:AccountId" minOccurs="0"/>
+<xs:element ref="pc:AccountType" minOccurs="0"/>
+</xs:sequence>
+</xs:complexType>
+</xs:element>
+<xs:element name="DisplayName" type="xs:string"/>
+<xs:element name="AccountId" type="xs:string"/>
+<xs:element name="AccountType" type="xs:string"/>
+<xs:element name="BDCAssociatedEntity">
+<xs:complexType>
+<xs:sequence>
+<xs:element ref="pc:BDCEntity" minOccurs="0" maxOccurs="unbounded"/>
+</xs:sequence>
+<xs:attribute ref="pc:EntityNamespace"/>
+<xs:attribute ref="pc:EntityName"/>
+<xs:attribute ref="pc:SystemInstanceName"/>
+<xs:attribute ref="pc:AssociationName"/>
+</xs:complexType>
+</xs:element>
+<xs:attribute name="EntityNamespace" type="xs:string"/>
+<xs:attribute name="EntityName" type="xs:string"/>
+<xs:attribute name="SystemInstanceName" type="xs:string"/>
+<xs:attribute name="AssociationName" type="xs:string"/>
+<xs:element name="BDCEntity">
+<xs:complexType>
+<xs:sequence>
+<xs:element ref="pc:EntityDisplayName" minOccurs="0"/>
+<xs:element ref="pc:EntityInstanceReference" minOccurs="0"/>
+<xs:element ref="pc:EntityId1" minOccurs="0"/>
+<xs:element ref="pc:EntityId2" minOccurs="0"/>
+<xs:element ref="pc:EntityId3" minOccurs="0"/>
+<xs:element ref="pc:EntityId4" minOccurs="0"/>
+<xs:element ref="pc:EntityId5" minOccurs="0"/>
+</xs:sequence>
+</xs:complexType>
+</xs:element>
+<xs:element name="EntityDisplayName" type="xs:string"/>
+<xs:element name="EntityInstanceReference" type="xs:string"/>
+<xs:element name="EntityId1" type="xs:string"/>
+<xs:element name="EntityId2" type="xs:string"/>
+<xs:element name="EntityId3" type="xs:string"/>
+<xs:element name="EntityId4" type="xs:string"/>
+<xs:element name="EntityId5" type="xs:string"/>
+<xs:element name="Terms">
+<xs:complexType>
+<xs:sequence>
+<xs:element ref="pc:TermInfo" minOccurs="0" maxOccurs="unbounded"/>
+</xs:sequence>
+</xs:complexType>
+</xs:element>
+<xs:element name="TermInfo">
+<xs:complexType>
+<xs:sequence>
+<xs:element ref="pc:TermName" minOccurs="0"/>
+<xs:element ref="pc:TermId" minOccurs="0"/>
+</xs:sequence>
+</xs:complexType>
+</xs:element>
+<xs:element name="TermName" type="xs:string"/>
+<xs:element name="TermId" type="xs:string"/>
+</xs:schema>
+</ct:contentTypeSchema>
+
+
+--- document.xml.rels ---
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId8" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/webSettings" Target="webSettings.xml"/><Relationship Id="rId13" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="../customXml/item3.xml"/><Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/><Relationship Id="rId12" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="../customXml/item2.xml"/><Relationship Id="rId16" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="../customXml/item1.xml"/><Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId11" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/><Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/><Relationship Id="rId15" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable" Target="fontTable.xml"/><Relationship Id="rId10" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes" Target="endnotes.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="../customXml/item4.xml"/><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/><Relationship Id="rId14" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer2.xml"/></Relationships>
+
+--- docProps/core.xml ---
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title></dc:title><dc:subject></dc:subject><dc:creator>Michael Viuff (MIVI@via.dk)</dc:creator><cp:keywords></cp:keywords><dc:description></dc:description><cp:lastModifiedBy>Mathias Rujan (344681)</cp:lastModifiedBy><cp:revision>4</cp:revision><cp:lastPrinted>2023-06-20T19:13:00Z</cp:lastPrinted><dcterms:created xsi:type="dcterms:W3CDTF">2024-07-08T07:42:00Z</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">2026-09-19T12:58:00Z</dcterms:modified></cp:coreProperties>
+
+--- docProps/custom.xml ---
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="ContentRemapped"><vt:lpwstr>true</vt:lpwstr></property><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="3" name="ContentTypeId"><vt:lpwstr>0x0101009AAD82F1B4C2EE4AB7F2E05E744AEC40</vt:lpwstr></property></Properties>
+
+--- HEADER/FOOTER RAW XML TEXT ---
+word/header2.xml: ['P', 'roject ', 'Description', ' ', 'G', 'uid', 'eline', ' ', '- VIA Engineering Guidelines']
+word/footer2.xml: ['i']
+word/header1.xml: ['[Title of the Project]', ' ', '–', ' ', 'Process Report']
+word/footer1.xml: ['1', '1']
