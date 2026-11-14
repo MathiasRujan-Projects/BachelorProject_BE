@@ -485,7 +485,7 @@ tick thread: snapshot + brief
   → policy.decide() + ModelDeltaDetectors (production-speakable subset only)
   → CandidateUtterance[] (detector_id, evidence, template text, priority)
   → ProactiveArbiterFilter (dedup, PTT hold)
-  → LlmProactivePhrase: phrase or drop among candidates — **never** add facts or new candidates
+  → LlmProactiveStructured (`F1_ENGINEER_V2_P6_LLM`): JSON {keep|drop, variant_id, priority, reason}; spoken line from vetted templates (`p6_render.py`) — **never** free-text paraphrase or new facts
   → guard_phase5_text (safety lines quote action where required)
   → RadioArbiter.submit (or shadow-only publish skip)
   → trace.jsonl kind=proactive_p6 + candidates[]
@@ -596,13 +596,29 @@ Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 | P6-3 | `F1_ENGINEER_V2_TOOLS=1` + **grounding validator in same PR**; default off | M | `tool_orchestrator.py`, `turn.py` |
 | P6-5 | Grounded undercut/overcut speech (§5) | S | sim+shadow gates |
 | P6-6 | P6 tick thread + detectors; shadow then staged production (§6.4) | L | `F1_ENGINEER_V2_P6_SHADOW` |
-| P6-7 | Proactive LLM phrasing (drop/phrase only) | S | ≤1 line / tick |
-| P6-8 | Model eval: E0 artifact + `beats_naive` on tools; **E0 unblocks forecast cliff only** | M | §7.3 |
+| P6-7 | Proactive structured variant JSON (`p6_phrase.py`, `p6_render.py`) | S | **done** — ≤1 line / tick; `F1_ENGINEER_V2_P6_LLM` |
+| P6-8 | Model eval: E0 artifact + `beats_naive` on tools; **E0 unblocks forecast cliff only** | M | §7.3; see §9.1 |
 | P6-9 | Capped live API eval (manual) | S | not in CI |
 
 (P6-4 merged into P6-3 per review.)
 
 **Effort key:** S / M / L = isolated / cross-cutting / live integration.
+
+### 9.1 P6-8 slice (E0 forecast report — **next PR**)
+
+**Goal:** Offline **E0** from §7.3 so `reports/phase5_forecast_vs_persistence.json` can gate **`forecast_tyre_cliff`** without blocking `sim_alternative_loss` or safety detectors (§0.1).
+
+| Deliverable | Location | Acceptance |
+|-------------|----------|------------|
+| E0 replay runner | `scripts/eval_phase5_forecast_vs_persistence.py` (new) | Reads replay fixtures under `tests/replay/`; compares Phase 5 tyre-cliff / wear forecast vs a lap-to-lap **persistence** baseline; writes JSON; `F1_PG_ENABLED=0`, no production DB |
+| Artifact schema | `reports/phase5_forecast_vs_persistence.json` | **`beats_persistence`** (bool, required); `generated_at_utc`, `laps_evaluated`, `sources[]` recommended; read by `forecast_beats_naive_from_e0()` (`tools_registry.py:80-91`) — **never** from Ridge `naive_*` keys |
+| Tool surface | `telemetry/engineer_v2/tools_registry.py` | `forecast_outlook.beats_naive` stays E0-only (tests: `tests/test_engineer_v2_tools_registry.py`) |
+| Shadow detector | `telemetry/engineer_v2/p6_tick.py` | `detect_forecast_tyre_cliff`: candidate only when forecast available + fresh brief; **shadow** until E0 file passes; trace `candidates[]` |
+| Tests | `tests/test_e0_forecast_report.py` (new), P6 tick tests | Fixture artifact in tmp; false-without-file regression; cliff detector does not speak in shadow without E0 |
+
+**Empty tool rows + proactive drop (P6-7):** valid `drop` is honored without tool rows (fail-safe silence); `keep` requires rows for grounding.
+
+**Out of scope here:** P6-9 capped live API eval; Ridge per-target `next_lap_predictions.beats_naive` (E1).
 
 ---
 
@@ -615,7 +631,7 @@ Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 | `F1_ENGINEER_V2_LLM_TIMEOUT_S` | 5.0 | Capped by `live_llm_cap_s` (`turn.py:114-143`) |
 | `F1_TALKBACK_ACK_S` | 1.5 | Holding ack (`voice_orchestrator.py:128-142`) |
 | `F1_ENGINEER_V2_P6_SHADOW` | `0` | Proactive shadow/replay |
-| `F1_ENGINEER_V2_P6_LLM` | `0` | Proactive line drop/phrase only (`p6_phrase.py`) |
+| `F1_ENGINEER_V2_P6_LLM` | `0` | Structured proactive variant JSON (`p6_phrase.py`, `p6_render.py`) |
 | `F1_PG_ENABLED` | `0` | No DB |
 | `F1_RADIO_PLANNER` | `rules` | Unchanged |
 
