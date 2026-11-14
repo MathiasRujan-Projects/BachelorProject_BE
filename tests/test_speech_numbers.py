@@ -35,6 +35,24 @@ class SpeechNumberParserTests(unittest.TestCase):
         self.assertEqual(spoken_numeric_values("a hundred and five"), [105.0])
         self.assertEqual(spoken_numeric_values("cento e venti"), [120.0])
 
+    def test_speech_nits_elision_oh_digit_decimal(self) -> None:
+        self.assertEqual(spoken_numeric_values("cento e ventuno"), [121.0])
+        self.assertEqual(spoken_numeric_values("cento e ventotto"), [128.0])
+        self.assertEqual(spoken_numeric_values("cento cinque"), [105.0])
+        self.assertAlmostEqual(spoken_numeric_values("point oh five")[0], 0.05)
+        self.assertAlmostEqual(spoken_numeric_values("virgola zero cinque")[0], 0.05)
+        self.assertEqual(spoken_numeric_values("105 point two"), [105.2])
+        self.assertEqual(spoken_numeric_values("105 point 2"), [105.2])
+        self.assertEqual(spoken_numeric_values("105 point 2 5"), [105.25])
+        self.assertAlmostEqual(spoken_numeric_values("point two 5")[0], 0.25)
+        self.assertAlmostEqual(spoken_numeric_values("point o 2")[0], 0.02)
+        self.assertAlmostEqual(spoken_numeric_values("point two 0")[0], 0.20)
+        self.assertAlmostEqual(spoken_numeric_values("105 point oh two")[0], 105.02)
+        self.assertEqual(spoken_numeric_values("105 point two twenty"), [])
+        self.assertEqual(spoken_numeric_values("one hundred point 2"), [100.2])
+        self.assertTrue(spoken_numeric_unparsed("five point two twenty"))
+        self.assertTrue(spoken_numeric_unparsed("105 point two twenty"))
+
     def test_decimal_fraction_rules(self) -> None:
         self.assertEqual(spoken_numeric_values("one hundred and five point two five"), [105.25])
         self.assertEqual(spoken_numeric_values("twenty and thirty point five"), [])
