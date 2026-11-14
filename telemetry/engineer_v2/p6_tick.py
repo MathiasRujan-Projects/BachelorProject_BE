@@ -231,7 +231,7 @@ def run_p6_tick(
     if speakable and not spoken_parts:
         first = speakable[0]
         active_detector = first.detector_id
-        if first.detector_id == "sim_alternative_loss":
+        if first.detector_id in ("sim_alternative_loss", "forecast_tyre_cliff"):
             proactive_candidate = first
         spoken_raw = first.spoken_candidate
     else:
