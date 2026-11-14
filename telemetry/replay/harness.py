@@ -26,6 +26,7 @@ import logging
 import os
 import socket
 import struct
+import shutil
 import subprocess
 import time
 from contextlib import contextmanager
@@ -55,6 +56,14 @@ from telemetry.replay.contract import (
     PACE_SESSION_TIME,
     PROCESSED_BYPASS,
     REPORT_FILENAME,
+    COVERAGE_NONE,
+    COVERAGE_PARTIAL,
+    COVERAGE_REAL,
+    COVERAGE_SYNTHETIC,
+    COVERAGES,
+    RESULT_FAIL,
+    RESULT_PASS,
+    RESULT_SKIP,
     SEVERITY_FAIL,
     AssertionResult,
     CaptureMetadata,
@@ -735,11 +744,108 @@ def _lap_facts(source: MemoryLapSource, lap: int) -> tuple[int | None, bool]:
     return None, False
 
 
+def _prepare_radio_sandbox(root: Path) -> None:
+    """Remove leftover radio feed files from an earlier run into the same ``--out`` folder."""
+    if root.exists():
+        shutil.rmtree(root)
+    root.mkdir(parents=True, exist_ok=True)
+
+
+def _append_tick_emissions(
+    emitted: Sequence[Any],
+    *,
+    orch: LiveOrchestrator,
+    src: MemoryLapSource,
+    waits: dict[int, int],
+    decisions: list[dict[str, Any]],
+    laps: list[LapProcessed],
+    simulate_mode: str,
+) -> tuple[str | None, int | None]:
+    """Record orchestrator decisions from one ``tick()`` (including decider catch-up)."""
+    last_action: str | None = None
+    last_lap: int | None = None
+    suppressed = _battle_suppressed()
+    for result in emitted:
+        compound, pit_this_lap = _lap_facts(src, result.lap_number)
+        decisions.append(
+            _decision_row(
+                result,
+                waited=waits.get(result.lap_number, 0),
+                compound=compound,
+                pit_this_lap=pit_this_lap,
+                suppressed=suppressed,
+                simulate_mode=simulate_mode,
+            )
+        )
+        radio = result.radio if isinstance(result.radio, dict) else {}
+        laps.append(
+            LapProcessed(
+                lap=int(result.lap_number),
+                action=_token((result.decision or {}).get("action")),
+                radio_code=_radio_code(radio),
+            )
+        )
+        last_action = _token((result.decision or {}).get("action"))
+        last_lap = int(result.lap_number)
+    return last_action, last_lap
+
+
+def _install_tick_recorder(
+    orch: LiveOrchestrator,
+    *,
+    src: MemoryLapSource,
+    waits: dict[int, int],
+    decisions: list[dict[str, Any]],
+    laps: list[LapProcessed],
+    latencies: list[float],
+    simulate_mode: str,
+    state: dict[str, Any],
+) -> None:
+    """Wrap ``tick`` so decider catch-up emissions are recorded in the replay report."""
+
+    original = orch.tick
+
+    def _recording_tick() -> list[Any]:
+        started = time.perf_counter()
+        emitted = original()
+        latencies.append((time.perf_counter() - started) * 1000.0)
+        _observe_waits(orch, waits)
+        last_action, last_lap = _append_tick_emissions(
+            emitted,
+            orch=orch,
+            src=src,
+            waits=waits,
+            decisions=decisions,
+            laps=laps,
+            simulate_mode=simulate_mode,
+        )
+        if last_action is not None:
+            state["last_action"] = last_action
+        if last_lap is not None:
+            state["last_lap"] = last_lap
+        return emitted
+
+    orch.tick = _recording_tick  # type: ignore[method-assign]
+
+
 def _radio_code(radio: dict[str, Any]) -> str | None:
     raw = radio.get("radio_code")
     if not isinstance(raw, str) or raw.strip() != raw or raw == "" or any(ch.isspace() for ch in raw):
         return None
     return raw
+
+
+def _memory_progress_for_source(source: ProcessedSource) -> MemoryProgress:
+    """Seed progress when a trimmed window starts after lap 1 (REAL_PROCESSED exports)."""
+    store = MemoryProgress()
+    first_lap = min((snap.lap_number for snap in source.snapshots), default=1)
+    if (
+        first_lap > 1
+        and source.session_uid is not None
+        and source.vehicle_idx is not None
+    ):
+        store.set(int(source.session_uid), int(source.vehicle_idx), first_lap - 1)
+    return store
 
 
 def _play_jsonl(
@@ -759,7 +865,7 @@ def _play_jsonl(
     )
     orch = LiveOrchestrator(
         source=src,
-        progress=MemoryProgress(),
+        progress=_memory_progress_for_source(source),
         bundle=None,
         emit=True,
         strategy_prior=fit_prior([]),
@@ -773,8 +879,17 @@ def _play_jsonl(
     skipped: list[dict[str, Any]] = []
     laps: list[LapProcessed] = []
     backlog = 0
-    last_action: str | None = None
-    last_lap: int | None = None
+    tick_state: dict[str, Any] = {"last_action": None, "last_lap": None}
+    _install_tick_recorder(
+        orch,
+        src=src,
+        waits=waits,
+        decisions=decisions,
+        laps=laps,
+        latencies=latencies,
+        simulate_mode="real",
+        state=tick_state,
+    )
     for snap in source.snapshots:
         orch.strategy_prior = fit_prior([row for row in source.snapshots if row.lap_number <= snap.lap_number])
         src.complete(snap.lap_number)
@@ -798,34 +913,7 @@ def _play_jsonl(
         last = orch.last_processed_lap or 0
         backlog = max(backlog, max(0, int(newest) - int(last)))
         before = set(orch._skipped)
-        started = time.perf_counter()
-        emitted = orch.tick()
-        elapsed = (time.perf_counter() - started) * 1000.0
-        latencies.append(elapsed)
-        _observe_waits(orch, waits)
-        suppressed = _battle_suppressed()
-        for result in emitted:
-            compound, pit_this_lap = _lap_facts(src, result.lap_number)
-            decisions.append(
-                _decision_row(
-                    result,
-                    waited=waits.get(result.lap_number, 0),
-                    compound=compound,
-                    pit_this_lap=pit_this_lap,
-                    suppressed=suppressed,
-                    simulate_mode="real",
-                )
-            )
-            radio = result.radio if isinstance(result.radio, dict) else {}
-            laps.append(
-                LapProcessed(
-                    lap=int(result.lap_number),
-                    action=_token((result.decision or {}).get("action")),
-                    radio_code=_radio_code(radio),
-                )
-            )
-            last_action = _token((result.decision or {}).get("action"))
-            last_lap = int(result.lap_number)
+        orch.tick()
         for key in set(orch._skipped) - before:
             skipped.append(
                 {
@@ -842,8 +930,8 @@ def _play_jsonl(
         "skipped": skipped,
         "latencies": latencies,
         "backlog": backlog,
-        "last_action": last_action,
-        "last_lap": last_lap,
+        "last_action": tick_state.get("last_action"),
+        "last_lap": tick_state.get("last_lap"),
         "simulate_mode": "real",
         "pit_window": calibration is not None,
     }
@@ -1209,6 +1297,62 @@ def _empty_body(exc: BaseException) -> dict[str, Any]:
     }
 
 
+REAL_ORIGINS = frozenset({"REAL_PROCESSED", "raw_udp"})
+_DEFAULT_GAPS = {
+    COVERAGE_SYNTHETIC: "synthetic data: generated or reconstructed, not recorded from the game",
+    COVERAGE_PARTIAL: "derived from a real session but not its stored rows",
+}
+_PROCESSED_GAP = "processed: no socket, parser, listener or database writer"
+
+
+def classify_coverage(scenario: Scenario) -> tuple[str, tuple[str, ...]]:
+    """``real``, ``partial``, ``synthetic`` or ``none`` (a skip), and what is missing.
+
+    Synthetic data is never real or partial. ``REAL_PROCESSED`` and a raw UDP
+    capture are real. A derived fixture is partial. Anything else is partial
+    with a gap that names its ``data_origin``. ``expected.coverage`` may only
+    lower the class (real to partial), and ``expected.coverage_gaps`` adds the
+    scenario's own gaps.
+    """
+    expected = scenario.expected
+    gaps = [str(item) for item in (expected.get("coverage_gaps") or [])]
+    if expected.get("skip_reason"):
+        return COVERAGE_NONE, (f"skipped: {expected['skip_reason']}", *gaps)
+    origin = str(expected.get("data_origin") or "")
+    if scenario.synthetic:
+        coverage = COVERAGE_SYNTHETIC
+    elif scenario.fidelity is Fidelity.RAW_UDP or origin in REAL_ORIGINS:
+        coverage = COVERAGE_REAL
+    elif origin == "derived fixture":
+        coverage = COVERAGE_PARTIAL
+    else:
+        coverage = COVERAGE_PARTIAL
+        gaps.insert(0, f"data_origin {origin or 'unset'} is not labelled real")
+    explicit = expected.get("coverage")
+    if explicit is not None:
+        if explicit not in COVERAGES:
+            raise ReplayContractError("expected.coverage must be real, partial, synthetic or none")
+        order = (COVERAGE_SYNTHETIC, COVERAGE_PARTIAL, COVERAGE_REAL)
+        if explicit in order and order.index(explicit) > order.index(coverage):
+            raise ReplayContractError(f"expected.coverage {explicit} is stronger than the data ({coverage})")
+        coverage = explicit
+    if not gaps and coverage in _DEFAULT_GAPS:
+        gaps.append(_DEFAULT_GAPS[coverage])
+    if scenario.fidelity is Fidelity.PROCESSED and _PROCESSED_GAP not in gaps:
+        gaps.append(_PROCESSED_GAP)
+    return coverage, tuple(gaps)
+
+
+def _result_of(report: ReplayReport, skipped: bool) -> str:
+    if skipped:
+        return RESULT_SKIP
+    if report.exceptions:
+        return RESULT_FAIL
+    if any(item.severity == SEVERITY_FAIL and not item.passed for item in report.assertions):
+        return RESULT_FAIL
+    return RESULT_PASS
+
+
 def _assemble(scenario: Scenario, body: dict[str, Any], started_ns: int) -> ReplayReport:
     unknown = body.get("unknown_packet_ids") or []
     return ReplayReport(
@@ -1229,6 +1373,7 @@ def _assemble(scenario: Scenario, body: dict[str, Any], started_ns: int) -> Repl
         components_exercised=_uniq(body.get("exercised") or []),
         components_bypassed=_uniq(body.get("bypassed") or []),
         code_sha=None,
+        data_synthetic=scenario.synthetic and scenario.fidelity is not Fidelity.RECONSTRUCTED_UDP,
     )
 
 
@@ -1510,12 +1655,14 @@ def run_scenario(
     for logger in loggers:
         logger.addHandler(caught)
     body: dict[str, Any]
+    skipped = bool(scenario.expected.get("skip_reason"))
+    coverage, coverage_gaps = classify_coverage(scenario)
     try:
-        if scenario.expected.get("skip_reason"):
+        if skipped:
             body = _skip_body(scenario)
         elif scenario.fidelity is Fidelity.PROCESSED:
             sandbox = destination / "_sandbox"
-            sandbox.mkdir(parents=True, exist_ok=True)
+            _prepare_radio_sandbox(sandbox)
             session_clock = None
             if replay_speed is not None:
                 session_clock = _SessionClock(ReplayClock(), float(replay_speed))
@@ -1555,7 +1702,10 @@ def run_scenario(
         assertions=results,
         duration_s=round(duration, 6),
         code_sha=_code_sha(),
+        coverage=coverage,
+        coverage_gaps=coverage_gaps,
     )
+    report = replace(report, result=_result_of(report, skipped))
     (destination / REPORT_FILENAME).write_text(report.to_json(), encoding="utf-8")
     return report
 

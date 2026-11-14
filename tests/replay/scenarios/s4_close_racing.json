@@ -81,7 +81,7 @@
   "session_uid": null,
   "source_path": "models/phase6/synthetic_race_barcelona/v2/scenario_D_unpredictable.jsonl",
   "speed": 1000.0,
-  "synthetic": false,
+  "synthetic": true,
   "tags": [
     "battle",
     "synthetic"

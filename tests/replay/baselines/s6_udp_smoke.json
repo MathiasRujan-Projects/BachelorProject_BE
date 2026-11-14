@@ -71,6 +71,10 @@
     "telemetry_state",
     "session_lifecycle"
   ],
+  "coverage": "synthetic",
+  "coverage_gaps": [
+    "synthetic data: generated or reconstructed, not recorded from the game"
+  ],
   "duration_s": 0.0,
   "exceptions": [],
   "fidelity": "reconstructed_udp",
@@ -88,6 +92,7 @@
   "queue_backlog_max": 0,
   "radio_events": [],
   "replay_format_version": 1,
+  "result": "pass",
   "scenario_id": "s6_udp_smoke",
   "session_transitions": [
     {

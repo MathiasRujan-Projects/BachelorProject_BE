@@ -58,6 +58,11 @@
   "description": "Derived Austria fixture for session 2700679692537707. Covers only laps 14-21 (red flag hole at 17-18), not a full race and not a raw UDP dump.",
   "expected": {
     "box_laps": [],
+    "coverage_gaps": [
+      "derived fixture of session 2700679692537707: lap times are Phase 6 stint anchors and compounds 18/16 are not the stored ones",
+      "Phase 5 simulate, forecast and the red-flag decider are patched or bypassed",
+      "laps 14-21 only"
+    ],
     "critical_codes": [
       "track:red_flag"
     ],

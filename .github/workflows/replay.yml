@@ -4,9 +4,16 @@ name: replay
 
 on:
   push:
-    branches: [feature/race-engineer-baseline]
+    branches:
+      - feature/race-engineer-baseline
+      - cursor/w3-*
+      - cursor/v2-**
   pull_request:
-    branches: [feature/race-engineer-baseline]
+    branches:
+      - feature/race-engineer-baseline
+      - cursor/w3-*
+      - cursor/v2-**
+  workflow_dispatch:
 
 permissions:
   contents: read

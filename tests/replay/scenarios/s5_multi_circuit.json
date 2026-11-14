@@ -15,6 +15,9 @@
   ],
   "description": "Multi-circuit processed replay requires DB export or future raw recordings. Phase 6 synthetic races are Catalunya only. Phase 8 Singapore figures are calibration notes, not lap rows.",
   "expected": {
+    "coverage_gaps": [
+      "real multi-circuit coverage is in tests/replay/real_scenarios (REAL_PROCESSED, 7 circuits)"
+    ],
     "data_origin": "unavailable",
     "skip_reason": "requires DB export or future raw recordings"
   },
