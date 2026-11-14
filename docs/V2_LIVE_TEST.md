@@ -127,7 +127,7 @@ That writes the MP3s and checksums under `ElevenLabs-Radio`. If neither file is 
 
 The ack row is its own feed message: `kind` `talkback_ack`, `priority` 20, `audio` `recorded`, `speak` true, and `context.answer_event_id` set to the answer's `event_id`. It is not repeated for that turn. It plays at about 1.5 seconds. The real answer plays when classify, phrase, and talkback speech have finished, still inside the 12 second budget. If the answer audio is ready before the clip starts, the clip is dropped. A critical call cuts it the same way it cuts any other line (`playback` `interrupted`, `speak` false). The answer is still published when it is ready. If that answer later becomes stale or interrupted, nothing further is said. The 120 second stale check is unchanged.
 
-Frontend playback (PR #8, `race-radio.js`) plays `lap_radio`, `damage`, `track`, and `talkback`. An unknown kind plays only when its effective priority is at least 30. This backend keeps `talkback_ack` at priority 20 so it cannot cut the answer. Until the page is updated, the row is visible and not heard. The page change is: add `"talkback_ack"` to `RADIO_KINDS`, and in `linePriority` return `PRIORITY_TALKBACK` for `message.kind === "talkback_ack"` as well as `talkback`. Do not raise the row's priority to 30.
+Frontend playback (FE `feature/race-engineer-ui-baseline`, merged PR #8 @ `7d9bfc6`, `race-radio.js`) plays `lap_radio`, `damage`, `track`, `talkback`, and `talkback_ack`. An unknown kind plays only when its effective priority is at least 30. This backend keeps `talkback_ack` at priority 20 so it cannot cut the answer. Do not raise the row's priority to 30.
 
 ## 4. A critical call cuts the reply
 

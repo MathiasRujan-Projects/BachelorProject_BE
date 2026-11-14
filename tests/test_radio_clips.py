@@ -1,12 +1,19 @@
 """Which recorded radio lines say the engineer's calls. No audio is rendered here."""
+import hashlib
 import json
 import tempfile
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from telemetry import radio_clips
 from telemetry.live_message_feed import publish_live_message, read_live_messages
+from telemetry.phase9_radio import BY_ID, pack_root, register_clips
 from telemetry.radio_importance import TRACK_LINES, score_importance
+
+LIBRARY_ROOT = radio_clips.clips_root()
+HAVE_LIBRARY = (LIBRARY_ROOT / "radio_assembly").is_dir() and (LIBRARY_ROOT / "audio" / "PIT" / "PIT_002.mp3").is_file()
 
 
 def _all_plans():
@@ -20,6 +27,28 @@ def _all_plans():
     plans.append(radio_clips.clips_for("behind_close", "Car behind is closing. Gap is 2.4 seconds."))
     plans.append(radio_clips.clips_for("window", "Pit window is close. Gap ahead is 21.5 seconds."))
     return plans
+
+
+def _write_phase9_manifest(root: Path, clip_id: str, mp3: bytes, filename: str) -> None:
+    digest = hashlib.sha256(mp3).hexdigest()
+    meta = root / "metadata" / "phase9_radio.json"
+    meta.parent.mkdir(parents=True, exist_ok=True)
+    payload: dict = {"messages": {}}
+    if meta.is_file():
+        try:
+            payload = json.loads(meta.read_text(encoding="utf-8"))
+            payload.setdefault("messages", {})
+        except json.JSONDecodeError:
+            payload = {"messages": {}}
+    payload["messages"][clip_id] = {
+        "available": True,
+        "filename": filename,
+        "sha256": digest,
+    }
+    meta.write_text(json.dumps(payload), encoding="utf-8")
+    dest = root / "audio" / filename
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(mp3)
 
 
 class ClipChoiceTests(unittest.TestCase):
@@ -117,6 +146,78 @@ class RecordedLibraryTests(unittest.TestCase):
         clips = radio_clips.RadioClips(Path("does-not-exist"))
         for plan in (None, [], "PIT_002", [{}] * 7):
             self.assertIsNone(clips.render_wav(plan))
+
+
+class HoldingAckRadioRootTests(unittest.TestCase):
+    def test_register_phase9_calls_pack_then_radio_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            sibling = Path(tmp)
+            row = BY_ID["PHASE9_ACK_001"]
+            _write_phase9_manifest(sibling, row["id"], b"ack-only-sibling", row["filename"])
+            engine = types.SimpleNamespace(messages={}, message_entries={})
+            clips = radio_clips.RadioClips(LIBRARY_ROOT)
+            clips._engine = engine
+            seen: list = []
+
+            def capture(eng, reg_root=None):  # type: ignore[no-untyped-def]
+                seen.append(reg_root)
+                return register_clips(eng, reg_root)
+
+            with mock.patch("telemetry.phase9_radio.register_clips", side_effect=capture):
+                with mock.patch("telemetry.phase9_radio.radio_root", return_value=sibling):
+                    clips._register_phase9()
+            self.assertEqual(seen, [None, sibling])
+
+    def test_missing_radio_root_still_registers_pack_and_library(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / "no-elevenlabs-radio"
+            clips = radio_clips.RadioClips(LIBRARY_ROOT)
+            if not clips._load():
+                self.skipTest("ElevenLabs-Radio not available")
+            with mock.patch("telemetry.phase9_radio.radio_root", return_value=missing):
+                clips._register_phase9()
+            self.assertIn("PIT_002", clips._engine.messages)
+            self.assertIn("PHASE9_SOFT", clips._engine.messages)
+
+    def test_sibling_overwrites_pack_for_the_same_phase9_id(self) -> None:
+        row = BY_ID["PHASE9_START_001"]
+        clip_id = row["id"]
+        pack_bytes = b"pack-phase9-mp3-bytes"
+        sibling_bytes = b"sibling-phase9-mp3-bytes"
+        engine = types.SimpleNamespace(messages={}, message_entries={})
+        with tempfile.TemporaryDirectory() as pack_tmp:
+            pack = Path(pack_tmp)
+            _write_phase9_manifest(pack, clip_id, pack_bytes, row["filename"])
+            register_clips(engine, pack)
+            self.assertEqual(engine.messages[clip_id], pack / "audio" / row["filename"])
+            with tempfile.TemporaryDirectory() as sib_tmp:
+                sibling = Path(sib_tmp)
+                _write_phase9_manifest(sibling, clip_id, sibling_bytes, row["filename"])
+                register_clips(engine, sibling)
+                self.assertEqual(engine.messages[clip_id], sibling / "audio" / row["filename"])
+
+    @unittest.skipUnless(HAVE_LIBRARY, "ElevenLabs-Radio library not found")
+    def test_holding_ack_only_in_sibling_renders_via_render_path(self) -> None:
+        pack_mp3 = pack_root() / "audio" / "PHASE9" / "PHASE9_SOFT.mp3"
+        if not pack_mp3.is_file():
+            self.skipTest("shipped pack MP3 missing")
+        ack_row = BY_ID["PHASE9_ACK_001"]
+        valid_mp3 = pack_mp3.read_bytes()
+        with tempfile.TemporaryDirectory() as tmp:
+            sibling = Path(tmp)
+            _write_phase9_manifest(sibling, ack_row["id"], valid_mp3, ack_row["filename"])
+            clips = radio_clips.RadioClips(LIBRARY_ROOT)
+            self.assertTrue(clips._load())
+            before = set(clips._engine.messages)
+            self.assertIn("PIT_002", before)
+            self.assertNotIn(ack_row["id"], before)
+            with mock.patch("telemetry.phase9_radio.radio_root", return_value=sibling):
+                clips._register_phase9()
+            self.assertIn(ack_row["id"], clips._engine.messages)
+            wav = clips.render_wav([{"message": ack_row["id"]}])
+            self.assertIsNotNone(wav)
+            assert wav is not None
+            self.assertTrue(wav.startswith(b"RIFF"), wav[:12])
 
 
 class FeedCarriesClipsTests(unittest.TestCase):
