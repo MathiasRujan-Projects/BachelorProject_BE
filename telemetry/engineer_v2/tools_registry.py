@@ -331,12 +331,16 @@ def v1_bridge_answer(session: ToolSession, args: Mapping[str, Any]) -> ToolRepor
             source="error",
             error="question required",
         )
-    timeout = session.bridge_timeout_s
+    budget = session.bridge_timeout_s
+    timeout: Optional[float] = None
     if args.get("timeout_s") is not None:
         try:
             timeout = float(args["timeout_s"])
         except (TypeError, ValueError):
-            pass
+            timeout = None
+    if budget is not None:
+        budget_f = max(0.0, float(budget))
+        timeout = budget_f if timeout is None else min(timeout, budget_f)
     ctx = session.race_context()
     if session.facts is not None:
         facts = session.facts

@@ -294,6 +294,7 @@ class LiveTurn:
         microphone: Any = None,
         recognizer: Any = None,
         llm: Any = None,
+        tool_controller: Any = None,
         orchestrator: Optional[VoiceOrchestrator] = None,
         snapshot_provider: Optional[SnapshotFn] = None,
         brief_provider: Optional[BriefFn] = None,
@@ -320,6 +321,7 @@ class LiveTurn:
         self.microphone = microphone
         self.recognizer = recognizer
         self.llm = llm
+        self.tool_controller = tool_controller
         self.snapshot_provider = snapshot_provider or (lambda: {})
         self.brief_provider = brief_provider or (lambda: {})
         self.shadow_provider = shadow_provider or (lambda: None)
@@ -527,6 +529,54 @@ class LiveTurn:
         provider: Any,
     ) -> tuple[Utterance, Optional[float], Optional[str]]:
         self._llm_calls += 1
+        from telemetry.engineer_v2.tools_registry import tools_v2_enabled
+
+        if tools_v2_enabled():
+            from telemetry.engineer_v2.tool_orchestrator import (
+                EmptyToolController,
+                OpenAiToolController,
+                run_tool_turn,
+            )
+
+            controller = self.tool_controller
+            if controller is None and provider is not None:
+                controller = OpenAiToolController(provider)
+            elif controller is None:
+                controller = EmptyToolController()
+            trace_on = (os.getenv("F1_ENGINEER_V2_TRACE", "1") or "").strip().lower() not in {
+                "0",
+                "false",
+                "no",
+                "off",
+            }
+            race_facts = facts if isinstance(facts, RaceFacts) else facts
+            result = run_tool_turn(
+                question,
+                race_facts,
+                snapshot,
+                brief=self._brief or {},
+                shadow=self._shadow if isinstance(self._shadow, dict) else None,
+                dialogue=self.dialogue,
+                deadline_s=self.llm_cap_s,
+                controller=controller,
+                write_trace=trace_on,
+            )
+            text = " ".join(str(result.text or "").split()) or SAY_AGAIN
+            topic = result.intent or "conversation"
+            utterance = Utterance(
+                text=text,
+                priority=PRIORITY_CONVERSATION,
+                audio=AUDIO_DYNAMIC,
+                facts_used=tuple(row.get("name", "") for row in result.tool_rows if row.get("available")),
+                topic=topic,
+                logical_key=make_logical_key(
+                    session_uid=getattr(facts, "session_uid", None),
+                    topic=topic,
+                    text=text,
+                    action="",
+                ),
+            )
+            return utterance, result.orchestration_ms, result.fallback_reason
         if isinstance(llm, FakeLlm):
             started = time.perf_counter()
             try:
