@@ -31,10 +31,10 @@ PTT → STT (cap 2.5 s) → RaceContextBuilder + merge_beside_race_facts
      → guard_phase5_text → VoiceOrchestrator / RadioArbiter → TTS
 ```
 
-- **Caps:** `telemetry/engineer_v2/turn.py:104-107` (`STT_CAP_S=2.5`, `TURN_BUDGET_S=12.0`); LLM wall clock from `live_llm_cap_s()` at `turn.py:133-143` (min of env timeout and `12 − talkback_synth_cap`).
-- **Holding ack:** fires after `ack_delay_s()` default **1.5 s** (`telemetry/engineer_v2/voice_orchestrator.py:128-142`, armed at `turn.py:251`).
-- **OpenAI today:** classify + phrase only (`telemetry/engineer_v2/llm_openai.py:71-79`, default timeout **1.5 s**); not tool-calling.
-- **Grounding today:** `phrasing_grounded` (`telemetry/engineer_v2/llm.py:255-301`) on phrase output; rules draft from `_render` in `conversation.py`.
+- **Caps:** `telemetry/engineer_v2/turn.py:104-107` (`STT_CAP_S=2.5`, `TURN_BUDGET_S=12.0`); LLM wall clock from `live_llm_cap_s()` at `turn.py:133-143` (min of env timeout and `12 − talkback_synth_cap`; **5.0 s** at defaults).
+- **Holding ack:** armed after STT ends (`turn.py:486`); fires after `max(0, ack_delay_s() − since_speech_end)` default **1.5 s** (`voice_orchestrator.py:128-142`, `turn.py:251`).
+- **OpenAI today:** `classify_intent` / `phrase` via Chat Completions (`llm_openai.py:217`, `llm_openai.py:253`); config defaults at `llm_openai.py:71-79`; live turns pass `timeout_s=self.llm_cap_s` (`turn.py:683`), not the config’s 1.5 s alone.
+- **Grounding today:** `phrasing_grounded` (`llm.py:255-301`) on phrase output; rules draft from `_render` in `conversation.py`.
 
 ### 1.2 V1 talkback path (parallel entry)
 
@@ -42,11 +42,15 @@ PTT → STT (cap 2.5 s) → RaceContextBuilder + merge_beside_race_facts
 
 ### 1.3 Unknown-question fallback
 
-`telemetry/engineer_v2/v1_bridge.py:39-89` — `UNKNOWN` + question class → capped V1 `answer_text`, then `guard_phase5_quote` + `guard_phase5_text`.
+`telemetry/engineer_v2/v1_bridge.py:39-89` — `UNKNOWN` + question class → capped V1 `answer_text`, then `guard_phase5_quote` + `guard_phase5_text`. Under the tool-orchestrator path this is **one tool inside** the shared LLM deadline, not an extra 2.0 s stack.
 
 ### 1.4 Proactive radio (designed, not live)
 
-`telemetry/engineer_v2/policy.py:46-84` — pure `decide(previous, facts, dialogue, ptt_down)`; **not imported** on live stack (`docs/diagrams/notes/D10_notes.md:24-37`).
+`telemetry/engineer_v2/policy.py:46-84` — pure `decide(previous, facts, dialogue, ptt_down)`; **`policy.py` is not imported on the live stack** (`docs/diagrams/notes/D10_notes.md:24`, `voice_orchestrator.py` imports only `intro.py` per `D10_notes.md:37`).
+
+### 1.5 Safety BOX clips (bypass orchestrator)
+
+Recorded safety BOX lines (in-lap repair, critical tyre, mandatory stop templates) are emitted on the existing Phase 9 / race-engineer path and **never** enter `tool_orchestrator` or proactive LLM phrasing. Fresh operational **BOX** from Phase 5 is **quoted** in conversation (`conversation.py:1167-1168`, `policy.py:467-474` mandatory text quotes `action`). The model **never** writes `brief.action` and **never** calls `decide`, `simulate`, or `search_plans` (`v2/orchestrator.py:17-18`, §2.1).
 
 ---
 
@@ -58,64 +62,68 @@ The LLM is a **controller**, not a strategist:
 
 1. Interpret driver text (intent + slots).
 2. Call **read-only** tools (below).
-3. Optionally call `phrase_answer` with a **pre-built draft** and `facts_allowed` map.
+3. Produce spoken text that **states tool findings**; **every number** in speech must appear in a tool `result` (or `basis`) payload.
 4. Never write `brief.action`, never call `decide`, `simulate`, or `search_plans`.
 
-When `F1_ENGINEER_V2_TOOLS` is unset/`0`, keep the current `ConversationLayer` path (`turn.py:663-697`, `conversation.py:1197-1265`).
+When `F1_ENGINEER_V2_TOOLS` is unset/`0`, keep the current `ConversationLayer` path (`turn._resolve_llm` at `turn.py:663-697`, `conversation.py:1197-1265`).
+
+**Fallback only:** `conversation._render` → rules draft → optional phrase runs when grounding fails, the shared LLM deadline is hit, or `F1_ENGINEER_V2_TOOLS=0`. It is **not** the success path for the orchestrator.
 
 ### 2.2 Function-calling loop (new module: `telemetry/engineer_v2/tool_orchestrator.py`)
 
+Uses the **existing Chat Completions client** in `llm_openai.py` extended with `tools[]` / tool-choice (same HTTP surface as `classify_intent` / `phrase`, not a new SDK).
+
 ```
 DriverQuestion
-  → build RaceFacts (existing RaceContextBuilder.build, context.py:534-543)
+  → STT completes → arm holding ack (`turn.py:486`, `turn.py:251`)
+  → single worker thread with deadline = live_llm_cap_s()  [default 5.0 s, turn.py:133-143]
+  → build RaceFacts (RaceContextBuilder.build, context.py:537-543)
   → merge_beside_race_facts (model_facts.py:384+)
-  → loop (max_rounds=3, max_tools=6):
-        OpenAI responses with tools[]
-        → dispatch READ_ONLY handler
-        → append tool result to messages
-  → rules_draft = conversation._render(intent, …)  // unchanged math
-  → merge tool summaries into draft only via templates
-  → phrase (OpenAI or FakeLlm) with facts_allowed = union(tool numeric fields, draft)
+  → deterministic prefetch (intent → tools, §3.3)
+  → at most **two** OpenAI calls (prefetch round + final phrasing round)
+        each HTTP timeout = remaining time until deadline
+        tool handlers in-process on snapshot/brief (turn.py:699-723)
+  → SUCCESS: model utterance grounded in tool payloads only
+  → FALLBACK: conversation._render(intent, …) + FakeLlm/phrase (same guards)
   → guard_phase5_text
   → trace.jsonl append
   → Utterance → arbiter
 ```
 
-**Latency budget (must fit holding ack + 12 s turn):**
+**Latency (one shared deadline after STT):**
 
-| Stage | Budget | Reference |
-|-------|--------|-----------|
-| STT | ≤ 2.5 s | `turn.py:104` |
-| Holding ack delay | 1.5 s (parallel to LLM work) | `voice_orchestrator.py:128-142` |
-| Tool orchestration (classify + N tool rounds + phrase) | ≤ `live_llm_cap_s()` | `turn.py:133-143` |
-| V1 bridge (optional) | ≤ 2.0 s | `v1_bridge.py:17-36` |
+| Stage | Behaviour | Reference |
+|-------|-----------|-----------|
+| STT | ≤ 2.5 s; **ends before** ack is armed | `turn.py:104`, `turn.py:486` |
+| Shared orchestration | ≤ `live_llm_cap_s()` (**5.0 s** default) | `turn.py:133-143` |
+| Holding ack delay | `max(0, ack_delay_s() − since_speech_end)`; parallel to orchestration | `turn.py:251`, `voice_orchestrator.py:128-142` |
+| OpenAI calls | **Max 2** (prefetch + speak); per-request timeout = time left | design |
+| V1 bridge | Only as `v1_bridge_answer` **inside** the 5 s budget | §3.2 |
 | TTS | ≤ `talkback_synth_cap_s()` default 6 s | `voice_orchestrator.py:35-36`, `turn.py:140` |
-| **Total** | ≤ 12 s | `turn.py:106` |
+| **Turn total** | ≤ 12 s | `turn.py:106` |
 
-**Design choice:** run tool handlers **in-process** on the snapshot/brief already loaded in `LiveTurn._load_facts` (`turn.py:699-723`) to avoid duplicate I/O. Each handler records `latency_ms`.
+No separate `max_rounds=3` loop; no extra 2.0 s V1 bridge on top of `live_llm_cap_s()`.
 
 ### 2.3 Grounding validator (orchestrator path)
 
-Reuse and extend existing checks:
-
-1. **Numeric:** every spoken number must appear in draft, `facts_allowed`, or a tool result field whitelisted for that intent (`llm.py:279-282`).
+1. **Numeric (success path):** every spoken number must appear in a **tool** `result`/`basis` field allowed for that turn (stricter than draft-only `llm.py:279-282`).
 2. **Pit words:** `guard_phase5_text` (`conversation.py:1164-1194`) + `_call_order_supported` (`llm.py:328-341`).
-3. **Tool claims:** new `tool_results_grounded(spoken, draft, tool_payloads)` — reject if spoken cites a tool name/field not present in payloads (mirror `phrasing_grounded` structure at `llm.py:255-301`).
-4. **Phase 8:** any undercut/overcut line must include `NOT_A_PIT_CALL` semantics in trace and must not add imperative pit verbs unless quoting `facts.action` (`tools.py:251`, `orchestrator.py:39-74`).
+3. **Tool claims:** `tool_results_grounded(spoken, tool_payloads)` — reject claims not backed by payloads (`llm.py:255-301` pattern).
+4. **Phase 8 / undercut:** §5 gates before any advisory number is speakable.
 
-On failure → fall back to rules draft (same as `ValidatingLlm`, `llm.py:344-362`).
+On failure → **`conversation._render` fallback** (`llm.py:344-362` pattern).
 
 ---
 
 ## 3. Read-only tool catalog
 
-All tools return a envelope compatible with `ToolReport` (`voice_talkback/v2/contract.py:109-128`). JSON Schema below is the **OpenAI function parameter + return shape** (return passed as function output JSON).
+All tools return an envelope compatible with `ToolReport` (`voice_talkback/v2/contract.py:109-128`). Trace rows store each tool’s full `ToolReport.public()` shape (`contract.py:119-127`).
 
 ### 3.1 Already implemented (`telemetry/voice_talkback/v2/tools.py`)
 
 | Tool | Wraps | Backend entry |
 |------|--------|----------------|
-| `current_race_state` | Live snapshot fields on `RaceContext` | `build_context` via ctx (`tools.py:45-62`, `context.py` via `RaceContextBuilder` `context.py:547`) |
+| `current_race_state` | Live snapshot fields on `RaceContext` | `build_context` via ctx (`tools.py:45-62`, `context.py:547`) |
 | `operational_strategy` | Phase 5 brief action/plan | `tools.py:65-81` |
 | `pit_window` | Brief `pit_window` | `tools.py:84-96` |
 | `player_recent_laps` | `ctx.player_last_lap_ms`, `pace_delta_ms` | `tools.py:99-108` |
@@ -126,7 +134,7 @@ All tools return a envelope compatible with `ToolReport` (`voice_talkback/v2/con
 | `degradation_estimate` | `tyre_life` when `tyre_life_source==phase5_forecast` | `tools.py:195-204` |
 | `race_conditions` | weather/SC/track | `tools.py:207-222` |
 | `shadow_strategy_evidence` | Phase 8 shadow file | `tools.py:225-267` |
-| `prerace_strategy_snapshot` | Phase 10 `load_snapshot` | `tools.py:378-453`, `prerace_strategy.load_snapshot` |
+| `prerace_strategy_snapshot` | Phase 10 `load_snapshot` | `tools.py:378-453` |
 
 `collect_tools` registry: `tools.py:456-487`.
 
@@ -134,36 +142,18 @@ All tools return a envelope compatible with `ToolReport` (`voice_talkback/v2/con
 
 | Tool | Wraps | Backend function |
 |------|--------|------------------|
-| `get_telemetry_snapshot` | Raw `/telemetry` JSON slice used by turn | `LiveTurn.snapshot_provider` (`turn.py:699-704`) |
+| `get_telemetry_snapshot` | Raw `/telemetry` slice | `LiveTurn.snapshot_provider` (`turn.py:699-704`) |
 | `get_phase5_brief` | Current brief dict | `LiveTurn.brief_provider` (`turn.py:705-710`) |
 | `get_race_facts` | `RaceFacts` + `ModelFacts` public view | `RaceContextBuilder.build` (`context.py:537-543`) + `merge_beside_race_facts` (`model_facts.py:384`) |
-| `forecast_outlook` | `brief.forecast` tyre/fuel/slope fields | `model_facts._apply_forecast` (`model_facts.py:136-173`) |
-| `next_lap_predictions` | Ridge display block + naive comparison | `model_facts._apply_predictions` (`model_facts.py:176-216`); naive keys from brief `predictions` (`decision_engine.py:1178-1180`) |
-| `evaluate_stop_counterfactual` | Lap/compound what-if | `counterfactual.evaluate_proposal` (`counterfactual.py:89-207`) → `cost_explicit_stops` (`strategy_sim.py:841-852`) |
-| `weather_speech_bundle` | Grounded weather Q&A | `weather_speech.speak_weather_answer` / `snap_from_value` (`weather_speech.py:49-69`, used in `conversation.py:62-67`) |
-| `v1_bridge_answer` | Residual unknowns | `v1_bridge.bridge_question` (`v1_bridge.py:54-89`) |
+| `forecast_outlook` | Read `brief["forecast"]` when `available` + fresh brief | Direct brief read (not only `_apply_forecast`, which omits naive — `model_facts.py:136-173`); include `beats_naive` vs persistence baseline per §7 |
+| `next_lap_predictions` | Read `brief["predictions"]` including `naive_next_lap_time_ms`, `naive_next_wear_delta`, `naive_next_fuel_kg` | `decision_engine.py:1178-1180`; Ridge fields when present; **`beats_naive`** flag; `_apply_predictions` does not copy naive keys (`model_facts.py:176-216`) |
+| `evaluate_stop_counterfactual` | Lap/compound what-if | Build `RaceContext` via `build_context(snapshot, brief, shadow)`; call `evaluate_proposal(ctx, lap, compound=..., two_stop=...)` (`counterfactual.py:89-207`); `cost_explicit_stops` (`strategy_sim.py:841-852`). Missing `cost_basis` → `status=insufficient_data`, **no** `delta_s` (`counterfactual.py:147-151`) |
+| `weather_speech_bundle` | Grounded weather Q&A | `weather_speech.snap_from_value` (`weather_speech.py:53-69`), `speak_weather_answer` (`weather_speech.py:217`) |
+| `v1_bridge_answer` | Residual unknowns | Build `RaceContext` with `build_context` (same as V1 path); then `bridge_question(question, ctx, facts)` — `bridge_question` expects talkback `RaceContext`, not `RaceFacts` alone (`v1_bridge.py:54-72`) |
 
-**Example JSON Schema (OpenAI tool definition) — `evaluate_stop_counterfactual`:**
+**Example JSON Schema — `evaluate_stop_counterfactual`:** parameters `lap`, optional `compound`, `two_stop`; return mirrors `evaluate_proposal` with `status`, `delta_s`, `uncertainty`, `model_versions`.
 
-```json
-{
-  "name": "evaluate_stop_counterfactual",
-  "description": "Read-only Phase 5 counterfactual: compare requested stop vs published plan using strategy_sim costs. Does not change BOX/STAY_OUT.",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "lap": { "type": "integer", "minimum": 1 },
-      "compound": { "type": "string", "description": "Spoken compound e.g. mediums, C3" },
-      "two_stop": { "type": "boolean", "default": false }
-    },
-    "required": ["lap"]
-  }
-}
-```
-
-**Return shape:** mirror `evaluate_proposal` dict (`counterfactual.py:109-207`) including `delta_s`, `uncertainty`, `model_versions.sim`, `assumptions`, `status`.
-
-**Example — `forecast_outlook` return:**
+**Example — `forecast_outlook` return (tool reads brief directly):**
 
 ```json
 {
@@ -173,13 +163,15 @@ All tools return a envelope compatible with `ToolReport` (`voice_talkback/v2/con
   "wear_rate_pct": 2.1,
   "slope_ms_per_lap": 35.0,
   "fuel_margin_laps": 1.2,
-  "decision_fresh": true
+  "decision_fresh": true,
+  "beats_naive": true,
+  "evaluation_note": "Phase 5 forecast vs persistence baseline — see §7.3 E0"
 }
 ```
 
 ### 3.3 Intent → default tool set (deterministic prefetch)
 
-Before the LLM loop, prefetch tools by intent (reduces tokens/latency):
+Counted as **call 1 of 2** OpenAI rounds (handlers run in-process before/within that call):
 
 | Intent | Prefetch tools |
 |--------|----------------|
@@ -187,7 +179,7 @@ Before the LLM loop, prefetch tools by intent (reduces tokens/latency):
 | `EXTEND_STINT` / `TYRE_STATUS` | `tyre_state`, `degradation_estimate`, `forecast_outlook` |
 | `PACE*` / `GAP*` / `CAR_*` | `relevant_telemetry`, `opponent_recent_laps`, `player_recent_laps` |
 | `WEATHER` | `race_conditions`, `weather_speech_bundle` |
-| `UNKNOWN` | minimal set + optional `v1_bridge_answer` after cap |
+| `UNKNOWN` | minimal set; may invoke `v1_bridge_answer` inside same deadline |
 
 Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
 
@@ -195,7 +187,7 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
 
 ## 4. TRACE RECORD (JSONL)
 
-**Path:** `logs/engineer_v2/trace.jsonl` (create parent like `dialogue_state.dialogue_path` at `telemetry/voice_talkback/dialogue_state.py:13-14`).
+**Path:** `logs/engineer_v2/trace.jsonl` (parent pattern: `dialogue_state.py:13-14`).
 
 ### 4.1 Schema
 
@@ -205,10 +197,10 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
   "title": "EngineerV2TraceRecord",
   "type": "object",
   "required": [
-    "trace_id", "timestamp_utc", "session_uid", "lap",
+    "trace_id", "timestamp_utc", "session_uid", "lap", "kind",
     "trigger", "telemetry_inputs", "tools_called",
     "models_used", "predicted_outcomes", "phase5_action",
-    "evidence", "spoken_text", "guards", "llm", "fallback_reason"
+    "evidence", "spoken_text", "guards", "llm_calls", "fallback_reason"
   ],
   "properties": {
     "trace_id": { "type": "string" },
@@ -216,40 +208,20 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
     "session_uid": { "type": ["string", "null"] },
     "lap": { "type": ["integer", "null"] },
     "kind": { "enum": ["driver_turn", "proactive_p6"] },
-    "trigger": {
-      "type": "object",
-      "properties": {
-        "driver_text": { "type": ["string", "null"] },
-        "intent": { "type": ["string", "null"] },
-        "detector_id": { "type": ["string", "null"] },
-        "source": { "enum": ["typed", "keyboard_ptt", "wheel_ptt", "voice", "proactive"] }
-      }
-    },
-    "telemetry_inputs": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["field", "value", "source", "fresh", "age_s"],
-        "properties": {
-          "field": { "type": "string" },
-          "value": {},
-          "source": { "type": "string" },
-          "fresh": { "type": "boolean" },
-          "age_s": { "type": ["number", "null"] }
-        }
-      }
-    },
+    "trigger": { "type": "object" },
+    "telemetry_inputs": { "type": "array" },
     "tools_called": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "args", "latency_ms", "available", "summary"],
+        "required": ["name", "args", "latency_ms", "available", "result", "error"],
         "properties": {
           "name": { "type": "string" },
           "args": { "type": "object" },
           "latency_ms": { "type": "number" },
           "available": { "type": "boolean" },
-          "summary": { "type": "string" }
+          "result": { "type": "object" },
+          "error": { "type": ["string", "null"] }
         }
       }
     },
@@ -257,6 +229,7 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
       "type": "array",
       "items": {
         "type": "object",
+        "required": ["name", "version"],
         "properties": {
           "name": { "type": "string" },
           "version": { "type": "string" },
@@ -264,20 +237,10 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
         }
       }
     },
-    "predicted_outcomes": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "option": { "type": "string" },
-          "delta_race_time_s": { "type": ["number", "null"] },
-          "confidence": { "type": ["string", "null"] },
-          "uncertainty_note": { "type": ["string", "null"] }
-        }
-      }
-    },
+    "predicted_outcomes": { "type": "array" },
     "phase5_action": {
       "type": "object",
+      "required": ["action", "decision_fresh"],
       "properties": {
         "action": { "type": ["string", "null"] },
         "decision_fresh": { "type": "boolean" },
@@ -288,6 +251,7 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
     "spoken_text": { "type": "string" },
     "guards": {
       "type": "object",
+      "required": ["phase5_text", "grounding", "reason"],
       "properties": {
         "phase5_text": { "enum": ["allowed", "held"] },
         "phase5_quote": { "enum": ["allowed", "stripped", "n/a"] },
@@ -295,14 +259,32 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
         "reason": { "type": ["string", "null"] }
       }
     },
-    "llm": {
-      "type": "object",
-      "properties": {
-        "provider": { "type": "string" },
-        "model": { "type": ["string", "null"] },
-        "prompt_tokens": { "type": "integer" },
-        "completion_tokens": { "type": "integer" },
-        "est_cost_usd": { "type": "number" }
+    "llm_calls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["model", "prompt_tokens", "completion_tokens", "est_cost_usd"],
+        "properties": {
+          "model": { "type": "string" },
+          "prompt_tokens": { "type": "integer" },
+          "completion_tokens": { "type": "integer" },
+          "est_cost_usd": { "type": "number" },
+          "role": { "enum": ["prefetch", "speak", "proactive_phrase"] }
+        }
+      }
+    },
+    "candidates": {
+      "type": "array",
+      "description": "Proactive turns only: detector output before LLM phrasing",
+      "items": {
+        "type": "object",
+        "required": ["detector_id", "evidence", "spoken_candidate", "disposition"],
+        "properties": {
+          "detector_id": { "type": "string" },
+          "evidence": { "type": "array", "items": { "type": "string" } },
+          "spoken_candidate": { "type": "string" },
+          "disposition": { "enum": ["kept", "dropped"] }
+        }
       }
     },
     "fallback_reason": { "type": ["string", "null"] }
@@ -310,7 +292,9 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
 }
 ```
 
-### 4.2 Example row (driver turn, undercut question)
+`result` / `error` on each tool align with `ToolReport.public()` (`contract.py:119-127`).
+
+### 4.2 Example row (driver turn, undercut — valid per §5)
 
 ```json
 {
@@ -335,145 +319,183 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
       "args": {},
       "latency_ms": 1.2,
       "available": true,
-      "summary": "recommendation=undercut_opportunity feasible=true NOT_A_PIT_CALL"
+      "result": {
+        "shadow_label": "NOT_A_PIT_CALL",
+        "recommendation": "undercut_opportunity",
+        "undercut_overcut": { "feasible": true, "traffic_high": true }
+      },
+      "error": null
+    },
+    {
+      "name": "strategy_alternatives",
+      "args": {},
+      "latency_ms": 0.1,
+      "available": true,
+      "result": { "alternative_loss_s": 2.4, "alternative": "undercut" },
+      "error": null
     },
     {
       "name": "operational_strategy",
       "args": {},
       "latency_ms": 0.1,
       "available": true,
-      "summary": "action=STAY_OUT target_lap=22"
+      "result": { "action": "STAY_OUT", "target_lap": 22 },
+      "error": null
     }
   ],
   "models_used": [
-    { "name": "phase8_shadow", "version": "shadow_file", "role": "advisory_undercut" },
-    { "name": "phase5_forecast", "version": "brief.forecast", "role": "tyre_life" }
+    { "name": "phase8_shadow", "version": "shadow_file" },
+    { "name": "phase5_sim", "version": "alternative_loss_s" }
   ],
   "predicted_outcomes": [
     {
       "option": "undercut_advisory",
-      "delta_race_time_s": null,
+      "delta_race_time_s": 2.4,
       "confidence": "low",
-      "uncertainty_note": "shadow only; traffic not costed"
+      "uncertainty_note": "traffic not costed; no validated uncertainty"
     }
   ],
   "phase5_action": { "action": "STAY_OUT", "decision_fresh": true, "target_lap": 22 },
-  "evidence": ["phase8_shadow:undercut_opportunity", "phase5:STAY_OUT"],
-  "spoken_text": "Undercut looks possible on paper, but it's advisory only. We're staying out per the current call.",
+  "evidence": ["shadow:undercut_opportunity", "sim:alternative_loss_s=2.4", "phase5:STAY_OUT"],
+  "spoken_text": "Undercut could cost about 2.4 seconds versus the published plan — advisory only, not a pit call. Traffic not costed. Current call is stay out.",
   "guards": {
     "phase5_text": "allowed",
     "phase5_quote": "n/a",
     "grounding": "passed",
     "reason": null
   },
-  "llm": {
-    "provider": "openai",
-    "model": "gpt-4.1-mini",
-    "prompt_tokens": 820,
-    "completion_tokens": 48,
-    "est_cost_usd": 0.0004
-  },
+  "llm_calls": [
+    {
+      "model": "gpt-4.1-mini",
+      "prompt_tokens": 640,
+      "completion_tokens": 52,
+      "est_cost_usd": 0.0003,
+      "role": "prefetch"
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "prompt_tokens": 420,
+      "completion_tokens": 38,
+      "est_cost_usd": 0.0002,
+      "role": "speak"
+    }
+  ],
+  "candidates": [],
   "fallback_reason": null
 }
 ```
 
-**TTS economics:** reuse pattern from `tts_log.py:24-43` for spoken cost fields when needed in report aggregates.
+**TTS economics:** `tts_log.py:24-43`.
 
 ---
 
 ## 5. Phase 8 shadow → speakable undercut/overcut
 
-**Today:** `shadow_strategy_evidence` exposes `shadow_label: NOT_A_PIT_CALL` (`tools.py:251-257`); `model_facts._undercut_threat` prefers Phase 5 `strategy.recommendation` then shadow (`model_facts.py:264-279`).
+**Today:** `shadow_strategy_evidence` labels `NOT_A_PIT_CALL` (`tools.py:251-257`); recommendations ∈ `model_facts._UNDERCUT_KEYS` (`model_facts.py:31-33`).
 
-**Target speech rules (new template layer, not LLM invention):**
+**Speak only when all hold:**
 
-1. Require `shadow_state == ok` (`tools.py:231-238`).
-2. Require recommendation ∈ `undercut_opportunity`, `overcut_opportunity`, `hold_strategy`, `insufficient_evidence` (`model_facts.py:31-33`).
-3. Spoken line **must** include uncertainty from shadow fields (`traffic_high`, `evidence_quality` in `tools.py:254-264`) and explicit “advisory / not a pit call”.
-4. If Phase 5 `action` is BOX/STAY_OUT, spoken line **quotes** action from facts; shadow cannot override (`conversation.py:1182-1187`).
-5. Apply `guard_phase5_text` and `guard_phase5_quote` on final string (`conversation.py:1164-1194`, `orchestrator.py:39-74`).
+1. `shadow_state == ok` (`tools.py:231-238`).
+2. `recommendation` ∈ `{undercut_opportunity, overcut_opportunity, hold_strategy, insufficient_evidence}`.
+3. **Sim figure present:** `strategy_alternatives.alternative_loss_s` **or** `evaluate_proposal.delta_s` on the same turn (shadow label alone is insufficient — no “looks possible” wording).
+4. Uncertainty stated explicitly, including **“traffic not costed”** and/or **“no validated uncertainty”** (`counterfactual.py:121`, `counterfactual.py:103-104`).
+5. If no sim number → spoken answer is **unavailable** for undercut/overcut (or `_render` fallback without inventing a figure).
+6. Line includes **not a pit call**; quotes `facts.action` when BOX/STAY_OUT (`conversation.py:1182-1187`).
+7. `guard_phase5_text` + `guard_phase5_quote` on output (`conversation.py:1164-1194`, `orchestrator.py:39-74`).
 
-**Counterfactual overlap:** driver proposals use `proposals.py:1-29` + `evaluate_proposal`; trace links `model_versions.sim` from `counterfactual.py:206-207`.
+Driver lap proposals: `telemetry/engineer_v2/proposals.py` (`evaluate_proposal` import `proposals.py:29`); trace `model_versions.sim` from `counterfactual.py:206-207`.
 
 ---
 
 ## 6. P6 proactive radio architecture
 
-### 6.1 Loop (per telemetry tick, when live)
+### 6.1 Loop (named tick thread — **not** in UDP handler)
+
+Run on a dedicated **`engineer_v2_p6_tick`** thread (periodic, e.g. 1 Hz), fed by the same snapshot/brief readers as `LiveTurn`. **Do not** call from the UDP receive loop.
 
 ```
-snapshot/brief tick
+tick thread: snapshot + brief
   → RaceContextBuilder.build + previous RaceFacts
-  → ModelDeltaDetectors (new) + policy.decide()
-  → CandidateUtterance[] (each with detector_id, evidence, priority)
-  → ProactiveArbiterFilter (dedup, PTT hold, priority)
-  → optional LlmProactivePhrase (pick 0–1 lines to speak; phrasing only)
-  → guard_phase5_text (mandatory_stop uses action facts — policy.py:459-475)
-  → RadioArbiter.submit
-  → trace.jsonl kind=proactive_p6
+  → policy.decide() + ModelDeltaDetectors (production-speakable subset only)
+  → CandidateUtterance[] (detector_id, evidence, template text, priority)
+  → ProactiveArbiterFilter (dedup, PTT hold)
+  → LlmProactivePhrase: phrase or drop among candidates — **never** add facts or new candidates
+  → guard_phase5_text (safety lines quote action where required)
+  → RadioArbiter.submit (or shadow-only publish skip)
+  → trace.jsonl kind=proactive_p6 + candidates[]
 ```
 
-Wire site: `LiveRaceEngineer` tick or `LiveTurn` companion thread (exact call site in implementation PR; **not** in `build-1`).
+`policy.py` wiring is new; today it is test-only (`D10_notes.md:24`).
 
 ### 6.2 Detectors
 
-**Existing** (`policy.py`):
+**Safety / operational (always eligible; quote current Phase 5 action on BOX paths):**
 
-| detector | topic | priority | lines |
-|----------|-------|----------|-------|
-| `_critical_lines` / SC | `_TOPIC_SC` | 40 | `policy.py:192-220` |
-| `_pit_window_change` | `_TOPIC_WINDOW` | 15 | `policy.py:223-243` |
-| `_gap_ahead_crossing` | `gap_ahead` | 15 | `policy.py:261-285` |
-| `_gap_behind_crossing` | `gap_behind` | 15 | `policy.py:288-312` |
-| `_pace_behind_jump` | `pace_behind` | 15 | `policy.py:315-353` |
-| `_wear_slope` | `wear` | 15 | `policy.py:356-371` |
-| `_fuel_threshold` | `fuel` | 15 | `policy.py:374-389` |
-| `_ers_threshold` | `ers` | 15 | `policy.py:392-407` |
-| `_new_damage` | `damage` | 15/40 | `policy.py:410-427` |
-| `_new_penalty` | `penalty` | 40 | `policy.py:430-456` |
-| `_mandatory_stop` | `mandatory_stop` | 40 | `policy.py:459-475` |
+| Source | topic | priority | Reference |
+|--------|-------|----------|-----------|
+| SC deploy/clear | `safety_car` | 40 | `policy.py:192-220` |
+| Penalty | `penalty` | 40 | `policy.py:430-456` |
+| Damage | `damage` | commentary | `policy.py:410-427` |
+| Mandatory stop | `mandatory_stop` | 40 | `policy.py:459-475` |
+| Pit window change | `pit_window` | 15 | `policy.py:223-243` |
+| Gap / pace / wear / fuel / ERS | see topics below | 15 | `policy.py:261-407` |
 
-**New (model-grounded, candidate-only):**
+Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 
-| detector_id | Fires when | Evidence sources |
-|-------------|------------|------------------|
-| `forecast_tyre_cliff` | `tyre_laps_to_cliff` drops below threshold Δ | `model_facts._apply_forecast` `model_facts.py:154-173` |
+**Production-speakable strategy candidates (model-grounded; LLM may phrase or drop only):**
+
+| detector_id | Fires when | Evidence |
+|-------------|------------|----------|
+| `forecast_tyre_cliff` | `brief.forecast.tyre_laps_to_cliff` crosses threshold **and** `beats_naive` per §7 | brief `forecast`; shadow until E0 passes |
 | `sim_alternative_loss` | `alternative_loss_s` crosses band | `strategy_alternatives` `tools.py:177-192` |
-| `shadow_undercut_open` | shadow `undercut_opportunity` fresh | `shadow_strategy_evidence` |
-| `counterfactual_large_delta` | `evaluate_proposal` \|delta_s\| > NEAR_TIE_S | `counterfactual.py:35-36`, `212-214` |
 
-LLM receives **only** candidates with `detector_id`, template text, and numeric fields; it may shorten wording or suppress if duplicate/low value — not add facts.
+**Shadow / conditional (not production-speakable until gates pass):**
+
+| detector_id | Rule |
+|-------------|------|
+| `shadow_undercut_open` | §5: shadow rec + sim figure; otherwise trace only |
+| `counterfactual_large_delta` | Only when driver **actually proposed a lap** this session (`proposals.py` / memory pending); not on generic ticks |
+
+**Other `policy.py` detectors** (gaps, pace, fuel, ERS) stay as today; they do not require LLM invention.
 
 ### 6.3 De-duplication, priority, shadow mode
 
-- **V1 / logical dedup:** `RadioArbiter.submit` denies `duplicate_logical` (`arbiter.py:81-83`); `make_logical_key` (`contract.py`); `policy._already_spoken` (`policy.py:132-141`, `note_policy_spoken` `policy.py:126-129`).
-- **Audio bus alignment:** priority constants `contract.py:17-23`; proactive commentary at 15, conversation PTT at 20, critical SC/penalty at 40; PTT queues non-critical (`arbiter.py:93-98`).
-- **Shadow mode (replay validation):** env `F1_ENGINEER_V2_P6_SHADOW=1` — run detectors + trace + arbiter decisions **without** `VoiceOrchestrator.publish` (mirror replay harness patterns `tests/test_replay_harness.py`). Compare to expectations JSON under `tests/replay/expectations/`.
+- **Dedup:** `RadioArbiter.submit` `duplicate_logical` (`arbiter.py:81-83`); `policy._already_spoken` (`policy.py:132-141`).
+- **Priority:** `contract.py:17-23`; PTT hold `arbiter.py:93-98`.
+- **Shadow mode:** `F1_ENGINEER_V2_P6_SHADOW=1` — detectors + `candidates[]` + trace; no `VoiceOrchestrator.publish` (replay: `tests/test_replay_harness.py`).
+
+### 6.4 P6 production gate
+
+**P6-6** proactive wiring stays **shadow-only** until §7.3 **E0** (Phase 5 forecast vs persistence) is documented and `forecast_tyre_cliff` is cleared for production.
 
 ---
 
 ## 7. Model evaluation and production gates
 
-### 7.1 Phase 4 Ridge (display / legacy DE)
+### 7.1 Phase 4 Ridge (display-only)
 
-- Documented worse-than-naive on all targets: `PHASE_4_VALIDATION.md:222-224`, `FULL ARCHITECTURE.md:137`.
-- Engineer V2 exposes Ridge predictions only as facts with `SOURCE_PHASE4_RIDGE` (`model_facts.py:211-214`); speech is informational (`conversation.py:127` prediction intent).
-- **Gate:** new `forecast_outlook` / `next_lap_predictions` tools include `beats_naive: false` when `next_lap_time_ms` MAE > naive (`decision_eval.py:212-216` pattern). Spoken predictions must say “model estimate” and prefer **naive** for any **decision** (engineer never decides pit).
+- Worse-than-naive: `PHASE_4_VALIDATION.md:222-224`.
+- Ridge in speech must say **“model estimate”**; **`beats_naive: false`** on `next_lap_predictions` tool output.
+- Models **not beating naive** stay **shadow**: cannot feed a **production sentence** or any pit decision (`model_facts.py:211-214` is display path only).
+- Engineer never uses Ridge for BOX/STAY_OUT.
 
 ### 7.2 Phase 5 forecast + strategy_sim (production path)
 
-- **Forecast** fields drive degradation speech (`tools.py:195-204`, `decision_engine.py:729-735` fuel margin).
-- **Simulator** `cost_explicit_stops` is the cost authority for counterfactuals (`strategy_sim.py:841-852`, `counterfactual.py:181-194`).
-- **Genuine contribution (document in report):** Phase 5 per-lap model + explicit stop costing chooses alternatives and `alternative_loss_s` on brief; Ridge does not (`strategy_sim.py:4-7` vs Phase 4 header `PHASE_4_VALIDATION.md:3`).
+- **Forecast** informs MANAGE_FUEL-style modes when margin tight (`decision_engine.py:729-735` lists `MANAGE_FUEL` in applicable modes).
+- **Simulator** `cost_explicit_stops` for counterfactuals (`strategy_sim.py:841-852`, `counterfactual.py:181-194`).
+- **Contribution:** Phase 5 per-lap model + stop costing sets `alternative_loss_s` on brief (`strategy_sim.py:4-7`); Ridge does not.
 
 ### 7.3 Evaluation plan (offline)
 
 | Step | Action | Artifact |
 |------|--------|----------|
-| E1 | Re-run `decision_eval` + `PHASE_4_VALIDATION` metrics on stored laps | `reports/phase4_vs_naive.json` |
-| E2 | Replay `cost_explicit_stops` vs observed race time on replay captures | `tests/replay/real/*.json` |
-| E3 | Ablation: proactive detectors on/off — precision of “worth saying” | shadow P6 logs |
-| E4 | Ridge improvement attempt: enable naive fallback in brief `predictions` display only; optional re-fit Ridge only if beats naive on LORO (no change to Phase 5 sim weights without owner sign-off) | `models/phase4/` |
+| **E0** | Phase 5 **forecast** vs **persistence baseline** on replay laps (tyre cliff / fuel margin) — **required before `forecast_tyre_cliff` leaves shadow** | `reports/phase5_forecast_vs_persistence.json` |
+| E1 | Phase 4 `decision_eval` + `PHASE_4_VALIDATION` | `reports/phase4_vs_naive.json` |
+| E2 | `cost_explicit_stops` vs observed race time | `tests/replay/real/*.json` |
+| E3 | P6 shadow ablation | `logs/engineer_v2/trace.jsonl` `candidates[]` |
+| E4 | Ridge re-fit only if LORO beats naive; display-only until then | `models/phase4/` |
+
+`forecast_outlook` and `next_lap_predictions` must expose **`beats_naive`** computed from brief fields (Ridge vs `naive_*` keys `decision_engine.py:1178-1180`).
 
 ---
 
@@ -481,14 +503,14 @@ LLM receives **only** candidates with `detector_id`, template text, and numeric 
 
 | Tier | What | Files / approach |
 |------|------|-------------------|
-| Unit | Tool adapters, identity, shadow stale | extend `tests/test_v2_tools.py` |
-| Unit | `guard_phase5_text` / quote on orchestrator output | `tests/test_engineer_v2_phase5_pit_guard.py`, `tests/test_talkback_integration.py:136-177` |
-| Unit | Grounding validator on synthetic tool payloads | new `tests/test_engineer_v2_tool_grounding.py` |
-| Unit | Trace schema validation | new `tests/test_engineer_v2_trace.py` (jsonschema) |
-| Integration | FakeLlm scripted tool call sequence | extend `FakeLlm` (`llm.py:195-211`) with `ToolScriptLlm` fixture |
-| Integration | P6 detector → candidate list | `tests/test_engineer_v2_intro.py` / new policy integration |
-| **Not now** | Real OpenAI eval ~$0.05 cap | script `scripts/eval_tool_orchestrator_once.py` (skipped in CI; documents token budget like `llm_openai.py:104-110`) |
-| **Never** | `validate_e2e.py` | excluded per project rule |
+| Unit | Tool adapters, identity, shadow stale | `tests/test_v2_tools.py` |
+| Unit | Pit guards | `tests/test_engineer_v2_phase5_pit_guard.py`, `tests/test_talkback_integration.py:136-177` |
+| Unit | Grounding on tool payloads | `tests/test_engineer_v2_tool_grounding.py` |
+| Unit | Trace schema | `tests/test_engineer_v2_trace.py` |
+| Integration | FakeLlm / scripted tool sequence | `llm.py:195-211`, `ToolScriptLlm` |
+| Integration | P6 candidates | policy + tick tests |
+| **Not now** | Real OpenAI ~$0.05 | `scripts/eval_tool_orchestrator_once.py`; `llm_openai.py:104-110` |
+| **Never** | `validate_e2e.py` | excluded |
 
 ---
 
@@ -497,17 +519,18 @@ LLM receives **only** candidates with `detector_id`, template text, and numeric 
 | PR | Title | Effort | Delivers |
 |----|-------|--------|----------|
 | P6-0 | *This design note* | S | `docs/v2/ORCHESTRATOR_P6_DESIGN.md` |
-| P6-1 | Trace writer + schema tests | S (~150 LoC) | `trace.jsonl`, no OpenAI |
-| P6-2 | Tool registry unify (`engineer_v2/tools_registry.py`) wrapping `v2/tools.py` + new tools | M | read-only handlers, unit tests |
-| P6-3 | `F1_ENGINEER_V2_TOOLS=1` loop behind flag; default off | M | `tool_orchestrator.py`, `turn.py` hook |
-| P6-4 | Grounding validator + trace integration | M | failures → rules draft |
-| P6-5 | Phase 8 speakable templates + guards | S | no new pit authority |
-| P6-6 | P6 detectors (model deltas) + shadow replay mode | L | `policy` wiring + env shadow |
-| P6-7 | Proactive LLM phrasing (optional) | S | phrasing-only provider |
-| P6-8 | Phase 4 evaluation report + naive display gate | M | docs + brief fields |
-| P6-9 | Capped live API eval script (manual) | S | not run in CI |
+| P6-1 | Trace writer + schema tests | S | `trace.jsonl` |
+| P6-2 | Tool registry + new tools (§3.2) | M | read-only handlers |
+| P6-3 | `F1_ENGINEER_V2_TOOLS=1` + **grounding validator in same PR**; default off | M | `tool_orchestrator.py`, `turn.py` |
+| P6-5 | Grounded undercut/overcut speech (§5) | S | sim+shadow gates |
+| P6-6 | P6 tick thread + detectors; **shadow-only** until E0 (§7.3) | L | `F1_ENGINEER_V2_P6_SHADOW` |
+| P6-7 | Proactive LLM phrasing (drop/phrase only) | S | ≤1 line / tick |
+| P6-8 | Model eval: E0 + `beats_naive` on tools + report | M | §7 |
+| P6-9 | Capped live API eval (manual) | S | not in CI |
 
-**Effort key:** S = isolated module; M = cross-cutting turn path; L = live tick integration.
+(P6-4 merged into P6-3 per review.)
+
+**Effort key:** S / M / L = isolated / cross-cutting / live integration.
 
 ---
 
@@ -516,7 +539,7 @@ LLM receives **only** candidates with `detector_id`, template text, and numeric 
 | Flag | Default | Purpose |
 |------|---------|---------|
 | `F1_ENGINEER_V2_TOOLS` | `0` | Tool-orchestrated turns |
-| `F1_ENGINEER_V2_LLM` | off | OpenAI classify/phrase (`turn.py:666-668`) |
+| `F1_ENGINEER_V2_LLM` | off | OpenAI (`turn.py:666-668`) |
 | `F1_ENGINEER_V2_LLM_TIMEOUT_S` | 5.0 | Capped by `live_llm_cap_s` (`turn.py:114-143`) |
 | `F1_TALKBACK_ACK_S` | 1.5 | Holding ack (`voice_orchestrator.py:128-142`) |
 | `F1_ENGINEER_V2_P6_SHADOW` | `0` | Proactive shadow/replay |
@@ -532,13 +555,19 @@ LLM receives **only** candidates with `detector_id`, template text, and numeric 
 | Pit text guard | `telemetry/engineer_v2/conversation.py:1164-1194` |
 | Pit quote guard | `telemetry/voice_talkback/v2/orchestrator.py:39-74` |
 | Tool reports | `telemetry/voice_talkback/v2/tools.py:456-487` |
-| Turn budget | `telemetry/engineer_v2/turn.py:104-143, 699-723` |
-| Proactive policy | `telemetry/engineer_v2/policy.py:46-84` |
-| Counterfactual sim | `telemetry/voice_talkback/counterfactual.py:89-207` |
+| Turn budget / STT / ack arm | `telemetry/engineer_v2/turn.py:104-143`, `turn.py:251`, `turn.py:486`, `turn.py:699-723` |
+| LLM resolve (live cap) | `telemetry/engineer_v2/turn.py:663-697` |
+| OpenAI client | `telemetry/engineer_v2/llm_openai.py:71-79`, `llm_openai.py:217`, `llm_openai.py:253` |
+| Proactive policy (not live) | `telemetry/engineer_v2/policy.py:46-84`; `docs/diagrams/notes/D10_notes.md:24` |
+| Proposals / counterfactual | `telemetry/engineer_v2/proposals.py:29`, `telemetry/voice_talkback/counterfactual.py:89-207` |
 | Strategy cost | `telemetry/strategy_sim.py:841-852` |
-| Model facts | `telemetry/engineer_v2/model_facts.py:136-279` |
+| Brief predictions / naive | `telemetry/decision_engine.py:1178-1180` |
+| MANAGE_FUEL applicability | `telemetry/decision_engine.py:729-735` |
+| Model facts (no naive in _apply) | `telemetry/engineer_v2/model_facts.py:136-216` |
+| Weather speech | `telemetry/engineer_v2/weather_speech.py:53`, `weather_speech.py:217` |
+| V1 bridge | `telemetry/voice_talkback/v2/orchestrator.py:39-74`, `telemetry/engineer_v2/v1_bridge.py:54-72` |
 | Arbiter | `telemetry/engineer_v2/arbiter.py:72-99` |
-| V1 bridge | `telemetry/engineer_v2/v1_bridge.py:39-89` |
+| ToolReport.public | `telemetry/voice_talkback/v2/contract.py:119-127` |
 
 ---
 
