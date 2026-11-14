@@ -1,0 +1,137 @@
+' plantandgo.skin.puml - shared skin reproducing the Plant & Go (Astah) look.
+' Checked against /workspace/reports/sources/plant_and_go/usecase-1.png and
+' Project_Process_Report.pdf p.14 (domain model) and p.18 (sequence diagram).
+' Layout engine: Graphviz dot (conda-forge graphviz 14.1.2, see HANDOFF.md).
+skinparam dpi 150
+skinparam defaultFontName "Liberation Sans"
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam roundCorner 4
+skinparam ArrowColor #333333
+skinparam ArrowFontSize 11
+skinparam ArrowThickness 1
+
+' ---------- Palette (Plant & Go / Astah) ----------
+!$PG_YELLOW = "#FFFF99"
+!$PG_ORANGE = "#FFCC66"
+!$PG_PINK   = "#FFCCCC"
+!$PG_GREEN  = "#CCFFCC"
+!$PG_BLUE   = "#BBDDFF"
+!$PG_GREY   = "#EEEEEE"
+' Actor/lifeline colours (one per actor, as in usecase-1.png)
+!$C_DRIVER = "#99EE66"
+!$C_DEV    = "#66CCFF"
+!$C_GAME   = "#DDDDDD"
+!$C_OPENAI = "#FFCC33"
+!$C_ELEVEN = "#FF9999"
+
+' ---------- Use case diagrams ----------
+skinparam usecase {
+  BackgroundColor $PG_YELLOW
+  BorderColor #000000
+  BorderThickness 1.2
+  FontStyle bold
+  ArrowColor #333333
+}
+skinparam actor {
+  BorderColor #000000
+  FontStyle bold
+}
+skinparam rectangle {
+  BorderColor #000000
+  BackgroundColor #FFFFFF
+}
+
+' ---------- Class / component diagrams ----------
+skinparam class {
+  BackgroundColor $PG_YELLOW
+  BorderColor #000000
+  HeaderBackgroundColor $PG_YELLOW
+  FontStyle bold
+  AttributeFontSize 11
+}
+skinparam component {
+  BackgroundColor $PG_YELLOW
+  BorderColor #000000
+  FontStyle bold
+}
+skinparam package {
+  BorderColor #555555
+  FontStyle bold
+}
+skinparam database {
+  BackgroundColor $PG_BLUE
+  BorderColor #000000
+}
+skinparam cloud {
+  BackgroundColor $PG_GREY
+  BorderColor #000000
+}
+skinparam stereotypeCBackgroundColor $PG_ORANGE
+
+' ---------- Activity diagrams ----------
+skinparam activity {
+  BackgroundColor $PG_YELLOW
+  BorderColor #000000
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #000000
+}
+skinparam partition {
+  BorderColor #555555
+}
+
+' ---------- Sequence diagrams ----------
+skinparam sequence {
+  ParticipantBorderColor #000000
+  LifeLineBorderColor #777777
+  MessageAlign left
+}
+
+' ---------- Notes ----------
+' Green notes = explanatory (domain-model style); pink notes = payload / evidence (sequence style)
+skinparam note {
+  BackgroundColor $PG_GREEN
+  BorderColor #000000
+  FontSize 11
+}
+
+' ---------- Status legend vocabulary (DIAGRAM_PLAN §1) ----------
+' Solid border  = integrated on the baseline (status per PM unless prescribed)
+' Dashed border = Automated-tested on an open PR (PR #40), not yet integrated
+' Grey italic   = Planned
+' <<pending>>   = pending verification (removable layer)
+skinparam rectangle<<AT>> {
+  BorderStyle dashed
+  BackgroundColor #FFFFDD
+}
+skinparam component<<AT>> {
+  BorderStyle dashed
+  BackgroundColor #FFFFDD
+}
+skinparam component<<optional>> {
+  BorderStyle dashed
+  BackgroundColor #FFFFFF
+}
+skinparam component<<planned>> {
+  BorderStyle dashed
+  BackgroundColor $PG_GREY
+  FontColor #777777
+  FontStyle italic
+}
+skinparam component<<shadow>> {
+  BackgroundColor $PG_GREY
+}
+skinparam usecase<<AT>> {
+  BorderStyle dashed
+  BackgroundColor #FFFFDD
+}
+skinparam usecase<<P>> {
+  BorderStyle dashed
+  BackgroundColor $PG_GREY
+  FontColor #777777
+}
+skinparam usecase<<pending>> {
+  BorderStyle dotted
+  BackgroundColor #FFFFFF
+}
