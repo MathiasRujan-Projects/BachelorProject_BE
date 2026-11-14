@@ -6,6 +6,8 @@ Nothing here calls OpenAI, writes Phase 5 ``action``, or opens the database.
 from __future__ import annotations
 
 import json
+import os
+import re
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,10 +27,14 @@ _SECRET_KEYS = frozenset(
         "authorization",
         "openai_api_key",
         "open_ai_api_key",
-        "xi-api-key",
+        "xi_api_key",
         "key",
     }
 )
+_SECRET_KEY_FRAGMENTS = ("api_key", "secret", "token", "password", "authorization")
+_SK_TOKEN = re.compile(r"sk-[A-Za-z0-9_-]+")
+_REDACTED = "[REDACTED]"
+_ENV_SECRET_NAMES = ("OPENAI_API_KEY", "OPEN_AI_API_KEY", "ELEVENLABS_API_KEY")
 
 _SCHEMA: Optional[dict[str, Any]] = None
 
@@ -56,19 +62,49 @@ def new_trace_id() -> str:
     return "tr_" + uuid.uuid4().hex[:24]
 
 
+def _normalize_key_name(key: Any) -> str:
+    return str(key).lower().replace("-", "_")
+
+
+def _is_secret_key(key: Any) -> bool:
+    norm = _normalize_key_name(key)
+    if norm in _SECRET_KEYS:
+        return True
+    return any(frag in norm for frag in _SECRET_KEY_FRAGMENTS)
+
+
+def _env_secret_values() -> tuple[str, ...]:
+    values: list[str] = []
+    for name in _ENV_SECRET_NAMES:
+        raw = os.environ.get(name) or ""
+        trimmed = raw.strip()
+        if trimmed:
+            values.append(trimmed)
+    return tuple(values)
+
+
+def _redact_string(text: str) -> str:
+    if _SK_TOKEN.search(text):
+        text = _SK_TOKEN.sub(_REDACTED, text)
+    for secret in _env_secret_values():
+        if secret in text:
+            text = text.replace(secret, _REDACTED)
+    return text
+
+
 def scrub_secrets(value: Any) -> Any:
-    """Drop secret-like keys from mappings before logging."""
+    """Drop secret-like keys and redact secret-like strings before logging."""
     if isinstance(value, Mapping):
         out: dict[str, Any] = {}
         for key, item in value.items():
-            if str(key).lower().replace("-", "_") in _SECRET_KEYS:
-                continue
-            if "api_key" in str(key).lower() or "secret" in str(key).lower():
+            if _is_secret_key(key):
                 continue
             out[str(key)] = scrub_secrets(item)
         return out
     if isinstance(value, list):
         return [scrub_secrets(item) for item in value]
+    if isinstance(value, str):
+        return _redact_string(value)
     return value
 
 
@@ -79,7 +115,11 @@ def _require_keys(obj: Mapping[str, Any], keys: Sequence[str], prefix: str, erro
 
 
 def validate_trace_record(record: Mapping[str, Any]) -> list[str]:
-    """Return validation errors. Empty list means the record matches §4.1."""
+    """Return validation errors. Empty list means the record matches §4.1.
+
+    ``trace_schema.json`` lists top-level required fields only; nested shapes for
+    ``telemetry_inputs``, ``tools_called``, ``guards``, and the rest are enforced here.
+    """
     errors: list[str] = []
     if not isinstance(record, Mapping):
         return ["record must be a mapping"]

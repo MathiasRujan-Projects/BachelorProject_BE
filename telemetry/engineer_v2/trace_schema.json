@@ -1,5 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Nested array and object shapes are validated in validate_trace_record (trace.py), not in this draft schema.",
   "title": "EngineerV2TraceRecord",
   "type": "object",
   "required": [

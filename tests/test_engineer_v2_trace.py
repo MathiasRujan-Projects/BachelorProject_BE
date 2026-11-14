@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from telemetry.engineer_v2.trace import (
     append_trace_record,
@@ -110,6 +112,33 @@ class TraceSchemaTests(unittest.TestCase):
         dirty = {"tools_called": [{"result": {"ok": 1}, "openai_api_key": "sk-should-not-appear"}]}
         clean = scrub_secrets(dirty)
         self.assertNotIn("openai_api_key", clean["tools_called"][0])
+
+    def test_scrub_secrets_drops_hyphenated_api_key_names(self) -> None:
+        dirty = {"xi-api-key": "leak", "x-api-key": "leak2", "nested": {"Auth-Token": "t"}}
+        clean = scrub_secrets(dirty)
+        self.assertEqual(clean, {"nested": {}})
+
+    def test_append_scrubs_secrets_in_nested_strings_and_args(self) -> None:
+        sk_fragment = "sk-testtrace000000000000000001"
+        eleven = "el-test-dummy-elevenlabs-key-99"
+        with mock.patch.dict(os.environ, {"ELEVENLABS_API_KEY": eleven}, clear=False):
+            row = _minimal_driver_record()
+            row["tools_called"][0]["args"] = {"xi-api-key": "should-drop", "note": "keep"}
+            row["tools_called"][0]["error"] = f"boom {sk_fragment}"
+            row["tools_called"][0]["result"] = {"detail": sk_fragment}
+            row["spoken_text"] = f"TTS uses {eleven} ok"
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "trace.jsonl"
+                append_trace_record(row, path=path)
+                raw = path.read_text(encoding="utf-8")
+                self.assertNotIn("xi-api-key", raw)
+                self.assertNotIn(sk_fragment, raw)
+                self.assertNotIn(eleven, raw)
+                parsed = json.loads(raw.strip())
+                self.assertEqual(parsed["tools_called"][0]["args"], {"note": "keep"})
+                self.assertIn("[REDACTED]", parsed["tools_called"][0]["error"])
+                self.assertIn("[REDACTED]", parsed["tools_called"][0]["result"]["detail"])
+                self.assertIn("[REDACTED]", parsed["spoken_text"])
 
     def test_missing_latencies_fails(self) -> None:
         row = _minimal_driver_record()
