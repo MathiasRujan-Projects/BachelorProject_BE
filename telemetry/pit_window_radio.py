@@ -191,12 +191,10 @@ def advance_window_radio(
     event_phase: Optional[str] = None
     if stayed:
         event_phase = "staying_out"
-    elif phase == "target" and announced == "target":
-        # Phase 5 can emit a moving one-lap band (first=last=target each lap) while
-        # the driver holds BOX in window_closing; that is one urgency spell, not a
-        # fresh target call every lap.
-        if _degenerate_one_lap_band(window) or previous.get("last") == window.get("last"):
-            event_phase = None
+    elif phase == "target" and announced == "target" and _degenerate_one_lap_band(window):
+        # A one-lap band that walks with the live lap is the same urgency spell.
+        # A wider band, a compound change, or a real target move still falls through.
+        event_phase = None
     elif announced == phase and _little_shift(previous, window):
         event_phase = None
     elif announced and announced not in ("expired", "staying_out") and announced == phase and not _little_shift(previous, window):

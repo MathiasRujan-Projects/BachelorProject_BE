@@ -299,6 +299,10 @@ def plan_radio(
     memory = copy_radio_memory(previous.get("radio_memory"))
     hits = adjust_fuel_critical_hits(hits, margin_laps=margin, pitted=bool(pitted), memory=memory)
     sync_fuel_armed_state(memory, margin_laps=margin, pitted=bool(pitted))
+    if pitted:
+        pit_topic = memory.setdefault("topics", {}).get("pit_window")
+        if isinstance(pit_topic, dict):
+            pit_topic["armed"] = False
     topics = memory.setdefault("topics", {})
     for hit in hits:
         if hit.get("code") == "box":
@@ -311,14 +315,14 @@ def plan_radio(
                 lap=int(lap),
             )
     chosen, speak = select_call(hits, memory, int(lap))
-    win_phase = str(window_event.get("phase") or "") if window_event else ""
     pit_spoke = speak and str(chosen.get("code") or "").startswith("pit_window:")
-    if window_event and win_phase == "approaching" and not pit_spoke:
+    if window_event and not pit_spoke:
+        # The window line lost to another call. Keep the previous state so it can be said next lap.
         window_radio_out = window_radio
-    elif window_event and not speak:
+    elif window_tick and not critical:
         window_radio_out = window_next
     else:
-        window_radio_out = window_next if window_tick and not critical else window_radio
+        window_radio_out = window_radio
     importance = {
         "score": int(chosen.get("score") or 0),
         "code": str(chosen.get("code") or "quiet"),

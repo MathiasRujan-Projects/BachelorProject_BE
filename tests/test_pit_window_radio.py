@@ -76,6 +76,71 @@ class PhaseTests(unittest.TestCase):
         again, _state = advance_window_radio(state, strategy=_strategy(18, 28, 26), live_lap=17, pitted=False)
         self.assertIsNone(again)
 
+    def test_same_last_with_a_new_target_is_a_strategy_update(self) -> None:
+        state = {
+            "announced": "target",
+            "first": 30,
+            "last": 41,
+            "target": 41,
+            "compound": "softs",
+            "said_stay": False,
+        }
+        event, _state = advance_window_radio(
+            state, strategy=_strategy(32, 41, 41), live_lap=41, pitted=False
+        )
+        self.assertIsNotNone(event)
+        self.assertEqual(event["phase"], "strategy_update")
+        self.assertIn("New target lap 41", event["line"])
+
+    def test_compound_change_on_the_same_band_is_spoken(self) -> None:
+        state = {
+            "announced": "target",
+            "first": 38,
+            "last": 42,
+            "target": 40,
+            "compound": "softs",
+        }
+        event, _state = advance_window_radio(
+            state,
+            strategy=_strategy(38, 42, 40, compound="C4"),
+            live_lap=40,
+            pitted=False,
+        )
+        self.assertEqual(event["phase"], "strategy_update")
+        self.assertIn("Mediums", event["line"])
+
+    def test_a_target_after_a_pit_is_spoken_again(self) -> None:
+        strat = _strategy(18, 22, 20)
+        brief = plan_radio({}, lap=19, live_lap=20, action="STAY_OUT", strategy=strat)
+        self.assertEqual(brief["radio_code"], "pit_window:target")
+        pitted = plan_radio(brief, lap=20, live_lap=21, action="STAY_OUT", strategy=strat, pitted=True)
+        self.assertFalse(pitted["radio_memory"]["topics"].get("pit_window", {}).get("armed"))
+        again = plan_radio(
+            pitted,
+            lap=30,
+            live_lap=31,
+            action="STAY_OUT",
+            strategy=_strategy(32, 36, 34),
+        )
+        self.assertTrue(again["speak"])
+        self.assertTrue(str(again["radio_code"]).startswith("pit_window:"))
+
+    def test_unspoken_window_is_not_committed(self) -> None:
+        strat = _strategy(18, 22, 20)
+        blocked = plan_radio(
+            {},
+            lap=15,
+            live_lap=16,
+            action="BOX",
+            repair_reasons=["Front wing"],
+            strategy=strat,
+        )
+        self.assertTrue(blocked["radio_code"].startswith("repair:"))
+        self.assertFalse(blocked["window_radio"].get("announced"))
+        nxt = plan_radio(blocked, lap=16, live_lap=17, action="STAY_OUT", strategy=strat)
+        self.assertEqual(nxt["radio_code"], "pit_window:approaching")
+        self.assertTrue(nxt["speak"])
+
     def test_rolling_one_lap_target_is_not_re_announced(self) -> None:
         state = {"announced": "target", "first": 26, "last": 26, "target": 26, "said_stay": True}
         event, _state = advance_window_radio(

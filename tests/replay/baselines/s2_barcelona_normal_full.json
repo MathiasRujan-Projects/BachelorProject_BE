@@ -208,7 +208,7 @@
     {
       "lap": 40,
       "action": "DEFEND",
-      "radio_code": "quiet"
+      "radio_code": "pit_window:strategy_update"
     },
     {
       "lap": 41,
@@ -238,7 +238,7 @@
     {
       "lap": 46,
       "action": "BOX",
-      "radio_code": "pace_hold"
+      "radio_code": "pit_window:strategy_update"
     },
     {
       "lap": 47,
@@ -1510,6 +1510,14 @@
     },
     {
       "kind": "radio_timing",
+      "code": "pit_window:strategy_update",
+      "lap": 40,
+      "t_session": null,
+      "event_id": "evt_cb643f47961d3bb66f9adb5f",
+      "outcome": "queued"
+    },
+    {
+      "kind": "radio_timing",
       "code": "position_lead",
       "lap": 45,
       "t_session": null,
@@ -1518,10 +1526,10 @@
     },
     {
       "kind": "radio_timing",
-      "code": "pace_hold",
+      "code": "pit_window:strategy_update",
       "lap": 46,
       "t_session": null,
-      "event_id": "evt_ea5369dbd107989998839ff2",
+      "event_id": "evt_b26e81f85078289fc5799642",
       "outcome": "queued"
     },
     {
@@ -1530,6 +1538,14 @@
       "lap": 47,
       "t_session": null,
       "event_id": "evt_fa7d7700e6f3301519c8610d",
+      "outcome": "queued"
+    },
+    {
+      "kind": "radio_timing",
+      "code": "pace_hold",
+      "lap": 49,
+      "t_session": null,
+      "event_id": "evt_275415653e95cfcb904a0114",
       "outcome": "queued"
     },
     {
@@ -1751,20 +1767,32 @@
       "outcome": "queued"
     },
     {
+      "event_id": "evt_cb643f47961d3bb66f9adb5f",
+      "code": "pit_window:strategy_update",
+      "priority": 30,
+      "outcome": "queued"
+    },
+    {
       "event_id": "evt_bad6e46f2aa2f5f48a758fd0",
       "code": "position_lead",
       "priority": 40,
       "outcome": "queued"
     },
     {
-      "event_id": "evt_ea5369dbd107989998839ff2",
-      "code": "pace_hold",
+      "event_id": "evt_b26e81f85078289fc5799642",
+      "code": "pit_window:strategy_update",
       "priority": 40,
       "outcome": "queued"
     },
     {
       "event_id": "evt_fa7d7700e6f3301519c8610d",
       "code": "pace_drop",
+      "priority": 40,
+      "outcome": "queued"
+    },
+    {
+      "event_id": "evt_275415653e95cfcb904a0114",
+      "code": "pace_hold",
       "priority": 40,
       "outcome": "queued"
     },
@@ -1841,7 +1869,7 @@
     {
       "name": "no_duplicate_radio_playback",
       "passed": true,
-      "detail": "36 playbacks, 0 suppressed repeats",
+      "detail": "38 playbacks, 0 suppressed repeats",
       "severity": "info"
     },
     {

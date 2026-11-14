@@ -2,7 +2,9 @@
 from __future__ import annotations
 from typing import Any, Optional
 
-FUEL_CRITICAL_ENTER_LAPS = -0.35
+# Speak the first warning when the margin is negative. Clear only above the
+# positive hysteresis band so small wobble around zero does not re-arm.
+FUEL_CRITICAL_ENTER_LAPS = 0.0
 FUEL_CRITICAL_CLEAR_LAPS = 0.15
 FUEL_CRITICAL_WORSEN_LAPS = 0.45
 PIT_WINDOW_PREFIX = "pit_window:"
@@ -27,19 +29,18 @@ def window_fingerprint(
         last = int(window["last"])
     except (KeyError, TypeError, ValueError):
         first = last = None
-    if phase == "target" and first is not None and last is not None and first == last:
-        reason = "window_closing"
-        if isinstance(strategy, dict) and strategy.get("call_reason"):
-            reason = str(strategy["call_reason"])
-        return f"rolling_target|{reason}"
-    return f"{first}-{last}-{compound}|{phase}"
+    target = window.get("target")
+    reason = ""
+    if isinstance(strategy, dict) and strategy.get("call_reason"):
+        reason = str(strategy["call_reason"])
+    return f"{first}-{last}-{compound}|{phase}|{target}|{reason}"
 
 def fuel_severity_bucket(margin_laps: float) -> str:
     if margin_laps < -2.0:
         return "severe"
     if margin_laps < -1.0:
         return "deep"
-    if margin_laps < FUEL_CRITICAL_ENTER_LAPS:
+    if margin_laps < 0.0:
         return "critical"
     return "marginal"
 
@@ -49,17 +50,12 @@ def _disarm_fuel(memory: dict[str, Any]) -> None:
         topics["fuel_critical"]["armed"] = False
 
 def sync_fuel_armed_state(memory: dict[str, Any], *, margin_laps: Optional[float], pitted: bool) -> None:
+    """Disarm only. Fuel is armed in ``store_spoken_topic`` when the line is spoken."""
     if pitted or margin_laps is None:
         _disarm_fuel(memory)
         return
-    margin = float(margin_laps)
-    topics = memory.setdefault("topics", {})
-    prev = topics.get("fuel_critical") if isinstance(topics.get("fuel_critical"), dict) else {}
-    if margin > FUEL_CRITICAL_CLEAR_LAPS:
+    if float(margin_laps) > FUEL_CRITICAL_CLEAR_LAPS:
         _disarm_fuel(memory)
-        return
-    if margin < FUEL_CRITICAL_ENTER_LAPS or prev.get("armed"):
-        topics["fuel_critical"] = {**prev, "armed": True, "severity": fuel_severity_bucket(margin)}
 
 def adjust_fuel_critical_hits(hits: list[dict[str, Any]], *, margin_laps: Optional[float], pitted: bool, memory: dict[str, Any]) -> list[dict[str, Any]]:
     kept = [h for h in hits if h.get("code") != "fuel_critical"]
@@ -75,14 +71,15 @@ def adjust_fuel_critical_hits(hits: list[dict[str, Any]], *, margin_laps: Option
             spoken_margin_f = float(prev["spoken_margin"])
     except (TypeError, ValueError):
         pass
-    if not armed:
-        if margin < FUEL_CRITICAL_ENTER_LAPS:
-            kept.append(_fuel_hit(margin))
-        return kept
     if margin > FUEL_CRITICAL_CLEAR_LAPS:
         _disarm_fuel(memory)
         return kept
-    if spoken_margin_f is not None and margin < spoken_margin_f - FUEL_CRITICAL_WORSEN_LAPS:
+    # Not spoken yet (including a lap where another call won): say it once.
+    if not armed or spoken_margin_f is None:
+        if margin < FUEL_CRITICAL_ENTER_LAPS:
+            kept.append(_fuel_hit(margin))
+        return kept
+    if margin < spoken_margin_f - FUEL_CRITICAL_WORSEN_LAPS:
         kept.append(_fuel_hit(margin, reminder="worsening"))
     return kept
 
@@ -165,18 +162,9 @@ def call_is_new(hit, memory, lap, *, mode_gap: int, modes):
             return True
         if not isinstance(prev, dict) or not prev.get("armed"):
             return True
+        if prev.get("spoken_margin") is None:
+            return True
         return str(hit.get("token")) != str(prev.get("token"))
-    if code == "box" and int(hit.get("score") or 0) >= 5:
-        if not isinstance(prev, dict) or not prev.get("armed"):
-            return True
-        token = str(hit.get("token") or "")
-        if token != str(prev.get("token") or ""):
-            return True
-        if hit.get("pit_imminent"):
-            return True
-        if hit.get("essential_ignored") and not prev.get("ignore_reminded") and not token.startswith("mandatory|"):
-            return True
-        return False
     if code.startswith(PIT_WINDOW_PREFIX):
         if hit.get("reminder"):
             if not isinstance(prev, dict) or not prev.get("armed"):

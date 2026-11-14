@@ -14,7 +14,6 @@ from telemetry.radio_repeat import (  # noqa: E402
     FUEL_CRITICAL_CLEAR_LAPS,
     FUEL_CRITICAL_ENTER_LAPS,
     FUEL_CRITICAL_WORSEN_LAPS,
-    adjust_fuel_critical_hits,
     sync_fuel_armed_state,
 )
 from telemetry.radio_importance import empty_radio_memory  # noqa: E402
@@ -80,19 +79,109 @@ class FuelHysteresisTests(unittest.TestCase):
         self.assertEqual(brief["radio_code"], "fuel_critical")
         self.assertTrue(brief["speak"])
 
-    def test_clears_only_above_clear_threshold(self) -> None:
+    def test_sync_only_disarms(self) -> None:
         memory = empty_radio_memory()
-        hits = adjust_fuel_critical_hits(
-            [],
-            margin_laps=FUEL_CRITICAL_ENTER_LAPS - 0.5,
-            pitted=False,
-            memory=memory,
+        sync_fuel_armed_state(memory, margin_laps=-1.0, pitted=False)
+        self.assertFalse((memory.get("topics") or {}).get("fuel_critical", {}).get("armed"))
+        spoken = plan_radio(
+            {},
+            lap=4,
+            live_lap=5,
+            action="STAY_OUT",
+            forecast={"available": True, "fuel_margin_laps": -0.5},
         )
-        self.assertEqual(len(hits), 1)
-        sync_fuel_armed_state(memory, margin_laps=FUEL_CRITICAL_ENTER_LAPS - 0.2, pitted=False)
-        self.assertTrue(memory["topics"]["fuel_critical"]["armed"])
-        sync_fuel_armed_state(memory, margin_laps=FUEL_CRITICAL_CLEAR_LAPS + 0.2, pitted=False)
-        self.assertFalse(memory["topics"]["fuel_critical"]["armed"])
+        self.assertTrue(spoken["radio_memory"]["topics"]["fuel_critical"]["armed"])
+        held = plan_radio(
+            spoken,
+            lap=5,
+            live_lap=6,
+            action="STAY_OUT",
+            forecast={"available": True, "fuel_margin_laps": -0.4},
+        )
+        self.assertTrue(held["radio_memory"]["topics"]["fuel_critical"]["armed"])
+        cleared = plan_radio(
+            held,
+            lap=6,
+            live_lap=7,
+            action="STAY_OUT",
+            forecast={"available": True, "fuel_margin_laps": FUEL_CRITICAL_CLEAR_LAPS + 0.2},
+        )
+        self.assertFalse(cleared["radio_memory"]["topics"]["fuel_critical"]["armed"])
+
+    def test_unspoken_entry_is_not_latched(self) -> None:
+        blocked = plan_radio(
+            {},
+            lap=5,
+            live_lap=6,
+            action="BOX",
+            repair_reasons=["Front wing"],
+            forecast={"available": True, "fuel_margin_laps": -1.0},
+        )
+        self.assertTrue(blocked["radio_code"].startswith("repair:"))
+        nxt = plan_radio(
+            blocked,
+            lap=6,
+            live_lap=7,
+            action="STAY_OUT",
+            forecast={"available": True, "fuel_margin_laps": -1.0},
+        )
+        self.assertEqual(nxt["radio_code"], "fuel_critical")
+        self.assertTrue(nxt["speak"])
+
+    def test_worsening_after_a_spoken_warning(self) -> None:
+        brief = plan_radio(
+            {},
+            lap=8,
+            live_lap=9,
+            action="STAY_OUT",
+            forecast={"available": True, "fuel_margin_laps": -1.0},
+        )
+        self.assertEqual(brief["radio_code"], "fuel_critical")
+        again = plan_radio(
+            brief,
+            lap=9,
+            live_lap=10,
+            action="STAY_OUT",
+            forecast={"available": True, "fuel_margin_laps": -1.5},
+        )
+        self.assertEqual(again["radio_code"], "fuel_critical")
+        self.assertTrue(again["speak"])
+
+    def test_entry_is_any_negative_margin(self) -> None:
+        first = plan_radio(
+            {},
+            lap=2,
+            live_lap=3,
+            action="STAY_OUT",
+            forecast={"available": True, "fuel_margin_laps": -0.2},
+        )
+        self.assertEqual(first["radio_code"], "fuel_critical")
+        self.assertTrue(first["speak"])
+        held = plan_radio(
+            first,
+            lap=3,
+            live_lap=4,
+            action="STAY_OUT",
+            forecast={"available": True, "fuel_margin_laps": -0.2},
+        )
+        self.assertFalse(held["speak"])
+        clear = plan_radio(
+            held,
+            lap=4,
+            live_lap=5,
+            action="STAY_OUT",
+            forecast={"available": True, "fuel_margin_laps": FUEL_CRITICAL_CLEAR_LAPS + 0.05},
+        )
+        self.assertFalse(clear["radio_memory"]["topics"]["fuel_critical"]["armed"])
+        back = plan_radio(
+            clear,
+            lap=5,
+            live_lap=6,
+            action="STAY_OUT",
+            forecast={"available": True, "fuel_margin_laps": -0.05},
+        )
+        self.assertEqual(back["radio_code"], "fuel_critical")
+        self.assertTrue(back["speak"])
 
 
 class PitWindowRepeatTests(unittest.TestCase):
@@ -116,48 +205,15 @@ class PitWindowRepeatTests(unittest.TestCase):
 
 
 class BoxRepeatTests(unittest.TestCase):
-    def test_mandatory_closing_box_uses_box_this_lap_for_repeat(self) -> None:
-        strat = _strategy(20, 22, 22, call="BOX", call_reason="window_closing", mandatory_stop=True)
-        strat["box_this_lap"] = False
-        brief = plan_radio({}, lap=20, live_lap=21, action="BOX", strategy=dict(strat))
-        self.assertEqual(brief["radio_code"], "box")
-        strat2 = dict(strat, box_this_lap=True)
-        again = plan_radio(brief, lap=21, live_lap=22, action="BOX", strategy=strat2)
-        self.assertTrue(again["speak"])
-        quiet = plan_radio(again, lap=22, live_lap=23, action="BOX", strategy=dict(strat))
-        self.assertFalse(quiet["speak"])
-
-    def test_mandatory_box_not_every_lap(self) -> None:
+    def test_active_box_is_not_deduped(self) -> None:
         strat = _strategy(35, 37, 37, call="BOX", call_reason="mandatory", mandatory_stop=True)
         laps = []
         brief: dict = {}
         for lap in (35, 36, 37):
-            brief = plan_radio(
-                brief,
-                lap=lap,
-                live_lap=lap + 1,
-                action="BOX",
-                strategy=strat,
-            )
+            brief = plan_radio(brief, lap=lap, live_lap=lap + 1, action="BOX", strategy=strat)
             if brief["speak"] and brief["radio_code"] == "box":
                 laps.append(lap)
-        self.assertEqual(laps, [35, 37])
-
-    def test_imminent_window_repeats_box(self) -> None:
-        strat = _strategy(20, 22, 22, call="BOX", call_reason="window_closing", mandatory_stop=True)
-        brief = plan_radio({}, lap=20, live_lap=21, action="BOX", strategy=strat)
-        self.assertEqual(brief["radio_code"], "box")
-        last = plan_radio(brief, lap=22, live_lap=23, action="BOX", strategy=strat)
-        self.assertEqual(last["radio_code"], "box")
-        self.assertTrue(last["speak"])
-
-    def test_one_essential_ignore_reminder(self) -> None:
-        brief = plan_radio({}, lap=12, live_lap=13, action="BOX")
-        self.assertTrue(brief["speak"])
-        follow = plan_radio(brief, lap=13, live_lap=14, action="BOX")
-        self.assertTrue(follow["speak"])
-        third = plan_radio(follow, lap=14, live_lap=15, action="BOX")
-        self.assertFalse(third["speak"])
+        self.assertEqual(laps, [35, 36, 37])
 
 
 class SafetyCriticalTests(unittest.TestCase):
@@ -175,6 +231,40 @@ class SafetyCriticalTests(unittest.TestCase):
         again = plan_radio(brief, lap=5, live_lap=6, **kwargs)
         self.assertEqual(again["radio_code"], "tyres_limit")
         self.assertTrue(again["speak"])
+
+    def test_box_is_not_suppressed(self) -> None:
+        brief = plan_radio({}, lap=12, live_lap=13, action="BOX")
+        self.assertEqual(brief["radio_code"], "box")
+        follow = plan_radio(brief, lap=13, live_lap=14, action="BOX")
+        self.assertEqual(follow["radio_code"], "box")
+        self.assertTrue(follow["speak"])
+
+    def test_track_status_is_not_suppressed(self) -> None:
+        from telemetry.race_brief import plan_track_radio
+        from telemetry.track_status import TrackEvent
+
+        fuel = plan_radio(
+            {},
+            lap=3,
+            live_lap=4,
+            action="STAY_OUT",
+            forecast={"available": True, "fuel_margin_laps": -1.0},
+        )
+        for kind, phase in (("sc_deployed", "sc"), ("vsc_deployed", "vsc"), ("red_flag", "red")):
+            brief = plan_track_radio(fuel, TrackEvent(kind, phase, lap=4, session_time=1.0))
+            self.assertTrue(brief["speak"], kind)
+            self.assertTrue(str(brief["radio_code"]).startswith("track:"), kind)
+
+    def test_first_fuel_critical_is_not_suppressed(self) -> None:
+        brief = plan_radio(
+            {},
+            lap=1,
+            live_lap=2,
+            action="STAY_OUT",
+            forecast={"available": True, "fuel_margin_laps": -0.2},
+        )
+        self.assertEqual(brief["radio_code"], "fuel_critical")
+        self.assertTrue(brief["speak"])
 
 
 if __name__ == "__main__":
