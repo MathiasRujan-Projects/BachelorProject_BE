@@ -222,6 +222,19 @@ def race_conditions(ctx: RaceContext) -> ToolReport:
     )
 
 
+_HIGH_TRAFFIC = frozenset({"close_group", "pit_train", "close_traffic", "slower_traffic"})
+
+
+def _shadow_traffic_high(shadow: dict[str, Any], rejoin: dict[str, Any]) -> tuple[bool, list[str]]:
+    kinds: list[str] = []
+    if isinstance(rejoin, dict) and rejoin.get("traffic_risk"):
+        kinds.append(str(rejoin.get("traffic_risk")))
+    for row in (shadow.get("candidates") or []):
+        if isinstance(row, dict) and row.get("traffic_risk"):
+            kinds.append(str(row.get("traffic_risk")))
+    return any(kind in _HIGH_TRAFFIC for kind in kinds), kinds
+
+
 def shadow_strategy_evidence(ctx: RaceContext) -> ToolReport:
     """Phase 8 shadow strategy evidence: undercut/overcut/pit-rejoin shadow evaluations.
     
@@ -239,9 +252,10 @@ def shadow_strategy_evidence(ctx: RaceContext) -> ToolReport:
     
     shadow = ctx.shadow_strategy if isinstance(ctx.shadow_strategy, dict) else {}
     rejoin = ctx.shadow_rejoin if isinstance(ctx.shadow_rejoin, dict) else {}
-    
+
     available = bool(shadow or rejoin)
-    
+    traffic_high, traffic_kinds = _shadow_traffic_high(shadow, rejoin)
+
     return _report(
         ctx,
         "shadow_strategy_evidence",
@@ -254,14 +268,20 @@ def shadow_strategy_evidence(ctx: RaceContext) -> ToolReport:
             "undercut_overcut": {
                 "feasible": shadow.get("feasible"),
                 "recommendation": shadow.get("recommendation"),
-                "traffic_high": shadow.get("traffic_high"),
-            } if shadow else None,
+                "traffic_high": traffic_high,
+                "candidate_traffic_risks": traffic_kinds,
+            }
+            if shadow
+            else None,
             "rejoin": {
                 "status": rejoin.get("status"),
                 "predicted_rejoin_position": rejoin.get("predicted_rejoin_position"),
                 "evidence_quality": rejoin.get("evidence_quality"),
                 "pit_loss_reliability": rejoin.get("pit_loss_reliability"),
-            } if rejoin else None,
+                "traffic_risk": rejoin.get("traffic_risk"),
+            }
+            if rejoin
+            else None,
         },
         error=None if available else "no shadow strategy evidence available",
     )
