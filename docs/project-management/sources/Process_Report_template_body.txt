@@ -1,0 +1,86 @@
+Process Report template (body text only)
+SOURCE: /home/box/agent-data/agents/92f1f17a-e969-4675-8073-6462bf1f0e3f/attachments/843d258712caa968405a12b284d5de92c260dadfe0c7a2fe95c130656cba232d.docx
+
+Section 1 header: [Title of the Project] – Process Report		
+Section 1 footer: 
+Section 2 header: [Title of the Project] – Process Report		
+Section 2 footer: 
+
+--- BODY ---
+[Normal]  [Title of the Project] – Process Report
+[Normal] [Name(s) of student(s), student number(s)]
+[Normal] [Name of supervisor(s)]
+[Normal] [Number of characters]
+[Normal]  [Study program]
+[Normal] [Semester]
+[Normal] [Date]
+[Normal] Table of content
+[Heading 1] Introduction
+[Normal] 1.1 Motivation and official objective
+[Normal] The official objective of this Bachelor’s thesis is to develop a machine learning–based Personal Track Engineer (PTE) for sim racing: a system that analyses Formula 1 telemetry and provides real-time decision support. The data source is EA Sports F1, accessed through its UDP telemetry API. The intended channels include vehicle dynamics, driver inputs, lap performance, and tyre-related measurements. Machine learning is the planned means of modelling driver behaviour, predicting performance, and extracting patterns that can support racing decisions.
+[Normal] That statement defines the destination of the work. It also implies a system, not a notebook. Decision support is only trustworthy if the same pipeline that advises the driver can collect data in real time, store it in a form that can be preprocessed and labelled, train and evaluate models on that history, and return the result as actionable feedback — not as an opaque score.
+[Normal] The project description therefore focuses on six capabilities, which this thesis treats as a single stack:
+[Normal] real-time telemetry collection and processing;
+[Normal] data preprocessing and feature engineering;
+[Normal] machine learning model training and evaluation;
+[Normal] driver behaviour and performance analysis;
+[Normal] real-time decision support and actionable feedback;
+[Normal] visualisation and structured reporting of telemetry insights.
+[Normal] Together they combine machine learning, data engineering, real-time processing, and software system design in a high-performance motorsport and sim-racing setting.
+[Normal] 1.2 Why this problem is not “just a model”
+[Normal] In professional motorsport, a track engineer sits between raw sensors and the driver. The job is interpretation under time pressure: tyre life, fuel, ERS, pit windows, damage, and whether the current lap is being lost in a specific sector. Consumer overlays already display much of this. They rarely close the loop from packet to archive to feature to advice, with a record of whether the advice was followed.
+[Normal] Closing that loop on game telemetry is first an engineering problem. EA Sports F1 broadcasts a binary UDP protocol at roughly 20–60 Hz per car, for up to 24 cars. Packet types arrive at different rates and each carries only a fragment of the full state. The 2025 and 2026 formats differ on the wire. Packets are retransmitted and may arrive out of order. If the receiving thread waits on a database write, data is lost in the operating-system socket buffer. A full race can produce millions of time-series rows, which neither a naïve insert path nor a browser chart can consume raw.
+[Normal] The storage problem is hybrid. Tick telemetry is time-series. Sessions, drivers, teams, tracks, laps, and recommendations are relational. A model trained on ad-hoc CSV exports is not the same contribution as a model trained on versioned lap features, with recommendations attributed to a source and scored by driver response.
+[Normal] The thesis therefore treats data infrastructure as the first deliverable, and learning-based decision support as the layer designed to sit on top of it. That is consistent with the project description: collection, preprocessing, visualisation, and analysis are prerequisites for training, evaluation, and real-time feedback — not optional extras.
+[Normal] 1.3 Scope of this document relative to the project description
+[Normal] At the time of writing, the following parts of the official scope are implemented and validated end to end against the real game (and against a synthetic UDP harness that does not require the game to be installed):
+[Normal] Real-time collection and processing. A FastAPI backend listens on the game’s UDP port, decodes nine packet types for both F1 25 and F1 26, merges them into a coherent live state, and streams that state to the browser over WebSocket at 10 Hz. Persistence is decoupled from ingestion via a bounded, batched sink.
+[Normal] Visualisation and structured reporting. Live dashboards (including a pit-wall layout and a “simulated final” PTE view) show timing, inputs, tyres, damage, and strategy. A React analytics application lists stored sessions and plots downsampled driver inputs, tyre state, race state, motion, and session summaries (best/average lap, wear rate, fuel per lap, pit count, ERS mode mix).
+[Normal] Performance analysis (descriptive). Session-level aggregates and time series already answer questions of the form “what happened?” — the same quantities a later model would be asked to predict rather than merely report.
+[Normal] A schema ready for the remaining ML path. Seventeen tables in TimescaleDB, including designed but not yet populated lap, lap_feature, and recommendations relations, define the grain for feature matrices and the output surface for advice (type, source model, confidence, severity, acceptance status).
+[Normal] The following parts of the official scope are specified and partially prototyped, not completed:
+[Normal] Preprocessing and feature engineering at lap grain. Tick data is stored and downsampled for charts; automatic lap segmentation and versioned lap_feature rows are not yet written by the pipeline.
+[Normal] Model training and evaluation. No supervised or unsupervised training loop is in the backend. The current “AI Engineer” panel uses rule-based heuristics (sector losses, speed and damage thresholds).
+[Normal] Learned real-time decision support. The UI already has a team-radio / engineer surface and a recommendation table designed as an evaluable artefact. Wake-word voice interaction remains a target, not a delivered feature.
+[Normal] This introduction therefore commits to the same system described in the project description, while being explicit that the contribution completed so far is the real-time data platform and analysis front-end on which the learning layer is meant to run.
+[Normal] 1.4 Research questions
+[Normal] Mapped onto the official focus list:
+[Normal] Q1 — Collection under load. How can the F1 UDP broadcast be decoded, deduplicated, and persisted without coupling the live experience to database latency, and without losing a coherent session when formats, identifier ranges, or packet bursts misbehave?
+[Normal] Q2 — A substrate for learning. What schema and interfaces are required so that preprocessing, lap-level features, model training, and recommendation logging can be added against a fixed target (the six capabilities above) rather than redesigned for every experiment?
+[Normal] Q3 — From analysis to advice (design, then implementation). Once lap features exist, how should driver behaviour and performance be modelled so that feedback is actionable, attributable to a model, and comparable across sessions?
+[Normal] Q1 and Q2 are already answerable from the implemented system. Q3 is the remaining thesis contribution named in the project description.
+[Normal] 1.5 Contributions (current)
+[Normal] The work presented in the following chapters contributes:
+[Normal] A dual-format UDP ingestion and parsing stack for F1 25/26, including practical boundary problems (unsigned session UIDs versus signed BIGINT, human-player IDs outside SMALLINT, formation-lap ranking when the game reports position 0).
+[Normal] A producer/consumer persistence path with in-process deduplication, backpressure that prefers recent data, ordered referential flushes, and per-operation fault isolation — motivated by TimescaleDB’s constraint that uniqueness cannot omit the partition key.
+[Normal] A hybrid TimescaleDB schema (catalogues, session entities, eight hypertables, and ML-oriented lap/recommendation tables) deployed as versioned SQL in Docker.
+[Normal] A live and post-session interface that makes the archive inspectable: WebSocket telemetry, REST analytics with stride downsampling, track maps learned from motion rather than licensed geometry, and rule-based coaching as a stand-in for the future model.
+[Normal] An end-to-end validation harness that synthesises F1 2026 packets and asserts parsing, deduplication, table coverage, burst behaviour, and analytics correctness.
+[Normal] 1.6 Thesis structure
+[Normal] Chapter 2 reviews related tools and prior work on telemetry, time-series storage, and driver-coaching systems, and positions PTE against “display-only” overlays.
+ Chapter 3 states requirements derived from the official six-point scope and from the UDP workload.
+ Chapter 4 describes architecture and implementation of collection, storage, and visualisation — the completed core.
+ Chapter 5 describes the designed learning path (features, models, recommendation lifecycle, voice engineer) and the current heuristic baseline.
+ Chapter 6 reports validation and any experimental results available at submission.
+ Chapter 7 discusses limitations, ethical use of game data, and future work needed to fully discharge the project description.
+[Heading 1] Group Work
+[Brødtekst1] [Insert your text here]
+[Brødtekst1] For more information, see “Guidelines - Process Report”.
+[Heading 1] Project Initiation
+[Brødtekst1] [Insert your text here]
+[Brødtekst1] For more information, see “Guidelines - Process Report”.
+[Heading 1] Project Execution
+[Brødtekst1] [Insert your text here]
+[Brødtekst1] For more information, see “Guidelines - Process Report”.
+[Heading 1] Personal Reflections
+[Brødtekst1] [Insert your text here]
+[Brødtekst1] For more information, see “Guidelines - Process Report”.
+[Heading 1] Reflect on Supervision
+[Brødtekst1] [Insert your text here]
+[Brødtekst1] For more information, see “Guidelines - Process Report”.
+[Heading 1] Conclusion
+[Brødtekst1] [Insert your text here]
+[Brødtekst1] For more information, see “Guidelines - Process Report”.
+[Heading 1] References
+[Brødtekst1] [Insert your text here]
+[Brødtekst1] For more information, see “Guidelines - Process Report”.
