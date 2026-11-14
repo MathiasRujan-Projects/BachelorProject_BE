@@ -216,6 +216,7 @@ def run_p6_tick(
     tool_rows: Optional[Sequence[Mapping[str, Any]]] = None,
     shadow: Optional[bool] = None,
     model: Optional[ModelFacts] = None,
+    llm: Optional[Any] = None,
 ) -> Optional[P6TickResult]:
     """One P6 tick. Returns None when shadow mode is off or trace validation fails."""
     shadow_mode = p6_shadow_enabled() if shadow is None else shadow
@@ -243,6 +244,7 @@ def run_p6_tick(
         fallback_draft=spoken_raw,
         tool_rows=tool_rows,
         tick_started=tick_started,
+        llm=llm,
     )
     draft_line = phrase_out.draft_text or spoken_raw
     if phrase_out.dropped:

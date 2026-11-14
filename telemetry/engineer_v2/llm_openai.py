@@ -277,6 +277,46 @@ class OpenAiLlmProvider:
             raise OpenAiLlmError("empty phrase response")
         return spoken
 
+    def choose_proactive_variant(
+        self,
+        *,
+        variant_ids: list[str] | tuple[str, ...],
+        detector_id: str = "",
+        timeout_s: Optional[float] = None,
+    ) -> str:
+        key = api_key()
+        if not key:
+            raise OpenAiLlmMissingKeyError("OPENAI_API_KEY is not set")
+        model = self._config.resolved_model()
+        allowed = ", ".join(str(v) for v in variant_ids)
+        system = (
+            "You choose a proactive race-engineer radio variant. "
+            "Reply with JSON only: "
+            '{"decision":"keep"|"drop","variant_id":string,"priority":"normal"|"urgent","reason":string}. '
+            f"variant_id must be one of: {allowed}."
+        )
+        user = json.dumps(
+            {"detector_id": detector_id, "variant_ids": list(variant_ids)},
+            ensure_ascii=True,
+        )
+        body = {
+            "model": model,
+            "temperature": 0.0,
+            "max_tokens": 96,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+        }
+        wait = float(timeout_s if timeout_s is not None else self._config.timeout_s)
+        payload, llm_ms = _post_json(body, key, wait)
+        self.last_proactive_usage = _usage_from(payload, model, llm_ms)
+        raw = _assistant_text(payload)
+        if not raw:
+            raise OpenAiLlmError("empty proactive variant response")
+        return raw
+
 
 def rules_intent_fallback(question: str, dialogue: Any = None) -> str:
     """Offline intent when the provider is unavailable."""

@@ -624,6 +624,17 @@ Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 
 **Laps-to-cliff metric:** scored rows need a tyre cliff prior and enough future laps in each replay stint; many real fixtures lack both, so the artifact often reports **`laps_to_cliff.n = 0`** until replay coverage improves. The gate does not treat zero cliff rows as a pass.
 
+### 9.2 P6-9 capped live API eval (manual)
+
+Operator command (keys in `.env` / `ElevenLabs-Radio/.env` only):
+
+```bash
+F1_P6_LIVE_EVAL=1 F1_PG_ENABLED=0 F1_RADIO_PLANNER=rules \
+python3 scripts/run_p6_live_api_eval.py --live
+```
+
+Report path: `reports/p6_live_api_eval.json` (gitignored). Per-stage latency p50/p95; TTS uses `InstrumentedRadioSynthesizer` when configured, else `skipped: missing_config`.
+
 ---
 
 ## 10. Environment flags (summary)
@@ -636,6 +647,9 @@ Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 | `F1_TALKBACK_ACK_S` | 1.5 | Holding ack (`voice_orchestrator.py:128-142`) |
 | `F1_ENGINEER_V2_P6_SHADOW` | `0` | Proactive shadow/replay |
 | `F1_ENGINEER_V2_P6_LLM` | `0` | Structured proactive variant JSON (`p6_phrase.py`, `p6_render.py`) |
+| `F1_P6_LIVE_EVAL` | `0` | P6-9 live eval arm (`run_p6_live_api_eval.py --live`) |
+| `F1_P6_LIVE_EVAL_MAX_OPENAI` | `10` | Cap OpenAI calls (P6-9) |
+| `F1_P6_LIVE_EVAL_MAX_ELEVENLABS` | `10` | Cap ElevenLabs TTS calls (P6-9) |
 | `F1_PG_ENABLED` | `0` | No DB |
 | `F1_RADIO_PLANNER` | `rules` | Unchanged |
 
