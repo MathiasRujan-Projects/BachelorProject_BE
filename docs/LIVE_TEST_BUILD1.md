@@ -14,7 +14,7 @@ Use **separate checkouts** from the main trees you develop in.
 | Frontend | `Tiaszz-03/BachelorProject_FE` | branch `feature/race-engineer-ui-baseline` at tag `build-1` | `BachelorProject_FE_build1` |
 | Radio library (**required**) | `Tiaszz-03/ElevenLabs-Radio` | clone **beside** the Backend folder | `../ElevenLabs-Radio` |
 
-`telemetry/radio_clips.py` loads lap/box audio from that sibling (`clips_root()`). `python -m telemetry.phase9_radio_build` records **every Phase 9 catalog line** that is missing from the ElevenLabs-Radio manifest (skips files that already match); formation/final/MFD lines ship in the Backend pack, so a typical first run bills only a few cents for the missing rows—usually the two holding acks. There is no ack-only flag in the builder; watch the `new clips: N` line.
+`telemetry/radio_clips.py` loads lap/box audio from that sibling (`clips_root()`). `python -m telemetry.phase9_radio_build` only inspects the **ElevenLabs-Radio** tree (`radio_root()`); it does **not** read the Backend pack. It records each `CATALOG` row missing there (34 lines in `telemetry/phase9_radio.py`). **Fresh sibling clone:** empty manifest → the builder synthesizes the **full catalog** (many more ElevenLabs characters than the two holding lines alone). **Existing sibling** that already has the catalog MP3s → usually only **`PHASE9_ACK_001`** and **`PHASE9_ACK_002`** are still missing for live test. Before you run the builder, check whether `../ElevenLabs-Radio` is your long-standing library or a new clone. No ack-only flag; watch `new clips: N`.
 
 ```text
 git clone https://github.com/Tiaszz-03/BachelorProject_BE.git BachelorProject_BE_build1
@@ -93,7 +93,7 @@ From the build-1 Backend folder, with the same keys in the environment as your m
 python -m telemetry.phase9_radio_build
 ```
 
-This records any **catalog** line not already on disk under the **required** `ElevenLabs-Radio` clone (`telemetry/phase9_radio_build.py` iterates the full `CATALOG`; skipped matches cost nothing). The shipped Backend pack already carries formation/final/MFD MP3s, so you normally only pay for gaps—**holding acks** `PHASE9_ACK_001` / `PHASE9_ACK_002` if those are the only missing rows. Preflight checks those two under the sibling library. Missing ack MP3s → holding line skipped at runtime (`telemetry/phase9_radio.py` `holding_ack_clip`).
+The builder walks all **34** `CATALOG` entries and writes only into the sibling clone. It does not look at `models/phase9/.../pack` on disk. **If `../ElevenLabs-Radio` is new** (no `metadata/phase9_radio.json` with the catalog clips yet), expect **34** new MP3s and a larger ElevenLabs bill. **If you reuse your main library** and the catalog is already there, the live-test gap is usually the two **holding acks** only (`PHASE9_ACK_001` / `PHASE9_ACK_002`); skipped checksum matches cost nothing. Check whether the sibling folder already exists **before** you run this command. Preflight verifies those two acks under the library. Missing ack MP3s → holding line skipped at runtime (`telemetry/phase9_radio.py` `holding_ack_clip`).
 
 ## Preflight
 
@@ -102,7 +102,7 @@ cd BachelorProject_BE_build1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check_live_test_env.ps1 -EnvFile <path>
 ```
 
-(Checks Python, imports, env **names**, the `ElevenLabs-Radio` sibling, holding-ack clips under that library, and UDP 20777.)
+(Checks Python, imports, env **names**, the `ElevenLabs-Radio` sibling, holding-ack clips under that library, and UDP 20777.) If the sibling check passes but the ack check fails, confirm whether `../ElevenLabs-Radio` is a **fresh** clone (you may need the full `phase9_radio_build` run) or an **existing** library (you likely only need the two ack lines).
 
 ## Launch (backend + optional frontend)
 
