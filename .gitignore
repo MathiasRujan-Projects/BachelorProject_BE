@@ -23,3 +23,4 @@ recordings/
 replay_exports/
 .fastf1_cache/
 reports/phase5_forecast_vs_persistence.json
+reports/p6_live_api_eval.json

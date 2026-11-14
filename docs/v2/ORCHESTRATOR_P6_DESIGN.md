@@ -624,6 +624,18 @@ Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 
 **Laps-to-cliff metric:** scored rows need a tyre cliff prior and enough future laps in each replay stint; many real fixtures lack both, so the artifact often reports **`laps_to_cliff.n = 0`** until replay coverage improves. The gate does not treat zero cliff rows as a pass.
 
+### 9.2 P6-9 slice (capped live API eval — **manual**)
+
+**Why next:** P6-8 (E0) is merged; offline gates and shadow detectors are in place. P6-9 is the design’s last planned P6 slice before E1 work — it gives operators a **capped** checklist for a paid-key live session without expanding CI.
+
+| Deliverable | Location | Acceptance |
+|-------------|----------|------------|
+| Eval manifest | `telemetry/engineer_v2/p6_live_eval.py` | Schema `p6_live_api_eval_v1`; caps from `F1_P6_LIVE_EVAL_MAX_TURNS` (default 5), `F1_P6_LIVE_EVAL_MAX_WALL_S` (default 120) |
+| Runner | `scripts/run_p6_live_api_eval.py` | Default **dry-run** writes `reports/p6_live_api_eval.json`; `--live` requires `F1_P6_LIVE_EVAL=1` (no automatic HTTP in CI) |
+| Tests | `tests/test_p6_live_eval.py` | Manifest shape only |
+
+**Not in CI:** live OpenAI calls; operators run manually with trace export after shadow/replay sign-off.
+
 ---
 
 ## 10. Environment flags (summary)
@@ -636,6 +648,9 @@ Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 | `F1_TALKBACK_ACK_S` | 1.5 | Holding ack (`voice_orchestrator.py:128-142`) |
 | `F1_ENGINEER_V2_P6_SHADOW` | `0` | Proactive shadow/replay |
 | `F1_ENGINEER_V2_P6_LLM` | `0` | Structured proactive variant JSON (`p6_phrase.py`, `p6_render.py`) |
+| `F1_P6_LIVE_EVAL` | `0` | P6-9 manual live eval arm (`run_p6_live_api_eval.py --live`) |
+| `F1_P6_LIVE_EVAL_MAX_TURNS` | `5` | Cap live eval turns (P6-9) |
+| `F1_P6_LIVE_EVAL_MAX_WALL_S` | `120` | Cap live eval wall clock seconds (P6-9) |
 | `F1_PG_ENABLED` | `0` | No DB |
 | `F1_RADIO_PLANNER` | `rules` | Unchanged |
 
