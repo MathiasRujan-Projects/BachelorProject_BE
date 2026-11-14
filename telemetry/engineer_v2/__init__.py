@@ -1,0 +1,73 @@
+"""Race Engineer V2.
+
+Package A owns this package marker and ``contract``. Other modules import
+the contract; this marker does not load them, so importing the package does
+not pull in telemetry builders or the decision path.
+"""
+from __future__ import annotations
+
+from telemetry.engineer_v2.contract import (
+    AUDIO_DYNAMIC,
+    AUDIO_KINDS,
+    AUDIO_NONE,
+    AUDIO_RECORDED,
+    CAR_DETAIL_NAMES,
+    DECISION_FACT_NAMES,
+    LIVE_FACT_NAMES,
+    PRIORITY_COMMENTARY,
+    PRIORITY_CONVERSATION,
+    PRIORITY_CRITICAL,
+    PRIORITY_CUE,
+    PRIORITY_INFO,
+    PRIORITY_URGENT,
+    RECENT_LIMIT,
+    REFERENT_CAR_AHEAD,
+    REFERENT_CAR_BEHIND,
+    REFERENT_PIT,
+    REFERENT_TYRES,
+    REFERENTS,
+    SOURCE_GAP_TREND,
+    SOURCE_PACE_DELTA,
+    TREND_FACT_NAMES,
+    CarRef,
+    Dialogue,
+    Fact,
+    RaceFacts,
+    SpokenFact,
+    SpokenTopic,
+    Utterance,
+    make_logical_key,
+)
+
+__all__ = [
+    "AUDIO_DYNAMIC",
+    "AUDIO_KINDS",
+    "AUDIO_NONE",
+    "AUDIO_RECORDED",
+    "CAR_DETAIL_NAMES",
+    "DECISION_FACT_NAMES",
+    "LIVE_FACT_NAMES",
+    "PRIORITY_COMMENTARY",
+    "PRIORITY_CONVERSATION",
+    "PRIORITY_CRITICAL",
+    "PRIORITY_CUE",
+    "PRIORITY_INFO",
+    "PRIORITY_URGENT",
+    "RECENT_LIMIT",
+    "REFERENT_CAR_AHEAD",
+    "REFERENT_CAR_BEHIND",
+    "REFERENT_PIT",
+    "REFERENT_TYRES",
+    "REFERENTS",
+    "SOURCE_GAP_TREND",
+    "SOURCE_PACE_DELTA",
+    "TREND_FACT_NAMES",
+    "CarRef",
+    "Dialogue",
+    "Fact",
+    "RaceFacts",
+    "SpokenFact",
+    "SpokenTopic",
+    "Utterance",
+    "make_logical_key",
+]
