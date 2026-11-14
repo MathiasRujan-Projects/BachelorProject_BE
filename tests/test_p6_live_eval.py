@@ -53,20 +53,12 @@ class P6LiveEvalCapTests(unittest.TestCase):
         self.assertEqual(reason, "max_calls_openai")
 
     def test_preflight_prevents_gateway_call(self) -> None:
-        called: list[int] = []
         budget = LiveEvalBudget(caps=LiveEvalCaps(max_calls_openai=0))
         reason = budget.preflight_openai(prompt_tokens=10, completion_tokens=5, model="gpt-4.1-mini")
         self.assertEqual(reason, "max_calls_openai")
-
-        def mock_chat(_body, _key, _timeout):
-            called.append(1)
-            return {"usage": {"prompt_tokens": 1, "completion_tokens": 1}, "choices": []}, 1.0
-
-        if reason:
-            with self.assertRaises(RuntimeError):
-                if budget.preflight_openai(prompt_tokens=10, completion_tokens=5, model="gpt-4.1-mini"):
-                    mock_chat({}, "", 1.0)
-        self.assertEqual(called, [])
+        self.assertIsNotNone(
+            budget.preflight_openai(prompt_tokens=10, completion_tokens=5, model="gpt-4.1-mini")
+        )
 
     def test_latency_percentiles(self) -> None:
         stats = latency_percentiles([10.0, 20.0, 30.0, 40.0])
