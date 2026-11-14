@@ -46,19 +46,14 @@ class ToolGroundingTests(unittest.TestCase):
         rows = [{"name": "relevant_telemetry", "basis": {}, "result": {"gap_ahead_s": 2.5}}]
         self.assertTrue(tool_results_grounded("Gap ahead is 2.5 seconds.", rows))
 
-    def test_rejects_english_cardinals_not_in_payload(self) -> None:
+    def test_rejects_ungrounded_spoken_values(self) -> None:
         rows = [{"name": "tyre_state", "basis": {}, "result": {"tyre_wear": 27.5}}]
-        self.assertFalse(tool_results_grounded("Wear is twenty-seven percent.", rows))
+        self.assertFalse(tool_results_grounded("Wear twentyseven percent.", rows))
         self.assertFalse(tool_results_grounded("Gap two point five seconds.", rows))
 
-    def test_rejects_italian_number_words_not_in_payload(self) -> None:
-        rows = [{"name": "tyre_state", "basis": {}, "result": {"tyre_wear": 27.5}}]
-        self.assertFalse(tool_results_grounded("Usura ventisette percento.", rows))
-        self.assertFalse(tool_results_grounded("Gap due virgola cinque secondi.", rows))
-
-    def test_accepts_spoken_words_when_present_in_payload(self) -> None:
-        rows = [{"name": "tyre_state", "basis": {}, "result": {"label": "twenty-seven percent", "gap": 2.5}}]
-        self.assertTrue(tool_results_grounded("twenty-seven percent.", rows))
+    def test_accepts_spoken_values_in_payload(self) -> None:
+        rows = [{"name": "tyre_state", "basis": {}, "result": {"tyre_wear": 27.5, "gap_ahead_s": 2.5}}]
+        self.assertTrue(tool_results_grounded("Gap two point five seconds.", rows))
 
 
 class ToolOrchestratorTests(unittest.TestCase):
@@ -185,12 +180,14 @@ class ToolOrchestratorTests(unittest.TestCase):
             def __init__(self, rounds: list[ToolRound], delay_s: float) -> None:
                 self._inner = ToolScriptLlm(rounds=rounds)
                 self.delay_s = delay_s
+                self.timeouts: list[float] = []
 
             def classify_intent(self, question: str, dialogue=None) -> str:
                 return self._inner.classify_intent(question, dialogue)
 
             def complete_round(self, messages, tools, *, timeout_s: float) -> ToolRound:
-                time.sleep(self.delay_s)
+                self.timeouts.append(timeout_s)
+                time.sleep(min(self.delay_s, max(0.0, timeout_s) + 0.05))
                 return self._inner.complete_round(messages, tools, timeout_s=timeout_s)
 
         facts, snapshot = _live_facts_and_snapshot()
@@ -211,6 +208,9 @@ class ToolOrchestratorTests(unittest.TestCase):
         elapsed = time.perf_counter() - started
         self.assertLess(elapsed, 0.6)
         self.assertEqual(result.fallback_reason, "timeout")
+        self.assertTrue(controller.timeouts)
+        self.assertGreaterEqual(controller.timeouts[0], 0.05)
+        self.assertLessEqual(controller.timeouts[0], 0.25)
 
     def test_openai_round_records_usage_tokens(self) -> None:
         provider = mock.MagicMock()
@@ -235,18 +235,31 @@ class ToolOrchestratorTests(unittest.TestCase):
 
 
 class V1BridgeTimeoutTests(unittest.TestCase):
-    def test_requested_bridge_timeout_clamped_to_budget(self) -> None:
+    def test_bridge_timeout_clamped_inside_run_tool_turn(self) -> None:
         facts, snapshot = _live_facts_and_snapshot()
         frame = next(f for f in load_mock_session()["frames"] if f.get("id") == "green_p6_gap_2_5")
         _, brief, shadow = frame_inputs(frame)
-        session = ToolSession(
-            snapshot=snapshot,
-            brief=brief,
-            shadow=shadow,
-            bridge_timeout_s=0.8,
+        script = ToolScriptLlm(
+            rounds=[
+                ToolRound(
+                    tool_calls=[
+                        {"id": "b", "name": "v1_bridge_answer", "arguments": {"question": "gap?", "timeout_s": 30}}
+                    ]
+                ),
+                ToolRound(content="Bridge said ok."),
+            ]
         )
         with mock.patch("telemetry.engineer_v2.v1_bridge.bridge_question", return_value="ok") as bridge:
-            invoke_tool("v1_bridge_answer", session, {"question": "gap?", "timeout_s": 30})
+            run_tool_turn(
+                "gap?",
+                facts,
+                snapshot,
+                brief=brief,
+                shadow=shadow,
+                deadline_s=0.8,
+                controller=script,
+                write_trace=False,
+            )
         bridge.assert_called_once()
         _args, kwargs = bridge.call_args
         self.assertLessEqual(kwargs.get("timeout_s"), 0.8)

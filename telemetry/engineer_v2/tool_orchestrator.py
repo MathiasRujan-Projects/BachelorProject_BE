@@ -6,7 +6,6 @@ grounding failure, or controller errors. Never writes ``brief.action``.
 from __future__ import annotations
 
 import json
-import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional, Protocol, Sequence
@@ -20,13 +19,10 @@ from telemetry.engineer_v2.conversation import (
 from telemetry.engineer_v2.contract import Dialogue, RaceFacts, Utterance
 from telemetry.engineer_v2.llm import (
     UNKNOWN,
-    _CARDINAL_RE,
-    _NUMBER,
     _claims_supported,
-    _has_number,
-    _word_in,
     phrasing_grounded,
 )
+from telemetry.engineer_v2.speech_numbers import spoken_values_grounded
 from telemetry.engineer_v2.tools_registry import (
     ALL_TOOL_NAMES,
     ToolSession,
@@ -37,25 +33,6 @@ from telemetry.engineer_v2.tools_registry import (
 from telemetry.engineer_v2.trace import append_trace_record, new_trace_id, utc_now_iso
 
 MAX_MODEL_ROUNDS = 2
-
-_ORDINAL_EN = re.compile(
-    r"\b("
-    r"first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|"
-    r"eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|"
-    r"seventeenth|eighteenth|nineteenth|twentieth"
-    r")\b",
-    re.I,
-)
-_ITALIAN_NUMBER_RE = re.compile(
-    r"\b("
-    r"zero|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|"
-    r"undici|dodici|tredici|quattordici|quindici|sedici|diciassette|diciotto|diciannove|"
-    r"venti|ventuno|ventidue|ventitre|ventitré|ventiquattro|venticinque|ventisei|ventisette|"
-    r"ventotto|ventinove|trenta|quaranta|cinquanta|"
-    r"virgola|punto"
-    r")\b",
-    re.I,
-)
 
 
 def _flatten_tool_payloads(tool_rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -93,18 +70,8 @@ def tool_results_grounded(
         corpus = str(allowed).lower()
     facts_map = dict(facts or {})
     facts_map.update(allowed)
-    for token in _NUMBER.findall(text):
-        if not _has_number(allowed, float(token)):
-            return False
-    for word in _CARDINAL_RE.findall(text):
-        if not _word_in(word, corpus):
-            return False
-    for word in _ORDINAL_EN.findall(text):
-        if not _word_in(word, corpus):
-            return False
-    for word in _ITALIAN_NUMBER_RE.findall(text):
-        if not _word_in(word, corpus):
-            return False
+    if not spoken_values_grounded(text, allowed):
+        return False
     if not _claims_supported(text, corpus):
         return False
     return True
@@ -275,11 +242,16 @@ class ToolScriptLlm:
         *,
         timeout_s: float,
     ) -> ToolRound:
-        del messages, tools, timeout_s
+        del messages, tools
+        deadline = time.perf_counter() + max(0.0, float(timeout_s))
         if self._index >= len(self.rounds):
+            if time.perf_counter() > deadline:
+                return ToolRound()
             return ToolRound(content="")
         row = self.rounds[self._index]
         self._index += 1
+        if time.perf_counter() > deadline:
+            return ToolRound()
         return row
 
 
@@ -476,7 +448,14 @@ def run_tool_turn(
                     args = json.loads(raw_args)
                 except json.JSONDecodeError:
                     args = {}
-            session.bridge_timeout_s = max(0.0, deadline - time.perf_counter())
+            remaining_tool = max(0.0, deadline - time.perf_counter())
+            session.bridge_timeout_s = remaining_tool
+            if name == "v1_bridge_answer" and args.get("timeout_s") is not None:
+                try:
+                    args = dict(args)
+                    args["timeout_s"] = min(float(args["timeout_s"]), remaining_tool)
+                except (TypeError, ValueError):
+                    pass
             report, latency_ms = invoke_tool(name, session, args)
             row = tool_report_for_trace(report, args=args, latency_ms=latency_ms)
             tool_rows.append(row)
