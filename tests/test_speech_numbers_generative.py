@@ -6,6 +6,7 @@ import random
 import unittest
 
 from telemetry.engineer_v2.speech_numbers import spoken_numeric_unparsed, spoken_numeric_values
+from telemetry.engineer_v2.tool_orchestrator import tool_results_grounded
 
 _EN_ONES = (
     "zero",
@@ -136,6 +137,22 @@ def decimal_phrases(value: float, *, lang: str) -> list[str]:
     return phrases
 
 
+def _ground_rows(*vals: float) -> list[dict]:
+    return [{"name": "t", "basis": {}, "result": {f"k{i}": v for i, v in enumerate(vals)}}]
+
+
+def _assert_grounding(phrase: str, expected: list[float]) -> None:
+    if not tool_results_grounded(phrase, _ground_rows(*expected)):
+        raise AssertionError(f"grounding accept failed for {phrase!r}")
+    bad = list(expected)
+    if bad[0] == 0:
+        bad[0] = 99.0
+    else:
+        bad[0] = bad[0] + 1.0 if abs(bad[0]) < 900 else bad[0] - 1.0
+    if tool_results_grounded(phrase, _ground_rows(*bad)):
+        raise AssertionError(f"grounding reject failed for {phrase!r}")
+
+
 def _assert_exact_or_unparsed(phrase: str, expected: list[float]) -> None:
     got = spoken_numeric_values(phrase)
     unparsed = spoken_numeric_unparsed(phrase)
@@ -150,6 +167,8 @@ class SpeechNumberGenerativeTests(unittest.TestCase):
     integer_case_count = 0
     decimal_case_count = 0
     combo_case_count = 0
+    italian_concat_count = 0
+    grounding_case_count = 0
 
     def test_integers_zero_through_999_en_it(self) -> None:
         count = 0
@@ -170,6 +189,10 @@ class SpeechNumberGenerativeTests(unittest.TestCase):
                 it = " ".join(int_to_it_words(n, with_e=with_e))
                 _assert_exact_or_unparsed(it, [float(n)])
                 count += 1
+            if n >= 100 and n % 100 != 0:
+                it_concat = " ".join(int_to_it_words(n, with_e=False))
+                _assert_exact_or_unparsed(it_concat, [float(n)])
+                type(self).italian_concat_count += 1
         type(self).integer_case_count = count
 
     def test_sample_decimals_en_it(self) -> None:
@@ -207,12 +230,42 @@ class SpeechNumberGenerativeTests(unittest.TestCase):
                 count += 1
         type(self).combo_case_count = count
 
+    def test_grounding_on_generated_phrases(self) -> None:
+        count = 0
+        for n in range(0, 1000, 11):
+            phrase = " ".join(int_to_en_words(n, with_and=True))
+            got = spoken_numeric_values(phrase)
+            if got == [float(n)] and n != 0:
+                _assert_grounding(phrase, [float(n)])
+                count += 1
+            phrase_it = " ".join(int_to_it_words(n, with_e=True if n % 100 else False))
+            got_it = spoken_numeric_values(phrase_it)
+            if got_it == [float(n)] and n != 0:
+                _assert_grounding(phrase_it, [float(n)])
+                count += 1
+        for value in (0.05, 2.5, 105.25, 230.5):
+            for lang in ("en", "it"):
+                for phrase in decimal_phrases(value, lang=lang)[:1]:
+                    got = spoken_numeric_values(phrase)
+                    if got == [value]:
+                        _assert_grounding(phrase, [value])
+                        count += 1
+        type(self).grounding_case_count = count
+
     @classmethod
     def tearDownClass(cls) -> None:
-        total = cls.integer_case_count + cls.decimal_case_count + cls.combo_case_count
+        total = (
+            cls.integer_case_count
+            + cls.decimal_case_count
+            + cls.combo_case_count
+            + cls.italian_concat_count
+            + cls.grounding_case_count
+        )
         print(
             f"\nGenerative speech cases: integers={cls.integer_case_count} "
-            f"decimals={cls.decimal_case_count} combos={cls.combo_case_count} total={total}"
+            f"italian_concat={cls.italian_concat_count} "
+            f"decimals={cls.decimal_case_count} combos={cls.combo_case_count} "
+            f"grounding={cls.grounding_case_count} total={total}"
         )
 
 

@@ -341,7 +341,7 @@ def _has_scale_in_parts(parts: Sequence[str]) -> bool:
 
 def _single_digit_value(word: str) -> Optional[int]:
     w = _norm(word)
-    if w == "zero":
+    if w in {"zero", "oh", "o"}:
         return 0
     if w in _ONES_EN:
         v = _ONES_EN[w]
@@ -399,13 +399,38 @@ def _parse_fractional_tail(frac_parts: Sequence[str]) -> Optional[float]:
     return combined / (10 ** len(str(int(combined))))
 
 
+def _glued_or_elided_numeric(word: str) -> Optional[float]:
+    glued = _split_glued(word)
+    if glued is not None:
+        return glued
+    elided = _italian_elided(word)
+    if elided is not None:
+        return elided
+    single = _word_value(word)
+    return float(single) if single is not None else None
+
+
+def _merge_scale_with_tail(left: Sequence[str], right: Sequence[str]) -> Optional[float]:
+    base = _combine_parts(left)
+    if base is None:
+        return None
+    if len(right) == 1:
+        tail = _glued_or_elided_numeric(right[0])
+        if tail is not None and tail < 100:
+            return base + tail
+    return _parts_numeric_value(list(left) + list(right))
+
+
 def _parse_decimal_number(parts: Sequence[str]) -> Optional[float]:
     left, right = _split_at_decimal_marker(parts)
     if left is None or right is None:
         return None
     if _contains_decimal_marker(left):
         return None
-    whole = _combine_parts(left) if left else 0.0
+    if left and len(left) == 1 and _DIGIT.match(str(left[0])):
+        whole: Optional[float] = float(left[0])
+    else:
+        whole = _combine_parts(left) if left else 0.0
     if whole is None:
         return None
     frac = _parse_fractional_tail(right)
@@ -424,6 +449,22 @@ def _parts_numeric_value(parts: Sequence[str]) -> Optional[float]:
     dec = _decimal_parts_value(parts)
     if dec is not None:
         return dec
+    if len(parts) == 1:
+        glued = _glued_or_elided_numeric(parts[0])
+        if glued is not None:
+            return glued
+    if len(parts) == 2 and _norm(parts[0]) == "cento":
+        merged = _merge_scale_with_tail(parts[:1], parts[1:])
+        if merged is not None:
+            return merged
+    if len(parts) >= 2:
+        for split in range(1, len(parts)):
+            left = list(parts[:split])
+            right = list(parts[split:])
+            if _has_scale_in_parts(left) and len(right) == 1:
+                merged = _merge_scale_with_tail(left, right)
+                if merged is not None:
+                    return merged
     return _combine_parts(parts)
 
 
@@ -516,7 +557,9 @@ def _scale_joined_values(words: list[str]) -> list[float]:
         next_join2 = next((j for j in range(next_join + 1, len(words)) if _norm(words[j]) in _JOINER), len(words))
         right = words[next_join + 1 : next_join2]
         if _has_scale_in_parts(left) and _subhundred_parts(right):
-            merged = _parts_numeric_value(left + right)
+            merged = _merge_scale_with_tail(left, right)
+            if merged is None:
+                merged = _parts_numeric_value(left + right)
             if merged is not None:
                 values.append(merged)
                 index = next_join2
@@ -676,6 +719,52 @@ def _parse_one_and_a_half(tokens: list[str], start: int) -> tuple[Optional[float
     return 1.5, end - start
 
 
+def _parse_digit_decimal_tokens(tokens: list[str], start: int, end: int) -> tuple[Optional[list[float]], int]:
+    if start >= end or not _DIGIT.match(tokens[start]):
+        return None, 0
+    if start + 1 >= end or _norm(tokens[start + 1]) not in _DECIMAL_MARKER:
+        return None, 0
+    whole = float(tokens[start])
+    frac_words: list[str] = []
+    index = start + 2
+    while index < end:
+        if tokens[index] == ",":
+            break
+        if _norm(tokens[index]) in _JOINER:
+            break
+        if not _looks_numeric_token(tokens[index]):
+            break
+        frac_words.append(tokens[index])
+        index += 1
+    if not frac_words:
+        return None, 0
+    frac = _parse_fractional_tail(frac_words)
+    if frac is None:
+        return None, 0
+    if index < end and _looks_numeric_token(tokens[index]) and tokens[index] != ",":
+        return None, 0
+    return [whole + frac], index - start
+
+
+def _decimal_words_fail_closed(words: Sequence[str]) -> bool:
+    if not _contains_decimal_marker(words):
+        return False
+    if _parse_decimal_number(list(words)) is not None:
+        return False
+    return True
+
+
+def _numeric_body_span_end(tokens: list[str], start: int, span_cap: int) -> int:
+    end = span_cap
+    while end > start:
+        w = _norm(tokens[end - 1])
+        if w in _SPAN_TRAILING_UNIT or w in ("second", "secondo") or w in _DURATION_NOUN:
+            end -= 1
+            continue
+        break
+    return end
+
+
 def _parse_sec_and_a_half(tokens: list[str], start: int) -> tuple[Optional[float], int]:
     if start + 4 >= len(tokens):
         return None, 0
@@ -721,6 +810,41 @@ def _parse_phrase_list(tokens: list[str], start: int) -> tuple[list[float], int]
     span_cap = _contiguous_numeric_span_end(tokens, start)
     if span_cap > start:
         max_end = min(max_end, span_cap)
+    body_cap = _numeric_body_span_end(tokens, start, span_cap)
+    digit_dec, digit_step = _parse_digit_decimal_tokens(tokens, start, body_cap)
+    if digit_dec is not None:
+        return digit_dec, digit_step
+    if span_cap > start:
+        span_words: list[str] = []
+        for raw in tokens[start:span_cap]:
+            if _DIGIT.match(raw):
+                span_words.append(raw)
+            elif _norm(raw) not in _DETERMINER:
+                span_words.append(raw)
+        words_full: list[str] = []
+        for raw in tokens[start:span_cap]:
+            if _DIGIT.match(raw):
+                continue
+            if _norm(raw) in _DETERMINER:
+                continue
+            if "-" in raw:
+                words_full.extend(_norm(x) for x in raw.split("-") if x)
+            else:
+                words_full.append(_norm(raw))
+        words_full, _ = _strip_trailing_span_unit(words_full)
+        span_words = list(words_full)
+        if _decimal_words_fail_closed(span_words):
+            return [], span_cap - start
+        if any(_norm(w) in _JOINER for w in words_full):
+            joined_full = _scale_joined_values(words_full)
+            if joined_full:
+                return joined_full, span_cap - start
+        if len(words_full) >= 2 and _has_scale_in_parts(words_full):
+            merged_cento = _parts_numeric_value(words_full)
+            if merged_cento is not None and merged_cento >= 100 and not any(
+                _norm(w) in _JOINER for w in words_full
+            ):
+                return [merged_cento], span_cap - start
     for end in range(max_end, start, -1):
         chunk = tokens[start:end]
         chunk_words: list[str] = []
@@ -730,7 +854,13 @@ def _parse_phrase_list(tokens: list[str], start: int) -> tuple[list[float], int]
             if _norm(raw) in _DETERMINER:
                 continue
             chunk_words.append(raw)
+        if _decimal_words_fail_closed(chunk_words):
+            continue
         dec_val = _parse_decimal_number(chunk_words)
+        if dec_val is not None and end == body_cap:
+            return [dec_val], end - start
+        if dec_val is not None and end < body_cap:
+            continue
         if dec_val is not None:
             return [dec_val], end - start
 
@@ -871,6 +1001,14 @@ def _joiner_span_fail_closed(tokens: list[str], start: int) -> tuple[bool, int]:
         return True, end
     if join_count == 1 and not _joiner_phrase_valid(words):
         return True, end
+    span_words = _span_word_list(tokens, start, end)
+    for raw in tokens[start:end]:
+        if _DIGIT.match(raw):
+            span_words.insert(0, raw)
+            break
+    span_words, _ = _strip_trailing_span_unit(span_words)
+    if _decimal_words_fail_closed(span_words):
+        return True, end
     return False, end
 
 
@@ -904,16 +1042,28 @@ def spoken_numeric_values(text: str) -> list[float]:
     cleaned = " ".join(str(text or "").split())
     if not cleaned:
         return []
-    values: list[float] = []
-    for token in _NUMBER.findall(cleaned):
-        values.append(float(token))
     tokens = _tokens(cleaned)
+    values: list[float] = []
+    skip_digit: set[int] = set()
+    for i, tok in enumerate(tokens):
+        if _DIGIT.match(tok) and i + 1 < len(tokens) and _norm(tokens[i + 1]) in _DECIMAL_MARKER:
+            skip_digit.add(i)
+    for i, token in enumerate(tokens):
+        if i in skip_digit:
+            continue
+        if _DIGIT.match(token):
+            values.append(float(token))
     index = 0
     while index < len(tokens):
         if tokens[index] == ",":
             index += 1
             continue
         if _DIGIT.match(tokens[index]):
+            dec, step = _parse_digit_decimal_tokens(tokens, index, len(tokens))
+            if dec is not None:
+                values.extend(dec)
+                index += step
+                continue
             index += 1
             continue
         if _norm(tokens[index]) in _DETERMINER:
