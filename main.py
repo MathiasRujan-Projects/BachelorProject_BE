@@ -521,6 +521,12 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
     from telemetry.voice_talkback.synth import _api_key, _voice_id
 
     event_id = str(payload.get("event_id") or "speak")
+    from telemetry.engineer_v2.voice_orchestrator import speak_block_reason
+
+    blocked = speak_block_reason(event_id)
+    if blocked:
+        _log_speak(event_id, {"tts_ms": 0.0, "tts_chars": len(text), "fallback": blocked, "cache_hit": False})
+        raise HTTPException(status_code=409, detail=blocked)
     if not _api_key() or not _voice_id():
         _log_speak(event_id, {"tts_ms": 0.0, "tts_chars": len(text), "fallback": "voice_unconfigured", "cache_hit": False})
         raise HTTPException(status_code=409, detail="configured engineer voice is unavailable")

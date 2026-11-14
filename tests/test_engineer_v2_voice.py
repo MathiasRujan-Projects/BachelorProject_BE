@@ -31,9 +31,11 @@ from telemetry.engineer_v2.turn import LiveTurn
 from telemetry.engineer_v2.tts_log import InstrumentedRadioSynthesizer
 from telemetry.engineer_v2.voice_orchestrator import (
     credential_status,
+    feed_kind,
     realtime_disabled,
     render_dynamic,
     render_timeout_s,
+    speak_block_reason,
 )
 from telemetry.engineer_v2.llm_openai import OpenAiLlmProvider
 from telemetry.live_message_feed import read_live_messages
@@ -204,6 +206,24 @@ class VoiceTests(unittest.TestCase):
             self.assertFalse(turn.orchestrator.replay(talk_id)["granted"])
             self.assertFalse(turn.orchestrator.replay(first["event_id"])["granted"])
             self.assertEqual(len(critical_plays), 1)
+            self.assertEqual(critical_plays[0].kind, "track")
+            cut = next(item for item in read_live_messages(self.feed)["messages"] if item.get("event_id") == talk_id)
+            self.assertEqual(cut["playback"], "interrupted")
+            self.assertIs(cut["speak"], False)
+            self.assertEqual(speak_block_reason(talk_id, path=self.feed), "interrupted")
+
+    def test_stale_feed_row_is_refused_and_an_unknown_id_is_not(self) -> None:
+        from datetime import datetime, timedelta, timezone
+
+        telemetry, brief, _shadow = _frame(2)
+        with self._voice_on():
+            turn = self._turn(telemetry, brief)
+            answer = turn.ask_text("How's the car behind?")
+        self.assertIsNone(speak_block_reason(answer.event_id, path=self.feed))
+        later = datetime.now(timezone.utc) + timedelta(seconds=121)
+        self.assertEqual(speak_block_reason(answer.event_id, path=self.feed, now=later), "stale")
+        self.assertIsNone(speak_block_reason("missing-event", path=self.feed))
+        self.assertIsNone(speak_block_reason("speak", path=self.feed))
 
     def test_ptt_down_queues_non_critical_and_critical_still_plays(self) -> None:
         telemetry, brief, _shadow = _frame(2)
@@ -381,6 +401,9 @@ class VoiceTests(unittest.TestCase):
         talk = source.split('@app.post("/api/race-engineer/talk")', 1)[1].split("@app.", 1)[0]
         self.assertNotIn("alloy", talk.lower())
         self.assertNotIn("connect_realtime", talk)
+        speak = source.split("def api_radio_speak", 1)[1].split("\ndef ", 1)[0]
+        self.assertIn("speak_block_reason", speak)
+        self.assertEqual(feed_kind("critical", priority=40), "track")
 
     def test_realtime_is_blocked_only_while_v2_live(self) -> None:
         with _Env(F1_ENGINEER_V2_LIVE="1"):

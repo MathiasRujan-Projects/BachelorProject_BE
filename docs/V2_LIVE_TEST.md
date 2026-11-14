@@ -25,6 +25,16 @@ Do not set `F1_RADIO_GROW`.
 
 `F1_ENGINEER_V2_LLM=openai` uses `OpenAiLlmProvider` inside `ValidatingLlm` when the key is present. A missing key or a timeout falls back to `FakeLlm` and the turn log says `fallback=fake` or `fallback=timeout`. Talkback speech is rendered by `InstrumentedRadioSynthesizer` through `POST /api/radio/speak` with a 2 second cap. Other callers of that route keep the 6 second cap. A missing or mismatched ElevenLabs voice plays nothing.
 
+## 0. One paid smoke check, only when you mean it
+
+From `Backend/`, after the keys above are in `.env` (the loader also reads `../ElevenLabs-Radio/.env`):
+
+```text
+python scripts/v2_live_smoke.py --yes
+```
+
+Without `--yes` it exits and calls nothing. It runs one OpenAI classify-and-phrase turn on the mock race ("How are the tyres?") and one ElevenLabs mp3 of that reply, at most 120 characters, with the library voice. The file is `logs/engineer_v2/smoke.mp3` and is gitignored. The printout is provider, model, `llm_ms`, prompt and completion tokens, `llm_est_cost_usd`, `tts_ms`, `tts_chars`, whether the voice id matches the library, `tts_est_cost_usd`, total milliseconds, and the reply text. A missing key or a timeout prints a short line and no traceback. Do not run this from CI.
+
 ## 1. Start the API, then talkback
 
 From `Backend/`:
@@ -60,7 +70,7 @@ Hold the existing push-to-talk control (Right Ctrl, or the wheel button already 
 
 The talkback process posts the transcript. The reply is one row on `GET /api/race-engineer/messages`:
 
-- `kind` = `talkback`
+- `kind` = `talkback`. The page plays only `lap_radio`, `damage`, `track`, and `talkback`. This backend does not publish a feed row with kind `critical`; a priority-40 line uses `track` (or `damage` / `lap_radio` when that caller already named one).
 - unique `event_id`
 - `emitted_utc`
 - `priority` = 20
@@ -88,7 +98,8 @@ While the answer is playing, trigger a critical clip the usual way (safety car, 
 
 - `GET /api/radio/owner` shows `priority` 40 and a new `generation` immediately. The page watches that generation and pauses the current sample.
 - The critical clip plays once, from the browser, not from the talkback process.
-- The preempted talkback row is `playback` `interrupted`. Asking the radio bus to play that `event_id` again is refused.
+- The preempted talkback row is `playback` `interrupted` and `speak` false, so a page reload does not play it again.
+- `POST /api/radio/speak` with that `event_id` returns HTTP 409 `interrupted` and does not render. A feed row older than 120 seconds returns 409 `stale`.
 
 ## 5. The pit call stays Phase 5
 

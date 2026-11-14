@@ -33,7 +33,10 @@ logger = logging.getLogger("telemetry.engineer_v2.voice_orchestrator")
 
 TTS_CAP_S = 2.0
 TTS_DEFAULT_S = 6.0
+SPEAK_MAX_AGE_S = 120.0
 SPEAKER_OWNER = "engineer_v2"
+# Kinds the race-control page will play. ``critical`` is not one of them.
+FEED_KINDS = frozenset({"lap_radio", "damage", "track", "talkback"})
 REALTIME_DISABLED_STATUS = 410
 REALTIME_DISABLED_DETAIL = "Realtime voice is disabled while engineer v2 live is on"
 
@@ -47,6 +50,75 @@ def realtime_disabled() -> Optional[tuple[int, str]]:
     if v2_live_enabled():
         return REALTIME_DISABLED_STATUS, REALTIME_DISABLED_DETAIL
     return None
+
+
+def feed_kind(kind: str, *, priority: int = 0) -> str:
+    """Map a playback label onto a kind the page actually plays.
+
+    A priority-40 line is ``track`` unless the caller already named
+    ``lap_radio``, ``damage``, or ``track``. Conversational rows stay ``talkback``.
+    """
+    name = str(kind or "").strip()
+    if name == "critical":
+        return "track"
+    if name in FEED_KINDS:
+        return name
+    if int(priority or 0) >= PRIORITY_CRITICAL:
+        return "track"
+    return "talkback"
+
+
+def speak_block_reason(event_id: str, *, path: Any = None, now: Any = None) -> Optional[str]:
+    """Refuse speech for an interrupted or stale feed row.
+
+    An unknown id is left alone so callers that are not on the feed still render.
+    ``interrupted`` wins over age. A row older than two minutes is ``stale``.
+    """
+    ident = str(event_id or "").strip()
+    if not ident or ident == "speak":
+        return None
+    from datetime import datetime, timezone
+
+    from telemetry.live_message_feed import read_live_messages
+
+    try:
+        feed = read_live_messages(path)
+    except Exception:
+        return None
+    row = None
+    for item in feed.get("messages") or []:
+        if isinstance(item, dict) and str(item.get("event_id") or "") == ident:
+            row = item
+            break
+    if row is None:
+        return None
+    if str(row.get("playback") or "") == "interrupted":
+        return "interrupted"
+    moment = now or datetime.now(timezone.utc)
+    age = _row_age_s(str(row.get("emitted_utc") or ""), moment)
+    if age is None or age > SPEAK_MAX_AGE_S:
+        return "stale"
+    return None
+
+
+def _row_age_s(stamp: str, now: Any) -> Optional[float]:
+    from datetime import datetime, timezone
+
+    text = str(stamp or "").strip()
+    if not text:
+        return None
+    text = text.replace(" UTC", "").replace("Z", "")
+    parsed = None
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"):
+        try:
+            parsed = datetime.strptime(text, fmt).replace(tzinfo=timezone.utc)
+            break
+        except ValueError:
+            continue
+    if parsed is None:
+        return None
+    current = now if getattr(now, "tzinfo", None) else now.replace(tzinfo=timezone.utc)
+    return (current - parsed).total_seconds()
 
 
 def render_timeout_s(kind: str = "", priority: Any = None, dynamic: bool = False) -> float:
@@ -385,7 +457,7 @@ class VoiceOrchestrator:
                         priority=utterance.priority,
                         audio=utterance.audio or AUDIO_RECORDED,
                         logical_key=utterance.logical_key,
-                        kind="critical",
+                        kind="track",
                         generation=claim.get("generation"),
                         preempted_event_id=preempted,
                     )
@@ -575,7 +647,7 @@ class VoiceOrchestrator:
                 live_lap=lap,
                 text=utterance.text,
                 session_uid=session,
-                kind=kind if utterance.priority >= PRIORITY_CRITICAL else "talkback",
+                kind=feed_kind(kind, priority=int(utterance.priority or 0)),
                 speak=speak,
                 source=source,
                 playback=playback,
