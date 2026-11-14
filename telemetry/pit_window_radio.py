@@ -104,6 +104,13 @@ def _phase(live_lap: int, window: dict[str, Any]) -> str:
     return "open"
 
 
+def _degenerate_one_lap_band(window: dict[str, Any]) -> bool:
+    try:
+        return int(window["first"]) == int(window["last"])
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def _little_shift(old: dict[str, Any], window: dict[str, Any]) -> bool:
     if old.get("first") is None:
         return False
@@ -184,6 +191,10 @@ def advance_window_radio(
     event_phase: Optional[str] = None
     if stayed:
         event_phase = "staying_out"
+    elif phase == "target" and announced == "target" and _degenerate_one_lap_band(window):
+        # A one-lap band that walks with the live lap is the same urgency spell.
+        # A wider band, a compound change, or a real target move still falls through.
+        event_phase = None
     elif announced == phase and _little_shift(previous, window):
         event_phase = None
     elif announced and announced not in ("expired", "staying_out") and announced == phase and not _little_shift(previous, window):

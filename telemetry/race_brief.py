@@ -18,6 +18,13 @@ from telemetry.radio_importance import (
     select_call,
     track_importance,
 )
+from telemetry.radio_repeat import (
+    adjust_fuel_critical_hits,
+    enrich_box_hit,
+    pit_window_context_reminder,
+    sync_fuel_armed_state,
+    window_fingerprint,
+)
 
 NOTE_LIMIT = 8
 
@@ -276,14 +283,46 @@ def plan_radio(
                     "priority_code": "pit_window_far" if far else "pit_window_now",
                     "line": window_event.get("line") or "",
                     "token": phase,
+                    "window_fp": window_fingerprint(window, phase, strategy=strategy),
                 }
             )
+        elif window_next:
+            reminder = pit_window_context_reminder(
+                window_radio=window_next,
+                strategy=strategy,
+                live_lap=int(live_lap),
+                wear_delta=wear_delta,
+                tyre_age=tyre_age,
+            )
+            if reminder is not None:
+                hits.append(reminder)
     memory = copy_radio_memory(previous.get("radio_memory"))
+    hits = adjust_fuel_critical_hits(hits, margin_laps=margin, pitted=bool(pitted), memory=memory)
+    sync_fuel_armed_state(memory, margin_laps=margin, pitted=bool(pitted))
+    if pitted:
+        pit_topic = memory.setdefault("topics", {}).get("pit_window")
+        if isinstance(pit_topic, dict):
+            pit_topic["armed"] = False
+    topics = memory.setdefault("topics", {})
+    for hit in hits:
+        if hit.get("code") == "box":
+            enrich_box_hit(
+                hit,
+                strategy=strategy,
+                live_lap=int(live_lap),
+                repair_reasons=repairs,
+                prev_topic=topics.get("box") if isinstance(topics.get("box"), dict) else None,
+                lap=int(lap),
+            )
     chosen, speak = select_call(hits, memory, int(lap))
-    if window_event and not (speak and str(chosen.get("code") or "").startswith("pit_window:")):
+    pit_spoke = speak and str(chosen.get("code") or "").startswith("pit_window:")
+    if window_event and not pit_spoke:
+        # The window line lost to another call. Keep the previous state so it can be said next lap.
         window_radio_out = window_radio
-    else:
+    elif window_tick and not critical:
         window_radio_out = window_next
+    else:
+        window_radio_out = window_radio
     importance = {
         "score": int(chosen.get("score") or 0),
         "code": str(chosen.get("code") or "quiet"),

@@ -13,6 +13,13 @@ from telemetry.decision_engine import (
     TYRE_AGE_BOX_START,
     WEAR_BOX_THRESHOLD,
 )
+from telemetry.radio_repeat import (
+    FUEL_CRITICAL_ENTER_LAPS,
+    MEMORY_KEY_PIT_WINDOW,
+    PIT_WINDOW_PREFIX,
+    call_is_new,
+    store_spoken_topic,
+)
 
 SPEAK_AT = 4
 # A score of 5 may be said again on a later lap (the driver has not acted yet).
@@ -455,7 +462,7 @@ def score_importance(
                 "line": "Tyres are wearing and the pace is slipping. Still staying out.",
             }
         )
-    if fuel_margin_laps is not None and fuel_margin_laps < 0 and not pitted:
+    if fuel_margin_laps is not None and fuel_margin_laps < FUEL_CRITICAL_ENTER_LAPS and not pitted:
         hits.append(
             {
                 "score": 5,
@@ -688,30 +695,7 @@ def _sort_key(hit: dict[str, Any]) -> tuple[int, int]:
 
 def _call_is_new(hit: dict[str, Any], memory: dict[str, Any], lap: Optional[int]) -> bool:
     """True when this hit is new information, not a repeat of the same fact."""
-    if hit.get("suppressed"):
-        return False
-    score = int(hit.get("score") or 0)
-    if score < SPEAK_AT:
-        return False
-    code = str(hit.get("code") or "")
-    topics = memory.get("topics") if isinstance(memory.get("topics"), dict) else {}
-    prev = topics.get(code)
-    if not isinstance(prev, dict) or not prev.get("armed"):
-        if code in _MODES and isinstance(prev, dict):
-            try:
-                if lap is not None and int(lap) - int(prev.get("lap")) < MODE_GAP:
-                    return False
-            except (TypeError, ValueError):
-                pass
-        return True
-    if score >= 5:
-        try:
-            return lap is not None and int(lap) > int(prev.get("lap"))
-        except (TypeError, ValueError):
-            return False
-    if code in ("behind_close", "ahead_close", "window") and _tighter(hit.get("token"), prev.get("token")):
-        return True
-    return False
+    return call_is_new(hit, memory, lap, mode_gap=MODE_GAP, modes=_MODES)
 
 
 def select_call(
@@ -730,7 +714,9 @@ def select_call(
     # A suppressed gap line still counts as present, so a fight does not forget
     # that the gap was already called and then repeat it the moment it ends.
     fired = {str(hit.get("code")) for hit in usable}
-    for code, row in topics.items():
+    for code, row in list(topics.items()):
+        if code in (MEMORY_KEY_PIT_WINDOW, "fuel_critical") or code.startswith(PIT_WINDOW_PREFIX):
+            continue
         if isinstance(row, dict) and code not in fired:
             row["armed"] = False
     speakable = [hit for hit in usable if not hit.get("suppressed")]
@@ -741,10 +727,5 @@ def select_call(
     speak = chosen is not None
     display = chosen if chosen is not None else ordered[0]
     if speak and chosen is not None:
-        topics[str(chosen.get("code"))] = {
-            "lap": None if lap is None else int(lap),
-            "token": chosen.get("token"),
-            "armed": True,
-            "score": int(chosen.get("score") or 0),
-        }
+        store_spoken_topic(topics, chosen, lap)
     return display, speak
