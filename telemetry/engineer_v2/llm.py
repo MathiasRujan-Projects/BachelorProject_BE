@@ -180,7 +180,7 @@ def _rules(text: str) -> str:
     if re.search(r"\b(weather|forecast|rain|temperature)\b", question):
         return WEATHER
     if re.search(
-        r"\b(meteo|previsione|previsioni|pioggia|piove|temperatura|che tempo fa|com e il tempo)\b",
+        r"\b(meteo|previsione|previsioni|pioggia|piove|temperatura|che tempo fa|com e il tempo|com il tempo)\b",
         question,
     ):
         return WEATHER

@@ -116,6 +116,14 @@ _SAFETY = {
 }
 _ADVICE = re.compile(r"\b(box|boxing|pit|pitting|stay out)\b", re.I)
 _ACTION_TOKEN = re.compile(r"\b(BOX|STAY_OUT)\b")
+_PIT_INFORMATIONAL = re.compile(
+    r"\bpit (?:window|stop|lane|entry|exit|strategy|crew|loss)\b",
+    re.I,
+)
+_PIT_IMPERATIVE_RESIDUAL = re.compile(
+    r"\b(?:pit(?:ting|s)?|come in|rientra|rientrare)\b",
+    re.I,
+)
 _PREDICTION_Q = re.compile(r"\b(predict(?:ion|ed|ions|s)?|ridge|model)\b", re.I)
 # Live tyre wear is quoted only when its packet stamp is inside this window.
 TYRE_MAX_AGE_S = 5.0
@@ -1134,6 +1142,11 @@ def _unchanged(dialogue: Dialogue, topic: str, spoken: tuple[tuple[str, Any], ..
     return True
 
 
+def _scrub_pit_informational(text: str) -> str:
+    """Remove allowed pit collocations so a later pit token is an instruction."""
+    return _PIT_INFORMATIONAL.sub(" ", text)
+
+
 def _allowed_map(facts: RaceFacts, names: tuple[str, ...]) -> dict[str, Any]:
     allowed: dict[str, Any] = {}
     for name in names:
@@ -1172,13 +1185,11 @@ def guard_phase5_text(text: str, facts: RaceFacts) -> str:
         return _HELD
     if action not in ("BOX", "STAY_OUT") and (says_box or says_stay):
         return _HELD
-    if facts.action != "BOX" and re.search(r"\bpit\b", residual, re.I):
-        informational = re.search(
-            r"\bpit (?:window|stop|lane|entry|exit|strategy|crew|loss)\b",
-            residual,
-            re.I,
-        )
-        if informational is None:
+    if facts.decision_fresh and facts.action != "BOX":
+        scrubbed = " ".join(_scrub_pit_informational(residual).split())
+        if _PIT_IMPERATIVE_RESIDUAL.search(scrubbed):
+            return _HELD
+        if re.search(r"\bbox(?:ing)?\b", scrubbed, re.I):
             return _HELD
     return text
 
