@@ -116,6 +116,17 @@ class PitWindowRepeatTests(unittest.TestCase):
 
 
 class BoxRepeatTests(unittest.TestCase):
+    def test_mandatory_closing_box_uses_box_this_lap_for_repeat(self) -> None:
+        strat = _strategy(20, 22, 22, call="BOX", call_reason="window_closing", mandatory_stop=True)
+        strat["box_this_lap"] = False
+        brief = plan_radio({}, lap=20, live_lap=21, action="BOX", strategy=dict(strat))
+        self.assertEqual(brief["radio_code"], "box")
+        strat2 = dict(strat, box_this_lap=True)
+        again = plan_radio(brief, lap=21, live_lap=22, action="BOX", strategy=strat2)
+        self.assertTrue(again["speak"])
+        quiet = plan_radio(again, lap=22, live_lap=23, action="BOX", strategy=dict(strat))
+        self.assertFalse(quiet["speak"])
+
     def test_mandatory_box_not_every_lap(self) -> None:
         strat = _strategy(35, 37, 37, call="BOX", call_reason="mandatory", mandatory_stop=True)
         laps = []

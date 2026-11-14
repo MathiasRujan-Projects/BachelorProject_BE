@@ -232,6 +232,9 @@ def _radio_sandbox(root: Path) -> Iterator[dict[str, Any]]:
     feed = root / "live_messages.json"
     brief = root / "race_brief.json"
     delivery = root / "radio_delivery.jsonl"
+    root.mkdir(parents=True, exist_ok=True)
+    for stale in (brief, feed, delivery):
+        stale.unlink(missing_ok=True)
     holder: dict[str, Any] = {"telemetry": None, "feed": feed, "brief": brief, "delivery": delivery}
     saved: dict[str, str | None] = {}
     updates = {

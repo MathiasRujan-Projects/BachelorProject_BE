@@ -93,6 +93,7 @@ class ReplayTierTests(unittest.TestCase):
         self.assertIn("tests/replay/test_extra.py", text.replace("\\", "/"))
 
     def test_a_failure_exits_non_zero(self) -> None:
+        import os
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -107,9 +108,14 @@ class ReplayTierTests(unittest.TestCase):
                         self.fail("no")
                 """,
             )
-            with mock.patch.dict("os.environ", {"F1_PG_ENABLED": "0"}, clear=False):
-                code = tier.run_tier(["--root", str(root)])
-        self.assertNotEqual(code, 0)
+            env = dict(os.environ)
+            env["F1_PG_ENABLED"] = "0"
+            completed = subprocess.run(
+                [sys.executable, str(BACKEND / "scripts" / "run_replay_tier.py"), "--root", str(root)],
+                cwd=str(BACKEND),
+                env=env,
+            )
+        self.assertNotEqual(completed.returncode, 0)
 
     def test_live_database_is_refused_before_tests(self) -> None:
         stdout = io.StringIO()

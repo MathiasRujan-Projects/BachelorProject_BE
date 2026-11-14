@@ -76,6 +76,13 @@ class PhaseTests(unittest.TestCase):
         again, _state = advance_window_radio(state, strategy=_strategy(18, 28, 26), live_lap=17, pitted=False)
         self.assertIsNone(again)
 
+    def test_rolling_one_lap_target_is_not_re_announced(self) -> None:
+        state = {"announced": "target", "first": 26, "last": 26, "target": 26, "said_stay": True}
+        event, _state = advance_window_radio(
+            state, strategy=_strategy(27, 27, 27), live_lap=27, pitted=False
+        )
+        self.assertIsNone(event)
+
     def test_mandatory_and_a_pit_stop_do_not_use_the_window(self) -> None:
         event, _state = advance_window_radio(
             {}, strategy=_strategy(18, 22, 20, reason="mandatory", mandatory=True), live_lap=22, pitted=False

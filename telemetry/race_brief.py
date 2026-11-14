@@ -283,7 +283,7 @@ def plan_radio(
                     "priority_code": "pit_window_far" if far else "pit_window_now",
                     "line": window_event.get("line") or "",
                     "token": phase,
-                    "window_fp": window_fingerprint(window, phase),
+                    "window_fp": window_fingerprint(window, phase, strategy=strategy),
                 }
             )
         elif window_next:

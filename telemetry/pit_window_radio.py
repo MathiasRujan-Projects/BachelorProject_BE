@@ -104,6 +104,13 @@ def _phase(live_lap: int, window: dict[str, Any]) -> str:
     return "open"
 
 
+def _degenerate_one_lap_band(window: dict[str, Any]) -> bool:
+    try:
+        return int(window["first"]) == int(window["last"])
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def _little_shift(old: dict[str, Any], window: dict[str, Any]) -> bool:
     if old.get("first") is None:
         return False
@@ -184,8 +191,12 @@ def advance_window_radio(
     event_phase: Optional[str] = None
     if stayed:
         event_phase = "staying_out"
-    elif phase == "target" and announced == "target" and previous.get("last") == window.get("last"):
-        event_phase = None
+    elif phase == "target" and announced == "target":
+        # Phase 5 can emit a moving one-lap band (first=last=target each lap) while
+        # the driver holds BOX in window_closing; that is one urgency spell, not a
+        # fresh target call every lap.
+        if _degenerate_one_lap_band(window) or previous.get("last") == window.get("last"):
+            event_phase = None
     elif announced == phase and _little_shift(previous, window):
         event_phase = None
     elif announced and announced not in ("expired", "staying_out") and announced == phase and not _little_shift(previous, window):

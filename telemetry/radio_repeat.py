@@ -14,11 +14,25 @@ def memory_key(code: str) -> str:
         return MEMORY_KEY_PIT_WINDOW
     return code
 
-def window_fingerprint(window: Optional[dict[str, Any]], phase: str) -> str:
+def window_fingerprint(
+    window: Optional[dict[str, Any]],
+    phase: str,
+    strategy: Optional[dict[str, Any]] = None,
+) -> str:
     if not isinstance(window, dict):
         return str(phase or "")
     compound = window.get("compound")
-    return f"{window.get('first')}-{window.get('last')}-{compound}|{phase}"
+    try:
+        first = int(window["first"])
+        last = int(window["last"])
+    except (KeyError, TypeError, ValueError):
+        first = last = None
+    if phase == "target" and first is not None and last is not None and first == last:
+        reason = "window_closing"
+        if isinstance(strategy, dict) and strategy.get("call_reason"):
+            reason = str(strategy["call_reason"])
+        return f"rolling_target|{reason}"
+    return f"{first}-{last}-{compound}|{phase}"
 
 def fuel_severity_bucket(margin_laps: float) -> str:
     if margin_laps < -2.0:
@@ -81,6 +95,9 @@ def _fuel_hit(margin: float, *, reminder: Optional[str] = None) -> dict[str, Any
 def box_call_token(strategy: Optional[dict[str, Any]], repair_reasons: list[str]) -> str:
     repairs = "|".join(repair_reasons) if repair_reasons else ""
     if isinstance(strategy, dict) and strategy.get("mandatory_stop"):
+        reason = str(strategy.get("call_reason") or "")
+        if reason == "window_closing":
+            return f"mandatory_closing|{repairs}"
         last = ""
         raw = strategy.get("pit_window")
         if isinstance(raw, dict) and raw.get("last_lap") is not None:
@@ -92,11 +109,26 @@ def box_call_token(strategy: Optional[dict[str, Any]], repair_reasons: list[str]
 def enrich_box_hit(hit: dict[str, Any], *, strategy, live_lap: int, repair_reasons: list[str], prev_topic, lap: int) -> None:
     hit["token"] = box_call_token(strategy, repair_reasons)
     imminent = False
-    if isinstance(strategy, dict) and isinstance(strategy.get("pit_window"), dict):
-        try:
-            imminent = int(lap) >= int(strategy["pit_window"]["last_lap"])
-        except (KeyError, TypeError, ValueError):
-            pass
+    if isinstance(strategy, dict):
+        if strategy.get("box_this_lap"):
+            imminent = True
+        elif isinstance(strategy.get("pit_window"), dict):
+            try:
+                pw = strategy["pit_window"]
+                first = int(pw["first_lap"])
+                last = int(pw["last_lap"])
+                if first < last and int(lap) >= last:
+                    token = str(hit.get("token") or "")
+                    if token.startswith("mandatory_closing|"):
+                        prev_lap = None
+                        if isinstance(prev_topic, dict) and prev_topic.get("lap") is not None:
+                            prev_lap = int(prev_topic["lap"])
+                        if int(lap) == last and (prev_lap is None or prev_lap <= last - 2):
+                            imminent = True
+                    else:
+                        imminent = True
+            except (KeyError, TypeError, ValueError):
+                pass
     ignored = isinstance(prev_topic, dict) and prev_topic.get("armed") and int(lap) == int(prev_topic.get("lap")) + 1
     hit["pit_imminent"] = imminent
     hit["essential_ignored"] = ignored
@@ -109,14 +141,14 @@ def pit_window_context_reminder(*, window_radio, strategy, live_lap: int, wear_d
     if window is None:
         return None
     phase = str(window_radio.get("announced") or "")
-    fp = window_fingerprint(window, phase)
+    fp = window_fingerprint(window, phase, strategy)
     try:
         last = int(window["last"])
     except (KeyError, TypeError, ValueError):
         return None
     if int(live_lap) == last - 1 and phase == "open":
         return {"score": 4, "code": "pit_window:closing", "priority_code": "pit_window_now", "line": "Pit window closing. One lap remaining. Recommend boxing soon.", "token": phase, "window_fp": fp, "reminder": "window_last_lap_approach"}
-    if phase in ("open", "target") and wear_delta is not None and tyre_age is not None and wear_delta >= 1.5 and tyre_age >= 10:
+    if phase == "open" and wear_delta is not None and tyre_age is not None and wear_delta >= 1.5 and tyre_age >= 10:
         return {"score": 4, "code": f"pit_window:{phase}", "priority_code": "pit_window_now", "line": f"Wear is climbing. Target lap {window.get('target')}. Box when ready.", "token": phase, "window_fp": fp, "reminder": "wear_threshold"}
     return None
 
@@ -147,6 +179,13 @@ def call_is_new(hit, memory, lap, *, mode_gap: int, modes):
         return False
     if code.startswith(PIT_WINDOW_PREFIX):
         if hit.get("reminder"):
+            if not isinstance(prev, dict) or not prev.get("armed"):
+                return True
+            if (
+                str(hit.get("reminder")) == str(prev.get("last_reminder"))
+                and str(hit.get("window_fp")) == str(prev.get("window_fp"))
+            ):
+                return False
             return True
         if not isinstance(prev, dict) or not prev.get("armed"):
             return True
@@ -177,6 +216,8 @@ def store_spoken_topic(topics, hit, lap):
     if code.startswith(PIT_WINDOW_PREFIX):
         row["window_fp"] = hit.get("window_fp")
         row["phase"] = hit.get("token")
+        if hit.get("reminder"):
+            row["last_reminder"] = hit.get("reminder")
     if code == "fuel_critical" and hit.get("fuel_margin_laps") is not None:
         row["spoken_margin"] = hit.get("fuel_margin_laps")
     if code == "box" and hit.get("essential_ignored"):

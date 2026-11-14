@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -86,8 +87,12 @@ def main() -> int:
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as fh:
             json.dump(fixture, fh)
             tmp = fh.name
-        report = run_fixture(fixture, _scenario(tmp, fixture), Path(f"/tmp/radio_cmp_{_name}"))
-        Path(tmp).unlink(missing_ok=True)
+        out_dir = Path(tempfile.mkdtemp(prefix=f"radio_cmp_{_name}_"))
+        try:
+            report = run_fixture(fixture, _scenario(tmp, fixture), out_dir)
+        finally:
+            shutil.rmtree(out_dir, ignore_errors=True)
+            Path(tmp).unlink(missing_ok=True)
         payload[_name] = radio_table(report)
     out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     print(f"wrote {out_path}")
