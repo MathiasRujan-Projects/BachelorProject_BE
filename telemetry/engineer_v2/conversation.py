@@ -59,6 +59,13 @@ from telemetry.engineer_v2.llm import (
     phrasing_grounded,
     provider_from_config,
 )
+from telemetry.engineer_v2.weather_speech import (
+    forecast_question,
+    is_specific_weather_question,
+    snap_from_value,
+    speak_weather_answer,
+    weather_unavailable_phrase,
+)
 
 # A negative pace_delta_per_lap_ms means the other car is faster.
 FASTER_IF_NEGATIVE = True
@@ -109,7 +116,14 @@ _SAFETY = {
 }
 _ADVICE = re.compile(r"\b(box|boxing|pit|pitting|stay out)\b", re.I)
 _ACTION_TOKEN = re.compile(r"\b(BOX|STAY_OUT)\b")
-_FORECAST_Q = re.compile(r"\b(forecast|going to rain|when will it rain|when is the rain)\b", re.I)
+_PIT_INFORMATIONAL = re.compile(
+    r"\bpit (?:window|stop|lane|entry|exit|strategy|crew|loss)\b",
+    re.I,
+)
+_PIT_IMPERATIVE_RESIDUAL = re.compile(
+    r"\b(?:pit(?:ting|s)?|come in|rientra|rientrare)\b",
+    re.I,
+)
 _PREDICTION_Q = re.compile(r"\b(predict(?:ion|ed|ions|s)?|ridge|model)\b", re.I)
 # Live tyre wear is quoted only when its packet stamp is inside this window.
 TYRE_MAX_AGE_S = 5.0
@@ -858,12 +872,24 @@ def _weather_sentence(fact: Fact, *, forecast: bool) -> Optional[str]:
 
 
 def _weather(facts: RaceFacts, question: str) -> _Draft:
-    forecast = _FORECAST_Q.search(question) is not None
+    forecast = forecast_question(question)
     fact = _usable(facts, "weather")
     noun = "a forecast" if forecast else "the weather"
     if fact is None:
         return _missing(noun, "weather", topic="weather")
-    sentence = _weather_sentence(fact, forecast=forecast)
+    snap = snap_from_value(fact.value)
+    if snap is not None:
+        grounded = speak_weather_answer(question, snap)
+        if grounded:
+            return _Draft(_finish(grounded), ("weather",), (), "weather", None, (("weather", fact.value),))
+        if is_specific_weather_question(question):
+            line = weather_unavailable_phrase(question)
+            if line:
+                return _Draft(_finish(line), (), ("weather",), "weather", None, ())
+            return _missing(noun, "weather", topic="weather")
+    if forecast or is_specific_weather_question(question):
+        return _missing(noun, "weather", topic="weather")
+    sentence = _weather_sentence(fact, forecast=False)
     if not sentence:
         return _missing(noun, "weather", topic="weather")
     return _Draft(_finish(sentence), ("weather",), (), "weather", None, (("weather", fact.value),))
@@ -1116,6 +1142,11 @@ def _unchanged(dialogue: Dialogue, topic: str, spoken: tuple[tuple[str, Any], ..
     return True
 
 
+def _scrub_pit_informational(text: str) -> str:
+    """Remove allowed pit collocations so a later pit token is an instruction."""
+    return _PIT_INFORMATIONAL.sub(" ", text)
+
+
 def _allowed_map(facts: RaceFacts, names: tuple[str, ...]) -> dict[str, Any]:
     allowed: dict[str, Any] = {}
     for name in names:
@@ -1154,6 +1185,12 @@ def guard_phase5_text(text: str, facts: RaceFacts) -> str:
         return _HELD
     if action not in ("BOX", "STAY_OUT") and (says_box or says_stay):
         return _HELD
+    if facts.decision_fresh and facts.action != "BOX":
+        scrubbed = " ".join(_scrub_pit_informational(residual).split())
+        if _PIT_IMPERATIVE_RESIDUAL.search(scrubbed):
+            return _HELD
+        if re.search(r"\bbox(?:ing)?\b", scrubbed, re.I):
+            return _HELD
     return text
 
 

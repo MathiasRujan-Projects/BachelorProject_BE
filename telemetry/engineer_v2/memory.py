@@ -647,16 +647,28 @@ class ConversationMemory:
                 self._note(text, "pit", quoted, spoken, REFERENT_PIT)
         else:
             layer = conversation if conversation is not None else ConversationLayer(llm=self.llm)
-            utterance = layer.reply(
-                resolution.intent_text or text,
-                facts,
-                self.dialogue,
-                telemetry,
-                intent=intent,
-            )
-            spoken = utterance.text
-            quoted = self._quoted_from_dialogue(utterance.facts_used)
+            spoken = None
+            quoted: tuple[tuple[str, Any], ...] = ()
             route = "conversation"
+            from telemetry.engineer_v2.v1_bridge import bridge_question, should_bridge
+
+            if should_bridge(turn_class=turn_class, intent=intent) and ctx is not None:
+                bridged = bridge_question(resolution.intent_text or text, ctx, facts)
+                if bridged:
+                    spoken = bridged
+                    route = "v1_bridge"
+                    referent = resolution.referent if resolution.referent in REFERENTS else None
+                    self._note(text, "v1_bridge", quoted, spoken, referent)
+            if spoken is None:
+                utterance = layer.reply(
+                    resolution.intent_text or text,
+                    facts,
+                    self.dialogue,
+                    telemetry,
+                    intent=intent,
+                )
+                spoken = utterance.text
+                quoted = self._quoted_from_dialogue(utterance.facts_used)
             self.pending = None
             record = self._store(
                 text,
