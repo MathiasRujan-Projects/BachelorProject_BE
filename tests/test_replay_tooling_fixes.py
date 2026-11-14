@@ -11,7 +11,8 @@ BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
-from telemetry.parser import parse_f1_packet  # noqa: E402
+from telemetry.parser import TRACK_ID_TO_NAME, parse_f1_packet  # noqa: E402
+from telemetry.replay.processed import _track_name_for_export  # noqa: E402
 from telemetry.replay import assertions as _assertions  # noqa: E402,F401
 from telemetry.replay.contract import (  # noqa: E402
     Fidelity,
@@ -48,6 +49,27 @@ class SandboxIsolationTests(unittest.TestCase):
         self.assertTrue(assert_fn(second, scenario).passed)
 
 
+class WindowedProgressTests(unittest.TestCase):
+    def test_direct_load_does_not_report_pre_window_skips(self) -> None:
+        fixture_path = BACKEND / "tests/replay/real/madrid_-401192628050706849_l36-46.json"
+        scenario = Scenario.load(BACKEND / "tests/replay/real_scenarios/r3_madrid_safety_car_real.json")
+        scenario = Scenario.from_dict(
+            {
+                **scenario.to_dict(),
+                "id": "r3_madrid_direct",
+                "source_path": str(fixture_path.relative_to(BACKEND)),
+            }
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            report = run_scenario(scenario, tmp)
+        skipped = [
+            int(row["lap"])
+            for row in report.session_transitions
+            if row.get("kind") == "lap_skipped" and row.get("lap") is not None
+        ]
+        self.assertFalse(any(lap < 36 for lap in skipped), f"unexpected pre-window skips: {skipped}")
+
+
 class CatchUpLapTests(unittest.TestCase):
     def test_madrid_window_reports_lap_42_decided(self) -> None:
         fixture = real_processed.load_fixture(BACKEND / "tests/replay/real/madrid_-401192628050706849_l36-46.json")
@@ -59,6 +81,12 @@ class CatchUpLapTests(unittest.TestCase):
                 report = run_scenario(Scenario.from_dict(scenario), tmp)
         laps = [lap.lap for lap in report.laps_processed]
         self.assertIn(42, laps)
+
+
+class ExportTrackNameTests(unittest.TestCase):
+    def test_parser_track_table_covers_export_ids(self) -> None:
+        imola_id = next(k for k, v in TRACK_ID_TO_NAME.items() if v == "Imola")
+        self.assertEqual(_track_name_for_export({"track_id": imola_id}), "Imola")
 
 
 class TrackIdMappingTests(unittest.TestCase):

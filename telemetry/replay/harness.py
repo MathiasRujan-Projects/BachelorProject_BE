@@ -835,6 +835,19 @@ def _radio_code(radio: dict[str, Any]) -> str | None:
     return raw
 
 
+def _memory_progress_for_source(source: ProcessedSource) -> MemoryProgress:
+    """Seed progress when a trimmed window starts after lap 1 (REAL_PROCESSED exports)."""
+    store = MemoryProgress()
+    first_lap = min((snap.lap_number for snap in source.snapshots), default=1)
+    if (
+        first_lap > 1
+        and source.session_uid is not None
+        and source.vehicle_idx is not None
+    ):
+        store.set(int(source.session_uid), int(source.vehicle_idx), first_lap - 1)
+    return store
+
+
 def _play_jsonl(
     source: ProcessedSource,
     holder: dict[str, Any],
@@ -852,7 +865,7 @@ def _play_jsonl(
     )
     orch = LiveOrchestrator(
         source=src,
-        progress=MemoryProgress(),
+        progress=_memory_progress_for_source(source),
         bundle=None,
         emit=True,
         strategy_prior=fit_prior([]),

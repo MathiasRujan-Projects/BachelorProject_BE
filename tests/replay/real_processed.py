@@ -59,25 +59,8 @@ def to_source(fixture: dict[str, Any], *, path: str = "") -> ProcessedSource:
 
 @contextmanager
 def patched_loader(source: ProcessedSource) -> Iterator[None]:
-    """Make the harness load ``source`` for the scenario run inside this block.
-
-    A window that starts after lap 1 seeds the progress store with the lap
-    before the window, like the ``seed`` step of the recovery fixtures, so the
-    laps outside the window are not reported as skipped.
-    """
-    from telemetry.live_race_engineer import MemoryProgress
-
-    first = min((s.lap_number for s in source.snapshots), default=1)
-
-    def _progress() -> MemoryProgress:
-        store = MemoryProgress()
-        if first > 1 and source.session_uid is not None and source.vehicle_idx is not None:
-            store.set(int(source.session_uid), int(source.vehicle_idx), first - 1)
-        return store
-
-    with mock.patch("telemetry.replay.harness.load_processed", return_value=source), mock.patch(
-        "telemetry.replay.harness.MemoryProgress", side_effect=_progress
-    ):
+    """Swap ``load_processed`` for one run. Progress seeding is in the harness."""
+    with mock.patch("telemetry.replay.harness.load_processed", return_value=source):
         yield
 
 

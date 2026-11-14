@@ -21,7 +21,7 @@ from typing import Any
 from telemetry.decision_engine import GapContext
 from telemetry.decision_replay import load_recovery_fixture
 from telemetry.feature_validator import row_from_sql
-from telemetry.parser import session_uid_to_api_str, session_uid_to_pg
+from telemetry.parser import TRACK_ID_TO_NAME, session_uid_to_api_str, session_uid_to_pg
 from telemetry.race_state import LapSnapshot, mark_standing_starts
 
 _INT_FIELDS = frozenset(
@@ -410,10 +410,11 @@ def _export_table_rows(folder: Path, table: str) -> list[dict[str, Any]]:
 def _track_name_for_export(session: dict[str, Any]) -> str:
     track_id = session.get("track_id")
     if track_id is not None:
-        named = _TRACK_ID_TO_NAME.get(int(track_id))
-        if named:
+        tid = int(track_id)
+        named = TRACK_ID_TO_NAME.get(tid) or _TRACK_ID_TO_NAME.get(tid)
+        if named and named != "Unknown":
             return named
-    raise ValueError(f"export session track_id {track_id!r} is not mapped in _TRACK_IDS")
+    raise ValueError(f"export session track_id {track_id!r} has no parser track name")
 
 
 def build_real_processed_fixture(
