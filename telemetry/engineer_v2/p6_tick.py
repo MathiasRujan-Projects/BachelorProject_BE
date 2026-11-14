@@ -12,6 +12,7 @@ from telemetry.engineer_v2.contract import Dialogue, RaceFacts, Utterance
 from telemetry.engineer_v2.conversation import guard_phase5_text
 from telemetry.engineer_v2.policy import decide
 from telemetry.engineer_v2.trace import new_trace_id, utc_now_iso, validate_trace_record
+from telemetry.engineer_v2.p6_phrase import apply_proactive_llm_phrasing
 from telemetry.engineer_v2.undercut_speech import sim_seconds_from_rows
 
 _LOG = logging.getLogger(__name__)
@@ -92,6 +93,7 @@ def build_proactive_trace_record(
     session_uid: Optional[str] = None,
     lap: Optional[int] = None,
     fallback_reason: Optional[str] = None,
+    llm_calls: Optional[Sequence[Mapping[str, Any]]] = None,
 ) -> dict[str, Any]:
     evidence = [f"policy:{row.topic}" for row in utterances if row.topic]
     for row in candidates:
@@ -130,7 +132,7 @@ def build_proactive_trace_record(
         "evidence": evidence,
         "spoken_text": spoken_text,
         "guards": guards,
-        "llm_calls": [],
+        "llm_calls": [dict(row) for row in llm_calls or ()],
         "candidates": [
             {
                 "detector_id": row.detector_id,
@@ -170,11 +172,16 @@ def run_p6_tick(
     if candidates and not spoken_parts:
         spoken_parts = [candidates[0].spoken_candidate]
     spoken_raw = spoken_parts[0] if spoken_parts else ""
+    phrase_out = apply_proactive_llm_phrasing(spoken_raw, facts)
+    if phrase_out.dropped:
+        spoken_raw = ""
+    elif phrase_out.spoken_text:
+        spoken_raw = phrase_out.spoken_text
     spoken = guard_phase5_text(spoken_raw, facts) if spoken_raw else ""
     guards = {
         "phase5_text": "allowed" if spoken == spoken_raw or not spoken_raw else "held",
         "phase5_quote": "n/a",
-        "grounding": "n/a",
+        "grounding": "passed" if phrase_out.disposition == "kept" and spoken_raw else "n/a",
         "reason": None,
     }
     trace = build_proactive_trace_record(
@@ -184,6 +191,7 @@ def run_p6_tick(
         utterances=utterances,
         guards=guards,
         fallback_reason=gate_reason,
+        llm_calls=phrase_out.llm_calls,
     )
     if validate_trace_record(trace):
         return None

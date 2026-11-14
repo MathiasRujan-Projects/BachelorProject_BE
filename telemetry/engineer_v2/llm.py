@@ -210,6 +210,10 @@ class FakeLlm:
         del facts_allowed
         return draft
 
+    def phrase_proactive(self, draft: str, *, facts: Any = None) -> str:
+        del facts
+        return draft
+
 
 def _numbers_equal(left: float, right: float) -> bool:
     scale = max(1.0, abs(right))
