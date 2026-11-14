@@ -150,11 +150,12 @@ class PolicyTests(unittest.TestCase):
         lines = decide(prev, now, dialogue, False)
         self.assertEqual(lines, [])
 
-    def test_critical_not_suppressed_by_fake_cooldown(self) -> None:
+    def test_same_sc_state_not_replayed_each_tick(self) -> None:
         prev = self._facts()
         now = self._facts(sc="safety_car")
         d1 = Dialogue()
         first = decide(prev, now, d1, False)
+        self.assertEqual(len(first), 1)
         d1.note_spoken("safety_car", facts=(SpokenFact("safety_car", "safety_car"),), text=first[0].text)
         later = RaceFacts(
             session_uid="s1",
@@ -163,6 +164,21 @@ class PolicyTests(unittest.TestCase):
         )
         second = decide(now, later, d1, False)
         self.assertEqual(second, [])
+
+    def test_sc_deploy_clear_redeploy_spoken_each_time(self) -> None:
+        dialogue = Dialogue()
+        green = self._facts(sc="green")
+        deployed = self._facts(sc="safety_car")
+        lines = decide(green, deployed, dialogue, False)
+        self.assertEqual(len(lines), 1)
+        note_policy_spoken(dialogue, lines[0], values={"safety_car": "safety_car"})
+        cleared = self._facts(sc="clear")
+        ending = decide(deployed, cleared, dialogue, False)
+        self.assertEqual(len(ending), 1)
+        note_policy_spoken(dialogue, ending[0], values={"safety_car": "clear"})
+        again = decide(cleared, deployed, dialogue, False)
+        self.assertEqual(len(again), 1)
+        self.assertNotEqual(lines[0].logical_key, again[0].logical_key)
 
 
 if __name__ == "__main__":

@@ -36,9 +36,11 @@ _TOPIC_WEAR = "tyre_wear"
 _TOPIC_MANDATORY = "mandatory_stop"
 _TOPIC_PACE_BEHIND = "pace_behind"
 
-_SC_LABELS = frozenset(
+_SC_DEPLOY_LABELS = frozenset(
     {"safety_car", "sc", "vsc", "virtual_safety_car", "red_flag", "red"}
 )
+_SC_END_LABELS = frozenset({"green", "clear", "none"})
+_SC_LABELS = _SC_DEPLOY_LABELS | _SC_END_LABELS
 
 
 def decide(
@@ -51,7 +53,7 @@ def decide(
 ) -> list[Utterance]:
     """Return zero or more proactive utterances for this tick."""
     out: list[Utterance] = []
-    out.extend(_critical_lines(facts, dialogue))
+    out.extend(_critical_lines(previous_facts, facts, dialogue))
 
     if ptt_down:
         return out
@@ -147,6 +149,7 @@ def _make_utterance(
     priority: int,
     audio: str,
     facts_used: tuple[str, ...],
+    logical_state: str = "",
 ) -> Utterance:
     return Utterance(
         text=text,
@@ -158,12 +161,15 @@ def _make_utterance(
             session_uid=facts.session_uid,
             lap=_lap_number(facts),
             topic=topic,
+            action=logical_state,
             text=text,
         ),
     )
 
 
 def _sc_text(label: str) -> str:
+    if label in _SC_END_LABELS:
+        return "Track clear. Green flag."
     return {
         "safety_car": "Safety car.",
         "sc": "Safety car.",
@@ -174,16 +180,33 @@ def _sc_text(label: str) -> str:
     }.get(label, "Race control.")
 
 
-def _critical_lines(facts: RaceFacts, dialogue: Dialogue) -> list[Utterance]:
+def _previous_sc_label(previous: Optional[RaceFacts]) -> Optional[str]:
+    if previous is None:
+        return None
+    sc = previous.fact("safety_car")
+    if sc is None or not sc.fresh:
+        return None
+    return str(sc.value or "").lower()
+
+
+def _critical_lines(
+    previous: Optional[RaceFacts],
+    facts: RaceFacts,
+    dialogue: Dialogue,
+) -> list[Utterance]:
     sc = facts.fact("safety_car")
     if sc is None or not sc.fresh:
         return []
     label = str(sc.value or "").lower()
     if label not in _SC_LABELS:
         return []
+    prev_label = _previous_sc_label(previous)
+    if label == prev_label:
+        return []
     prior = dialogue.spoken_value(_TOPIC_SC, "safety_car")
     if prior == label:
         return []
+    transition = f"{prev_label or 'none'}->{label}"
     return [
         _make_utterance(
             _sc_text(label),
@@ -192,6 +215,7 @@ def _critical_lines(facts: RaceFacts, dialogue: Dialogue) -> list[Utterance]:
             priority=PRIORITY_CRITICAL,
             audio=AUDIO_RECORDED,
             facts_used=("safety_car",),
+            logical_state=transition,
         )
     ]
 
@@ -257,6 +281,7 @@ def _gap_ahead_crossing(
         priority=PRIORITY_COMMENTARY,
         audio=AUDIO_DYNAMIC,
         facts_used=("gap_ahead_s",),
+        logical_state=f"gap_ahead:{n}",
     )
 
 
@@ -283,6 +308,7 @@ def _gap_behind_crossing(
         priority=PRIORITY_COMMENTARY,
         audio=AUDIO_DYNAMIC,
         facts_used=("gap_behind_s",),
+        logical_state=f"gap_behind:{n}",
     )
 
 
@@ -426,6 +452,7 @@ def _new_penalty(prev: RaceFacts, facts: RaceFacts, dialogue: Dialogue) -> Optio
         priority=PRIORITY_CRITICAL,
         audio=AUDIO_RECORDED,
         facts_used=("penalties",),
+        logical_state=f"penalty:{count}",
     )
 
 

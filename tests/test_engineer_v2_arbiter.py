@@ -64,17 +64,57 @@ class ArbiterTests(unittest.TestCase):
         self.assertEqual(self.arbiter._active.utterance.text, "Safety car.")
 
     def test_critical_played_once_duplicate_denied(self) -> None:
-        sc = self._utterance(
-            "Safety car.",
+        sc = Utterance(
+            text="Safety car.",
             priority=PRIORITY_CRITICAL,
             audio=AUDIO_RECORDED,
             topic="track",
+            logical_key=make_logical_key(topic="track", action="safety_car", text="Safety car."),
         )
         one = self.arbiter.submit(sc, duration_s=2.0)
         self.assertTrue(one.granted)
         dup = self.arbiter.submit(sc, duration_s=2.0)
         self.assertFalse(dup.granted)
         self.assertEqual(dup.reason, "duplicate_logical")
+
+    def test_critical_redeploy_after_clear_not_denied(self) -> None:
+        first = Utterance(
+            text="Safety car.",
+            priority=PRIORITY_CRITICAL,
+            audio=AUDIO_RECORDED,
+            topic="track",
+            logical_key=make_logical_key(
+                topic="track", action="green->safety_car", text="Safety car."
+            ),
+        )
+        clear = Utterance(
+            text="Track clear. Green flag.",
+            priority=PRIORITY_CRITICAL,
+            audio=AUDIO_RECORDED,
+            topic="track",
+            logical_key=make_logical_key(
+                topic="track", action="safety_car->clear", text="Track clear. Green flag."
+            ),
+        )
+        second = Utterance(
+            text="Safety car.",
+            priority=PRIORITY_CRITICAL,
+            audio=AUDIO_RECORDED,
+            topic="track",
+            logical_key=make_logical_key(
+                topic="track",
+                action="clear->safety_car",
+                text="Safety car.",
+            ),
+        )
+        self.assertTrue(self.arbiter.submit(first, duration_s=1.0).granted)
+        self.clock.advance(2.0)
+        self.arbiter.tick()
+        self.assertTrue(self.arbiter.submit(clear, duration_s=1.0).granted)
+        self.clock.advance(2.0)
+        self.arbiter.tick()
+        redeploy = self.arbiter.submit(second, duration_s=1.0)
+        self.assertTrue(redeploy.granted)
 
     def test_no_overlapping_active_tokens(self) -> None:
         a = self._utterance("Line A", priority=PRIORITY_COMMENTARY)
