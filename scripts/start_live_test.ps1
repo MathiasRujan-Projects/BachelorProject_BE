@@ -25,7 +25,7 @@ function Import-DotEnvNames {
     }
     $names = New-Object 'System.Collections.Generic.HashSet[string]'
     Get-Content -LiteralPath $Path | ForEach-Object {
-        $line = $_.Trim()
+        $line = $_.Trim().TrimStart([char]0xFEFF)
         if ($line.Length -eq 0 -or $line.StartsWith("#")) {
             return
         }
@@ -48,7 +48,7 @@ function Import-DotEnvFile {
         throw "Env file not found: $Path"
     }
     Get-Content -LiteralPath $Path | ForEach-Object {
-        $line = $_.Trim()
+        $line = $_.Trim().TrimStart([char]0xFEFF)
         if ($line.Length -eq 0 -or $line.StartsWith("#")) {
             return
         }
@@ -132,9 +132,7 @@ function Start-LoggedChild {
     $logPath = Join-Path $logRoot "$Name.log"
     Write-Host "Starting $Name (log: $logPath)" -ForegroundColor Cyan
 
-    $inner = "`"$FilePath`" $ArgumentList"
-    $cmd = "/c $inner >> `"$logPath`" 2>&1"
-    $proc = Start-Process -FilePath "cmd.exe" -ArgumentList $cmd -WorkingDirectory $WorkingDirectory -PassThru -WindowStyle Normal
+    $proc = Start-Process -FilePath "cmd.exe" -ArgumentList @('/d', '/s', '/c', "`"$FilePath`" $ArgumentList >> `"$logPath`" 2>&1") -WorkingDirectory $WorkingDirectory -PassThru -WindowStyle Normal
 
     [void]$global:LiveTestChildren.Add(@{
         Name    = $Name
@@ -147,11 +145,7 @@ function Stop-LiveTestChildren {
     foreach ($entry in $global:LiveTestChildren) {
         $p = $entry.Process
         if ($null -ne $p -and -not $p.HasExited) {
-            try {
-                Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-            } catch {
-                # Best effort.
-            }
+            & taskkill.exe /PID $p.Id /T /F 2>$null | Out-Null
         }
     }
     $global:LiveTestChildren = New-Object System.Collections.ArrayList

@@ -1,10 +1,14 @@
 """Which recorded radio lines say the engineer's calls. No audio is rendered here."""
+import hashlib
 import json
 import tempfile
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from telemetry import radio_clips
+from telemetry.phase9_radio import BY_ID, register_clips
 from telemetry.live_message_feed import publish_live_message, read_live_messages
 from telemetry.radio_importance import TRACK_LINES, score_importance
 
@@ -117,6 +121,73 @@ class RecordedLibraryTests(unittest.TestCase):
         clips = radio_clips.RadioClips(Path("does-not-exist"))
         for plan in (None, [], "PIT_002", [{}] * 7):
             self.assertIsNone(clips.render_wav(plan))
+
+
+class HoldingAckRadioRootTests(unittest.TestCase):
+    def _radio_root_fixture(self, root: Path) -> None:
+        row = BY_ID["PHASE9_ACK_001"]
+        audio = root / "audio" / row["filename"]
+        audio.parent.mkdir(parents=True, exist_ok=True)
+        data = b"phase9-holding-ack-fixture"
+        audio.write_bytes(data)
+        digest = hashlib.sha256(data).hexdigest()
+        meta = root / "metadata" / "phase9_radio.json"
+        meta.parent.mkdir(parents=True, exist_ok=True)
+        meta.write_text(
+            json.dumps(
+                {
+                    "messages": {
+                        "PHASE9_ACK_001": {
+                            "available": True,
+                            "filename": row["filename"],
+                            "sha256": digest,
+                        }
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def test_holding_ack_registered_from_radio_root_renders(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._radio_root_fixture(root)
+            engine = types.SimpleNamespace(messages={}, message_entries={})
+            self.assertEqual(register_clips(engine, root), 1)
+            self.assertIn("PHASE9_ACK_001", engine.messages)
+
+            clips = radio_clips.RadioClips(root)
+
+            def fake_render(plan):  # type: ignore[no-untyped-def]
+                if plan == [{"message": "PHASE9_ACK_001"}] and "PHASE9_ACK_001" in engine.messages:
+                    return b"RIFFack"
+                return None
+
+            clips._engine = engine
+            clips._mods = (object(), object(), object(), {})
+            clips._render_cached = fake_render  # type: ignore[method-assign]
+            wav = clips.render_wav([{"message": "PHASE9_ACK_001"}])
+            self.assertEqual(wav, b"RIFFack")
+
+    def test_register_phase9_passes_radio_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._radio_root_fixture(root)
+            engine = types.SimpleNamespace(messages={}, message_entries={})
+            clips = radio_clips.RadioClips(root)
+            clips._engine = engine
+            seen: list = []
+
+            def capture(eng, reg_root=None):  # type: ignore[no-untyped-def]
+                seen.append(reg_root)
+                return register_clips(eng, reg_root)
+
+            with mock.patch("telemetry.phase9_radio.register_clips", side_effect=capture):
+                with mock.patch("telemetry.phase9_radio.radio_root", return_value=root):
+                    clips._register_phase9()
+            self.assertEqual(len(seen), 1)
+            self.assertEqual(seen[0], root)
+            self.assertIn("PHASE9_ACK_001", engine.messages)
 
 
 class FeedCarriesClipsTests(unittest.TestCase):

@@ -12,7 +12,9 @@ Use **separate checkouts** from the main trees you develop in.
 | --- | --- | --- | --- |
 | Backend (this repo) | `Tiaszz-03/BachelorProject_BE` | branch `feature/race-engineer-baseline` at commit `f3ff1b3` or tag `build-1` when cut | `BachelorProject_BE_build1` |
 | Frontend | `Tiaszz-03/BachelorProject_FE` | branch `feature/race-engineer-ui-baseline` at tag `build-1` | `BachelorProject_FE_build1` |
-| Radio library (optional clips) | `Tiaszz-03/ElevenLabs-Radio` | existing clone beside Backend | `../ElevenLabs-Radio` |
+| Radio library (**required**) | `Tiaszz-03/ElevenLabs-Radio` | clone **beside** the Backend folder | `../ElevenLabs-Radio` |
+
+`telemetry/radio_clips.py` loads lap/box audio from that sibling (`clips_root()`). `telemetry/phase9_radio_build.py` writes `PHASE9_ACK_001` / `PHASE9_ACK_002` only under `ElevenLabs-Radio`.
 
 ```text
 git clone https://github.com/Tiaszz-03/BachelorProject_BE.git BachelorProject_BE_build1
@@ -20,6 +22,8 @@ cd BachelorProject_BE_build1
 git fetch origin feature/race-engineer-baseline
 git checkout feature/race-engineer-baseline
 # When the tag exists: git checkout build-1
+
+git clone https://github.com/Tiaszz-03/ElevenLabs-Radio.git ../ElevenLabs-Radio
 
 git clone https://github.com/Tiaszz-03/BachelorProject_FE.git BachelorProject_FE_build1
 cd BachelorProject_FE_build1
@@ -89,26 +93,22 @@ From the build-1 Backend folder, with the same keys in the environment as your m
 python -m telemetry.phase9_radio_build
 ```
 
-This can write `PHASE9_ACK_001` and `PHASE9_ACK_002` under `ElevenLabs-Radio` and/or the shipped pack. Missing files → holding ack is skipped at runtime (`telemetry/phase9_radio.py` `holding_ack_clip`).
+This writes `PHASE9_ACK_001` and `PHASE9_ACK_002` under the **required** `ElevenLabs-Radio` clone only. Missing files → holding ack is skipped at runtime (`telemetry/phase9_radio.py` `holding_ack_clip`).
 
 ## Preflight
 
 ```powershell
 cd BachelorProject_BE_build1
-.\scripts\check_live_test_env.ps1 -EnvFile C:\path\to\main\Backend\.env
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check_live_test_env.ps1 -EnvFile <path>
 ```
+
+(Checks Python, imports, env **names**, the `ElevenLabs-Radio` sibling, holding-ack clips under that library, and UDP 20777.)
 
 ## Launch (backend + optional frontend)
 
 ```powershell
 cd BachelorProject_BE_build1
-.\scripts\start_live_test.ps1 -EnvFile C:\path\to\main\Backend\.env
-```
-
-With frontend in the same session:
-
-```powershell
-.\scripts\start_live_test.ps1 -EnvFile C:\path\to\main\Backend\.env -FrontendDir C:\path\to\BachelorProject_FE_build1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start_live_test.ps1 -EnvFile <path> [-FrontendDir <path>]
 ```
 
 **Process order:** API (`uvicorn` `127.0.0.1:8000`) → wait for `GET /api/race-engineer/health` → `python -m telemetry.live_race_engineer -v` → `python -m telemetry.voice_talkback` → optional frontend `start-dev.ps1`.

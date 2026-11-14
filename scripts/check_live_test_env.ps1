@@ -19,7 +19,7 @@ function Get-EnvNamesAndPresence {
     }
     $present = @{}
     Get-Content -LiteralPath $Path | ForEach-Object {
-        $line = $_.Trim()
+        $line = $_.Trim().TrimStart([char]0xFEFF)
         if ($line.Length -eq 0 -or $line.StartsWith("#")) {
             return
         }
@@ -115,27 +115,27 @@ foreach ($name in $required) {
     }
 }
 
+$RadioLibrary = Join-Path (Split-Path $Backend -Parent) "ElevenLabs-Radio"
+Write-Host "`n[ElevenLabs-Radio]"
+if ((Test-Path -LiteralPath $RadioLibrary) -and (Test-Path -LiteralPath (Join-Path $RadioLibrary "radio_assembly"))) {
+    Write-Host "  PRESENT: $RadioLibrary" -ForegroundColor Green
+} else {
+    Write-Host "  MISSING: clone https://github.com/Tiaszz-03/ElevenLabs-Radio next to Backend ($RadioLibrary)" -ForegroundColor Red
+    $exitCode = 1
+}
+
 Write-Host "`n[holding-ack clips]"
 $ackCheck = & $Python -c @"
-from telemetry.phase9_radio import HOLDING_ACK_IDS, load_available, pack_root, radio_root
-roots = [radio_root(), pack_root()]
-found = {}
-for root in roots:
-    try:
-        have = load_available(root)
-    except Exception:
-        have = {}
-    for clip_id in HOLDING_ACK_IDS:
-        if clip_id in have:
-            found[clip_id] = str(have[clip_id])
+from telemetry.phase9_radio import HOLDING_ACK_IDS, load_available, radio_root
+have = load_available(radio_root())
 for clip_id in HOLDING_ACK_IDS:
-    print(clip_id + ':' + ('present' if clip_id in found else 'missing'))
+    print(clip_id + ':' + ('present' if clip_id in have else 'missing'))
 "@ 2>&1
 if ($LASTEXITCODE -ne 0) {
     Write-Host "  FAIL: could not inspect Phase 9 library." -ForegroundColor Red
     $exitCode = 1
 } else {
-    foreach ($line in ($ackCheck -split "`r?`n")) {
+    foreach ($line in ($ackCheck -split '\r?\n')) {
         if (-not $line) { continue }
       if ($line -match "^([^:]+):present$") {
           Write-Host "  PRESENT: $($Matches[1])" -ForegroundColor Green
