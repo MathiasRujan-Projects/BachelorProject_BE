@@ -761,6 +761,104 @@ def _parse_digit_decimal_tokens(tokens: list[str], start: int, end: int) -> tupl
     return [whole + frac], index - start
 
 
+def _parse_marker_decimal_tokens(tokens: list[str], start: int, end: int) -> tuple[Optional[list[float]], int]:
+    if start >= end or _norm(tokens[start]) not in _DECIMAL_MARKER:
+        return None, 0
+    body_end = min(end, _contiguous_numeric_span_end(tokens, start))
+    frac_words: list[str] = []
+    index = start + 1
+    while index < body_end:
+        if tokens[index] == ",":
+            break
+        if _norm(tokens[index]) in _JOINER:
+            break
+        if not _looks_numeric_token(tokens[index]):
+            break
+        frac_words.append(tokens[index])
+        index += 1
+    if not frac_words:
+        return None, 0
+    frac = _parse_fractional_tail(frac_words)
+    if frac is None:
+        return None, 0
+    if index < body_end and _looks_numeric_token(tokens[index]) and tokens[index] != ",":
+        return None, 0
+    return [frac], index - start
+
+
+def _span_end(start: int, step: int, token_count: int) -> int:
+    return min(start + max(step, 0), token_count)
+
+
+def _empty_consume_is_benign(tokens: list[str], start: int) -> bool:
+    if start >= len(tokens):
+        return False
+    if tokens[start] == ",":
+        return True
+    if _is_filler_one_phrase(tokens, start):
+        return True
+    if _is_pit_or_opinion_after_article(tokens, start):
+        return True
+    if _is_time_unit(tokens, start):
+        return True
+    if start > 0 and _norm(tokens[start]) == "me" and _norm(tokens[start - 1]) == "secondo":
+        return True
+    return False
+
+
+def _consume_numeric_span(tokens: list[str], start: int) -> tuple[list[float], int]:
+    """Left-to-right: parse one numeric phrase and return values plus exclusive end index."""
+    token_count = len(tokens)
+    if start >= token_count:
+        return [], start
+    if tokens[start] == ",":
+        return [], start + 1
+    if _DIGIT.match(tokens[start]):
+        span_end = _contiguous_numeric_span_end(tokens, start)
+        dec, step = _parse_digit_decimal_tokens(tokens, start, span_end)
+        if dec is not None:
+            return dec, _span_end(start, step, token_count)
+        if start + 1 < token_count and _norm(tokens[start + 1]) in _DECIMAL_MARKER:
+            return [], span_end if span_end > start else start + 1
+        return [float(tokens[start])], start + 1
+    if _norm(tokens[start]) in _DECIMAL_MARKER:
+        span_end = _contiguous_numeric_span_end(tokens, start)
+        dec, step = _parse_marker_decimal_tokens(tokens, start, span_end)
+        if dec is not None:
+            return dec, _span_end(start, step, token_count)
+        return [], span_end if span_end > start else start + 1
+    one_half, oh_step = _parse_one_and_a_half(tokens, start)
+    if one_half is not None and oh_step > 0:
+        return [one_half], _span_end(start, oh_step, token_count)
+    sec_half, sh_step = _parse_sec_and_a_half(tokens, start)
+    if sec_half is not None and sh_step > 0:
+        return [sec_half], _span_end(start, sh_step, token_count)
+    if _is_filler_one_phrase(tokens, start):
+        return [], _span_end(start, 2, token_count)
+    if start > 0 and _norm(tokens[start]) == "me" and _norm(tokens[start - 1]) == "secondo":
+        step = 2 if start + 1 < token_count else 1
+        return [], _span_end(start, step, token_count)
+    if _is_pit_or_opinion_after_article(tokens, start):
+        return [], start + 1
+    if _is_time_unit(tokens, start):
+        return [], start + 1
+    fail_closed, span_end = _joiner_span_fail_closed(tokens, start)
+    if fail_closed:
+        return [], min(span_end, token_count)
+    parsed_list, step = _parse_phrase_list(tokens, start)
+    if parsed_list and step > 0:
+        return parsed_list, _span_end(start, step, token_count)
+    if _norm(tokens[start]) in _DETERMINER or _norm(tokens[start]) in _ARTICLE:
+        article_time, at_step = _parse_article_time(tokens, start)
+        if article_time is not None and at_step > 0:
+            return [article_time], _span_end(start, at_step, token_count)
+        ordinal, ord_step = _ordinal_value(tokens, start)
+        if ordinal is not None and ord_step > 0:
+            return [ordinal], _span_end(start, ord_step, token_count)
+        return [], start + 1
+    return [], start
+
+
 def _two_whole_numbers_joined(parts: Sequence[str]) -> bool:
     """True when ``and``/``e`` joins two independent whole numbers before a decimal marker."""
     words = [_norm(str(p)) for p in parts]
@@ -1003,7 +1101,8 @@ def _contiguous_numeric_span_end(tokens: list[str], start: int) -> int:
         if w in _JOINER and saw_number:
             end += 1
             continue
-        if w in {"point", "virgola", "punto"} and saw_number:
+        if w in _DECIMAL_MARKER:
+            saw_number = True
             end += 1
             continue
         if _looks_numeric_token(raw):
@@ -1091,81 +1190,26 @@ def _phrase_looks_numeric(tokens: list[str], start: int) -> bool:
     return _looks_numeric_token(tokens[start])
 
 
-def _is_digit_after_decimal_marker(tokens: list[str], index: int) -> bool:
-    if not _DIGIT.match(tokens[index]):
-        return False
-    pos = index - 1
-    while pos >= 0:
-        w = _norm(tokens[pos])
-        if w in _DECIMAL_MARKER:
-            return True
-        if _DIGIT.match(tokens[pos]) or _looks_numeric_token(tokens[pos]):
-            return False
-        pos -= 1
-    return False
-
-
 def spoken_numeric_values(text: str) -> list[float]:
     """Return numeric values asserted in ``text`` (digits and spoken phrases)."""
     cleaned = " ".join(str(text or "").split())
     if not cleaned:
         return []
     tokens = _tokens(cleaned)
+    consumed = [False] * len(tokens)
     values: list[float] = []
-    skip_digit: set[int] = set()
-    for i, tok in enumerate(tokens):
-        if _DIGIT.match(tok) and i + 1 < len(tokens) and _norm(tokens[i + 1]) in _DECIMAL_MARKER:
-            skip_digit.add(i)
-    for i, token in enumerate(tokens):
-        if i in skip_digit:
-            continue
-        if _DIGIT.match(token) and not _is_digit_after_decimal_marker(tokens, i):
-            values.append(float(token))
     index = 0
     while index < len(tokens):
-        if tokens[index] == ",":
+        if consumed[index]:
             index += 1
             continue
-        if _DIGIT.match(tokens[index]):
-            span_end = _contiguous_numeric_span_end(tokens, index)
-            dec, step = _parse_digit_decimal_tokens(tokens, index, span_end)
-            if dec is not None:
-                values.extend(dec)
-                index += step
-                continue
-            if index + 1 < len(tokens) and _norm(tokens[index + 1]) in _DECIMAL_MARKER:
-                index = span_end if span_end > index else index + 1
-                continue
-            index += 1
-            continue
-        if _norm(tokens[index]) in _DETERMINER:
-            ordinal, ord_step = _ordinal_value(tokens, index)
-            if ordinal is not None and ord_step > 0:
-                values.append(ordinal)
-                index += ord_step
-                continue
-            index += 1
-            continue
-        if index > 0 and _norm(tokens[index]) == "me" and _norm(tokens[index - 1]) == "secondo":
-            index += 2 if index + 1 < len(tokens) else 1
-            continue
-        if _is_filler_one_phrase(tokens, index):
-            index += 2
-            continue
-        if _is_pit_or_opinion_after_article(tokens, index):
-            index += 1
-            continue
-        if _is_time_unit(tokens, index):
-            index += 1
-            continue
-        fail_closed, span_end = _joiner_span_fail_closed(tokens, index)
-        if fail_closed:
-            index = span_end
-            continue
-        parsed_list, step = _parse_phrase_list(tokens, index)
-        if parsed_list and step > 0:
-            values.extend(parsed_list)
-            index += step
+        parsed, end = _consume_numeric_span(tokens, index)
+        if end > index:
+            for pos in range(index, end):
+                consumed[pos] = True
+            if parsed:
+                values.extend(parsed)
+            index = end
             continue
         index += 1
     return values
@@ -1176,50 +1220,28 @@ def spoken_numeric_unparsed(text: str) -> bool:
     if not cleaned:
         return False
     tokens = _tokens(cleaned)
+    consumed = [False] * len(tokens)
     index = 0
     while index < len(tokens):
-        if tokens[index] == ",":
+        if consumed[index]:
             index += 1
             continue
-        if _DIGIT.match(tokens[index]):
-            span_end = _contiguous_numeric_span_end(tokens, index)
-            dec, step = _parse_digit_decimal_tokens(tokens, index, span_end)
-            if dec is not None:
-                index += step
-                continue
-            if index + 1 < len(tokens) and _norm(tokens[index + 1]) in _DECIMAL_MARKER:
+        parsed, end = _consume_numeric_span(tokens, index)
+        if end > index:
+            for pos in range(index, end):
+                consumed[pos] = True
+            if not parsed and not _empty_consume_is_benign(tokens, index):
                 return True
-            index += 1
-            continue
-        if _norm(tokens[index]) in _DETERMINER:
-            ordinal, ord_step = _ordinal_value(tokens, index)
-            if ordinal is not None and ord_step > 0:
-                index += ord_step
-                continue
-            index += 1
-            continue
-        if index > 0 and _norm(tokens[index]) == "me" and _norm(tokens[index - 1]) == "secondo":
-            index += 2 if index + 1 < len(tokens) else 1
-            continue
-        if _is_filler_one_phrase(tokens, index):
-            index += 2
-            continue
-        if _is_pit_or_opinion_after_article(tokens, index):
-            index += 1
-            continue
-        if _is_time_unit(tokens, index):
-            index += 1
-            continue
-        fail_closed, span_end = _joiner_span_fail_closed(tokens, index)
-        if fail_closed:
-            return True
-        parsed_list, step = _parse_phrase_list(tokens, index)
-        if parsed_list and step > 0:
-            index += step
+            index = end
             continue
         if _phrase_looks_numeric(tokens, index):
             return True
         index += 1
+    for pos, tok in enumerate(tokens):
+        if consumed[pos]:
+            continue
+        if _phrase_looks_numeric(tokens, pos):
+            return True
     return False
 
 
