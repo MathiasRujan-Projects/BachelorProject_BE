@@ -25,151 +25,27 @@ planner) by swapping the harness loader for this source only.
 """
 from __future__ import annotations
 
-import gzip
 import json
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, Sequence
 from unittest import mock
-
-from telemetry.decision_engine import GapContext
-from telemetry.feature_validator import row_from_sql
-from telemetry.race_state import LapSnapshot, mark_standing_starts
 from telemetry.replay.processed import (
+    REAL_PROCESSED_FIXTURE_KIND,
+    REAL_PROCESSED_LABEL,
     ProcessedSource,
+    build_real_processed_fixture,
+    real_processed_fixture_to_source,
     signed_session_uid,
-    telemetry_for_row,
     unsigned_session_uid,
 )
-
-LABEL = "REAL_PROCESSED"
-FIXTURE_KIND = "real_processed_fixture"
-RACE_CONTROL_CODES = ("RDFL", "LGOT", "SCAR", "CHQF", "SEND", "SSTA")
-
-# Columns of feature_validator.LOAD_SQL, the query snapshots_from_db reads.
-LAP_COLUMNS = (
-    "lap_id", "session_uid", "vehicle_idx", "lap_number",
-    "lap_time_ms", "is_outlap", "is_inlap", "is_valid",
-    "compound_at_start", "tyre_age_at_start", "fuel_at_start_kg",
-    "session_time_start", "session_time_end",
-)
-FEATURE_COLUMNS = (
-    "delta_previous_lap_ms", "rolling_mean_3_lap_ms", "rolling_median_3_lap_ms",
-    "rolling_mean_5_lap_ms", "pace_delta_from_stint_baseline_ms", "stint_id",
-    "lap_in_stint", "tyre_wear_avg_start", "tyre_wear_avg_end", "tyre_wear_delta_avg",
-    "fuel_at_end_kg", "fuel_consumed_kg", "ers_deployed_total_j", "ers_harvested_total_j",
-    "avg_g_force_lat", "max_g_force_lat", "avg_g_force_long", "min_g_force_long",
-    "max_yaw_rate", "total_damage_delta", "any_tyre_damage_increase", "start_position",
-    "end_position", "positions_gained", "pit_this_lap", "had_safety_car",
-    "max_sector_flag", "pct_full_throttle", "pct_heavy_brake", "pct_coasting",
-    "pct_drs_open", "weather", "track_temperature", "air_temperature",
-    "avg_speed_kmh", "max_speed_kmh",
-    # Not in LOAD_SQL; lap_feature gap columns used for the GapContext.
-    "avg_delta_to_front_ms", "avg_delta_to_leader_ms",
-)
+from telemetry.replay.processed import _sc_status_at as _status_at  # test import alias
 
 
-def _rows(folder: Path, table: str) -> list[dict[str, Any]]:
-    path = folder / "tables" / f"public.{table}.jsonl.gz"
-    if not path.is_file():
-        return []
-    with gzip.open(path, "rt", encoding="utf-8") as fh:
-        return [json.loads(line)["row"] for line in fh if line.strip()]
+LABEL = REAL_PROCESSED_LABEL
+FIXTURE_KIND = REAL_PROCESSED_FIXTURE_KIND
 
-
-def build_fixture(
-    export_dir: str | Path,
-    *,
-    track: str,
-    first_lap: int | None = None,
-    last_lap: int | None = None,
-    source_note: str = "",
-) -> dict[str, Any]:
-    """Cut a small REAL_PROCESSED fixture out of one export session folder.
-
-    Keeps the lap-level columns the completed-lap path reads, the race-control
-    events and the ``safety_car_status`` transitions inside the lap window.
-    High-rate tables (race_state, tyre_state, strategy_state, ...) are not copied.
-    """
-    folder = Path(export_dir)
-    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
-    if meta.get("fidelity") != "processed" or meta.get("synthetic") is not False:
-        raise ValueError(f"{folder} is not a processed, non-synthetic export")
-    session = _rows(folder, "session")[0]
-    features = {row["lap_id"]: row for row in _rows(folder, "lap_feature")}
-    laps_all = sorted(_rows(folder, "lap"), key=lambda r: (r["vehicle_idx"], r["lap_number"]))
-    lo = first_lap if first_lap is not None else min(r["lap_number"] for r in laps_all)
-    hi = last_lap if last_lap is not None else max(r["lap_number"] for r in laps_all)
-    laps: list[dict[str, Any]] = []
-    for row in laps_all:
-        if not lo <= row["lap_number"] <= hi:
-            continue
-        feat = features.get(row["lap_id"])
-        if feat is None:
-            continue  # LOAD_SQL joins lap_feature; a lap without features is not loaded.
-        merged = {key: row.get(key) for key in LAP_COLUMNS}
-        merged.update({key: feat.get(key) for key in FEATURE_COLUMNS})
-        laps.append(merged)
-    if not laps:
-        raise ValueError("no laps in the requested window")
-    t_lo = min(r["session_time_start"] for r in laps if r["session_time_start"] is not None)
-    t_hi = max(r["session_time_end"] for r in laps if r["session_time_end"] is not None)
-    events_all = _rows(folder, "session_event")
-    events = [
-        {
-            "event_type": ev["event_type"],
-            "session_time": ev["session_time"],
-            "event_details": ev.get("event_details") or {},
-        }
-        for ev in sorted(events_all, key=lambda e: (e["session_time"], e["id"]))
-        if ev["event_type"] in RACE_CONTROL_CODES
-    ]
-    in_window = [ev for ev in events if t_lo - 1e-6 <= ev["session_time"] <= t_hi + 1e-6]
-    lights_out = [ev["session_time"] for ev in events if ev["event_type"] == "LGOT"]
-    status: list[list[float]] = []
-    previous = None
-    for row in sorted(_rows(folder, "session_condition"), key=lambda r: (r["session_time"], r["id"])):
-        value = row.get("safety_car_status")
-        if value != previous:
-            status.append([row["session_time"], value])
-            previous = value
-    return {
-        "kind": FIXTURE_KIND,
-        "label": LABEL,
-        "fidelity": "processed",
-        "synthetic": False,
-        "provenance": {
-            "session_uid": int(session["session_uid"]),
-            "track": track,
-            "track_id": session.get("track_id"),
-            "lap_range": [int(lo), int(hi)],
-            "laps_kept": [r["lap_number"] for r in laps],
-            "export_profile": meta.get("profile"),
-            "tables": ["public.session", "public.lap", "public.lap_feature",
-                       "public.session_event", "public.session_condition"],
-            "trim": (
-                "lap + lap_feature columns read by feature_validator.LOAD_SQL; "
-                "session_event limited to RDFL/LGOT/SCAR/CHQF/SEND/SSTA inside the lap window; "
-                "session_condition reduced to safety_car_status transitions; "
-                "all LGOT times kept for standing-start marking. Values are copied unchanged."
-            ),
-            "source": source_note or f"export_db session folder {folder.name}",
-        },
-        "session": {
-            "session_uid": int(session["session_uid"]),
-            "track_id": session.get("track_id"),
-            "session_type": session.get("session_type"),
-            "total_laps_configured": session.get("total_laps_configured"),
-            "primary_vehicle_idx": session.get("primary_vehicle_idx"),
-        },
-        "laps": laps,
-        "events": in_window,
-        "lights_out": lights_out,
-        "safety_car_status": [s for s in status if t_lo - 1e-6 <= s[0] <= t_hi + 1e-6 or s is status[0]],
-        "status_before_window": next(
-            (s[1] for s in reversed(status) if s[0] < t_lo), status[0][1] if status else 0
-        ),
-    }
+build_fixture = build_real_processed_fixture
 
 
 def load_fixture(path: str | Path) -> dict[str, Any]:
@@ -179,117 +55,14 @@ def load_fixture(path: str | Path) -> dict[str, Any]:
     return payload
 
 
-def _status_at(fixture: dict[str, Any], t: float) -> int:
-    value = fixture.get("status_before_window") or 0
-    for at, status in fixture.get("safety_car_status") or []:
-        if at <= t + 1e-6:
-            value = status
-    return int(value or 0)
-
-
 def to_source(fixture: dict[str, Any], *, path: str = "") -> ProcessedSource:
-    """Fixture -> ``ProcessedSource`` (kind ``jsonl``) labelled REAL_PROCESSED."""
-    prov = fixture["provenance"]
-    ses = fixture["session"]
-    track = prov["track"]
-    views = []
-    for lap in fixture["laps"]:
-        row = dict(lap)
-        row["track"] = track
-        views.append(row_from_sql(row))
-    snaps = [LapSnapshot.from_view(v) for v in views]
-    lap_end = {(v.session_uid, v.vehicle_idx, v.lap_number): v.session_time_end for v in views}
-    lights = {int(ses["session_uid"]): [float(t) for t in fixture.get("lights_out") or []]}
-    snaps = mark_standing_starts(snaps, lights, lap_end)
-    snaps.sort(key=lambda s: s.lap_number)
-    total = ses.get("total_laps_configured")
-    gaps: dict[int, GapContext] = {}
-    telemetry: dict[int, dict[str, Any]] = {}
-    by_lap = {lap["lap_number"]: lap for lap in fixture["laps"]}
-    events = fixture.get("events") or []
-    for snap in snaps:
-        lap = by_lap[snap.lap_number]
-        ahead = lap.get("avg_delta_to_front_ms")
-        leader = lap.get("avg_delta_to_leader_ms")
-        if ahead is not None or leader is not None:
-            gaps[snap.lap_number] = GapContext(avg_delta_to_front_ms=ahead, avg_delta_to_leader_ms=leader)
-        poll_row = {
-            "session_uid": lap["session_uid"],
-            "vehicle_idx": lap["vehicle_idx"],
-            "lap_number": lap["lap_number"],
-            "lap_time_ms": lap["lap_time_ms"],
-            "end_position": lap.get("end_position"),
-            "start_position": lap.get("start_position"),
-            "track": track,
-            "gap_ahead_ms": ahead,
-            "gap_leader_ms": leader,
-            "pit_this_lap": lap.get("pit_this_lap"),
-            "fuel_at_end_kg": lap.get("fuel_at_end_kg"),
-            "tyre_age_at_start": lap.get("tyre_age_at_start"),
-        }
-        poll = telemetry_for_row(poll_row, total_laps=total)
-        t0 = lap.get("session_time_start")
-        t1 = lap.get("session_time_end")
-        status = _status_at(fixture, float(t1)) if t1 is not None else 0
-        poll["session"]["safety_car_status"] = status
-        poll["session_data"]["safety_car_status"] = status
-        if ses.get("track_id") is not None:
-            poll["session"]["track_id"] = ses["track_id"]
-            poll["session_data"]["track_id"] = ses["track_id"]
-        if t1 is not None:
-            poll["session_time"] = float(t1)
-        lap_events = [
-            {"event_type": ev["event_type"], "timestamp": ev["session_time"], "event_details": ev["event_details"]}
-            for ev in events
-            if t0 is not None and t1 is not None and float(t0) - 1e-6 <= ev["session_time"] <= float(t1) + 1e-6
-        ]
-        poll["events_recent"] = lap_events
-        telemetry[snap.lap_number] = poll
-    uid = int(ses["session_uid"])
-    return ProcessedSource(
-        kind="jsonl",
-        synthetic=False,
-        label=LABEL,
-        path=path,
-        notes=(
-            f"{LABEL}: decoded Postgres rows for {track} session {uid}, laps "
-            f"{prov['lap_range'][0]}-{prov['lap_range'][1]}. No raw UDP, no socket, no parser. "
-            "Lap-granular polls with the real race-control events of each lap."
-        ),
-        session_uid=signed_session_uid(uid),
-        session_uid_unsigned=unsigned_session_uid(uid),
-        vehicle_idx=int(fixture["laps"][0]["vehicle_idx"]),
-        track=track,
-        total_laps=int(total) if total is not None else None,
-        version=None,
-        laps_in_file=len(snaps),
-        snapshots=tuple(snaps),
-        gaps=gaps,
-        telemetry_by_lap=telemetry,
-    )
+    return real_processed_fixture_to_source(fixture, path=path)
 
 
 @contextmanager
 def patched_loader(source: ProcessedSource) -> Iterator[None]:
-    """Make the harness load ``source`` for the scenario run inside this block.
-
-    A window that starts after lap 1 seeds the progress store with the lap
-    before the window, like the ``seed`` step of the recovery fixtures, so the
-    laps outside the window are not reported as skipped.
-    """
-    from telemetry.live_race_engineer import MemoryProgress
-
-    first = min((s.lap_number for s in source.snapshots), default=1)
-
-    def _progress() -> MemoryProgress:
-        store = MemoryProgress()
-        if first > 1 and source.session_uid is not None and source.vehicle_idx is not None:
-            store.set(int(source.session_uid), int(source.vehicle_idx), first - 1)
-        return store
-
-    with mock.patch("telemetry.replay.harness.load_processed", return_value=source), mock.patch(
-        "telemetry.replay.harness.MemoryProgress", side_effect=_progress
-    ):
+    """Swap ``load_processed`` for one run. Progress seeding is in the harness."""
+    with mock.patch("telemetry.replay.harness.load_processed", return_value=source):
         yield
 
 

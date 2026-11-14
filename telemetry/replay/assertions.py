@@ -90,6 +90,28 @@ def no_duplicate_radio_playback(
             f"played more than once: {repeated}",
             SEVERITY_FAIL,
         )
+    logical: list[tuple[Any, Any]] = []
+    logic_repeated: list[str] = []
+    for row in report.session_transitions:
+        if row.get("kind") != "radio_timing":
+            continue
+        outcome = str(row.get("outcome") or "").strip() or None
+        if outcome not in _PLAYBACK:
+            continue
+        code = row.get("code")
+        lap = row.get("lap")
+        key = (code, lap)
+        label = f"{code}@lap{lap}"
+        if key in logical and label not in logic_repeated:
+            logic_repeated.append(label)
+        logical.append(key)
+    if logic_repeated:
+        return _result(
+            "no_duplicate_radio_playback",
+            False,
+            f"same radio content played more than once: {logic_repeated}",
+            SEVERITY_FAIL,
+        )
     suppressed = sum(1 for event in report.radio_events if event.outcome == "duplicate")
     return _result(
         "no_duplicate_radio_playback",

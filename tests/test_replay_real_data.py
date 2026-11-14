@@ -17,6 +17,7 @@ os.environ.setdefault("F1_RADIO_PLANNER", "rules")
 
 from tests.replay.real_processed import (  # noqa: E402
     LABEL,
+    _status_at,
     load_fixture,
     load_real_scenario,
     run_fixture,
@@ -72,6 +73,16 @@ class RealFixtureFilesTests(unittest.TestCase):
         codes = [(e["event_type"], round(e["session_time"], 1)) for e in austria["events"]]
         self.assertIn(("RDFL", 1198.2), codes)
         self.assertIn(("LGOT", 1920.3), codes)
+
+    def test_status_at_keeps_pre_window_safety_car(self) -> None:
+        """Regression: session-start SC sample at t=0 must not clear status_before_window."""
+        fixture = {
+            "status_before_window": 2,
+            "laps": [{"session_time_start": 100.0, "session_time_end": 110.0}],
+            "safety_car_status": [[0.0, 0], [105.0, 1]],
+        }
+        self.assertEqual(_status_at(fixture, 103.0), 2)
+        self.assertEqual(_status_at(fixture, 108.0), 1)
 
 
 class RadioRepetitionFixtureTests(unittest.TestCase):
