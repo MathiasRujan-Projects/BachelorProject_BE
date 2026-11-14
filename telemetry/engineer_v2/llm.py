@@ -75,6 +75,15 @@ _GUARDED_WORD = re.compile(r"\b(box|boxing|pit|pitting|position|car|cars)\b", re
 _STAY_OUT = re.compile(r"\bstay out\b", re.I)
 _P_TOKEN = re.compile(r"\bp(\d+)\b", re.I)
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
+_PHASE_FIVE = re.compile(r"\bphase\s+5\b", re.I)
+_COMPOUND_WORD = re.compile(
+    r"\b(intermediates|intermediate|softs|mediums|hards|inters|wets|soft|medium|hard|inter|wet|c0|c1|c2|c3|c4|c5|c6)\b",
+    re.I,
+)
+_WEATHER_WORD = re.compile(r"\b(overcast|cloud|clear|storm|rain)\b", re.I)
+# A model reply longer than a radio sentence is rejected and the draft is kept.
+MAX_PHRASE_CHARS = 160
+MAX_PHRASE_WORDS = 28
 _EXTEND = re.compile(
     r"\b(extend|stint|go longer)\b|\bhow many laps can\b|\b(?:tyre|tire) life\b",
     re.I,
@@ -242,7 +251,9 @@ def phrasing_grounded(phrased: str, draft: str, facts_allowed: Optional[Mapping[
     not the number 1.
     """
     spoken = " ".join(str(phrased or "").split())
-    if not spoken:
+    if not spoken or "!" in spoken:
+        return False
+    if len(spoken) > MAX_PHRASE_CHARS or len(spoken.split()) > MAX_PHRASE_WORDS:
         return False
     allowed = facts_allowed or {}
     try:
@@ -251,10 +262,16 @@ def phrasing_grounded(phrased: str, draft: str, facts_allowed: Optional[Mapping[
         blob = str(allowed)
     corpus = f"{draft}\n{blob}".lower().replace("_", " ")
     draft_words = draft.lower().replace("_", " ")
-    for token in _NUMBER.findall(spoken):
+    # "Phase 5" names the pit-call authority. The digit is not a measured gap.
+    measured = _PHASE_FIVE.sub("phase five", spoken)
+    for token in _NUMBER.findall(measured):
         in_draft = re.search(r"(?<![\d.])" + re.escape(token) + r"(?![\d.])", draft) is not None
         if not in_draft and not _has_number(allowed, float(token)):
             return False
+    if not _claims_supported(spoken, corpus):
+        return False
+    if not _call_order_supported(spoken, allowed):
+        return False
     for word in _CARDINAL_RE.findall(spoken):
         if not _word_in(word, draft_words):
             return False
@@ -269,6 +286,46 @@ def phrasing_grounded(phrased: str, draft: str, facts_allowed: Optional[Mapping[
         if not in_draft and not _has_position(allowed, int(token)):
             return False
         del label
+    return True
+
+
+def _claims_supported(spoken: str, corpus: str) -> bool:
+    """Compound, weather, and race-control words must already be in the draft or the facts."""
+    lower = spoken.lower()
+    for word in _COMPOUND_WORD.findall(spoken):
+        if not _word_in(word, corpus):
+            return False
+    for word in _WEATHER_WORD.findall(spoken):
+        if not _word_in(word, corpus):
+            return False
+    if "red flag" in lower and "red flag" not in corpus:
+        return False
+    virtual = "virtual safety car" in lower or re.search(r"\bvsc\b", lower) is not None
+    if virtual and "virtual safety car" not in corpus and not _word_in("vsc", corpus):
+        return False
+    claims_safety = (
+        "safety car" in lower and "virtual safety car" not in lower and "no safety car" not in lower
+    )
+    if claims_safety and "safety car" not in corpus.replace("no safety car", " "):
+        return False
+    if re.search(r"\bgreen flag\b", lower) and "green flag" not in corpus and not _word_in("green", corpus):
+        return False
+    return True
+
+
+def _call_order_supported(spoken: str, allowed: Mapping[str, Any]) -> bool:
+    """A phrase may not put box ahead of a fresh STAY_OUT, or stay out in place of BOX."""
+    action = str(allowed.get("action") or "").upper()
+    lower = spoken.lower()
+    says_box = re.search(r"\bbox", lower) is not None
+    says_stay = "stay out" in lower
+    if action == "STAY_OUT" and says_box:
+        stay_at = lower.find("stay out")
+        box_at = lower.find("box")
+        if stay_at < 0 or box_at < stay_at:
+            return False
+    if action == "BOX" and says_stay and not says_box:
+        return False
     return True
 
 

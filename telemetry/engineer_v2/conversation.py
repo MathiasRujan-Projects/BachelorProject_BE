@@ -15,7 +15,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
 from telemetry.engineer_v2.contract import (
     AUDIO_DYNAMIC,
@@ -108,6 +108,8 @@ _SAFETY = {
 _ADVICE = re.compile(r"\b(box|boxing|pit|pitting|stay out)\b", re.I)
 _ACTION_TOKEN = re.compile(r"\b(BOX|STAY_OUT)\b")
 _FORECAST_Q = re.compile(r"\b(forecast|going to rain|when will it rain|when is the rain)\b", re.I)
+# Live tyre wear is quoted only when its packet stamp is inside this window.
+TYRE_MAX_AGE_S = 5.0
 
 
 @dataclass(frozen=True)
@@ -205,13 +207,20 @@ def _finite(value: Any) -> Optional[float]:
     return number
 
 
+def _source_quotable(source: Any) -> bool:
+    text = str(source or "")
+    if text in _UNQUOTED or "estimated" in text:
+        return False
+    return True
+
+
 def _usable(facts: RaceFacts, name: str) -> Optional[Fact]:
     if name in set(facts.unknown or []):
         return None
     item = facts.fact(name)
     if item is None or not item.fresh or item.value is None:
         return None
-    if str(item.source or "") in _UNQUOTED:
+    if not _source_quotable(item.source):
         return None
     return item
 
@@ -226,7 +235,7 @@ def _detail(facts: RaceFacts, car_name: str, detail: str) -> Optional[Fact]:
     item = getattr(car, detail, None)
     if not isinstance(item, Fact) or not item.fresh or item.value is None:
         return None
-    if str(item.source or "") in _UNQUOTED:
+    if not _source_quotable(item.source):
         return None
     return item
 
@@ -451,7 +460,61 @@ def _wear_number(value: Any) -> Optional[float]:
     return sum(nums) / len(nums)
 
 
-def _tyres(facts: RaceFacts, *, extend: bool) -> _Draft:
+def tyre_stamp_fresh(telemetry: Optional[Mapping[str, Any]]) -> Optional[bool]:
+    """Whether the tyre packet is under five seconds old.
+
+    ``None`` means no telemetry was supplied, so the fact's own freshness stands.
+    ``False`` means the stamp is missing, older than five seconds, or in the future.
+    """
+    if telemetry is None:
+        return None
+    if not isinstance(telemetry, Mapping):
+        return False
+    tyres = telemetry.get("tyre_data")
+    stamp = tyres.get("timestamp") if isinstance(tyres, Mapping) else None
+    if stamp is None:
+        stamp = telemetry.get("cars_compounds_session_time")
+    try:
+        age = float(telemetry.get("session_time")) - float(stamp)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return False
+    return 0 <= age < TYRE_MAX_AGE_S
+
+
+def _untouched_zero_fuel(number: float, telemetry: Optional[Mapping[str, Any]]) -> bool:
+    """A zero fuel struct that was never filled is not an empty tank."""
+    if number > 0:
+        return False
+    if not isinstance(telemetry, Mapping):
+        return True
+    fuel = telemetry.get("fuel")
+    if not isinstance(fuel, Mapping):
+        return True
+    in_tank = _finite(fuel.get("in_tank"))
+    capacity = _finite(fuel.get("capacity"))
+    tank_empty = in_tank is None or in_tank <= 0
+    capacity_empty = capacity is None or capacity <= 0
+    return tank_empty and capacity_empty
+
+
+def _untouched_zero_ers(number: float, telemetry: Optional[Mapping[str, Any]]) -> bool:
+    """A zero store with no energy, deploy, or harvest is not a measured zero."""
+    if number > 0:
+        return False
+    if not isinstance(telemetry, Mapping):
+        return True
+    battery = telemetry.get("battery")
+    if not isinstance(battery, Mapping) or "ers_store_pct" not in battery:
+        return True
+    energy = _finite(battery.get("ers_store_energy")) or 0.0
+    deployed = _finite(battery.get("ers_deployed_this_lap")) or 0.0
+    harvest = (_finite(battery.get("ers_harvested_mguk")) or 0.0) + (
+        _finite(battery.get("ers_harvested_mguh")) or 0.0
+    )
+    return energy <= 0 and deployed <= 0 and harvest <= 0
+
+
+def _tyres(facts: RaceFacts, *, extend: bool, hide: bool = False) -> _Draft:
     parts: list[str] = []
     used: list[str] = []
     pairs: list[tuple[str, Any]] = []
@@ -482,6 +545,10 @@ def _tyres(facts: RaceFacts, *, extend: bool) -> _Draft:
             used.append("tyre_age")
             pairs.append(("tyre_age", age.value))
     topic = "extend" if extend else "tyres"
+    if hide:
+        parts = []
+        used = []
+        pairs = []
     if not parts:
         return _missing(
             "a tyre figure",
@@ -523,12 +590,12 @@ def _quote_call(facts: RaceFacts) -> _Draft:
     return _Draft(text, used, unknown, "pit", REFERENT_PIT, pairs)
 
 
-def _fuel(facts: RaceFacts) -> _Draft:
+def _fuel(facts: RaceFacts, telemetry: Optional[Mapping[str, Any]] = None) -> _Draft:
     fact = _usable(facts, "fuel_laps")
     if fact is None:
         return _missing("a fuel figure", "fuel_laps", topic="fuel")
     number = _finite(fact.value)
-    if number is None:
+    if number is None or _untouched_zero_fuel(number, telemetry):
         return _missing("a fuel figure", "fuel_laps", topic="fuel")
     if number < 0:
         text = f"Fuel is short by {speak_quantity(abs(number))} laps."
@@ -539,12 +606,12 @@ def _fuel(facts: RaceFacts) -> _Draft:
     return _Draft(_finish(text), ("fuel_laps",), (), "fuel", None, (("fuel_laps", fact.value),))
 
 
-def _ers(facts: RaceFacts) -> _Draft:
+def _ers(facts: RaceFacts, telemetry: Optional[Mapping[str, Any]] = None) -> _Draft:
     fact = _usable(facts, "ers_pct")
     if fact is None:
         return _missing("an ERS figure", "ers_pct", topic="ers")
     number = _finite(fact.value)
-    if number is None:
+    if number is None or _untouched_zero_ers(number, telemetry):
         return _missing("an ERS figure", "ers_pct", topic="ers")
     return _Draft(
         _finish(f"ERS is at {speak_quantity(number)} percent."),
@@ -693,7 +760,7 @@ def _penalty_bits(facts: RaceFacts) -> tuple[list[str], list[str], list[tuple[st
     return parts, used, pairs
 
 
-def _full(facts: RaceFacts) -> _Draft:
+def _full(facts: RaceFacts, telemetry: Optional[Mapping[str, Any]] = None) -> _Draft:
     parts: list[str] = []
     used: list[str] = []
     pairs: list[tuple[str, Any]] = []
@@ -714,12 +781,13 @@ def _full(facts: RaceFacts) -> _Draft:
             parts.append(_finish(f"{lead}, {gap.text[0].lower() + gap.text[1:]}"))
             used.extend(gap.facts_used)
             pairs.extend(gap.spoken)
-    tyres = _tyres(facts, extend=False)
+    hide_tyres = tyre_stamp_fresh(telemetry) is False
+    tyres = _tyres(facts, extend=False, hide=hide_tyres)
     if tyres.facts_used:
         parts.append(tyres.text)
         used.extend(tyres.facts_used)
         pairs.extend(tyres.spoken)
-    for piece in (_fuel(facts), _ers(facts)):
+    for piece in (_fuel(facts, telemetry), _ers(facts, telemetry)):
         if piece.facts_used:
             parts.append(piece.text)
             used.extend(piece.facts_used)
@@ -781,11 +849,18 @@ def _bind_pace(intent: str, dialogue: Dialogue) -> str:
     return PACE
 
 
-def _render(intent: str, question: str, facts: RaceFacts, dialogue: Dialogue) -> _Draft:
+def _render(
+    intent: str,
+    question: str,
+    facts: RaceFacts,
+    dialogue: Dialogue,
+    telemetry: Optional[Mapping[str, Any]] = None,
+) -> _Draft:
+    hide_tyres = tyre_stamp_fresh(telemetry) is False
     if intent == TYRE_STATUS:
-        return _tyres(facts, extend=False)
+        return _tyres(facts, extend=False, hide=hide_tyres)
     if intent == EXTEND_STINT:
-        return _tyres(facts, extend=True)
+        return _tyres(facts, extend=True, hide=hide_tyres)
     if intent == GAP_BEHIND:
         return _gap_text(facts, "behind", person=False)
     if intent == GAP_AHEAD:
@@ -801,9 +876,9 @@ def _render(intent: str, question: str, facts: RaceFacts, dialogue: Dialogue) ->
     if intent == SHOULD_BOX:
         return _quote_call(facts)
     if intent == FUEL:
-        return _fuel(facts)
+        return _fuel(facts, telemetry)
     if intent == ERS:
-        return _ers(facts)
+        return _ers(facts, telemetry)
     if intent == POSITION:
         return _position(facts)
     if intent == LAPS_REMAINING:
@@ -813,7 +888,7 @@ def _render(intent: str, question: str, facts: RaceFacts, dialogue: Dialogue) ->
     if intent == WEATHER:
         return _weather(facts, question)
     if intent == FULL_UPDATE:
-        return _full(facts)
+        return _full(facts, telemetry)
     if intent == REPEAT:
         return _repeat(dialogue)
     return _Draft("Say again?", (), (), "unknown", None, ())
@@ -875,9 +950,15 @@ class ConversationLayer:
     def __init__(self, llm: Optional[LlmProvider] = None, config: Optional[dict[str, Any]] = None) -> None:
         self._llm = llm if llm is not None else provider_from_config(config)
 
-    def reply(self, question: str, facts: RaceFacts, dialogue: Dialogue) -> Utterance:
+    def reply(
+        self,
+        question: str,
+        facts: RaceFacts,
+        dialogue: Dialogue,
+        telemetry: Optional[Mapping[str, Any]] = None,
+    ) -> Utterance:
         intent = _bind_pace(self._llm.classify_intent(question, dialogue), dialogue)
-        draft = _render(intent, question, facts, dialogue)
+        draft = _render(intent, question, facts, dialogue, telemetry)
         if _unchanged(dialogue, draft.topic, draft.spoken) and not draft.text.startswith("No change."):
             draft = draft.with_text(f"No change. {draft.text}")
         allowed = _allowed_map(facts, draft.facts_used)
@@ -928,4 +1009,11 @@ class ConversationLayer:
 
 
 # Imported so a caller can construct the default layer without touching llm.py.
-__all__ = ["ConversationLayer", "FakeLlm", "guard_phase5_text", "speak_seconds"]
+__all__ = [
+    "ConversationLayer",
+    "FakeLlm",
+    "TYRE_MAX_AGE_S",
+    "guard_phase5_text",
+    "speak_seconds",
+    "tyre_stamp_fresh",
+]

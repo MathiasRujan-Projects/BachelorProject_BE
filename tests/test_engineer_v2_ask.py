@@ -25,7 +25,12 @@ from telemetry.engineer_v2.contract import (  # noqa: E402
     Fact,
     RaceFacts,
 )
-from telemetry.engineer_v2.conversation import ConversationLayer, guard_phase5_text  # noqa: E402
+from telemetry.engineer_v2.cli import answer_post  # noqa: E402
+from telemetry.engineer_v2.conversation import (  # noqa: E402
+    ConversationLayer,
+    guard_phase5_text,
+    tyre_stamp_fresh,
+)
 from telemetry.engineer_v2.llm import (  # noqa: E402
     FakeLlm,
     ValidatingLlm,
@@ -99,6 +104,25 @@ class ValidatorTests(unittest.TestCase):
         self.assertFalse(phrasing_grounded("We should box.", draft, facts))
         self.assertFalse(phrasing_grounded("P12.", draft, facts))
         self.assertTrue(phrasing_grounded("1.8 seconds.", draft, facts))
+
+    def test_grounding_rejects_ungrounded_claims(self) -> None:
+        draft = "One point eight seconds."
+        facts = {"gap_behind_s": 1.8, "action": "STAY_OUT"}
+        self.assertFalse(phrasing_grounded(draft + "!", draft, facts))
+        self.assertFalse(phrasing_grounded("Softs. " + draft, draft, facts))
+        self.assertFalse(phrasing_grounded("Clear. " + draft, draft, facts))
+        self.assertFalse(phrasing_grounded("Safety car. " + draft, draft, facts))
+        self.assertFalse(phrasing_grounded(" ".join(["Copy"] * 30), draft, facts))
+        stay = "STAY_OUT. The window is still open."
+        self.assertTrue(
+            phrasing_grounded(
+                "Phase 5 says stay out. The window is still open.",
+                stay,
+                {"action": "STAY_OUT"},
+            )
+        )
+        self.assertFalse(phrasing_grounded("Box, then stay out.", stay, {"action": "STAY_OUT"}))
+        self.assertTrue(phrasing_grounded("No safety car.", "No safety car.", {"safety_car": "none"}))
 
     def test_validating_provider_falls_back_to_the_draft(self) -> None:
         class Liar:
@@ -384,6 +408,35 @@ class ConversationTests(unittest.TestCase):
         self._digits_are_in_facts(spoken.text, facts)
         self.assertEqual(spoken.priority, 20)
 
+    def test_untouched_zero_fuel_and_ers_are_missing(self) -> None:
+        facts = _race(fuel_laps=fact(0, unit="laps"), ers_pct=fact(0, unit="pct"))
+        layer = ConversationLayer()
+        fuel = layer.reply("How's the fuel?", facts, Dialogue())
+        ers = layer.reply("How's the ERS?", facts, Dialogue())
+        self.assertIn("don't have", fuel.text.lower())
+        self.assertIn("don't have", ers.text.lower())
+        self.assertNotIn("zero", fuel.text.lower())
+        self.assertNotIn("zero", ers.text.lower())
+        self._digits_are_in_facts(fuel.text, facts)
+        touched = {"battery": {"ers_store_pct": 0, "ers_deployed_this_lap": 1.2}}
+        spoken = layer.reply("How's the ERS?", facts, Dialogue(), telemetry=touched)
+        self.assertIn("zero", spoken.text.lower())
+        self.assertNotRegex(spoken.text, r"\d")
+
+    def test_tyre_stamp_older_than_five_seconds_is_not_spoken(self) -> None:
+        facts = _race()
+        stale = {"session_time": 100.0, "tyre_data": {"timestamp": 90.0}}
+        self.assertIs(tyre_stamp_fresh(stale), False)
+        spoken = ConversationLayer().reply("How are the tyres?", facts, Dialogue(), telemetry=stale)
+        self.assertIn("don't have", spoken.text.lower())
+        self.assertNotIn("medium", spoken.text.lower())
+        self.assertNotIn("forty", spoken.text.lower())
+        fresh = {"session_time": 100.0, "tyre_data": {"timestamp": 96.0}}
+        self.assertIs(tyre_stamp_fresh(fresh), True)
+        kept = ConversationLayer().reply("How are the tyres?", facts, Dialogue(), telemetry=fresh)
+        self.assertIn("medium", kept.text.lower())
+        self.assertIsNone(tyre_stamp_fresh(None))
+
 
 class ImportGraphTests(unittest.TestCase):
     def test_modules_do_not_import_planners_or_the_network(self) -> None:
@@ -512,6 +565,55 @@ class CliTests(unittest.TestCase):
             for seq in _digits(line):
                 self.assertIn(seq, blob, msg=line)
         self.assertNotIn("Say again?", engineer[1])
+
+    def test_ask_post_applies_freshness_without_writing(self) -> None:
+        if not FIXTURE.is_file() or not (PACKAGE / "context.py").is_file():
+            self.skipTest("Package A fixture or RaceContextBuilder is not on this branch yet")
+        frame = json.loads(FIXTURE.read_text(encoding="utf-8"))["frames"][2]
+        self.assertEqual(frame["beat"], "live_mid_race")
+        empty = answer_post({})
+        self.assertFalse(empty["ok"])
+        self.assertEqual(empty["error"], "text required")
+        body = answer_post(
+            {
+                "text": "How's the car behind?",
+                "telemetry": frame["telemetry"],
+                "brief": frame["brief"],
+            }
+        )
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["priority"], 20)
+        self.assertEqual(body["audio"], "dynamic")
+        self.assertIn("two seconds", body["text"].lower())
+        stale = json.loads(json.dumps(frame["telemetry"]))
+        stale["tyre_data"]["timestamp"] = stale["session_time"] - 10
+        tyres = answer_post(
+            {"text": "How are the tyres?", "telemetry": stale, "brief": frame["brief"]}
+        )
+        self.assertIn("don't have", tyres["text"].lower())
+        self.assertNotIn("C4", tyres["text"])
+        zero = json.loads(json.dumps(frame["telemetry"]))
+        zero["fuel"] = {"remaining_laps": 0, "in_tank": 0, "capacity": 0}
+        zero["battery"] = {
+            "ers_store_pct": 0,
+            "ers_store_energy": 0,
+            "ers_deployed_this_lap": 0,
+            "ers_harvested_mguk": 0,
+            "ers_harvested_mguh": 0,
+        }
+        fuel = answer_post({"question": "How's the fuel?", "telemetry": zero, "brief": frame["brief"]})
+        ers = answer_post({"question": "How's the ERS?", "telemetry": zero, "brief": frame["brief"]})
+        self.assertIn("don't have", fuel["text"].lower())
+        self.assertIn("don't have", ers["text"].lower())
+        estimated = json.loads(json.dumps(frame["telemetry"]))
+        for row in estimated["cars_progress"]:
+            if row["index"] == 3:
+                row["delta_source"] = "estimated_from_distance"
+        gap = answer_post(
+            {"text": "How's the car behind?", "telemetry": estimated, "brief": frame["brief"]}
+        )
+        self.assertIn("don't have", gap["text"].lower())
+        self.assertNotRegex(gap["text"], r"\d")
 
 
 if __name__ == "__main__":
