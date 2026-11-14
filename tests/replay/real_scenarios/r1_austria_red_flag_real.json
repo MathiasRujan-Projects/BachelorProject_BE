@@ -1,0 +1,135 @@
+{
+  "assertions": [
+    {
+      "name": "no_duplicate_lap_processing",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_radio_playback",
+      "params": {}
+    },
+    {
+      "name": "voice_consistency",
+      "params": {}
+    },
+    {
+      "name": "no_blocked_orchestration",
+      "params": {}
+    },
+    {
+      "name": "no_unauthorized_promotion",
+      "params": {}
+    },
+    {
+      "name": "no_unexpected_exceptions",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_session_creation",
+      "params": {}
+    },
+    {
+      "name": "talkback_isolation",
+      "params": {}
+    },
+    {
+      "name": "repeated_box_without_pit",
+      "params": {
+        "max_consecutive_box": 3
+      }
+    },
+    {
+      "name": "expected_laps",
+      "params": {}
+    },
+    {
+      "name": "expected_actions",
+      "params": {}
+    },
+    {
+      "name": "red_flag_recovery",
+      "params": {}
+    },
+    {
+      "name": "critical_messages_delivered",
+      "params": {}
+    }
+  ],
+  "description": "REAL_PROCESSED Austria session 2700679692537707, all stored laps 1-36 (lap 18 is not in the database, lap 17 and 36 have no official time). RDFL at session_time 1198.2 s on lap 17, LGOT restart at 1920.3 s on lap 19. Decoded Postgres rows, not raw UDP and not a live session. box_laps, decided_laps and critical_codes are the observed baseline on 48faca7 (2026-11-14); the real driver's in-laps were 11, 12, 17, 25 and 26.",
+  "expected": {
+    "box_laps": [
+      24
+    ],
+    "critical_codes": [
+      "track:red_flag",
+      "track:restart"
+    ],
+    "data_origin": "REAL_PROCESSED",
+    "decided_laps": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35
+    ],
+    "red_flag": {
+      "box_after": [
+        24
+      ],
+      "interrupted_lap": 17,
+      "resume_lap": 19
+    },
+    "skipped_laps": [
+      17,
+      18
+    ],
+    "track_events": [
+      "red_flag",
+      "restart"
+    ]
+  },
+  "fidelity": "processed",
+  "id": "r1_austria_red_flag_real",
+  "mode": "processed",
+  "pace": "flat",
+  "replay_format_version": 1,
+  "session_uid": 2700679692537707,
+  "source_path": "tests/replay/real/austria_2700679692537707_l1-36.json",
+  "speed": 1000.0,
+  "synthetic": false,
+  "tags": [
+    "red_flag",
+    "pit",
+    "multi_circuit",
+    "real_processed"
+  ],
+  "track": "Austria"
+}

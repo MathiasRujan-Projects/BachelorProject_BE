@@ -1,0 +1,85 @@
+{
+  "assertions": [
+    {
+      "name": "no_duplicate_lap_processing",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_radio_playback",
+      "params": {}
+    },
+    {
+      "name": "voice_consistency",
+      "params": {}
+    },
+    {
+      "name": "no_blocked_orchestration",
+      "params": {}
+    },
+    {
+      "name": "no_unauthorized_promotion",
+      "params": {}
+    },
+    {
+      "name": "no_unexpected_exceptions",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_session_creation",
+      "params": {}
+    },
+    {
+      "name": "talkback_isolation",
+      "params": {}
+    },
+    {
+      "name": "repeated_box_without_pit",
+      "params": {
+        "max_consecutive_box": 3
+      }
+    },
+    {
+      "name": "expected_laps",
+      "params": {}
+    },
+    {
+      "name": "expected_actions",
+      "params": {}
+    },
+    {
+      "name": "critical_messages_delivered",
+      "params": {}
+    }
+  ],
+  "description": "REAL_PROCESSED Madrid session -401192628050706849, laps 36-46. Full safety car: safety_car_status 1 from 4064.1 s to 4341.7 s (laps 41-44), SCAR returning on lap 43. Progress is seeded at lap 35. Decoded Postgres rows, not raw UDP. Engineer outputs are the observed baseline on 48faca7.",
+  "expected": {
+    "box_laps": [],
+    "critical_codes": [
+      "track:sc_deployed",
+      "track:sc_ending",
+      "track:restart"
+    ],
+    "data_origin": "REAL_PROCESSED",
+    "skipped_laps": [],
+    "track_events": [
+      "sc_deployed",
+      "sc_ending",
+      "restart"
+    ]
+  },
+  "fidelity": "processed",
+  "id": "r3_madrid_safety_car_real",
+  "mode": "processed",
+  "pace": "flat",
+  "replay_format_version": 1,
+  "session_uid": 18045551445658844767,
+  "source_path": "tests/replay/real/madrid_-401192628050706849_l36-46.json",
+  "speed": 1000.0,
+  "synthetic": false,
+  "tags": [
+    "safety_car",
+    "multi_circuit",
+    "real_processed"
+  ],
+  "track": "Madrid"
+}
