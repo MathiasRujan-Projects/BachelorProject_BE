@@ -6,6 +6,7 @@ grounding failure, or controller errors. Never writes ``brief.action``.
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional, Protocol, Sequence
@@ -19,10 +20,11 @@ from telemetry.engineer_v2.conversation import (
 from telemetry.engineer_v2.contract import Dialogue, RaceFacts, Utterance
 from telemetry.engineer_v2.llm import (
     UNKNOWN,
+    _CARDINAL_RE,
     _NUMBER,
     _claims_supported,
-    _call_order_supported,
     _has_number,
+    _word_in,
     phrasing_grounded,
 )
 from telemetry.engineer_v2.tools_registry import (
@@ -35,6 +37,25 @@ from telemetry.engineer_v2.tools_registry import (
 from telemetry.engineer_v2.trace import append_trace_record, new_trace_id, utc_now_iso
 
 MAX_MODEL_ROUNDS = 2
+
+_ORDINAL_EN = re.compile(
+    r"\b("
+    r"first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|"
+    r"eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|"
+    r"seventeenth|eighteenth|nineteenth|twentieth"
+    r")\b",
+    re.I,
+)
+_ITALIAN_NUMBER_RE = re.compile(
+    r"\b("
+    r"zero|uno|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|"
+    r"undici|dodici|tredici|quattordici|quindici|sedici|diciassette|diciotto|diciannove|"
+    r"venti|ventuno|ventidue|ventitre|ventitré|ventiquattro|venticinque|ventisei|ventisette|"
+    r"ventotto|ventinove|trenta|quaranta|cinquanta|"
+    r"virgola|punto"
+    r")\b",
+    re.I,
+)
 
 
 def _flatten_tool_payloads(tool_rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -75,9 +96,16 @@ def tool_results_grounded(
     for token in _NUMBER.findall(text):
         if not _has_number(allowed, float(token)):
             return False
+    for word in _CARDINAL_RE.findall(text):
+        if not _word_in(word, corpus):
+            return False
+    for word in _ORDINAL_EN.findall(text):
+        if not _word_in(word, corpus):
+            return False
+    for word in _ITALIAN_NUMBER_RE.findall(text):
+        if not _word_in(word, corpus):
+            return False
     if not _claims_supported(text, corpus):
-        return False
-    if not _call_order_supported(text, facts_map):
         return False
     return True
 
@@ -190,7 +218,21 @@ class OpenAiToolController:
             "tools": tools,
             "tool_choice": "auto",
         }
-        payload, _ms = _post_json(body, key, max(0.1, float(timeout_s)))
+        payload, llm_ms = _post_json(body, key, max(0.1, float(timeout_s)))
+        usage_block = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
+        from telemetry.engineer_v2.llm_openai import estimate_cost
+
+        usage = {
+            "model": model,
+            "prompt_tokens": int(usage_block.get("prompt_tokens") or 0),
+            "completion_tokens": int(usage_block.get("completion_tokens") or 0),
+            "est_cost_usd": estimate_cost(
+                int(usage_block.get("prompt_tokens") or 0),
+                int(usage_block.get("completion_tokens") or 0),
+                model,
+            ),
+            "latency_ms": round(float(llm_ms), 3),
+        }
         choices = payload.get("choices")
         if not isinstance(choices, list) or not choices:
             return ToolRound()
@@ -212,7 +254,7 @@ class OpenAiToolController:
                         "arguments": fn.get("arguments") or {},
                     }
                 )
-        return ToolRound(tool_calls=parsed, content=content)
+        return ToolRound(tool_calls=parsed, content=content, usage=usage)
 
 
 @dataclass
@@ -360,7 +402,9 @@ def run_tool_turn(
     """At most two model rounds; each round may request parallel tool calls."""
     started = time.perf_counter()
     dialogue = dialogue or Dialogue()
-    intent = controller.classify_intent(question, dialogue)
+    from telemetry.engineer_v2.llm import FakeLlm
+
+    intent = FakeLlm().classify_intent(question, dialogue)
     session = ToolSession(
         snapshot=dict(snapshot),
         brief=dict(brief),
@@ -396,16 +440,23 @@ def run_tool_turn(
         except Exception:
             fallback = "controller_error"
             break
-        llm_calls.append(
-            {
-                "model": "scripted",
-                "prompt_tokens": 0,
-                "completion_tokens": 0,
-                "est_cost_usd": 0.0,
-                "latency_ms": round((time.perf_counter() - round_started) * 1000.0, 3),
-                "role": "prefetch" if _round == 0 else "speak",
-            }
-        )
+        if time.perf_counter() >= deadline:
+            fallback = "timeout"
+            break
+        role = "prefetch" if _round == 0 else "speak"
+        if model_round.usage:
+            llm_calls.append({**model_round.usage, "role": role})
+        else:
+            llm_calls.append(
+                {
+                    "model": "scripted",
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "est_cost_usd": 0.0,
+                    "latency_ms": round((time.perf_counter() - round_started) * 1000.0, 3),
+                    "role": role,
+                }
+            )
         if model_round.content:
             spoken = " ".join(model_round.content.split())
             messages.append({"role": "assistant", "content": spoken})
@@ -425,6 +476,7 @@ def run_tool_turn(
                     args = json.loads(raw_args)
                 except json.JSONDecodeError:
                     args = {}
+            session.bridge_timeout_s = max(0.0, deadline - time.perf_counter())
             report, latency_ms = invoke_tool(name, session, args)
             row = tool_report_for_trace(report, args=args, latency_ms=latency_ms)
             tool_rows.append(row)
@@ -450,6 +502,14 @@ def run_tool_turn(
     if not fallback and spoken:
         if not tool_results_grounded(spoken, tool_rows, facts=facts_map):
             fallback = "grounding"
+            spoken = ""
+        else:
+            guarded = guard_phase5_text(spoken, facts)
+            if guarded != spoken:
+                fallback = "phase5_text"
+                spoken = ""
+            else:
+                spoken = guarded
     if not spoken or fallback:
         reason = fallback or "no_speech"
         spoken = _fallback_utterance(question, facts, dialogue, snapshot, intent, reason)

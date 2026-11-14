@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import time
 import unittest
+from dataclasses import dataclass, field
 from pathlib import Path
 from unittest import mock
 
@@ -16,13 +18,14 @@ from telemetry.engineer_v2.context import frame_inputs, load_mock_session
 from telemetry.engineer_v2.contract import RaceFacts
 from telemetry.engineer_v2.tool_orchestrator import (
     MAX_MODEL_ROUNDS,
+    OpenAiToolController,
     ToolRound,
     ToolScriptLlm,
     run_tool_turn,
     tool_openai_definitions,
     tool_results_grounded,
 )
-from telemetry.engineer_v2.tools_registry import tools_v2_enabled
+from telemetry.engineer_v2.tools_registry import ToolSession, invoke_tool, tools_v2_enabled
 
 
 def _live_facts_and_snapshot() -> tuple[RaceFacts, dict]:
@@ -42,6 +45,20 @@ class ToolGroundingTests(unittest.TestCase):
     def test_accepts_number_from_tool_payload(self) -> None:
         rows = [{"name": "relevant_telemetry", "basis": {}, "result": {"gap_ahead_s": 2.5}}]
         self.assertTrue(tool_results_grounded("Gap ahead is 2.5 seconds.", rows))
+
+    def test_rejects_english_cardinals_not_in_payload(self) -> None:
+        rows = [{"name": "tyre_state", "basis": {}, "result": {"tyre_wear": 27.5}}]
+        self.assertFalse(tool_results_grounded("Wear is twenty-seven percent.", rows))
+        self.assertFalse(tool_results_grounded("Gap two point five seconds.", rows))
+
+    def test_rejects_italian_number_words_not_in_payload(self) -> None:
+        rows = [{"name": "tyre_state", "basis": {}, "result": {"tyre_wear": 27.5}}]
+        self.assertFalse(tool_results_grounded("Usura ventisette percento.", rows))
+        self.assertFalse(tool_results_grounded("Gap due virgola cinque secondi.", rows))
+
+    def test_accepts_spoken_words_when_present_in_payload(self) -> None:
+        rows = [{"name": "tyre_state", "basis": {}, "result": {"label": "twenty-seven percent", "gap": 2.5}}]
+        self.assertTrue(tool_results_grounded("twenty-seven percent.", rows))
 
 
 class ToolOrchestratorTests(unittest.TestCase):
@@ -138,6 +155,101 @@ class ToolOrchestratorTests(unittest.TestCase):
 
     def test_max_two_model_rounds(self) -> None:
         self.assertEqual(MAX_MODEL_ROUNDS, 2)
+
+    def _stay_out_turn(self, model_line: str):
+        facts, snapshot = _live_facts_and_snapshot()
+        frame = next(f for f in load_mock_session()["frames"] if f.get("id") == "green_p6_gap_2_5")
+        _, brief, shadow = frame_inputs(frame)
+        script = ToolScriptLlm(rounds=[ToolRound(content=model_line)])
+        result = run_tool_turn(
+            "pit?",
+            facts,
+            snapshot,
+            brief=brief,
+            shadow=shadow,
+            deadline_s=5.0,
+            controller=script,
+            write_trace=False,
+        )
+        return result
+
+    def test_phase5_guard_on_success_falls_back(self) -> None:
+        for line in ("Come in now.", "Pit this lap.", "Rientra.", "Box this lap."):
+            result = self._stay_out_turn(line)
+            self.assertEqual(result.fallback_reason, "phase5_text", msg=line)
+            needle = line.rstrip(".").lower()
+            self.assertNotIn(needle, result.text.lower())
+
+    def test_orchestration_times_out_inside_cap(self) -> None:
+        class SlowToolScript:
+            def __init__(self, rounds: list[ToolRound], delay_s: float) -> None:
+                self._inner = ToolScriptLlm(rounds=rounds)
+                self.delay_s = delay_s
+
+            def classify_intent(self, question: str, dialogue=None) -> str:
+                return self._inner.classify_intent(question, dialogue)
+
+            def complete_round(self, messages, tools, *, timeout_s: float) -> ToolRound:
+                time.sleep(self.delay_s)
+                return self._inner.complete_round(messages, tools, timeout_s=timeout_s)
+
+        facts, snapshot = _live_facts_and_snapshot()
+        frame = next(f for f in load_mock_session()["frames"] if f.get("id") == "green_p6_gap_2_5")
+        _, brief, shadow = frame_inputs(frame)
+        controller = SlowToolScript(rounds=[ToolRound(content="never")], delay_s=0.35)
+        started = time.perf_counter()
+        result = run_tool_turn(
+            "Fuel?",
+            facts,
+            snapshot,
+            brief=brief,
+            shadow=shadow,
+            deadline_s=0.2,
+            controller=controller,
+            write_trace=False,
+        )
+        elapsed = time.perf_counter() - started
+        self.assertLess(elapsed, 0.6)
+        self.assertEqual(result.fallback_reason, "timeout")
+
+    def test_openai_round_records_usage_tokens(self) -> None:
+        provider = mock.MagicMock()
+        provider._config.resolved_model.return_value = "gpt-4.1-mini"
+        provider._config.temperature = 0.0
+        payload = {
+            "choices": [{"message": {"content": "Gap 2.5", "tool_calls": []}}],
+            "usage": {"prompt_tokens": 120, "completion_tokens": 15},
+        }
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "sk-test"}, clear=False):
+            with mock.patch("telemetry.engineer_v2.tool_orchestrator.OpenAiToolController.classify_intent"):
+                with mock.patch(
+                    "telemetry.engineer_v2.llm_openai._post_json",
+                    return_value=(payload, 88.5),
+                ):
+                    controller = OpenAiToolController(provider)
+                    round_out = controller.complete_round([], [], timeout_s=1.0)
+        self.assertEqual(round_out.usage["prompt_tokens"], 120)
+        self.assertEqual(round_out.usage["completion_tokens"], 15)
+        self.assertEqual(round_out.usage["model"], "gpt-4.1-mini")
+        self.assertGreater(round_out.usage["est_cost_usd"], 0.0)
+
+
+class V1BridgeTimeoutTests(unittest.TestCase):
+    def test_requested_bridge_timeout_clamped_to_budget(self) -> None:
+        facts, snapshot = _live_facts_and_snapshot()
+        frame = next(f for f in load_mock_session()["frames"] if f.get("id") == "green_p6_gap_2_5")
+        _, brief, shadow = frame_inputs(frame)
+        session = ToolSession(
+            snapshot=snapshot,
+            brief=brief,
+            shadow=shadow,
+            bridge_timeout_s=0.8,
+        )
+        with mock.patch("telemetry.engineer_v2.v1_bridge.bridge_question", return_value="ok") as bridge:
+            invoke_tool("v1_bridge_answer", session, {"question": "gap?", "timeout_s": 30})
+        bridge.assert_called_once()
+        _args, kwargs = bridge.call_args
+        self.assertLessEqual(kwargs.get("timeout_s"), 0.8)
 
 
 class ToolsFlagTests(unittest.TestCase):
