@@ -43,6 +43,72 @@ _BANNED_IMPORTS = (
     "socket",
 )
 
+# HTTP client imports are banned in the offline conversation stack. Only the named
+# live-integration modules may import them (package 2 OpenAI provider, PR #39).
+_NETWORK_BANNED = frozenset(
+    {
+        "openai",
+        "elevenlabs",
+        "urllib.request",
+        "urllib.error",
+        "requests",
+        "httpx",
+        "http.client",
+        "socket",
+    }
+)
+_NETWORK_IMPORT_ALLOWLIST = frozenset(
+    {
+        "llm_openai.py",
+    }
+)
+_DECISION_STRATEGY_DB_BANNED = frozenset(
+    {
+        "telemetry.pit_window",
+        "telemetry.strategy_sim",
+        "telemetry.decision_engine",
+        "telemetry.pg_sink",
+        "telemetry.analytics_db",
+        "psycopg",
+        "psycopg2",
+        "sqlalchemy",
+        "mysql",
+        "MySQLdb",
+    }
+)
+_OFFLINE_CORE_MODULES = frozenset(
+    {
+        "conversation.py",
+        "llm.py",
+        "context.py",
+        "contract.py",
+        "cli.py",
+        "tts_log.py",
+        "__init__.py",
+    }
+)
+
+
+def _import_modules(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    modules: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            modules.add(node.module)
+    return modules
+
+
+def _hits_banned(modules: set[str], banned: frozenset[str]) -> list[str]:
+    found: list[str] = []
+    for module in modules:
+        for name in banned:
+            if module == name or module.startswith(name + "."):
+                found.append(module)
+                break
+    return found
+
 
 def _frames():
     return load_mock_session()["frames"]
@@ -282,21 +348,36 @@ class RaceFactsTests(unittest.TestCase):
         self.assertNotIn("replay", json.dumps(data["schema"]))
 
     def test_import_graph_has_no_decision_network_or_database(self) -> None:
-        banned = set(_BANNED_IMPORTS)
+        banned_all = set(_BANNED_IMPORTS)
         for path in PACKAGE.rglob("*.py"):
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-            for node in ast.walk(tree):
-                modules: list[str] = []
-                if isinstance(node, ast.Import):
-                    modules = [alias.name for alias in node.names]
-                elif isinstance(node, ast.ImportFrom) and node.module:
-                    modules = [node.module]
-                for module in modules:
-                    for name in banned:
-                        self.assertFalse(
-                            module == name or module.startswith(name + "."),
-                            f"{path.name} imports {module}",
-                        )
+            modules = _import_modules(path)
+            if path.name in _NETWORK_IMPORT_ALLOWLIST:
+                hits = _hits_banned(modules, _DECISION_STRATEGY_DB_BANNED)
+                self.assertEqual(hits, [], f"{path.name} must not import decision/db modules: {hits}")
+                continue
+            for module in modules:
+                for name in banned_all:
+                    self.assertFalse(
+                        module == name or module.startswith(name + "."),
+                        f"{path.name} imports {module}",
+                    )
+        for name in sorted(_OFFLINE_CORE_MODULES):
+            path = PACKAGE / name
+            if not path.is_file():
+                continue
+            hits = _hits_banned(_import_modules(path), _NETWORK_BANNED)
+            self.assertEqual(hits, [], f"{name} must stay offline (no network imports): {hits}")
+        llm_openai = PACKAGE / "llm_openai.py"
+        self.assertTrue(llm_openai.is_file(), "llm_openai.py is the only allowlisted network module")
+        openai_imports = _import_modules(llm_openai)
+        self.assertTrue(
+            _hits_banned(openai_imports, _NETWORK_BANNED),
+            "llm_openai.py must import a network client for Chat Completions",
+        )
+        self.assertEqual(
+            _hits_banned(openai_imports, _DECISION_STRATEGY_DB_BANNED),
+            [],
+        )
         env = dict(os.environ)
         env["F1_RADIO_PLANNER"] = "rules"
         env["F1_PG_ENABLED"] = "0"

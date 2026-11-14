@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 import os
 import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional
 
@@ -156,12 +158,9 @@ def _phrase_system() -> str:
 
 
 def _post_json(body: dict[str, Any], key: str, timeout: float) -> tuple[dict[str, Any], float]:
-    urllib_request = __import__("urllib.request", fromlist=["Request"])
-    urllib_error = __import__("urllib.error", fromlist=["HTTPError"])
-
     from telemetry.tls import context as tls_context
 
-    req = urllib_request.Request(
+    req = urllib.request.Request(
         _CHAT_URL,
         data=json.dumps(body).encode("utf-8"),
         headers={
@@ -172,11 +171,11 @@ def _post_json(body: dict[str, Any], key: str, timeout: float) -> tuple[dict[str
     )
     started = time.perf_counter()
     try:
-        with urllib_request.urlopen(req, timeout=timeout, context=tls_context()) as resp:
+        with urllib.request.urlopen(req, timeout=timeout, context=tls_context()) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
-    except urllib_error.HTTPError as exc:
+    except urllib.error.HTTPError as exc:
         raise OpenAiLlmError(f"OpenAI request failed ({exc.code})") from None
-    except (urllib_error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
         raise OpenAiLlmError("OpenAI request failed") from exc
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     if not isinstance(payload, dict):
