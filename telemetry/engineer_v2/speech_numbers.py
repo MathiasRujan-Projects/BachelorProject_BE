@@ -102,8 +102,23 @@ _SCALE_EN = {"hundred": 100, "thousand": 1000}
 _SCALE_IT = {"cento": 100, "mille": 1000, "mila": 1000}
 
 _ARTICLE = frozenset({"un", "una", "a", "an", "one"})
+_FILLER_AFTER_ONE = frozenset({"moment", "momento", "attimo"})
 _DETERMINER = frozenset({"the", "il", "lo", "la", "i", "gli", "le"})
 _TIME_UNIT = frozenset({"second", "seconds", "sec", "secs", "secondo", "secondi"})
+_SPAN_TRAILING_UNIT = _TIME_UNIT | frozenset(
+    {
+        "lap",
+        "laps",
+        "giro",
+        "giri",
+        "meter",
+        "meters",
+        "metre",
+        "metres",
+        "metro",
+        "metri",
+    }
+)
 _ORDINAL_CONTEXT = frozenset(
     {
         "place",
@@ -300,6 +315,114 @@ def _looks_numeric_token(token: str) -> bool:
     return False
 
 
+def _has_scale_in_parts(parts: Sequence[str]) -> bool:
+    return any(_norm(p) in _SCALE_EN or _norm(p) in _SCALE_IT or _norm(p) == "cento" for p in parts)
+
+
+def _subhundred_parts(parts: Sequence[str]) -> bool:
+    val = _combine_parts(parts)
+    return val is not None and val < 100
+
+
+def _strip_trailing_span_unit(words: Sequence[str]) -> tuple[list[str], Optional[str]]:
+    trailing: Optional[str] = None
+    body = list(words)
+    if body and _norm(body[-1]) in _SPAN_TRAILING_UNIT:
+        trailing = body[-1]
+        body = body[:-1]
+    return body, trailing
+
+
+def _joiner_phrase_valid(words: Sequence[str]) -> bool:
+    """Joiner phrases must be a single and/e with a unique reading."""
+    words, _ = _strip_trailing_span_unit(words)
+    join_positions = [i for i, w in enumerate(words) if _norm(w) in _JOINER]
+    if not join_positions:
+        return True
+    if len(join_positions) > 1:
+        return False
+    split = join_positions[0]
+    left = list(words[:split])
+    right = list(words[split + 1 :])
+    if _has_scale_in_parts(left) and _subhundred_parts(right):
+        return True
+    if _subhundred_parts(left) and _subhundred_parts(right):
+        return True
+    return False
+
+
+def _scale_joined_values(words: list[str]) -> list[float]:
+    """Scale-anchored and/e joins only the next sub-hundred chunk."""
+    if not words:
+        return []
+    words, _ = _strip_trailing_span_unit(words)
+    if not words:
+        return []
+    if not _joiner_phrase_valid(words):
+        return []
+    join_positions = [i for i, w in enumerate(words) if _norm(w) in _JOINER]
+    if not join_positions:
+        single = _combine_parts(words)
+        return [single] if single is not None else []
+    if not _has_scale_in_parts(words) and len(join_positions) == 1:
+        left = words[: join_positions[0]]
+        right = words[join_positions[0] + 1 :]
+        if _subhundred_parts(left) and _subhundred_parts(right):
+            left_val = _combine_parts(left)
+            right_val = _combine_parts(right)
+            if left_val is not None and right_val is not None:
+                return [left_val, right_val]
+    if not _has_scale_in_parts(words):
+        single = _combine_parts(words)
+        return [single] if single is not None else []
+
+    values: list[float] = []
+    index = 0
+    while index < len(words):
+        if _norm(words[index]) in _JOINER:
+            index += 1
+            continue
+        next_join = next((j for j in range(index + 1, len(words)) if _norm(words[j]) in _JOINER), len(words))
+        left = words[index:next_join]
+        if next_join >= len(words):
+            val = _combine_parts(left)
+            if val is not None:
+                values.append(val)
+            break
+        next_join2 = next((j for j in range(next_join + 1, len(words)) if _norm(words[j]) in _JOINER), len(words))
+        right = words[next_join + 1 : next_join2]
+        if _has_scale_in_parts(left) and _subhundred_parts(right):
+            merged = _combine_parts(left + right)
+            if merged is not None:
+                values.append(merged)
+                index = next_join2
+                if index < len(words) and _norm(words[index]) in _JOINER:
+                    index += 1
+                tail = [_norm(w) for w in words[index:]]
+                if index < len(words) and not any(w in _JOINER for w in tail):
+                    tail_val = _combine_parts(words[index:])
+                    if tail_val is not None:
+                        values.append(tail_val)
+                break
+        val = _combine_parts(words[index:])
+        if val is not None:
+            values.append(val)
+        break
+    return values
+
+
+def _is_filler_one_phrase(tokens: list[str], index: int) -> bool:
+    word = _norm(tokens[index])
+    if word not in _ARTICLE and word != "uno" and word != "one":
+        return False
+    if index + 1 >= len(tokens):
+        return False
+    nxt = _norm(tokens[index + 1])
+    if nxt in _FILLER_AFTER_ONE:
+        return True
+    return False
+
+
 def _is_pit_or_opinion_after_article(tokens: list[str], index: int) -> bool:
     word = _norm(tokens[index])
     if word not in _ARTICLE and word != "uno":
@@ -408,25 +531,46 @@ def _parse_one_and_a_half(tokens: list[str], start: int) -> tuple[Optional[float
     return 1.5, end - start
 
 
-def _parse_phrase(tokens: list[str], start: int) -> tuple[Optional[float], int]:
-    if start >= len(tokens):
+def _parse_sec_and_a_half(tokens: list[str], start: int) -> tuple[Optional[float], int]:
+    if start + 4 >= len(tokens):
         return None, 0
+    w0 = _norm(tokens[start])
+    if w0 not in _ARTICLE and w0 != "uno":
+        return None, 0
+    if _norm(tokens[start + 1]) != "sec":
+        return None, 0
+    if _norm(tokens[start + 2]) not in _JOINER:
+        return None, 0
+    if _norm(tokens[start + 3]) not in {"a", "an", "un"}:
+        return None, 0
+    if _norm(tokens[start + 4]) != "half":
+        return None, 0
+    return 1.5, 5
+
+
+def _parse_phrase_list(tokens: list[str], start: int) -> tuple[list[float], int]:
+    if start >= len(tokens):
+        return [], 0
 
     ordinal_val, ordinal_step = _ordinal_value(tokens, start)
     if ordinal_val is not None:
-        return ordinal_val, ordinal_step
+        return [ordinal_val], ordinal_step
 
     article_time, at_step = _parse_article_time(tokens, start)
     if article_time is not None:
-        return article_time, at_step
+        return [article_time], at_step
+
+    sec_half, sh_step = _parse_sec_and_a_half(tokens, start)
+    if sec_half is not None:
+        return [sec_half], sh_step
 
     one_half, oh_step = _parse_one_and_a_half(tokens, start)
     if one_half is not None:
-        return one_half, oh_step
+        return [one_half], oh_step
 
     w0 = _norm(tokens[start])
     if w0 in {"half", "mezzo"} and (start + 1 >= len(tokens) or not _is_time_unit_word(tokens[start + 1])):
-        return 0.5, 1
+        return [0.5], 1
 
     max_end = min(len(tokens), start + 10)
     for end in range(max_end, start, -1):
@@ -439,7 +583,7 @@ def _parse_phrase(tokens: list[str], start: int) -> tuple[Optional[float], int]:
             whole = _combine_parts(left)
             frac = _combine_parts(right)
             if whole is not None and frac is not None:
-                return whole + frac / (10 ** len(str(int(frac)))), end - start
+                return [whole + frac / (10 ** len(str(int(frac))))], end - start
 
         if _norm(chunk[-1]) in _JOINER:
             continue
@@ -459,25 +603,34 @@ def _parse_phrase(tokens: list[str], start: int) -> tuple[Optional[float], int]:
             else:
                 words.append(_norm(raw))
 
-        if len(words) >= 3 and _norm(words[1]) in _JOINER:
-            if _word_value(words[0]) is not None and _word_value(words[2]) is not None:
-                if _norm(words[0]) not in _SCALE_EN and _norm(words[0]) not in _SCALE_IT and _norm(words[0]) != "cento":
-                    if _norm(words[0]) not in _TENS_EN and _norm(words[0]) not in _TENS_IT:
-                        continue
+        joined = _scale_joined_values(words)
+        if joined:
+            return joined, end - start
+
+        has_joiner = any(_norm(w) in _JOINER for w in words)
+        if has_joiner and not _joiner_phrase_valid(words):
+            continue
 
         val = _combine_parts(words)
         if val is not None and words:
-            return val, end - start
+            return [val], end - start
 
     glued = _split_glued(tokens[start])
     if glued is not None:
-        return glued, 1
+        return [glued], 1
     elided = _italian_elided(tokens[start])
     if elided is not None:
-        return elided, 1
+        return [elided], 1
     single = _word_value(tokens[start])
     if single is not None:
-        return float(single), 1
+        return [float(single)], 1
+    return [], 0
+
+
+def _parse_phrase(tokens: list[str], start: int) -> tuple[Optional[float], int]:
+    values, step = _parse_phrase_list(tokens, start)
+    if values:
+        return values[0], step
     return None, 0
 
 
@@ -501,11 +654,43 @@ def _contiguous_numeric_span_end(tokens: list[str], start: int) -> int:
             saw_number = True
             end += 1
             continue
-        if saw_number and _is_time_unit_word(raw):
+        if saw_number and (_is_time_unit_word(raw) or _norm(raw) in _SPAN_TRAILING_UNIT):
             end += 1
             break
         break
     return end if saw_number else start
+
+
+def _span_word_list(tokens: list[str], start: int, end: int) -> list[str]:
+    words: list[str] = []
+    for raw in tokens[start:end]:
+        if _DIGIT.match(raw):
+            continue
+        w = _norm(raw)
+        if w in _DETERMINER:
+            continue
+        words.append(w)
+    return words
+
+
+def _joiner_span_fail_closed(tokens: list[str], start: int) -> tuple[bool, int]:
+    """True when a contiguous numeric span must not yield parsed values."""
+    if _parse_one_and_a_half(tokens, start)[0] is not None:
+        return False, start
+    if _parse_sec_and_a_half(tokens, start)[0] is not None:
+        return False, start
+    if _parse_article_time(tokens, start)[0] is not None:
+        return False, start
+    end = _contiguous_numeric_span_end(tokens, start)
+    if end <= start:
+        return False, start
+    words = _span_word_list(tokens, start, end)
+    join_count = sum(1 for w in words if w in _JOINER)
+    if join_count > 1:
+        return True, end
+    if join_count == 1 and not _joiner_phrase_valid(words):
+        return True, end
+    return False, end
 
 
 def _phrase_looks_numeric(tokens: list[str], start: int) -> bool:
@@ -516,6 +701,8 @@ def _phrase_looks_numeric(tokens: list[str], start: int) -> bool:
     if _parse_article_time(tokens, start)[0] is not None:
         return False
     if _parse_one_and_a_half(tokens, start)[0] is not None:
+        return False
+    if _parse_sec_and_a_half(tokens, start)[0] is not None:
         return False
     if _ordinal_value(tokens, start)[0] is not None:
         return False
@@ -551,15 +738,22 @@ def spoken_numeric_values(text: str) -> list[float]:
         if index > 0 and _norm(tokens[index]) == "me" and _norm(tokens[index - 1]) == "secondo":
             index += 2 if index + 1 < len(tokens) else 1
             continue
+        if _is_filler_one_phrase(tokens, index):
+            index += 2
+            continue
         if _is_pit_or_opinion_after_article(tokens, index):
             index += 1
             continue
         if _is_time_unit(tokens, index):
             index += 1
             continue
-        parsed, step = _parse_phrase(tokens, index)
-        if parsed is not None and step > 0:
-            values.append(parsed)
+        fail_closed, span_end = _joiner_span_fail_closed(tokens, index)
+        if fail_closed:
+            index = span_end
+            continue
+        parsed_list, step = _parse_phrase_list(tokens, index)
+        if parsed_list and step > 0:
+            values.extend(parsed_list)
             index += step
             continue
         index += 1
@@ -582,14 +776,20 @@ def spoken_numeric_unparsed(text: str) -> bool:
         if index > 0 and _norm(tokens[index]) == "me" and _norm(tokens[index - 1]) == "secondo":
             index += 2 if index + 1 < len(tokens) else 1
             continue
+        if _is_filler_one_phrase(tokens, index):
+            index += 2
+            continue
         if _is_pit_or_opinion_after_article(tokens, index):
             index += 1
             continue
         if _is_time_unit(tokens, index):
             index += 1
             continue
-        parsed, step = _parse_phrase(tokens, index)
-        if parsed is not None and step > 0:
+        fail_closed, span_end = _joiner_span_fail_closed(tokens, index)
+        if fail_closed:
+            return True
+        parsed_list, step = _parse_phrase_list(tokens, index)
+        if parsed_list and step > 0:
             index += step
             continue
         if _phrase_looks_numeric(tokens, index):

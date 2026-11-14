@@ -94,6 +94,58 @@ class SpeechNumberParserTests(unittest.TestCase):
         self.assertTrue(tool_results_grounded("2.5 second", rows))
         self.assertTrue(tool_results_grounded("second place", rows))
 
+    def test_tens_joiner_stays_separate(self) -> None:
+        self.assertEqual(spoken_numeric_values("twenty and thirty"), [20.0, 30.0])
+        self.assertEqual(spoken_numeric_values("venti e trenta"), [20.0, 30.0])
+        self.assertEqual(spoken_numeric_values("one hundred and five"), [105.0])
+        self.assertEqual(spoken_numeric_values("two hundred and thirty"), [230.0])
+        self.assertEqual(spoken_numeric_values("cento e venti"), [120.0])
+
+    def test_joiner_fail_closed_multi_and(self) -> None:
+        """More than one joiner, or non-unique composition, must not parse as numbers."""
+        for phrase in (
+            "twenty and one hundred and five",
+            "one hundred and twenty and five and six",
+            "one hundred and twenty and thirty",
+        ):
+            self.assertEqual(spoken_numeric_values(phrase), [], msg=phrase)
+            self.assertTrue(spoken_numeric_unparsed(phrase), msg=phrase)
+
+    def test_joiner_fail_closed_grounding(self) -> None:
+        rows = [{"name": "t", "basis": {}, "result": {"lap": 2105}}]
+        self.assertFalse(tool_results_grounded("twenty and one hundred and five", rows))
+
+    def test_joiner_with_trailing_unit(self) -> None:
+        self.assertEqual(spoken_numeric_values("one hundred and five seconds"), [105.0])
+        self.assertEqual(spoken_numeric_values("a hundred and five seconds"), [105.0])
+        self.assertEqual(spoken_numeric_values("twenty and thirty seconds"), [20.0, 30.0])
+        rows = [
+            {
+                "name": "t",
+                "basis": {},
+                "result": {"gap_ahead_s": 105.0, "gap_behind_s": 20.0, "lap_b": 30.0},
+            }
+        ]
+        self.assertTrue(tool_results_grounded("Gap one hundred and five seconds.", rows))
+        self.assertTrue(tool_results_grounded("Offsets twenty and thirty seconds.", rows))
+
+    def test_filler_one_not_measured(self) -> None:
+        self.assertEqual(spoken_numeric_values("one moment"), [])
+        self.assertEqual(spoken_numeric_values("un attimo"), [])
+        self.assertEqual(spoken_numeric_values("un momento"), [])
+        self.assertEqual(spoken_numeric_values("copy, one moment"), [])
+        rows = [{"name": "t", "basis": {}, "result": {"note": "ok"}}]
+        self.assertTrue(tool_results_grounded("Copy, one moment.", rows))
+
+    def test_sec_as_timing(self) -> None:
+        self.assertEqual(spoken_numeric_values("one sec"), [1.0])
+        self.assertEqual(spoken_numeric_values("a sec"), [1.0])
+        self.assertEqual(spoken_numeric_values("un sec"), [1.0])
+        self.assertEqual(spoken_numeric_values("gap is one sec"), [1.0])
+        self.assertEqual(spoken_numeric_values("one sec and a half"), [1.5])
+        rows = [{"name": "t", "basis": {}, "result": {"gap_ahead_s": 1.0}}]
+        self.assertTrue(tool_results_grounded("Gap is one sec.", rows))
+
     def test_lap_five_and_six_grounding(self) -> None:
         both = [{"name": "t", "basis": {}, "result": {"lap_a": 5, "lap_b": 6}}]
         one = [{"name": "t", "basis": {}, "result": {"lap": 5}}]
