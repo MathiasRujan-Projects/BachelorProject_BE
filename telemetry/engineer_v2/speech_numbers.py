@@ -105,6 +105,20 @@ _ARTICLE = frozenset({"un", "una", "a", "an", "one"})
 _FILLER_AFTER_ONE = frozenset({"moment", "momento", "attimo"})
 _DETERMINER = frozenset({"the", "il", "lo", "la", "i", "gli", "le"})
 _TIME_UNIT = frozenset({"second", "seconds", "sec", "secs", "secondo", "secondi"})
+_SPAN_TRAILING_UNIT = _TIME_UNIT | frozenset(
+    {
+        "lap",
+        "laps",
+        "giro",
+        "giri",
+        "meter",
+        "meters",
+        "metre",
+        "metres",
+        "metro",
+        "metri",
+    }
+)
 _ORDINAL_CONTEXT = frozenset(
     {
         "place",
@@ -310,8 +324,18 @@ def _subhundred_parts(parts: Sequence[str]) -> bool:
     return val is not None and val < 100
 
 
+def _strip_trailing_span_unit(words: Sequence[str]) -> tuple[list[str], Optional[str]]:
+    trailing: Optional[str] = None
+    body = list(words)
+    if body and _norm(body[-1]) in _SPAN_TRAILING_UNIT:
+        trailing = body[-1]
+        body = body[:-1]
+    return body, trailing
+
+
 def _joiner_phrase_valid(words: Sequence[str]) -> bool:
     """Joiner phrases must be a single and/e with a unique reading."""
+    words, _ = _strip_trailing_span_unit(words)
     join_positions = [i for i, w in enumerate(words) if _norm(w) in _JOINER]
     if not join_positions:
         return True
@@ -329,6 +353,9 @@ def _joiner_phrase_valid(words: Sequence[str]) -> bool:
 
 def _scale_joined_values(words: list[str]) -> list[float]:
     """Scale-anchored and/e joins only the next sub-hundred chunk."""
+    if not words:
+        return []
+    words, _ = _strip_trailing_span_unit(words)
     if not words:
         return []
     if not _joiner_phrase_valid(words):
@@ -627,7 +654,7 @@ def _contiguous_numeric_span_end(tokens: list[str], start: int) -> int:
             saw_number = True
             end += 1
             continue
-        if saw_number and _is_time_unit_word(raw):
+        if saw_number and (_is_time_unit_word(raw) or _norm(raw) in _SPAN_TRAILING_UNIT):
             end += 1
             break
         break

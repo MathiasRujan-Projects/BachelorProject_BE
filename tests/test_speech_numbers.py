@@ -115,6 +115,20 @@ class SpeechNumberParserTests(unittest.TestCase):
         rows = [{"name": "t", "basis": {}, "result": {"lap": 2105}}]
         self.assertFalse(tool_results_grounded("twenty and one hundred and five", rows))
 
+    def test_joiner_with_trailing_unit(self) -> None:
+        self.assertEqual(spoken_numeric_values("one hundred and five seconds"), [105.0])
+        self.assertEqual(spoken_numeric_values("a hundred and five seconds"), [105.0])
+        self.assertEqual(spoken_numeric_values("twenty and thirty seconds"), [20.0, 30.0])
+        rows = [
+            {
+                "name": "t",
+                "basis": {},
+                "result": {"gap_ahead_s": 105.0, "gap_behind_s": 20.0, "lap_b": 30.0},
+            }
+        ]
+        self.assertTrue(tool_results_grounded("Gap one hundred and five seconds.", rows))
+        self.assertTrue(tool_results_grounded("Offsets twenty and thirty seconds.", rows))
+
     def test_filler_one_not_measured(self) -> None:
         self.assertEqual(spoken_numeric_values("one moment"), [])
         self.assertEqual(spoken_numeric_values("un attimo"), [])
