@@ -1,6 +1,7 @@
 """Deterministic proactive line variants (P6-7). All spoken words are vetted templates."""
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Callable, Literal, Optional
 
@@ -199,7 +200,9 @@ _CLIFF_VARIANTS: dict[str, Callable[[int], str]] = {
     "cliff_it_2": lambda laps: (
         f"Circa {laps} {it_lap_word(laps)} al limite di degrado gomme secondo la previsione."
     ),
-    "cliff_it_3": lambda laps: f"Il forecast indica circa {laps} {it_lap_word(laps)} al limite gomme.",
+    "cliff_it_3": lambda laps: (
+        f"La previsione indica circa {laps} {it_lap_word(laps)} al limite delle gomme."
+    ),
 }
 
 
@@ -223,6 +226,50 @@ def proactive_variant_ids(detector_id: str) -> tuple[str, ...]:
     if not keys:
         return ("0",)
     return tuple(sorted(keys, key=lambda k: (k != "0", k)))
+
+
+def p6_proactive_language() -> str:
+    """Active radio language for proactive templates (``en`` or ``it``)."""
+    for key in ("F1_ENGINEER_V2_P6_LANGUAGE", "TALKBACK_LANGUAGE"):
+        raw = (os.environ.get(key) or "").strip().lower()
+        if raw:
+            return "it" if raw.startswith("it") else "en"
+    return "en"
+
+
+def proactive_variant_ids_for_language(detector_id: str, language: str) -> tuple[str, ...]:
+    """Variant ids exposed to the picker for a detector and locale."""
+    all_ids = proactive_variant_ids(detector_id)
+    lang = "it" if str(language or "").lower().startswith("it") else "en"
+    if lang == "it":
+        localized = tuple(v for v in all_ids if "_it_" in v)
+        if localized:
+            return ("0",) + localized
+    else:
+        localized = tuple(v for v in all_ids if v == "0" or "_en_" in v)
+        if localized:
+            return localized
+    return all_ids
+
+
+def default_localized_variant(detector_id: str, language: str) -> str:
+    lang = "it" if str(language or "").lower().startswith("it") else "en"
+    for vid in proactive_variant_ids_for_language(detector_id, lang):
+        if lang == "it" and "_it_" in vid:
+            return vid
+        if lang == "en" and "_en_" in vid:
+            return vid
+    return "0"
+
+
+def render_localized_proactive(ctx: ProactiveRenderContext, *, language: Optional[str] = None) -> str:
+    """Render the default vetted line for ``language`` (no LLM)."""
+    lang = language or p6_proactive_language()
+    variant_id = default_localized_variant(ctx.detector_id, lang)
+    if variant_id == "0":
+        return ctx.draft
+    rendered = render_proactive_variant(variant_id, ctx)
+    return rendered or ctx.draft
 
 
 def render_proactive_variant(variant_id: str, ctx: ProactiveRenderContext) -> Optional[str]:
@@ -249,7 +296,11 @@ __all__ = [
     "format_sim_alternative_draft",
     "it_duration_word",
     "it_lap_word",
+    "default_localized_variant",
+    "p6_proactive_language",
     "proactive_variant_ids",
+    "proactive_variant_ids_for_language",
+    "render_localized_proactive",
     "render_cliff_variant",
     "render_proactive_variant",
     "format_sim_magnitude_token",

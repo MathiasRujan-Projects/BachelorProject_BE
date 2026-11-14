@@ -14,7 +14,9 @@ from telemetry.engineer_v2.llm import FakeLlm
 from telemetry.engineer_v2.p6_render import (
     ProactiveRenderContext,
     build_proactive_render_context,
-    proactive_variant_ids,
+    p6_proactive_language,
+    proactive_variant_ids_for_language,
+    render_localized_proactive,
     render_proactive_variant,
 )
 from telemetry.engineer_v2.p6_grounding import proactive_results_grounded
@@ -129,11 +131,16 @@ def apply_proactive_llm_phrasing(
         facts=facts,
     )
     draft = candidate.spoken_candidate if ctx is None else ctx.draft
+    language = p6_proactive_language()
 
-    if not draft or not p6_llm_phrasing_enabled() or ctx is None:
+    if not draft or ctx is None:
         return ProactivePhraseOutcome(draft, False, (), "kept", draft_text=draft)
 
-    allowed_ids = frozenset(proactive_variant_ids(ctx.detector_id))
+    if not p6_llm_phrasing_enabled():
+        localized = render_localized_proactive(ctx, language=language)
+        return ProactivePhraseOutcome(localized, False, (), "kept", draft_text=draft)
+
+    allowed_ids = frozenset(proactive_variant_ids_for_language(ctx.detector_id, language))
     started = float(tick_started if tick_started is not None else time.perf_counter())
     remaining = max(0.0, live_llm_cap_s() - (time.perf_counter() - started))
     if remaining <= 0:
