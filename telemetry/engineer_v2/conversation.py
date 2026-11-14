@@ -1,0 +1,931 @@
+"""Answer a driver question from RaceFacts.
+
+The sentence is a template. Every number in it is a fresh fact or a calculation
+named below. A missing fact is said as "I don't have ... right now". Phase 5
+is quoted only when ``decision_fresh`` is true, and only as ``action`` and
+``reason``. This module does not call a planner and does not use the network.
+
+Pace direction uses the two last-lap facts when both exist: the shorter lap is
+faster. A lone ``pace_delta_per_lap_ms`` is read as his lap minus our lap, so
+a negative stamp means he is faster. Gap trend is current minus previous, so
+a negative ``gap_*_trend_s`` means the gap got smaller.
+"""
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass
+from typing import Any, Optional
+
+from telemetry.engineer_v2.contract import (
+    AUDIO_DYNAMIC,
+    PRIORITY_CONVERSATION,
+    REFERENT_CAR_AHEAD,
+    REFERENT_CAR_BEHIND,
+    REFERENT_PIT,
+    REFERENT_TYRES,
+    CarRef,
+    Dialogue,
+    Fact,
+    RaceFacts,
+    SpokenFact,
+    Utterance,
+    make_logical_key,
+)
+from telemetry.engineer_v2.llm import (
+    CAR_AHEAD,
+    CAR_BEHIND,
+    ERS,
+    EXTEND_STINT,
+    FUEL,
+    FULL_UPDATE,
+    GAP_AHEAD,
+    GAP_BEHIND,
+    LAPS_REMAINING,
+    PACE,
+    PACE_AHEAD,
+    PACE_BEHIND,
+    POSITION,
+    RACE_CONTROL,
+    REPEAT,
+    SHOULD_BOX,
+    TYRE_STATUS,
+    UNKNOWN,
+    WEATHER,
+    FakeLlm,
+    LlmProvider,
+    phrasing_grounded,
+    provider_from_config,
+)
+
+# A negative pace_delta_per_lap_ms means the other car is faster.
+FASTER_IF_NEGATIVE = True
+
+_HELD = "The call isn't current. I have not changed the plan."
+_STALE = "The call isn't current."
+_UNQUOTED = frozenset(
+    {"", "missing", "stale", "estimated_from_distance", "different_lap", "unclocked", "unknown"}
+)
+_ONES = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+_TEENS = (
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+)
+_TENS = ("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+_WEATHER = {
+    0: "Clear.",
+    1: "Light cloud.",
+    2: "Overcast.",
+    3: "Light rain.",
+    4: "Heavy rain.",
+    5: "Storm.",
+}
+_SAFETY = {
+    0: "No safety car.",
+    "none": "No safety car.",
+    "green": "Green flag.",
+    "sc": "Safety car.",
+    "safety car": "Safety car.",
+    "safety_car": "Safety car.",
+    1: "Safety car.",
+    "vsc": "Virtual safety car.",
+    "virtual safety car": "Virtual safety car.",
+    2: "Virtual safety car.",
+    "red": "Red flag.",
+    "red flag": "Red flag.",
+    "yellow": "Yellow flag.",
+    "formation": "Formation lap.",
+    3: "Formation lap.",
+}
+_ADVICE = re.compile(r"\b(box|boxing|pit|pitting|stay out)\b", re.I)
+_ACTION_TOKEN = re.compile(r"\b(BOX|STAY_OUT)\b")
+_FORECAST_Q = re.compile(r"\b(forecast|going to rain|when will it rain|when is the rain)\b", re.I)
+
+
+@dataclass(frozen=True)
+class _Draft:
+    text: str
+    facts_used: tuple[str, ...] = ()
+    say_unknown: tuple[str, ...] = ()
+    topic: str = ""
+    referent: Optional[str] = None
+    spoken: tuple[tuple[str, Any], ...] = ()
+
+    def with_text(self, text: str) -> _Draft:
+        return _Draft(text, self.facts_used, self.say_unknown, self.topic, self.referent, self.spoken)
+
+
+def _round_half_up(value: float) -> int:
+    if value >= 0:
+        return int(math.floor(value + 0.5))
+    return int(math.ceil(value - 0.5))
+
+
+def speak_int(number: int) -> str:
+    value = int(number)
+    if value < 0:
+        return "minus " + speak_int(-value)
+    if value < 10:
+        return _ONES[value]
+    if value < 20:
+        return _TEENS[value - 10]
+    if value < 100:
+        ten, unit = divmod(value, 10)
+        if unit == 0:
+            return _TENS[ten]
+        return f"{_TENS[ten]}-{_ONES[unit]}"
+    if value == 100:
+        return "one hundred"
+    return str(value)
+
+
+def speak_seconds(seconds: float) -> str:
+    """Natural gap. 1.8 is 'one point eight seconds'. Under a second is tenths."""
+    tenths = _round_half_up(abs(float(seconds)) * 10.0)
+    if tenths < 10:
+        if tenths <= 0:
+            return "less than a tenth"
+        unit = "tenth" if tenths == 1 else "tenths"
+        return f"{speak_int(tenths)} {unit}"
+    whole, frac = divmod(tenths, 10)
+    if whole < 10:
+        if frac == 0:
+            unit = "second" if whole == 1 else "seconds"
+            return f"{speak_int(whole)} {unit}"
+        return f"{speak_int(whole)} point {speak_int(frac)} seconds"
+    return f"{speak_int(_round_half_up(abs(float(seconds))))} seconds"
+
+
+def speak_quantity(value: float) -> str:
+    signed = float(value)
+    tenths = _round_half_up(abs(signed) * 10.0)
+    prefix = "minus " if signed < 0 else ""
+    whole, frac = divmod(tenths, 10)
+    if frac == 0:
+        return prefix + speak_int(whole)
+    return prefix + f"{speak_int(whole)} point {speak_int(frac)}"
+
+
+def _finish(text: str) -> str:
+    cleaned = " ".join(text.split())
+    if not cleaned:
+        return cleaned
+    if cleaned[0].isalpha():
+        cleaned = cleaned[0].upper() + cleaned[1:]
+    if cleaned[-1] not in ".!?":
+        cleaned += "."
+    return cleaned
+
+
+def _uniq(items: tuple[str, ...] | list[str]) -> tuple[str, ...]:
+    seen: list[str] = []
+    for item in items:
+        if item not in seen:
+            seen.append(item)
+    return tuple(seen)
+
+
+def _finite(value: Any) -> Optional[float]:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number):
+        return None
+    return number
+
+
+def _usable(facts: RaceFacts, name: str) -> Optional[Fact]:
+    if name in set(facts.unknown or []):
+        return None
+    item = facts.fact(name)
+    if item is None or not item.fresh or item.value is None:
+        return None
+    if str(item.source or "") in _UNQUOTED:
+        return None
+    return item
+
+
+def _detail(facts: RaceFacts, car_name: str, detail: str) -> Optional[Fact]:
+    dotted = f"{car_name}.{detail}"
+    if dotted in set(facts.unknown or []):
+        return None
+    car = getattr(facts, car_name, None)
+    if not isinstance(car, CarRef):
+        return None
+    item = getattr(car, detail, None)
+    if not isinstance(item, Fact) or not item.fresh or item.value is None:
+        return None
+    if str(item.source or "") in _UNQUOTED:
+        return None
+    return item
+
+
+def _seconds(fact: Fact) -> Optional[float]:
+    number = _finite(fact.value)
+    if number is None:
+        return None
+    if fact.unit == "ms":
+        return number / 1000.0
+    return number
+
+
+def _millis(fact: Fact) -> Optional[int]:
+    number = _finite(fact.value)
+    if number is None:
+        return None
+    if fact.unit == "s":
+        return _round_half_up(number * 1000.0)
+    return _round_half_up(number)
+
+
+def _lap_ms(fact: Optional[Fact]) -> Optional[int]:
+    if fact is None:
+        return None
+    value = _millis(fact)
+    if value is None or value < 40000 or value > 180000:
+        return None
+    return value
+
+
+def _missing(
+    noun: str,
+    name: str,
+    *,
+    topic: str,
+    referent: Optional[str] = None,
+    also: tuple[str, ...] = (),
+) -> _Draft:
+    names = _uniq((name, *also))
+    return _Draft(
+        _finish(f"I don't have {noun} right now."),
+        (),
+        names,
+        topic,
+        referent,
+        tuple(("missing", item) for item in names),
+    )
+
+
+def _car(facts: RaceFacts, side: str) -> Optional[CarRef]:
+    item = getattr(facts, "car_behind" if side == "behind" else "car_ahead", None)
+    return item if isinstance(item, CarRef) else None
+
+
+def _referent(side: str) -> str:
+    return REFERENT_CAR_BEHIND if side == "behind" else REFERENT_CAR_AHEAD
+
+
+def _known_empty(facts: RaceFacts, side: str) -> Optional[_Draft]:
+    car = _car(facts, side)
+    topic = f"gap_{side}"
+    referent = _referent(side)
+    car_name = "car_behind" if side == "behind" else "car_ahead"
+    if car is None:
+        return None
+    if side == "ahead" and car.source == "leading":
+        return _Draft("You're leading. No car ahead.", (car_name,), (), topic, referent, ((car_name, "leading"),))
+    if side == "behind" and car.source == "none":
+        return _Draft("No car behind.", (car_name,), (), topic, referent, ((car_name, "none"),))
+    if car.source == "different_lap":
+        return _Draft(
+            f"The car {side} is not on the same lap. I don't have a gap right now.",
+            (car_name,),
+            (f"gap_{side}_s",),
+            topic,
+            referent,
+            ((car_name, "different_lap"),),
+        )
+    return None
+
+
+def _trend_clause(seconds: float, *, behind: bool) -> Optional[str]:
+    tenths = _round_half_up(abs(seconds) * 10.0)
+    if tenths <= 0:
+        return None
+    closing = seconds < 0
+    if behind:
+        verb = "gaining" if closing else "dropping back"
+    else:
+        verb = "closing" if closing else "pulling away"
+    if tenths < 10:
+        unit = "tenth" if tenths == 1 else "tenths"
+        amount = f"{speak_int(tenths)} {unit}"
+    else:
+        amount = speak_seconds(abs(seconds))
+    return f"He's {verb} about {amount} a lap."
+
+
+def _gap_text(facts: RaceFacts, side: str, *, person: bool) -> _Draft:
+    empty = _known_empty(facts, side)
+    if empty is not None:
+        return empty
+    name = f"gap_{side}_s"
+    trend_name = f"gap_{side}_trend_s"
+    topic = f"gap_{side}"
+    referent = _referent(side)
+    fact = _usable(facts, name)
+    if fact is None:
+        return _missing(f"the gap {side}", name, topic=topic, referent=referent)
+    seconds = _seconds(fact)
+    if seconds is None or seconds < 0:
+        return _missing(f"the gap {side}", name, topic=topic, referent=referent)
+    spoken = speak_seconds(seconds)
+    if person:
+        text = f"He's {spoken} back." if side == "behind" else f"He's {spoken} ahead."
+    else:
+        text = spoken
+    used = [name]
+    pairs: list[tuple[str, Any]] = [(name, fact.value)]
+    trend = _usable(facts, trend_name)
+    if trend is not None:
+        trend_s = _seconds(trend)
+        clause = None if trend_s is None else _trend_clause(trend_s, behind=side == "behind")
+        if clause:
+            text = f"{text}. {clause}"
+            used.append(trend_name)
+            pairs.append((trend_name, trend.value))
+    car = _car(facts, side)
+    car_name = "car_behind" if side == "behind" else "car_ahead"
+    generic = {"car behind", "car ahead", "the car behind", "the car ahead"}
+    if person and car is not None and car.fresh and isinstance(car.name, str) and car.name.strip():
+        who = car.name.strip()
+        if who.lower() not in generic:
+            text = text.replace("He's", who + " is", 1).replace("he's", who + " is", 1)
+        if car_name not in used:
+            used.append(car_name)
+        pairs.append((f"{car_name}.name", who))
+    return _Draft(_finish(text), _uniq(used), (), topic if not person else car_name, referent, tuple(pairs))
+
+
+def _pace_sentence(delta_ms: int, *, faster: bool) -> str:
+    mag = abs(int(delta_ms))
+    if mag < 50:
+        return "He's matching us on the last lap."
+    direction = "faster" if faster else "slower"
+    tenths = _round_half_up(mag / 100.0)
+    if tenths <= 0:
+        return "He's matching us on the last lap."
+    if tenths < 10:
+        unit = "tenth" if tenths == 1 else "tenths"
+        return f"About {speak_int(tenths)} {unit} a lap {direction}."
+    return f"About {speak_seconds(mag / 1000.0)} a lap {direction}."
+
+
+def _pace(facts: RaceFacts, side: str) -> _Draft:
+    empty = _known_empty(facts, side)
+    if empty is not None:
+        return empty
+    car_name = "car_behind" if side == "behind" else "car_ahead"
+    topic = f"pace_{side}"
+    referent = _referent(side)
+    his_fact = _detail(facts, car_name, "last_lap_ms")
+    our_fact = _usable(facts, "player_last_lap_ms")
+    delta_fact = _detail(facts, car_name, "pace_delta_per_lap_ms")
+    his = _lap_ms(his_fact)
+    ours = _lap_ms(our_fact)
+    if his is not None and ours is not None:
+        faster = his < ours
+        mag = abs(his - ours)
+        used = [f"{car_name}.last_lap_ms", "player_last_lap_ms"]
+        pairs: list[tuple[str, Any]] = [
+            (f"{car_name}.last_lap_ms", his_fact.value if his_fact is not None else his),
+            ("player_last_lap_ms", our_fact.value if our_fact is not None else ours),
+        ]
+        stamped = None if delta_fact is None else _millis(delta_fact)
+        if stamped is not None and abs(abs(stamped) - mag) <= 1:
+            used.append(f"{car_name}.pace_delta_per_lap_ms")
+            pairs.append((f"{car_name}.pace_delta_per_lap_ms", delta_fact.value if delta_fact else stamped))
+        return _Draft(_pace_sentence(mag, faster=faster), _uniq(used), (), topic, referent, tuple(pairs))
+    if delta_fact is not None:
+        stamped = _millis(delta_fact)
+        if stamped is not None:
+            faster = stamped < 0 if FASTER_IF_NEGATIVE else stamped > 0
+            return _Draft(
+                _pace_sentence(stamped, faster=faster),
+                (f"{car_name}.pace_delta_per_lap_ms",),
+                (),
+                topic,
+                referent,
+                ((f"{car_name}.pace_delta_per_lap_ms", delta_fact.value),),
+            )
+    return _missing(
+        "his pace",
+        f"{car_name}.last_lap_ms",
+        topic=topic,
+        referent=referent,
+        also=(f"{car_name}.pace_delta_per_lap_ms", "player_last_lap_ms"),
+    )
+
+
+def _wear_number(value: Any) -> Optional[float]:
+    number = _finite(value)
+    if number is not None:
+        return number
+    if not isinstance(value, dict):
+        return None
+    for key in ("avg", "average", "wear", "wear_avg", "pct"):
+        if key in value:
+            found = _wear_number(value.get(key))
+            if found is not None:
+                return found
+    nums = []
+    for key, item in value.items():
+        label = str(key).lower()
+        if "wear" in label or label in {"fl", "fr", "rl", "rr"}:
+            found = _finite(item)
+            if found is not None:
+                nums.append(found)
+    if not nums:
+        return None
+    return sum(nums) / len(nums)
+
+
+def _tyres(facts: RaceFacts, *, extend: bool) -> _Draft:
+    parts: list[str] = []
+    used: list[str] = []
+    pairs: list[tuple[str, Any]] = []
+    compound = _usable(facts, "tyre_compound")
+    if compound is not None and isinstance(compound.value, str) and compound.value.strip():
+        label = compound.value.strip().rstrip(".")
+        if "tyre" in label.lower() or "tire" in label.lower():
+            parts.append(f"{label}.")
+        else:
+            parts.append(f"{label} tyres.")
+        used.append("tyre_compound")
+        pairs.append(("tyre_compound", compound.value))
+    wear = _usable(facts, "tyre_wear")
+    if wear is not None:
+        number = _wear_number(wear.value)
+        if number is not None:
+            kind = "Average tyre wear" if isinstance(wear.value, dict) else "Tyre wear"
+            parts.append(f"{kind} is {speak_quantity(number)} percent.")
+            used.append("tyre_wear")
+            pairs.append(("tyre_wear", wear.value))
+    age = _usable(facts, "tyre_age")
+    if age is not None:
+        number = _finite(age.value)
+        if number is not None:
+            laps = _round_half_up(number)
+            unit = "lap" if laps == 1 else "laps"
+            parts.append(f"Age is {speak_int(laps)} {unit}.")
+            used.append("tyre_age")
+            pairs.append(("tyre_age", age.value))
+    topic = "extend" if extend else "tyres"
+    if not parts:
+        return _missing(
+            "a tyre figure",
+            "tyre_wear",
+            topic=topic,
+            referent=REFERENT_TYRES,
+            also=("tyre_age", "tyre_compound"),
+        )
+    if extend:
+        parts.append("I don't have a stint length right now.")
+        parts.append("I am not changing the call.")
+    return _Draft(_finish(" ".join(parts)), _uniq(used), (), topic, REFERENT_TYRES, tuple(pairs))
+
+
+def _quote_call(facts: RaceFacts) -> _Draft:
+    if not facts.decision_fresh or not facts.action:
+        return _Draft(
+            _STALE,
+            ("decision_fresh",),
+            ("action", "reason"),
+            "pit",
+            REFERENT_PIT,
+            (("decision_fresh", False),),
+        )
+    action = str(facts.action).strip()
+    reason = "" if facts.reason is None else str(facts.reason).strip()
+    if reason:
+        if reason[-1] not in ".!?":
+            reason = reason + "."
+        text = f"{action}. {reason}"
+        used: tuple[str, ...] = ("action", "reason")
+        unknown: tuple[str, ...] = ()
+        pairs = (("action", facts.action), ("reason", facts.reason))
+    else:
+        text = action if action[-1] in ".!?" else f"{action}."
+        used = ("action",)
+        unknown = ("reason",)
+        pairs = (("action", facts.action),)
+    return _Draft(text, used, unknown, "pit", REFERENT_PIT, pairs)
+
+
+def _fuel(facts: RaceFacts) -> _Draft:
+    fact = _usable(facts, "fuel_laps")
+    if fact is None:
+        return _missing("a fuel figure", "fuel_laps", topic="fuel")
+    number = _finite(fact.value)
+    if number is None:
+        return _missing("a fuel figure", "fuel_laps", topic="fuel")
+    if number < 0:
+        text = f"Fuel is short by {speak_quantity(abs(number))} laps."
+    else:
+        shown = speak_quantity(number)
+        unit = "lap" if abs(number - 1.0) < 0.05 else "laps"
+        text = f"Fuel for {shown} {unit}."
+    return _Draft(_finish(text), ("fuel_laps",), (), "fuel", None, (("fuel_laps", fact.value),))
+
+
+def _ers(facts: RaceFacts) -> _Draft:
+    fact = _usable(facts, "ers_pct")
+    if fact is None:
+        return _missing("an ERS figure", "ers_pct", topic="ers")
+    number = _finite(fact.value)
+    if number is None:
+        return _missing("an ERS figure", "ers_pct", topic="ers")
+    return _Draft(
+        _finish(f"ERS is at {speak_quantity(number)} percent."),
+        ("ers_pct",),
+        (),
+        "ers",
+        None,
+        (("ers_pct", fact.value),),
+    )
+
+
+def _position(facts: RaceFacts) -> _Draft:
+    fact = _usable(facts, "position")
+    if fact is None:
+        return _missing("a position", "position", topic="position")
+    number = _finite(fact.value)
+    if number is None:
+        return _missing("a position", "position", topic="position")
+    place = _round_half_up(number)
+    if place < 1:
+        return _missing("a position", "position", topic="position")
+    return _Draft(f"P{place}.", ("position",), (), "position", None, (("position", fact.value),))
+
+
+def _laps(facts: RaceFacts) -> _Draft:
+    """Laps still to run, including the current lap: total - live + 1.
+
+    If the live lap is missing, completed laps already run are subtracted
+    from the total instead.
+    """
+    total = _usable(facts, "total_laps")
+    live = _usable(facts, "live_lap")
+    completed = _usable(facts, "completed_lap")
+    total_n = None if total is None else _finite(total.value)
+    if total_n is None:
+        return _missing("a lap count", "total_laps", topic="laps", also=("live_lap",))
+    if live is not None and _finite(live.value) is not None:
+        remaining = _round_half_up(total_n) - _round_half_up(_finite(live.value) or 0) + 1
+        used = ("live_lap", "total_laps")
+        pairs = (("live_lap", live.value), ("total_laps", total.value))
+    elif completed is not None and _finite(completed.value) is not None:
+        remaining = _round_half_up(total_n) - _round_half_up(_finite(completed.value) or 0)
+        used = ("completed_lap", "total_laps")
+        pairs = (("completed_lap", completed.value), ("total_laps", total.value))
+    else:
+        return _missing("a lap count", "live_lap", topic="laps", also=("total_laps",))
+    if remaining < 1:
+        return _missing("a lap count", "live_lap", topic="laps", also=("total_laps",))
+    if remaining == 1:
+        text = "This is the last lap."
+    else:
+        unit = "lap" if remaining == 1 else "laps"
+        text = _finish(f"{speak_int(remaining)} {unit} remaining.")
+    return _Draft(text, used, (), "laps", None, pairs)
+
+
+def _weather_sentence(fact: Fact, *, forecast: bool) -> Optional[str]:
+    """Speak a weather label that is already on the fact.
+
+    A forecast question is answered only from a forecast string. The current
+    condition is not offered as a forecast.
+    """
+    value = fact.value
+    if forecast:
+        if isinstance(value, str) and "forecast" in value.lower():
+            return value.strip().rstrip(".") + "."
+        return None
+    if isinstance(value, str) and value.strip():
+        return value.strip().rstrip(".") + "."
+    if isinstance(value, dict):
+        label = (
+            value.get("condition")
+            or value.get("label")
+            or value.get("current_weather")
+            or value.get("summary")
+        )
+        if not isinstance(label, str) or not label.strip():
+            code = value.get("code")
+            if isinstance(code, int) and code in _WEATHER:
+                return _WEATHER[code]
+            return None
+        if isinstance(label, str) and label.strip():
+            extra = ""
+            track = value.get("track_temperature_c", value.get("track_temperature"))
+            track_n = _finite(track)
+            if track_n is not None:
+                extra = f" Track {speak_quantity(track_n)} degrees."
+            return label.strip().rstrip(".") + "." + extra
+        return None
+    if isinstance(value, int) and value in _WEATHER:
+        return _WEATHER[value]
+    return None
+
+
+def _weather(facts: RaceFacts, question: str) -> _Draft:
+    forecast = _FORECAST_Q.search(question) is not None
+    fact = _usable(facts, "weather")
+    noun = "a forecast" if forecast else "the weather"
+    if fact is None:
+        return _missing(noun, "weather", topic="weather")
+    sentence = _weather_sentence(fact, forecast=forecast)
+    if not sentence:
+        return _missing(noun, "weather", topic="weather")
+    return _Draft(_finish(sentence), ("weather",), (), "weather", None, (("weather", fact.value),))
+
+
+def _race_control(facts: RaceFacts) -> _Draft:
+    fact = _usable(facts, "safety_car")
+    if fact is None:
+        return _missing("race control", "safety_car", topic="race_control")
+    key: Any = fact.value
+    if isinstance(key, str):
+        key = key.strip().lower()
+    sentence = _SAFETY.get(key)
+    if sentence is None:
+        return _missing("race control", "safety_car", topic="race_control")
+    return _Draft(sentence, ("safety_car",), (), "race_control", None, (("safety_car", fact.value),))
+
+
+def _penalty_bits(facts: RaceFacts) -> tuple[list[str], list[str], list[tuple[str, Any]]]:
+    parts: list[str] = []
+    used: list[str] = []
+    pairs: list[tuple[str, Any]] = []
+    for name, label in (("penalties", "Penalty"), ("warnings", "Warning")):
+        fact = _usable(facts, name)
+        if fact is None:
+            continue
+        number = _finite(fact.value)
+        if number is None or number <= 0:
+            continue
+        unit = " seconds" if fact.unit == "s" else ""
+        parts.append(f"{label} {speak_quantity(number)}{unit}.")
+        used.append(name)
+        pairs.append((name, fact.value))
+    damage = _usable(facts, "damage")
+    if damage is not None and isinstance(damage.value, dict):
+        bits = []
+        for key, item in damage.value.items():
+            number = _finite(item)
+            if number is not None and number > 0:
+                bits.append(f"{str(key).replace('_', ' ')} {speak_quantity(number)} percent")
+        if bits:
+            parts.append(_finish(". ".join(bits)))
+            used.append("damage")
+            pairs.append(("damage", damage.value))
+    return parts, used, pairs
+
+
+def _full(facts: RaceFacts) -> _Draft:
+    parts: list[str] = []
+    used: list[str] = []
+    pairs: list[tuple[str, Any]] = []
+    position = _position(facts)
+    if position.facts_used:
+        parts.append(position.text)
+        used.extend(position.facts_used)
+        pairs.extend(position.spoken)
+    lap_bit = _lap_phrase(facts)
+    if lap_bit is not None:
+        parts.append(lap_bit[0])
+        used.extend(lap_bit[1])
+        pairs.extend(lap_bit[2])
+    for side in ("ahead", "behind"):
+        gap = _gap_text(facts, side, person=False)
+        if gap.facts_used and not gap.say_unknown:
+            lead = "Gap ahead" if side == "ahead" else "Gap behind"
+            parts.append(_finish(f"{lead}, {gap.text[0].lower() + gap.text[1:]}"))
+            used.extend(gap.facts_used)
+            pairs.extend(gap.spoken)
+    tyres = _tyres(facts, extend=False)
+    if tyres.facts_used:
+        parts.append(tyres.text)
+        used.extend(tyres.facts_used)
+        pairs.extend(tyres.spoken)
+    for piece in (_fuel(facts), _ers(facts)):
+        if piece.facts_used:
+            parts.append(piece.text)
+            used.extend(piece.facts_used)
+            pairs.extend(piece.spoken)
+    weather = _weather(facts, "weather")
+    if weather.facts_used:
+        parts.append(weather.text)
+        used.extend(weather.facts_used)
+        pairs.extend(weather.spoken)
+    control = _race_control(facts)
+    if control.facts_used:
+        parts.append(control.text)
+        used.extend(control.facts_used)
+        pairs.extend(control.spoken)
+    extra, extra_used, extra_pairs = _penalty_bits(facts)
+    parts.extend(extra)
+    used.extend(extra_used)
+    pairs.extend(extra_pairs)
+    unknown: list[str] = []
+    if facts.decision_fresh and facts.action:
+        quote = _quote_call(facts)
+        parts.append(quote.text)
+        used.extend(quote.facts_used)
+        pairs.extend(quote.spoken)
+    elif not facts.decision_fresh:
+        parts.append("I don't have a current pit call right now.")
+        unknown.extend(["action", "reason"])
+    if not parts:
+        return _missing("a race picture", "position", topic="full_update")
+    return _Draft(_finish(" ".join(parts)), _uniq(used), _uniq(unknown), "full_update", None, tuple(pairs))
+
+
+def _lap_phrase(facts: RaceFacts) -> Optional[tuple[str, tuple[str, ...], tuple[tuple[str, Any], ...]]]:
+    live = _usable(facts, "live_lap")
+    total = _usable(facts, "total_laps")
+    live_n = None if live is None else _finite(live.value)
+    total_n = None if total is None else _finite(total.value)
+    if live_n is None or total_n is None:
+        return None
+    text = _finish(f"Lap {speak_int(_round_half_up(live_n))} of {speak_int(_round_half_up(total_n))}.")
+    return text, ("live_lap", "total_laps"), (("live_lap", live.value), ("total_laps", total.value))
+
+
+def _repeat(dialogue: Dialogue) -> _Draft:
+    if dialogue.recent_spoken:
+        previous = dialogue.recent_spoken[-1].text
+        if previous:
+            return _Draft(previous, (), (), "repeat", None, ())
+    return _Draft("Nothing to repeat.", (), (), "repeat", None, ())
+
+
+def _bind_pace(intent: str, dialogue: Dialogue) -> str:
+    if intent != PACE:
+        return intent
+    if dialogue.last_referent == REFERENT_CAR_BEHIND:
+        return PACE_BEHIND
+    if dialogue.last_referent == REFERENT_CAR_AHEAD:
+        return PACE_AHEAD
+    return PACE
+
+
+def _render(intent: str, question: str, facts: RaceFacts, dialogue: Dialogue) -> _Draft:
+    if intent == TYRE_STATUS:
+        return _tyres(facts, extend=False)
+    if intent == EXTEND_STINT:
+        return _tyres(facts, extend=True)
+    if intent == GAP_BEHIND:
+        return _gap_text(facts, "behind", person=False)
+    if intent == GAP_AHEAD:
+        return _gap_text(facts, "ahead", person=False)
+    if intent == CAR_BEHIND:
+        return _gap_text(facts, "behind", person=True)
+    if intent == CAR_AHEAD:
+        return _gap_text(facts, "ahead", person=True)
+    if intent == PACE_BEHIND:
+        return _pace(facts, "behind")
+    if intent == PACE_AHEAD:
+        return _pace(facts, "ahead")
+    if intent == SHOULD_BOX:
+        return _quote_call(facts)
+    if intent == FUEL:
+        return _fuel(facts)
+    if intent == ERS:
+        return _ers(facts)
+    if intent == POSITION:
+        return _position(facts)
+    if intent == LAPS_REMAINING:
+        return _laps(facts)
+    if intent == RACE_CONTROL:
+        return _race_control(facts)
+    if intent == WEATHER:
+        return _weather(facts, question)
+    if intent == FULL_UPDATE:
+        return _full(facts)
+    if intent == REPEAT:
+        return _repeat(dialogue)
+    return _Draft("Say again?", (), (), "unknown", None, ())
+
+
+def _unchanged(dialogue: Dialogue, topic: str, spoken: tuple[tuple[str, Any], ...]) -> bool:
+    if not spoken or not dialogue.recent_spoken:
+        return False
+    for name, value in spoken:
+        if dialogue.spoken_value(topic, name) != value:
+            return False
+    return True
+
+
+def _allowed_map(facts: RaceFacts, names: tuple[str, ...]) -> dict[str, Any]:
+    allowed: dict[str, Any] = {}
+    for name in names:
+        if "." in name:
+            head, _, tail = name.partition(".")
+            car = getattr(facts, head, None)
+            item = getattr(car, tail, None) if car is not None else None
+            allowed[name] = item.value if isinstance(item, Fact) else item
+            continue
+        item = getattr(facts, name, None)
+        allowed[name] = item.value if isinstance(item, Fact) else item
+    return allowed
+
+
+def guard_phase5_text(text: str, facts: RaceFacts) -> str:
+    """Drop a pit instruction that is not the current Phase 5 action.
+
+    A fresh quote may contain ``action`` and ``reason`` and nothing that
+    recommends the opposite call. A stale brief cannot say box, pit, or stay out.
+    """
+    if not facts.decision_fresh:
+        if _ADVICE.search(text) or _ACTION_TOKEN.search(text):
+            return _HELD
+        return text
+    residual = text
+    if facts.action:
+        residual = residual.replace(str(facts.action), " ")
+    if facts.reason:
+        residual = residual.replace(str(facts.reason), " ")
+    says_box = re.search(r"\bbox(?:ing)?\b", residual, re.I) is not None
+    says_stay = re.search(r"\bstay out\b", residual, re.I) is not None
+    action = facts.action
+    if action == "BOX" and (says_stay or re.search(r"\bSTAY_OUT\b", residual)):
+        return _HELD
+    if action == "STAY_OUT" and (says_box or re.search(r"\bBOX\b", residual)):
+        return _HELD
+    if action not in ("BOX", "STAY_OUT") and (says_box or says_stay):
+        return _HELD
+    return text
+
+
+class ConversationLayer:
+    """One driver question in, one utterance out. Dialogue is updated in place."""
+
+    def __init__(self, llm: Optional[LlmProvider] = None, config: Optional[dict[str, Any]] = None) -> None:
+        self._llm = llm if llm is not None else provider_from_config(config)
+
+    def reply(self, question: str, facts: RaceFacts, dialogue: Dialogue) -> Utterance:
+        intent = _bind_pace(self._llm.classify_intent(question, dialogue), dialogue)
+        draft = _render(intent, question, facts, dialogue)
+        if _unchanged(dialogue, draft.topic, draft.spoken) and not draft.text.startswith("No change."):
+            draft = draft.with_text(f"No change. {draft.text}")
+        allowed = _allowed_map(facts, draft.facts_used)
+        try:
+            candidate = self._llm.phrase(draft.text, allowed)
+        except Exception:
+            candidate = draft.text
+        if not isinstance(candidate, str) or not phrasing_grounded(candidate, draft.text, allowed):
+            candidate = draft.text
+        candidate = " ".join(str(candidate).split()) or draft.text
+        guarded = guard_phase5_text(candidate, facts)
+        if guarded != candidate:
+            text = guarded
+            facts_used: tuple[str, ...] = ()
+            say_unknown = ("action",)
+            spoken: tuple[tuple[str, Any], ...] = ()
+        else:
+            text = guarded
+            facts_used = draft.facts_used
+            say_unknown = draft.say_unknown
+            spoken = draft.spoken
+        lap = None
+        live = _usable(facts, "live_lap")
+        if live is not None and _finite(live.value) is not None:
+            lap = _round_half_up(_finite(live.value) or 0)
+        utterance = Utterance(
+            text=text,
+            priority=PRIORITY_CONVERSATION,
+            audio=AUDIO_DYNAMIC,
+            facts_used=facts_used,
+            say_unknown=say_unknown,
+            topic=draft.topic,
+            logical_key=make_logical_key(
+                session_uid=facts.session_uid,
+                lap=lap,
+                topic=draft.topic,
+                text=text,
+                action="",
+            ),
+        )
+        dialogue.note_spoken(
+            draft.topic,
+            tuple(SpokenFact(name, value) for name, value in spoken),
+            text,
+        )
+        dialogue.note_question(question, draft.referent)
+        return utterance
+
+
+# Imported so a caller can construct the default layer without touching llm.py.
+__all__ = ["ConversationLayer", "FakeLlm", "guard_phase5_text", "speak_seconds"]
