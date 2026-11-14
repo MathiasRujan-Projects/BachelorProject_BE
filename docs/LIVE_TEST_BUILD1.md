@@ -14,7 +14,7 @@ Use **separate checkouts** from the main trees you develop in.
 | Frontend | `Tiaszz-03/BachelorProject_FE` | branch `feature/race-engineer-ui-baseline` at tag `build-1` | `BachelorProject_FE_build1` |
 | Radio library (**required**) | `Tiaszz-03/ElevenLabs-Radio` | clone **beside** the Backend folder | `../ElevenLabs-Radio` |
 
-`telemetry/radio_clips.py` loads lap/box audio from that sibling (`clips_root()`). `telemetry/phase9_radio_build.py` writes `PHASE9_ACK_001` / `PHASE9_ACK_002` only under `ElevenLabs-Radio`.
+`telemetry/radio_clips.py` loads lap/box audio from that sibling (`clips_root()`). `python -m telemetry.phase9_radio_build` records **every Phase 9 catalog line** that is missing from the ElevenLabs-Radio manifest (skips files that already match); formation/final/MFD lines ship in the Backend pack, so a typical first run bills only a few cents for the missing rows—usually the two holding acks. There is no ack-only flag in the builder; watch the `new clips: N` line.
 
 ```text
 git clone https://github.com/Tiaszz-03/BachelorProject_BE.git BachelorProject_BE_build1
@@ -51,7 +51,7 @@ pip install -r requirements.txt
 | Send rate | Not validated in code — the listener reads whatever the game sends | `telemetry/udp_listener.py` receive loop (no rate gate) |
 | Packet format | **`m_packetFormat`** uint16 at bytes 0–1; **≥ 2026** → 2026 layout, otherwise 2025 | `telemetry/parser.py` `_layout_for_packet` L202–207; `telemetry/replay/contract.py` `read_packet_format` L155–159 |
 
-**2025 vs 2026:** The parser **accepts both**. It picks the layout from the header (`packet_format >= PACKET_FORMAT_2026` → 2026, else 2025). Packets with an unparseable header are dropped (`parse_f1_packet` returns `None` when `_unpack_header` fails). A header/format mismatch (wrong layout for payload size) can yield partial or wrong fields; extra 2026-only packet types are skipped when `packet_format < PACKET_FORMAT_2026` (for example `telemetry/parser.py` L1173–1174).
+**2025 vs 2026:** The parser **accepts both**. It picks the layout from the header (`packet_format >= PACKET_FORMAT_2026` → 2026, else 2025). Packets with an unparseable header are dropped (`parse_f1_packet` returns `None` when `_unpack_header` fails). A header/format mismatch (wrong layout for payload size) can yield partial or wrong fields; extra 2026-only packet types are skipped when `packet_format < PACKET_FORMAT_2026` (for example `telemetry/parser.py` L1174–1175).
 
 Check listener health after the API is up: `GET http://127.0.0.1:8000/api/race-engineer/health` → `udp_listening`, `udp_packet_count`, `game_data_live`.
 
@@ -85,7 +85,7 @@ Do **not** set `F1_RADIO_GROW` for this test.
 
 Processes also load `Backend/.env` and `../ElevenLabs-Radio/.env` via python-dotenv when started from Backend; the script's `-EnvFile` must cover keys for the build-1 tree.
 
-### Holding-ack clips (once per machine)
+### Phase 9 clips in ElevenLabs-Radio (once per machine)
 
 From the build-1 Backend folder, with the same keys in the environment as your main `.env` (load `-EnvFile` into the session first, or run from a shell that already has them):
 
@@ -93,7 +93,7 @@ From the build-1 Backend folder, with the same keys in the environment as your m
 python -m telemetry.phase9_radio_build
 ```
 
-This writes `PHASE9_ACK_001` and `PHASE9_ACK_002` under the **required** `ElevenLabs-Radio` clone only. Missing files → holding ack is skipped at runtime (`telemetry/phase9_radio.py` `holding_ack_clip`).
+This records any **catalog** line not already on disk under the **required** `ElevenLabs-Radio` clone (`telemetry/phase9_radio_build.py` iterates the full `CATALOG`; skipped matches cost nothing). The shipped Backend pack already carries formation/final/MFD MP3s, so you normally only pay for gaps—**holding acks** `PHASE9_ACK_001` / `PHASE9_ACK_002` if those are the only missing rows. Preflight checks those two under the sibling library. Missing ack MP3s → holding line skipped at runtime (`telemetry/phase9_radio.py` `holding_ack_clip`).
 
 ## Preflight
 

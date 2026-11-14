@@ -132,7 +132,7 @@ function Start-LoggedChild {
     $logPath = Join-Path $logRoot "$Name.log"
     Write-Host "Starting $Name (log: $logPath)" -ForegroundColor Cyan
 
-    $proc = Start-Process -FilePath "cmd.exe" -ArgumentList @('/d', '/s', '/c', "`"$FilePath`" $ArgumentList >> `"$logPath`" 2>&1") -WorkingDirectory $WorkingDirectory -PassThru -WindowStyle Normal
+    $proc = Start-Process -FilePath "cmd.exe" -ArgumentList "/d /s /c `"`"$FilePath`" $ArgumentList >> `"$logPath`" 2>&1`"" -WorkingDirectory $WorkingDirectory -PassThru -WindowStyle Normal
 
     [void]$global:LiveTestChildren.Add(@{
         Name    = $Name

@@ -238,7 +238,9 @@ class RadioClips:
         try:
             from telemetry.phase9_radio import radio_root, register_clips
 
-            if register_clips(self._engine, radio_root()):
+            added = register_clips(self._engine)
+            added += register_clips(self._engine, radio_root())
+            if added:
                 self._cache.clear()
         except Exception:
             logger.exception("phase 9 radio clips were not registered")
