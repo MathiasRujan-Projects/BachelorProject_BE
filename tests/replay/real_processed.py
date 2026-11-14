@@ -39,6 +39,8 @@ from telemetry.replay.processed import (
     signed_session_uid,
     unsigned_session_uid,
 )
+from telemetry.replay.processed import _sc_status_at as _status_at  # test import alias
+
 
 LABEL = REAL_PROCESSED_LABEL
 FIXTURE_KIND = REAL_PROCESSED_FIXTURE_KIND

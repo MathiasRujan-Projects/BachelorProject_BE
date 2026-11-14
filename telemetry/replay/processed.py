@@ -473,8 +473,6 @@ def build_real_processed_fixture(
             status.append([row["session_time"], value])
             previous = value
     status_rows = [s for s in status if t_lo - 1e-6 <= s[0] <= t_hi + 1e-6]
-    if status and status[0] not in status_rows:
-        status_rows = [status[0], *status_rows]
     return {
         "kind": REAL_PROCESSED_FIXTURE_KIND,
         "label": REAL_PROCESSED_LABEL,
@@ -521,11 +519,18 @@ def build_real_processed_fixture(
 
 
 def _sc_status_at(fixture: dict[str, Any], t: float) -> int:
-    value = fixture.get("status_before_window") or 0
+    value = int(fixture.get("status_before_window") or 0)
+    window_start = min(
+        lap["session_time_start"]
+        for lap in fixture["laps"]
+        if lap.get("session_time_start") is not None
+    )
     for at, status in fixture.get("safety_car_status") or []:
+        if at < window_start - 1e-6:
+            continue  # pre-window samples; status_before_window is the seed
         if at <= t + 1e-6:
-            value = status
-    return int(value or 0)
+            value = int(status or 0)
+    return value
 
 
 def real_processed_fixture_to_source(fixture: dict[str, Any], *, path: str = "") -> ProcessedSource:
