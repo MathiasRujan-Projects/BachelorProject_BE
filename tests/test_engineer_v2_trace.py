@@ -118,6 +118,23 @@ class TraceSchemaTests(unittest.TestCase):
         clean = scrub_secrets(dirty)
         self.assertEqual(clean, {"nested": {}})
 
+    def test_scrub_secrets_keeps_llm_token_count_fields(self) -> None:
+        dirty = {
+            "llm_calls": [
+                {
+                    "model": "gpt-4.1-mini",
+                    "prompt_tokens": 120,
+                    "completion_tokens": 40,
+                    "est_cost_usd": 0.001,
+                    "role": "speak",
+                }
+            ]
+        }
+        clean = scrub_secrets(dirty)
+        row = clean["llm_calls"][0]
+        self.assertEqual(row["prompt_tokens"], 120)
+        self.assertEqual(row["completion_tokens"], 40)
+
     def test_append_scrubs_secrets_in_nested_strings_and_args(self) -> None:
         sk_fragment = "sk-testtrace000000000000000001"
         eleven = "el-test-dummy-elevenlabs-key-99"
@@ -139,6 +156,28 @@ class TraceSchemaTests(unittest.TestCase):
                 self.assertIn("[REDACTED]", parsed["tools_called"][0]["error"])
                 self.assertIn("[REDACTED]", parsed["tools_called"][0]["result"]["detail"])
                 self.assertIn("[REDACTED]", parsed["spoken_text"])
+
+    def test_append_preserves_llm_call_token_counts(self) -> None:
+        row = _minimal_driver_record()
+        row["llm_calls"] = [
+            {
+                "model": "gpt-4.1-mini",
+                "prompt_tokens": 512,
+                "completion_tokens": 64,
+                "est_cost_usd": 0.0004,
+                "latency_ms": 400.0,
+                "role": "prefetch",
+            }
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "trace.jsonl"
+            append_trace_record(row, path=path)
+            raw = path.read_text(encoding="utf-8")
+            self.assertIn('"prompt_tokens":512', raw)
+            self.assertIn('"completion_tokens":64', raw)
+            parsed = json.loads(raw.strip())
+            self.assertEqual(parsed["llm_calls"][0]["prompt_tokens"], 512)
+            self.assertEqual(parsed["llm_calls"][0]["completion_tokens"], 64)
 
     def test_missing_latencies_fails(self) -> None:
         row = _minimal_driver_record()

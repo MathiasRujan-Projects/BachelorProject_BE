@@ -31,7 +31,7 @@ _SECRET_KEYS = frozenset(
         "key",
     }
 )
-_SECRET_KEY_FRAGMENTS = ("api_key", "secret", "token", "password", "authorization")
+_SECRET_TOKEN_NAMES = frozenset({"auth_token", "access_token"})
 _SK_TOKEN = re.compile(r"sk-[A-Za-z0-9_-]+")
 _REDACTED = "[REDACTED]"
 _ENV_SECRET_NAMES = ("OPENAI_API_KEY", "OPEN_AI_API_KEY", "ELEVENLABS_API_KEY")
@@ -66,11 +66,32 @@ def _normalize_key_name(key: Any) -> str:
     return str(key).lower().replace("-", "_")
 
 
+def _key_segments(norm: str) -> tuple[str, ...]:
+    return tuple(part for part in norm.split("_") if part)
+
+
 def _is_secret_key(key: Any) -> bool:
+    """Drop credential field names without stripping benign *token* count fields."""
     norm = _normalize_key_name(key)
     if norm in _SECRET_KEYS:
         return True
-    return any(frag in norm for frag in _SECRET_KEY_FRAGMENTS)
+    segs = _key_segments(norm)
+    if norm in _SECRET_TOKEN_NAMES:
+        return True
+    if any(seg == "token" for seg in segs):
+        return True
+    if "api_key" in segs:
+        return True
+    for index, seg in enumerate(segs):
+        if seg == "api" and index + 1 < len(segs) and segs[index + 1] == "key":
+            return True
+    if "secret" in segs:
+        return True
+    if "password" in segs:
+        return True
+    if "authorization" in segs:
+        return True
+    return False
 
 
 def _env_secret_values() -> tuple[str, ...]:
