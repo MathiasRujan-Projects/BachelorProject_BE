@@ -168,6 +168,7 @@ class SpeechNumberGenerativeTests(unittest.TestCase):
     decimal_case_count = 0
     combo_case_count = 0
     italian_concat_count = 0
+    digit_mixed_case_count = 0
     grounding_case_count = 0
 
     def test_integers_zero_through_999_en_it(self) -> None:
@@ -211,6 +212,42 @@ class SpeechNumberGenerativeTests(unittest.TestCase):
                         count += 1
         type(self).decimal_case_count = count
 
+    def test_digit_mixed_decimal_forms(self) -> None:
+        count = 0
+        specs = (
+            (105, "2", 105.2),
+            (105, "02", 105.02),
+            (12, "5", 12.5),
+            (210, "05", 210.05),
+            (2, "5", 2.5),
+        )
+        for whole, frac_digits, value in specs:
+            en_words = int_to_en_words(whole, with_and=True)
+            it_words = int_to_it_words(whole, with_e=True)
+            frac_en = _frac_digit_words(frac_digits, lang="en")
+            frac_it = _frac_digit_words(frac_digits, lang="it")
+            phrases = [
+                f"{whole} point {' '.join(frac_en)}",
+                f"{whole} point {frac_digits}",
+                " ".join(en_words + ["point", frac_digits]),
+                " ".join(en_words + ["point"] + frac_en),
+                f"{whole} virgola {frac_digits}",
+                f"{whole} virgola {' '.join(frac_it)}",
+                " ".join(it_words + ["virgola", frac_digits]),
+                " ".join(it_words + ["virgola"] + frac_it),
+            ]
+            for phrase in phrases:
+                _assert_exact_or_unparsed(phrase, [value])
+                _assert_grounding(phrase, [value])
+                count += 1
+        for bad in ("105 point two twenty", "five point two twenty"):
+            if spoken_numeric_values(bad):
+                raise AssertionError(f"expected fail-closed for {bad!r}")
+            if not spoken_numeric_unparsed(bad):
+                raise AssertionError(f"expected unparsed for {bad!r}")
+            count += 1
+        type(self).digit_mixed_case_count = count
+
     def test_two_number_combos_joined(self) -> None:
         rng = random.Random(10525)
         pairs: list[tuple[int, int]] = []
@@ -243,13 +280,18 @@ class SpeechNumberGenerativeTests(unittest.TestCase):
             if got_it == [float(n)] and n != 0:
                 _assert_grounding(phrase_it, [float(n)])
                 count += 1
-        for value in (0.05, 2.5, 105.25, 230.5):
+        for value in (0.05, 2.5, 105.25, 230.5, 105.2, 105.02):
             for lang in ("en", "it"):
                 for phrase in decimal_phrases(value, lang=lang)[:1]:
                     got = spoken_numeric_values(phrase)
                     if got == [value]:
                         _assert_grounding(phrase, [value])
                         count += 1
+        for whole, frac_digits, value in ((105, "2", 105.2), (12, "5", 12.5)):
+            for phrase in (f"{whole} point {frac_digits}", f"{whole} point oh five" if frac_digits == "05" else f"{whole} point {frac_digits}"):
+                if spoken_numeric_values(phrase) == [value]:
+                    _assert_grounding(phrase, [value])
+                    count += 1
         type(self).grounding_case_count = count
 
     @classmethod
@@ -259,11 +301,13 @@ class SpeechNumberGenerativeTests(unittest.TestCase):
             + cls.decimal_case_count
             + cls.combo_case_count
             + cls.italian_concat_count
+            + cls.digit_mixed_case_count
             + cls.grounding_case_count
         )
         print(
             f"\nGenerative speech cases: integers={cls.integer_case_count} "
             f"italian_concat={cls.italian_concat_count} "
+            f"digit_mixed={cls.digit_mixed_case_count} "
             f"decimals={cls.decimal_case_count} combos={cls.combo_case_count} "
             f"grounding={cls.grounding_case_count} total={total}"
         )
