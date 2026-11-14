@@ -1,7 +1,7 @@
 # MASTER_ROADMAP
 
 **Owner:** Project Director (Bachelor Project Manager bot)  
-**Last synced:** 2026-11-14 17:40 Europe/Paris, against BE baseline `88546d9` / FE ui-baseline `45c0e8f8`
+**Last synced:** 2026-11-14 18:12 Europe/Paris, against BE baseline `41dd90b` / FE ui-baseline `45c0e8f8`
 
 Hard deadline: **Friday 18 December 2026** — VIA submission. This date is fixed. All other academic dates below are **to confirm with Mathias/supervisor**.
 
@@ -23,7 +23,7 @@ V2 product intent and completion criteria are in `/workspace/v2/SPEC.md` and `/w
 | M3 | Consolidate `feature/race-engineer-baseline` → `main` | Right after freeze (early Dec) | Integration branch merged to `main` with a **tagged rollback point**. Dependencies correct; required tests green; FE ui-baseline plan confirmed. | Planned (replaces the former “`main` is behind” risk) |
 | M4 | Testing and evidence pack | Through freeze → **~7 Dec** | Evidence index complete enough for the reports: regression counts, replay notes, Phase 4/5 metrics write-up, live-test record, known gaps labelled honestly. | Planned (artefacts exist; write-up not started) |
 | M5 | Project Report + Process Report full drafts | Start **now**; full drafts **~7 Dec 2026** | Drafts exist against official VIA guidelines. Gaps from [EVIDENCE_INDEX.md](EVIDENCE_INDEX.md) are either filled or explicitly scoped out. | Planned (no drafts in the repos today) |
-| M6 | Supervisor review buffer | After M5, before M7 — **to confirm with Mathias/supervisor** | Supervisor comments received and addressed, or the window is recorded as unused. Meeting dates **to confirm**. Status 14 Nov: no supervisor review date requested yet; action on Mathias to request one (target week of 7 Dec). | Planned |
+| M6 | Supervisor review buffer | After M5, before M7 — **to confirm with Mathias/supervisor** | Supervisor comments received and addressed, or the window is recorded as unused. Meeting dates **to confirm**. Status 14 Nov: no supervisor review date requested yet; action on Mathias to request one (target week of 7 Dec) and to take the questions in [SUPERVISOR_QUESTIONS.md](SUPERVISOR_QUESTIONS.md), including (a)–(e) under Open academic items below. | Planned |
 | M7 | Submission package | **~15 Dec 2026** (3-day buffer before the 18th) | Final reports, code pointer (expected: tagged `main`), evidence, and any required hand-in format — **format to confirm with Mathias/supervisor**. | Planned |
 | M8 | Submit | **18 Dec 2026** | Package handed in. | Planned |
 
@@ -55,4 +55,14 @@ P5 (memory and driver proposals) and P6 (proactive radio, after P1+P4) stay on t
 
 ## Open academic items (to confirm with Mathias/supervisor)
 
-Supervisor meeting dates; exact hand-in channel and format; any intermediate faculty checkpoints. Only 18 December is confirmed.
+Supervisor meeting dates; any intermediate faculty checkpoints. 18 December 2026 remains the working submission target; it is **not** stated in the public via.dk curriculum documents retrieved on 2026-11-14 (see risk R18).
+
+**Near-term — Mathias to confirm with the supervisor** (full list in [SUPERVISOR_QUESTIONS.md](SUPERVISOR_QUESTIONS.md)):
+
+- (a) whether a head-of-programme exemption exists for this solo project (STE-2024 requires groups of 2–3 unless exempted);
+- (b) the official hand-in date and channel;
+- (c) what AI-use disclosure, if any, is required in the reports;
+- (d) the Software Engineering specific formalities guidelines, including any page or character limits;
+- (e) whether the Process Report is a separate assessed document (joint regulations §8.1 exam form 3 versus form 4).
+
+Also ask whether formal UML is expected, whether appendices are allowed, and whether the EA UDP specification may be reproduced in an appendix.

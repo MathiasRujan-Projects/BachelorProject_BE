@@ -66,6 +66,7 @@ Links use BE branch `feature/race-engineer-baseline` (`88546d9`) or FE `feature/
 | Item | Where | Notes |
 | --- | --- | --- |
 | V2 live EA F1 26 session | — | **None.** V2 is not Live-validated. This is the main product-evidence gap. Planned: `docs/V2_LIVE_TEST.md` from the P1-BE work on `cursor/v2-live`. |
+| V2 real-API smoke test (no game) | PR [#40](https://github.com/Tiaszz-03/BachelorProject_BE/pull/40), reported by Development Lead 2026-11-14 18:04 | One real OpenAI call (gpt-4.1-mini, 3.7 s, ~$0.0002) and one ElevenLabs TTS (4.6 s for 116 characters, library voice, ~$0.0035) using Mathias's keys. It found three fixes: talkback synth cap too tight (2 s), ~15 s startup overhead, phrasing. **Smoke evidence only, not Live-validated.** Cite the session log once Grok commits it. |
 | V1 live microphone / full-race audio | README limitations | The BE README states that live microphone, weather, and full-race audio still need an F1 26 session. No session report is indexed here. Do not mark Live-validated. |
 
 ## Documentation sources

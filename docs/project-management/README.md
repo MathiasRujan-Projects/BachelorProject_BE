@@ -2,7 +2,7 @@
 
 Shared coordination documents for the VIA University College bachelor project: an AI-powered Personal Race Engineer for EA F1 26.
 
-**Last synced:** 2026-11-14 17:40 Europe/Paris, against BE baseline `88546d9` / FE ui-baseline `45c0e8f8`
+**Last synced:** 2026-11-14 18:12 Europe/Paris, against BE baseline `41dd90b` / FE ui-baseline `45c0e8f8`
 
 These files are drafted on the shared box at `/workspace/pm/docs/project-management/`. The intended Git home is `docs/project-management/` in [BachelorProject_BE](https://github.com/Tiaszz-03/BachelorProject_BE), on branch `docs/project-management` cut from `feature/race-engineer-baseline` (`88546d9`). They must not be mixed into production-code PRs.
 
@@ -18,6 +18,7 @@ Authoritative V2 product scope lives on the box only, not in the repositories: `
 | [RISKS_AND_DECISIONS.md](RISKS_AND_DECISIONS.md) | Project Director |
 | [EVIDENCE_INDEX.md](EVIDENCE_INDEX.md) | Project Director |
 | [VIA_COMPLIANCE.md](VIA_COMPLIANCE.md) | Project Director |
+| [SUPERVISOR_QUESTIONS.md](SUPERVISOR_QUESTIONS.md) | Project Director |
 | [PROJECT_STATUS.md](PROJECT_STATUS.md) | **Split.** Project Director owns the header and milestone summary. Development Lead (Grok bot) owns the technical sections: implementation status, active PRs, test results, blockers, and the update log. |
 
 The Development Lead owns implementation, cloud agents, branches, PRs, tests, and merges of validated code. The Project Director supervises roadmap, risks, evidence, academic quality, and deadlines. Neither bot rewrites production code that the other is actively developing, and the Project Director does not launch competing coding agents.
@@ -43,7 +44,7 @@ Unknowns are written as `Unknown — needs Development Lead confirmation`.
 - Refresh `Last synced` and the baseline SHAs when a document is updated.
 - The Development Lead updates technical sections of `PROJECT_STATUS.md` when PRs open, merge, or tests run. The Project Director updates the roadmap, risks, evidence index, compliance doc, and the status header.
 - Intended Git branch: `docs/project-management`, based on `feature/race-engineer-baseline`. A docs PR may be **integrated by the two bots after review**. It is not bundled with feature-code PRs.
-- The Development Lead **may merge fully validated work**, including into `main`, when all required tests pass, dependencies are correct, and a **tagged rollback point** exists. This supersedes the earlier “nothing to `main` / no merges without Mathias’s approval” rule (see [RISKS_AND_DECISIONS.md](RISKS_AND_DECISIONS.md)).
+- The Development Lead **may merge fully validated work**, including into `main`, when all required tests pass, dependencies are correct, and a **tagged rollback point** exists. This supersedes the earlier “nothing to `main` / no merges without Mathias’s approval” rule (see [RISKS_AND_DECISIONS.md](RISKS_AND_DECISIONS.md)). `AGENTS.md` was aligned with D06 in PR [#45](https://github.com/Tiaszz-03/BachelorProject_BE/pull/45) (`41dd90b`, 14 Nov 2026). Direct commits to `main` remain disallowed under D03.
 - Do not modify production code or active development branches from this workspace. Do not launch coding agents from the Project Director role.
 - No paid OpenAI or ElevenLabs calls, and no committed secrets, without Mathias’s approval. Tests use `FakeLlm` / `F1_RADIO_PLANNER=rules` and must not call paid endpoints.
 
