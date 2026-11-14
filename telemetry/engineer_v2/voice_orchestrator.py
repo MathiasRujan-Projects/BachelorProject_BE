@@ -511,7 +511,10 @@ class VoiceOrchestrator:
             speak=allowed,
             playback="queued" if allowed else "shown",
         )
-        self._claim_event(event_id, utterance.logical_key, renderer="browser")
+        # The API turn has no local player. Claiming here would win the
+        # first-player lock, and the browser's later claim would be
+        # duplicate_event, so the answer and the intro would never play.
+        # Claim only when this process is about to play the audio itself.
         previous = self._active_event
         if previous and previous not in self._preempted and previous not in self._played:
             self._played.add(previous)
@@ -520,7 +523,7 @@ class VoiceOrchestrator:
         self._active_logical = utterance.logical_key
         generation = None
         holding = allowed and self.player is not None
-        if holding:
+        if holding and self._claim_event(event_id, utterance.logical_key, renderer="engineer_v2"):
             generation = self._start_player(
                 PlaybackTicket(
                     event_id=event_id,

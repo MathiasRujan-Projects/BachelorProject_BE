@@ -1169,15 +1169,20 @@ class ConversationLayer:
         facts: RaceFacts,
         dialogue: Dialogue,
         telemetry: Optional[Mapping[str, Any]] = None,
+        intent: Optional[str] = None,
     ) -> Utterance:
-        intent = _bind_pace(self._llm.classify_intent(question, dialogue), dialogue)
+        if intent is None:
+            intent = self._llm.classify_intent(question, dialogue)
+        intent = _bind_pace(intent, dialogue)
         draft = _render(intent, question, facts, dialogue, telemetry)
         if _unchanged(dialogue, draft.topic, draft.spoken) and not draft.text.startswith("No change."):
             draft = draft.with_text(f"No change. {draft.text}")
         allowed = _allowed_map(facts, draft.facts_used)
         try:
             candidate = self._llm.phrase(draft.text, allowed)
-        except Exception:
+        except Exception as exc:
+            if type(exc).__name__ == "_AbandonedTurn":
+                raise
             candidate = draft.text
         if not isinstance(candidate, str) or not phrasing_grounded(candidate, draft.text, allowed):
             candidate = draft.text

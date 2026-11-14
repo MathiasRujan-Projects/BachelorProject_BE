@@ -13,6 +13,7 @@ instruction goes to ``proposals``. Nothing here writes a brief action.
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 from dataclasses import dataclass
@@ -552,8 +553,27 @@ class ConversationMemory:
         self.pending: Optional[dict[str, Any]] = None
         self.last_proposal: Optional[dict[str, Any]] = None
         self.load_error: Optional[str] = None
+        self.discarded = False
         if load and dialogue is None:
             self._read_if_present()
+
+    def fork(self) -> "ConversationMemory":
+        """A private copy a worker can mutate without touching this session."""
+        clone = ConversationMemory(
+            self.session_uid,
+            root=self.root,
+            dialogue=copy.deepcopy(self.dialogue),
+            llm=self.llm,
+            turn_classifier=self.turn_classifier,
+            load=False,
+        )
+        clone.turns = list(self.turns)
+        clone.feed = list(self.feed)
+        clone.confirmed = list(self.confirmed)
+        clone.pending = copy.deepcopy(self.pending)
+        clone.last_proposal = copy.deepcopy(self.last_proposal)
+        clone.discarded = False
+        return clone
 
     def bind_session(self, session_uid: str) -> None:
         """Save the current session, then switch. A new id starts empty."""
@@ -627,7 +647,13 @@ class ConversationMemory:
                 self._note(text, "pit", quoted, spoken, REFERENT_PIT)
         else:
             layer = conversation if conversation is not None else ConversationLayer(llm=self.llm)
-            utterance = layer.reply(resolution.intent_text or text, facts, self.dialogue, telemetry)
+            utterance = layer.reply(
+                resolution.intent_text or text,
+                facts,
+                self.dialogue,
+                telemetry,
+                intent=intent,
+            )
             spoken = utterance.text
             quoted = self._quoted_from_dialogue(utterance.facts_used)
             route = "conversation"
@@ -765,6 +791,8 @@ class ConversationMemory:
 
     def save(self) -> Path:
         """Write this session. Also drops a local gitignore under ``root``."""
+        if self.discarded:
+            return self.path()
         path = self.path()
         path.parent.mkdir(parents=True, exist_ok=True)
         ignore = self.root / ".gitignore"

@@ -27,7 +27,7 @@ from telemetry.engineer_v2.contract import (
 )
 from telemetry.engineer_v2.llm import FakeLlm
 from telemetry.engineer_v2.model_facts import merge_beside_race_facts
-from telemetry.engineer_v2.turn import LiveTurn
+from telemetry.engineer_v2.turn import HoldingAck, LiveTurn
 from telemetry.engineer_v2.tts_log import InstrumentedRadioSynthesizer
 from telemetry.engineer_v2.voice_orchestrator import (
     credential_status,
@@ -40,7 +40,7 @@ from telemetry.engineer_v2.voice_orchestrator import (
 from telemetry.engineer_v2.llm_openai import OpenAiLlmProvider
 from telemetry.live_message_feed import read_live_messages
 from telemetry.radio_delivery import library_voice_id
-from telemetry.voice_talkback.audio_bus import snapshot
+from telemetry.voice_talkback.audio_bus import claim_event, snapshot
 from telemetry.voice_talkback.config import load_config
 from telemetry.voice_talkback.service import TalkbackService
 from telemetry.voice_talkback.stt import Transcript
@@ -89,6 +89,41 @@ class CountingLlm(FakeLlm):
     def classify_intent(self, question: str, dialogue: Any = None) -> str:
         self.calls += 1
         return super().classify_intent(question, dialogue)
+
+
+class OnceLlm(FakeLlm):
+    def __init__(self) -> None:
+        super().__init__()
+        self.classify_calls = 0
+        self.phrase_calls = 0
+
+    def classify_intent(self, question: str, dialogue: Any = None) -> str:
+        self.classify_calls += 1
+        return super().classify_intent(question, dialogue)
+
+    def phrase(self, draft: str, facts_allowed: Any) -> str:
+        self.phrase_calls += 1
+        return super().phrase(draft, facts_allowed)
+
+
+class LateModel:
+    """Classify sleeps past the cap and would mutate the dialogue it was given."""
+
+    def __init__(self, pause_s: float) -> None:
+        self.pause_s = pause_s
+        self.classify_calls = 0
+        self.phrase_calls = 0
+
+    def classify_intent(self, question: str, dialogue: Any = None) -> str:
+        self.classify_calls += 1
+        time.sleep(self.pause_s)
+        if dialogue is not None:
+            dialogue.last_referent = "tyres"
+        return "GAP_BEHIND"
+
+    def phrase(self, draft: str, facts_allowed: Any) -> str:
+        self.phrase_calls += 1
+        return f"Copy. {draft}"
 
 
 class SlowLlm:
@@ -446,7 +481,87 @@ class VoiceTests(unittest.TestCase):
         self.assertNotIn("connect_realtime", talk)
         speak = source.split("def api_radio_speak", 1)[1].split("\ndef ", 1)[0]
         self.assertIn("speak_block_reason", speak)
+        self.assertIn('detail="voice_unconfigured"', speak)
+        self.assertLess(talk.find("v2_live_enabled()"), talk.find("announce_intro()"))
         self.assertEqual(feed_kind("critical", priority=40), "track")
+
+    def test_browser_claim_is_granted_when_no_local_player_plays(self) -> None:
+        telemetry, brief, _shadow = _frame(2)
+        turn = self._turn(telemetry, brief, player=None)
+        answer = turn.ask_text("How's the car behind?")
+        claim = claim_event(str(answer.event_id), "", "browser", path=self.claims)
+        self.assertTrue(claim.get("granted"))
+        self.assertNotEqual(claim.get("reason"), "duplicate_event")
+
+    def test_browser_claim_is_granted_for_the_intro(self) -> None:
+        telemetry, brief, _shadow = _frame(1)
+        turn = self._turn(telemetry, brief, player=None)
+        intro = turn.announce_intro()
+        self.assertIsNotNone(intro)
+        claim = claim_event(str(intro["event_id"]), "", "browser", path=self.claims)
+        self.assertTrue(claim.get("granted"))
+        self.assertNotEqual(claim.get("reason"), "duplicate_event")
+
+    def test_browser_claim_is_granted_for_the_ack(self) -> None:
+        telemetry, brief, _shadow = _frame(2)
+        with _Env(F1_TALKBACK_ACK_S="0.05", F1_ENGINEER_V2_LIVE=None):
+            turn = self._turn(telemetry, brief, player=None, ack_clip=_ACK)
+            turn.ask_text("How's the car behind?")
+            time.sleep(0.2)
+        feed = read_live_messages(self.feed)
+        ack = next(row for row in feed["messages"] if row.get("kind") == "talkback_ack")
+        claim = claim_event(str(ack["event_id"]), "", "browser", path=self.claims)
+        self.assertTrue(claim.get("granted"))
+        self.assertNotEqual(claim.get("reason"), "duplicate_event")
+
+    def test_flag_off_talk_does_not_announce_the_intro(self) -> None:
+        telemetry, brief, _shadow = _frame(1)
+        with _Env(F1_ENGINEER_V2_LIVE=None):
+            turn = self._turn(telemetry, brief, player=None)
+            turn.ask_text("How's the car behind?")
+        texts = [str(row.get("text") or "") for row in read_live_messages(self.feed)["messages"]]
+        self.assertFalse(any("Catalunya" in text for text in texts))
+        with _Env(F1_ENGINEER_V2_LIVE="1"):
+            turn = self._turn(telemetry, brief, player=None)
+            turn.ask_text("How's the car behind?")
+            turn.ask_text("How are the tyres?")
+        intros = [
+            row
+            for row in read_live_messages(self.feed)["messages"]
+            if "Catalunya" in str(row.get("text") or "")
+        ]
+        self.assertEqual(len(intros), 1)
+
+    def test_one_classify_and_one_phrase(self) -> None:
+        telemetry, brief, _shadow = _frame(2)
+        llm = OnceLlm()
+        turn = self._turn(telemetry, brief, llm=llm, player=None)
+        turn.ask_text("How's the car behind?")
+        self.assertEqual(llm.classify_calls, 1)
+        self.assertEqual(llm.phrase_calls, 1)
+        instruction = OnceLlm()
+        turn = self._turn(telemetry, brief, llm=instruction, player=None)
+        turn.ask_text("box now")
+        self.assertEqual(instruction.classify_calls, 1)
+        self.assertEqual(instruction.phrase_calls, 0)
+
+    def test_timed_out_worker_does_not_mutate_the_live_turn(self) -> None:
+        telemetry, brief, _shadow = _frame(2)
+        llm = LateModel(0.35)
+        with _Env(F1_ENGINEER_V2_LLM_TIMEOUT_S="0.05", F1_TALKBACK_SYNTH_CAP_S="6"):
+            turn = self._turn(telemetry, brief, llm=llm, player=None, llm_cap_s=0.05)
+            answer = turn.ask_text("How's the car behind?")
+        spoken = [item.text for item in turn.dialogue.recent_spoken]
+        turns = len(turn.memory.turns) if turn.memory is not None else 0
+        time.sleep(0.5)
+        self.assertEqual(llm.classify_calls, 1)
+        self.assertEqual(llm.phrase_calls, 0)
+        self.assertNotIn("Copy.", answer.text)
+        self.assertIn("timeout", answer.fallback or "")
+        self.assertNotEqual(turn.dialogue.last_referent, "tyres")
+        self.assertEqual([item.text for item in turn.dialogue.recent_spoken], spoken)
+        self.assertEqual(len(turn.memory.turns), turns)
+        self.assertTrue(all("Copy." not in text for text in spoken))
 
     def test_realtime_is_blocked_only_while_v2_live(self) -> None:
         with _Env(F1_ENGINEER_V2_LIVE="1"):
@@ -666,6 +781,47 @@ class PrimeFeedTests(unittest.TestCase):
         self.assertEqual(during, before)
         self.assertEqual(player.calls, [])
 
+    def test_v2_critical_marks_the_talkback_row_interrupted(self) -> None:
+        from telemetry.live_message_feed import publish_live_message
+
+        with tempfile.TemporaryDirectory() as tmp:
+            feed = Path(tmp) / "messages.json"
+            publish_live_message(
+                lap_number=4,
+                text="He's two seconds back.",
+                kind="talkback",
+                source="engineer_v2",
+                event_id="evt_answer",
+                speak=True,
+                path=feed,
+            )
+            publish_live_message(
+                lap_number=4,
+                text="Safety car deployed. Stand by.",
+                kind="track",
+                source="automatic",
+                event_id="evt_sc",
+                speak=True,
+                path=feed,
+            )
+            service = TalkbackService(load_config(), player=None)
+            service.feed_path = feed
+            service.engineer_v2_live = True
+            service._v2_preempt_talkback()
+            rows = {row["event_id"]: row for row in read_live_messages(feed)["messages"]}
+            self.assertEqual(rows["evt_answer"]["playback"], "interrupted")
+            self.assertFalse(rows["evt_answer"]["speak"])
+            self.assertNotEqual(rows["evt_sc"].get("playback"), "interrupted")
+            self.assertTrue(rows["evt_sc"].get("speak"))
+        source = (ROOT / "telemetry/voice_talkback/service.py").read_text(encoding="utf-8")
+        self.assertNotIn("_v2_session", source)
+        with _Env(F1_ENGINEER_V2_TALK_TIMEOUT_S=None):
+            self.assertEqual(TalkbackService(load_config(), player=None)._v2_talk_timeout_s(), 13.0)
+        with _Env(F1_ENGINEER_V2_TALK_TIMEOUT_S="0"):
+            self.assertEqual(TalkbackService(load_config(), player=None)._v2_talk_timeout_s(), 13.0)
+        with _Env(F1_ENGINEER_V2_TALK_TIMEOUT_S="20"):
+            self.assertEqual(TalkbackService(load_config(), player=None)._v2_talk_timeout_s(), 20.0)
+
     def test_v2_live_talkback_forwards_and_does_not_publish(self) -> None:
         posted: list[str] = []
         ptt: list[bool] = []
@@ -796,7 +952,8 @@ class HoldingAckTests(unittest.TestCase):
         holder: dict[str, LiveTurn] = {}
 
         def again() -> None:
-            holder["turn"]._hold._fire()
+            hold = holder["turn"]._hold
+            hold._fire(hold._answer_id)
 
         synth = _SlowSynth(self.player, during=again)
         with self._voice_on(), _Env(F1_TALKBACK_ACK_S="0.05"):
@@ -879,6 +1036,23 @@ class HoldingAckTests(unittest.TestCase):
         self.assertEqual(brief["action"], "STAY_OUT")
         answer_ticket = next(ticket for ticket in self.player.started if ticket.event_id == answer.event_id)
         self.assertGreater(self.player.started.index(answer_ticket), 0)
+
+    def test_an_earlier_ack_timer_cannot_fire_for_the_next_turn(self) -> None:
+        published: list[str] = []
+
+        class Recorder:
+            def publish_holding_ack(self, answer_event_id, clip, facts=None, question=""):
+                published.append(str(answer_event_id))
+                return "evt_ack"
+
+        hold = HoldingAck(Recorder(), lambda: _ACK)
+        with _Env(F1_TALKBACK_ACK_S="0.2"):
+            hold.arm("turn-a", time.perf_counter(), None, "first")
+            time.sleep(0.05)
+            hold.arm("turn-b", time.perf_counter(), None, "second")
+            hold._fire("turn-a")
+            time.sleep(0.35)
+        self.assertEqual(published, ["turn-b"])
 
 
 if __name__ == "__main__":

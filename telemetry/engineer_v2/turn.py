@@ -37,10 +37,33 @@ from telemetry.engineer_v2.voice_orchestrator import (
     ack_delay_s,
     scrub_log_fields,
     talkback_synth_cap_s,
+    v2_live_enabled,
 )
 from telemetry.radio_delivery import log_delivery
 
 logger = logging.getLogger("telemetry.engineer_v2.turn")
+
+
+class _AbandonedTurn(Exception):
+    """The caller already returned a rules draft. Drop this worker's result."""
+
+
+class _CancelGate:
+    """Stop a timed-out worker before it starts another model call."""
+
+    def __init__(self, inner: Any, cancelled: threading.Event) -> None:
+        self._inner = inner
+        self._cancelled = cancelled
+
+    def classify_intent(self, question: str, dialogue: Any = None) -> str:
+        if self._cancelled.is_set():
+            raise _AbandonedTurn()
+        return self._inner.classify_intent(question, dialogue)
+
+    def phrase(self, draft: str, facts_allowed: Any) -> str:
+        if self._cancelled.is_set():
+            raise _AbandonedTurn()
+        return self._inner.phrase(draft, facts_allowed)
 
 _WARMED = False
 
@@ -217,6 +240,8 @@ class HoldingAck:
         if not clip:
             return
         with self._lock:
+            previous = self._timer
+            self._timer = None
             self._ready = False
             self._started = False
             self._answer_id = answer_event_id
@@ -224,10 +249,13 @@ class HoldingAck:
             self._facts = facts
             self._question = question
             wait = max(0.0, ack_delay_s() - (time.perf_counter() - speech_ended))
-            timer = threading.Timer(wait, self._fire)
+            bound = answer_event_id
+            timer = threading.Timer(wait, lambda: self._fire(bound))
             timer.daemon = True
             self._timer = timer
-            timer.start()
+        if previous is not None:
+            previous.cancel()
+        timer.start()
 
     def mark_ready(self, event_id: Optional[str] = None) -> None:
         with self._lock:
@@ -238,13 +266,12 @@ class HoldingAck:
         if timer is not None:
             timer.cancel()
 
-    def _fire(self) -> None:
+    def _fire(self, answer_id: str) -> None:
         with self._lock:
-            if self._ready or self._started or not self._clip:
+            if answer_id != self._answer_id or self._ready or self._started or not self._clip:
                 return
             self._started = True
             clip = self._clip
-            answer_id = self._answer_id
             facts = self._facts
             question = self._question
         try:
@@ -437,6 +464,8 @@ class LiveTurn:
 
     def _maybe_announce(self, facts: Any) -> None:
         """Publish the pre-race intro once, without holding the speaker ahead of this answer."""
+        if not v2_live_enabled():
+            return
         player = self.orchestrator.player
         if player is not None and self.orchestrator._tts_allowed():
             return
@@ -512,10 +541,24 @@ class LiveTurn:
             utterance = ConversationLayer(llm=FakeLlm()).reply(question, facts, self.dialogue, snapshot)
             return utterance, 0.0, "timeout"
         holder: dict[str, Any] = {}
+        cancelled = threading.Event()
+        fork = self._memory_for(llm).fork()
+        gated = _CancelGate(llm, cancelled)
+        fork.llm = gated
 
         def run() -> None:
             try:
-                holder["utterance"] = self._via_memory(question, facts, snapshot, llm)
+                holder["utterance"] = self._via_memory(
+                    question,
+                    facts,
+                    snapshot,
+                    gated,
+                    memory=fork,
+                    commit=False,
+                )
+                holder["memory"] = fork
+            except _AbandonedTurn:
+                holder["abandoned"] = True
             except Exception as exc:
                 holder["error"] = exc
 
@@ -524,18 +567,23 @@ class LiveTurn:
         worker.start()
         worker.join(self.llm_cap_s)
         elapsed = (time.perf_counter() - started) * 1000.0
-        if worker.is_alive():
+        if worker.is_alive() or holder.get("abandoned"):
+            cancelled.set()
+            fork.discarded = True
             logger.info("conversation reply missed the %.1fs cap", self.llm_cap_s)
             utterance = ConversationLayer(llm=FakeLlm()).reply(question, facts, self.dialogue, snapshot)
             return utterance, elapsed, "timeout"
         error = holder.get("error")
         if error is not None:
+            fork.discarded = True
             reason = _provider_fallback(error)
             logger.info("conversation provider fell back (%s)", reason)
             utterance = ConversationLayer(llm=FakeLlm()).reply(question, facts, self.dialogue, snapshot)
             return utterance, elapsed, reason
-        if self.memory is not None:
-            self.dialogue = self.memory.dialogue
+        installed = holder.get("memory")
+        if installed is not None and not installed.discarded:
+            self.memory = installed
+            self.dialogue = installed.dialogue
         rejected = bool(getattr(provider, "grounding_rejected", False))
         return holder["utterance"], elapsed, "grounding" if rejected else None
 
@@ -571,8 +619,20 @@ class LiveTurn:
             logger.info("proposal context was not built")
             return None
 
-    def _via_memory(self, question: str, facts: Any, snapshot: dict[str, Any], llm: Any) -> Utterance:
-        memory = self._memory_for(llm)
+    def _via_memory(
+        self,
+        question: str,
+        facts: Any,
+        snapshot: dict[str, Any],
+        llm: Any,
+        *,
+        memory: Optional[ConversationMemory] = None,
+        commit: bool = True,
+    ) -> Utterance:
+        if memory is None:
+            memory = self._memory_for(llm)
+        else:
+            memory.llm = llm
         record = memory.respond(
             question,
             facts,
@@ -580,7 +640,9 @@ class LiveTurn:
             telemetry=snapshot if isinstance(snapshot, dict) else None,
             conversation=ConversationLayer(llm=llm),
         )
-        self.dialogue = memory.dialogue
+        if commit:
+            self.memory = memory
+            self.dialogue = memory.dialogue
         text = " ".join(str(record.spoken or "").split()) or SAY_AGAIN
         names = tuple(str(name) for name, _value in (record.facts_quoted or ()))
         topic = str(record.route or "conversation")

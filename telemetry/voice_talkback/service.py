@@ -513,10 +513,7 @@ class TalkbackService:
                 if not self._unsolicited_urgent(message):
                     continue
                 if self._v2_live():
-                    try:
-                        self._v2_session().preempt_critical(message)
-                    except Exception:
-                        logger.exception("v2 critical preemption failed")
+                    self._v2_preempt_talkback()
                     self.gate.bump()
                     if self.player is not None:
                         self.player.stop()
@@ -1078,6 +1075,48 @@ class TalkbackService:
         self._write_log(payload)
         return payload
 
+    def _v2_talk_timeout_s(self) -> float:
+        """Client wait for /talk. A turn may spend the LLM cap plus TTS."""
+        raw = (os.getenv("F1_ENGINEER_V2_TALK_TIMEOUT_S") or "").strip()
+        if not raw:
+            return 13.0
+        try:
+            value = float(raw)
+        except ValueError:
+            return 13.0
+        return value if value > 0 else 13.0
+
+    def _v2_preempt_talkback(self) -> None:
+        """Mark a still-speakable V2 line interrupted on the shared feed.
+
+        The API owns the turn, so this process has no LiveTurn to call.
+        ``/api/radio/speak`` reads the same feed and refuses an interrupted id.
+        """
+        from telemetry.live_message_feed import read_live_messages, update_playback
+
+        try:
+            feed = read_live_messages(self.feed_path)
+        except Exception:
+            logger.exception("v2 preemption could not read the live feed")
+            return
+        messages = feed.get("messages") if isinstance(feed, dict) else None
+        if not isinstance(messages, list):
+            return
+        for row in messages:
+            if not isinstance(row, dict):
+                continue
+            if str(row.get("kind") or "") not in {"talkback", "talkback_ack"}:
+                continue
+            if row.get("speak") is False:
+                continue
+            playback = str(row.get("playback") or "")
+            if playback in {"interrupted", "played", "skipped"}:
+                continue
+            event_id = str(row.get("event_id") or "")
+            if not event_id:
+                continue
+            update_playback(event_id, "interrupted", path=self.feed_path)
+
     def _v2_http_talk(self, text: str) -> dict[str, Any]:
         url = (os.getenv("F1_ENGINEER_V2_TALK_URL") or "").strip() or (self._v2_origin() + "/api/race-engineer/talk")
         payload = json.dumps({"text": text}).encode("utf-8")
@@ -1088,7 +1127,7 @@ class TalkbackService:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=2.0) as resp:
+            with urllib.request.urlopen(req, timeout=self._v2_talk_timeout_s()) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except Exception:
             logger.warning("v2 talk endpoint was not reached")

@@ -535,7 +535,7 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
         raise HTTPException(status_code=409, detail=blocked)
     if not _api_key() or not _voice_id():
         _log_speak(event_id, {"tts_ms": 0.0, "tts_chars": len(text), "fallback": "voice_unconfigured", "cache_hit": False})
-        raise HTTPException(status_code=409, detail="configured engineer voice is unavailable")
+        raise HTTPException(status_code=409, detail="voice_unconfigured")
     before = snapshot()
     timeout_s, talkback = _speak_render(payload, event_id)
 
@@ -634,8 +634,11 @@ async def api_race_engineer_talk(payload: dict[str, Any] = Body(...)) -> dict[st
         raise HTTPException(status_code=400, detail="text required")
 
     def run() -> dict[str, Any]:
+        from telemetry.engineer_v2.voice_orchestrator import v2_live_enabled
+
         turn = _v2_turn()
-        turn.announce_intro()
+        if v2_live_enabled():
+            turn.announce_intro()
         result = turn.ask_text(text)
         body = result.public()
         body["voice"] = "elevenlabs" if result.speak else "text"

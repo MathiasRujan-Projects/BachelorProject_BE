@@ -318,6 +318,38 @@ class SafetyCriticalTests(unittest.TestCase):
         self.assertEqual(kinds.count("talkback_ack"), 2)
         self.assertEqual(kinds.count("lap_radio"), 1)
 
+    def test_separate_track_events_are_kept_and_the_same_event_drops(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from telemetry.live_message_feed import publish_live_message, read_live_messages
+
+        line = "Safety car deployed. Stand by."
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "messages.json"
+            for event_id in ("evt_sc_1", "evt_vsc_1"):
+                publish_live_message(
+                    lap_number=4,
+                    text=line,
+                    kind="track",
+                    action="SC",
+                    source="automatic",
+                    event_id=event_id,
+                    path=path,
+                )
+            publish_live_message(
+                lap_number=4,
+                text=line,
+                kind="track",
+                action="SC",
+                source="automatic",
+                event_id="evt_sc_1",
+                path=path,
+            )
+            messages = read_live_messages(path)["messages"]
+        tracks = [item for item in messages if item.get("kind") == "track"]
+        self.assertEqual([item.get("event_id") for item in tracks], ["evt_sc_1", "evt_vsc_1"])
+
     def test_first_fuel_critical_is_not_suppressed(self) -> None:
         brief = plan_radio(
             {},
