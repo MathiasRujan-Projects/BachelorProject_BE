@@ -3,7 +3,9 @@
 The sentence is a template. Every number in it is a fresh fact or a calculation
 named below. A missing fact is said as "I don't have ... right now". Phase 5
 is quoted only when ``decision_fresh`` is true, and only as ``action`` and
-``reason``. This module does not call a planner and does not use the network.
+``reason``, spoken in natural radio wording, never as raw codes such as
+``BOX`` or ``STAY_OUT``. This module does not call a planner and does not
+use the network.
 
 Pace direction uses the two last-lap facts when both exist: the shorter lap is
 faster. A lone ``pace_delta_per_lap_ms`` is read as his lap minus our lap, so
@@ -563,6 +565,74 @@ def _tyres(facts: RaceFacts, *, extend: bool, hide: bool = False) -> _Draft:
     return _Draft(_finish(" ".join(parts)), _uniq(used), (), topic, REFERENT_TYRES, tuple(pairs))
 
 
+# Known Phase 5 reason codes, spoken as plain radio wording. The sentence
+# restates the code; it does not add a new fact.
+_REASON_PLAIN = {
+    "in_or_before_window": "The pit window is still open.",
+    "window_closing": "The pit window is closing.",
+    "mandatory": "The stop is mandatory.",
+    "only_option": "It is the only option.",
+    "cannot_stop_this_lap": "Cannot stop this lap.",
+    "no_feasible_plan": "No feasible plan.",
+    "no_stop": "No stop needed.",
+    "early_stint": "It is early in the stint.",
+}
+_WINDOW_OPEN = re.compile(r"\bin or before window\b|\bwindow is still open\b", re.I)
+_ACTION_LEAD = re.compile(
+    r"^\s*(?:STAY_OUT|BOX|stay out|staying out|box this lap|box, box|box)\s*[.!,;:-]*\s*",
+    re.I,
+)
+
+
+def _action_token(action: str) -> str:
+    return re.sub(r"[^A-Za-z0-9]+", "_", str(action).strip()).strip("_").upper()
+
+
+def _speak_action(action: str) -> str:
+    token = _action_token(action)
+    if token == "STAY_OUT":
+        return "Stay out."
+    if token == "BOX":
+        return "Box this lap."
+    spoken = str(action).strip().replace("_", " ")
+    return _finish(spoken) if spoken else spoken
+
+
+def _speak_reason(reason: str) -> str:
+    """Plain-language restatement of a Phase 5 reason. Never emits underscores."""
+    raw = str(reason or "").strip()
+    if not raw:
+        return ""
+    key = raw.replace(" ", "_").rstrip(".").lower()
+    if key in _REASON_PLAIN:
+        return _REASON_PLAIN[key]
+    if _WINDOW_OPEN.search(raw.replace("_", " ")):
+        return "The pit window is still open."
+    leftover = _ACTION_LEAD.sub("", raw, count=1).strip()
+    leftover = _ACTION_TOKEN.sub("", leftover)
+    leftover = leftover.replace("_", " ")
+    leftover = " ".join(leftover.split()).strip(" ,;:-")
+    if not leftover:
+        return ""
+    if _WINDOW_OPEN.search(leftover):
+        return "The pit window is still open."
+    return _finish(leftover)
+
+
+def _naturalize_action_tokens(text: str) -> str:
+    """Replace raw BOX / STAY_OUT tokens so they are never spoken as codes."""
+
+    def _replace(match: re.Match[str]) -> str:
+        token = match.group(1)
+        if token == "STAY_OUT":
+            return "Stay out"
+        if token == "BOX":
+            return "Box this lap"
+        return token
+
+    return _ACTION_TOKEN.sub(_replace, text)
+
+
 def _quote_call(facts: RaceFacts) -> _Draft:
     if not facts.decision_fresh or not facts.action:
         return _Draft(
@@ -575,15 +645,15 @@ def _quote_call(facts: RaceFacts) -> _Draft:
         )
     action = str(facts.action).strip()
     reason = "" if facts.reason is None else str(facts.reason).strip()
-    if reason:
-        if reason[-1] not in ".!?":
-            reason = reason + "."
-        text = f"{action}. {reason}"
+    lead = _speak_action(action)
+    explanation = _speak_reason(reason) if reason else ""
+    if explanation:
+        text = _finish(f"{lead} {explanation}")
         used: tuple[str, ...] = ("action", "reason")
         unknown: tuple[str, ...] = ()
         pairs = (("action", facts.action), ("reason", facts.reason))
     else:
-        text = action if action[-1] in ".!?" else f"{action}."
+        text = lead if lead else _finish(action)
         used = ("action",)
         unknown = ("reason",)
         pairs = (("action", facts.action),)
@@ -980,6 +1050,9 @@ class ConversationLayer:
             facts_used = draft.facts_used
             say_unknown = draft.say_unknown
             spoken = draft.spoken
+        natural = _naturalize_action_tokens(text)
+        if natural != text:
+            text = _finish(natural)
         lap = None
         live = _usable(facts, "live_lap")
         if live is not None and _finite(live.value) is not None:

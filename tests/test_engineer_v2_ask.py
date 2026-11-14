@@ -113,7 +113,7 @@ class ValidatorTests(unittest.TestCase):
         self.assertFalse(phrasing_grounded("Clear. " + draft, draft, facts))
         self.assertFalse(phrasing_grounded("Safety car. " + draft, draft, facts))
         self.assertFalse(phrasing_grounded(" ".join(["Copy"] * 30), draft, facts))
-        stay = "STAY_OUT. The window is still open."
+        stay = "Stay out. The pit window is still open."
         self.assertTrue(
             phrasing_grounded(
                 "Phase 5 says stay out. The window is still open.",
@@ -122,6 +122,17 @@ class ValidatorTests(unittest.TestCase):
             )
         )
         self.assertFalse(phrasing_grounded("Box, then stay out.", stay, {"action": "STAY_OUT"}))
+        self.assertTrue(phrasing_grounded(stay, stay, {"action": "STAY_OUT"}))
+        self.assertTrue(
+            phrasing_grounded(
+                "Stay out.",
+                "STAY_OUT.",
+                {"action": "STAY_OUT"},
+            )
+        )
+        self.assertTrue(phrasing_grounded("Box this lap.", "Box this lap.", {"action": "BOX"}))
+        self.assertTrue(phrasing_grounded("Box this lap.", "BOX.", {"action": "BOX"}))
+        self.assertFalse(phrasing_grounded("Box this lap.", "Stay out.", {"action": "STAY_OUT"}))
         self.assertTrue(phrasing_grounded("No safety car.", "No safety car.", {"safety_car": "none"}))
 
     def test_validating_provider_falls_back_to_the_draft(self) -> None:
@@ -291,22 +302,33 @@ class ConversationTests(unittest.TestCase):
         self.assertNotRegex(spoken.text.lower(), r"\b(box|stay out|pit)\b")
         self.assertEqual(spoken.priority, PRIORITY_CONVERSATION)
 
-    def test_box_question_quotes_phase5_exactly(self) -> None:
+    def test_box_question_restates_phase5_in_natural_wording(self) -> None:
         stay = _race(action="STAY_OUT", reason="in_or_before_window")
         spoken = ConversationLayer().reply("Should we box?", stay, Dialogue())
-        self.assertIn("STAY_OUT", spoken.text)
-        self.assertIn("in_or_before_window", spoken.text)
+        self.assertEqual(spoken.text, "Stay out. The pit window is still open.")
+        self.assertNotIn("STAY_OUT", spoken.text)
+        self.assertNotIn("in_or_before_window", spoken.text)
+        self.assertNotIn("_", spoken.text)
         self.assertNotRegex(spoken.text, r"\bBOX\b")
         self.assertEqual(spoken.priority, 20)
         self.assertEqual(spoken.audio, AUDIO_DYNAMIC)
         self.assertIn("action", spoken.facts_used)
         self.assertIn("reason", spoken.facts_used)
+        fixture = _race(action="STAY_OUT", reason="Staying out. The window is still open.")
+        same = ConversationLayer().reply("Should we box?", fixture, Dialogue())
+        self.assertEqual(same.text, "Stay out. The pit window is still open.")
         box = _race(action="BOX", reason="mandatory")
         quoted = ConversationLayer().reply("Should we box now?", box, Dialogue())
-        self.assertIn("BOX", quoted.text)
-        self.assertIn("mandatory", quoted.text)
+        self.assertEqual(quoted.text, "Box this lap. The stop is mandatory.")
+        self.assertIn("mandatory", quoted.text.lower())
+        self.assertNotRegex(quoted.text, r"\bBOX\b")
+        self.assertNotIn("STAY_OUT", quoted.text)
         self.assertNotIn("stay out", quoted.text.lower())
+        self.assertNotIn("_", quoted.text)
         self.assertEqual(quoted.priority, 20)
+        self.assertEqual(quoted.audio, AUDIO_DYNAMIC)
+        self.assertIn("action", quoted.facts_used)
+        self.assertIn("reason", quoted.facts_used)
 
     def test_llm_cannot_insert_a_number_or_a_call(self) -> None:
         class Liar:
@@ -317,8 +339,9 @@ class ConversationTests(unittest.TestCase):
                 return "Box this lap. Nine seconds. P12."
 
         spoken = ConversationLayer(llm=Liar()).reply("Should we box?", _race(), Dialogue())
-        self.assertIn("STAY_OUT", spoken.text)
-        self.assertIn("in_or_before_window", spoken.text)
+        self.assertEqual(spoken.text, "Stay out. The pit window is still open.")
+        self.assertNotIn("STAY_OUT", spoken.text)
+        self.assertNotIn("in_or_before_window", spoken.text)
         self.assertNotIn("Nine", spoken.text)
         self.assertNotIn("9", spoken.text)
         self.assertNotIn("P12", spoken.text)
@@ -402,8 +425,11 @@ class ConversationTests(unittest.TestCase):
         facts = _race(weather=None, unknown=["weather"])
         spoken = ConversationLayer().reply("Give me an update", facts, Dialogue())
         self.assertIn("P6", spoken.text)
-        self.assertIn("STAY_OUT", spoken.text)
-        self.assertIn("in_or_before_window", spoken.text)
+        self.assertIn("Stay out", spoken.text)
+        self.assertIn("pit window is still open", spoken.text.lower())
+        self.assertNotIn("STAY_OUT", spoken.text)
+        self.assertNotIn("in_or_before_window", spoken.text)
+        self.assertNotIn("_", spoken.text)
         self.assertNotIn("Clear", spoken.text)
         self._digits_are_in_facts(spoken.text, facts)
         self.assertEqual(spoken.priority, 20)
@@ -565,6 +591,51 @@ class CliTests(unittest.TestCase):
             for seq in _digits(line):
                 self.assertIn(seq, blob, msg=line)
         self.assertNotIn("Say again?", engineer[1])
+
+    def test_demo_utterances_have_no_raw_action_tokens(self) -> None:
+        if not FIXTURE.is_file() or not (PACKAGE / "context.py").is_file():
+            self.skipTest("Package A fixture or RaceContextBuilder is not on this branch yet")
+        env = os.environ.copy()
+        env["F1_RADIO_PLANNER"] = "rules"
+        env["F1_PG_ENABLED"] = "0"
+        questions = [
+            "How's the car behind?",
+            "Is he faster than us?",
+            "How are the tyres?",
+            "Should we box?",
+            "What's the forecast?",
+        ]
+        command = [
+            sys.executable,
+            "-m",
+            "telemetry.engineer_v2.cli",
+            "--fixture",
+            str(FIXTURE),
+            "--frame",
+            "2",
+        ]
+        for question in questions:
+            command.extend(["--ask", question])
+        proc = subprocess.run(
+            command,
+            cwd=str(ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        engineer = [
+            line.split("Engineer:", 1)[1].strip()
+            for line in proc.stdout.splitlines()
+            if line.startswith("Engineer:")
+        ]
+        self.assertEqual(len(engineer), 5, proc.stdout)
+        self.assertEqual(engineer[3], "Stay out. The pit window is still open.")
+        for line in engineer:
+            self.assertNotRegex(line, r"\b(BOX|STAY_OUT)\b", line)
+            self.assertNotIn("_", line, line)
 
     def test_ask_post_applies_freshness_without_writing(self) -> None:
         if not FIXTURE.is_file() or not (PACKAGE / "context.py").is_file():

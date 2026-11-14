@@ -247,8 +247,9 @@ def phrasing_grounded(phrased: str, draft: str, facts_allowed: Optional[Mapping[
     """True when ``phrased`` adds no number and no car, position, or pit word.
 
     Comparison is case-insensitive. Underscores in the draft and the facts are
-    spaces, so the action ``STAY_OUT`` already contains "stay out". A bool is
-    not the number 1.
+    spaces, so the action ``STAY_OUT`` already contains "stay out" and ``BOX``
+    already contains "box". Spoken drafts use "Stay out" and "Box" rather
+    than the raw codes. A bool is not the number 1.
     """
     spoken = " ".join(str(phrased or "").split())
     if not spoken or "!" in spoken:
