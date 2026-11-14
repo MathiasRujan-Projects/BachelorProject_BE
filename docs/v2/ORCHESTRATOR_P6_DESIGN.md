@@ -100,9 +100,12 @@ DriverQuestion
 | OpenAI calls | **Max 2** (prefetch + speak); per-request timeout = time left | design |
 | V1 bridge | Only as `v1_bridge_answer` **inside** the 5 s budget | §3.2 |
 | TTS | ≤ `talkback_synth_cap_s()` default 6 s | `voice_orchestrator.py:35-36`, `turn.py:140` |
-| **Turn total** | ≤ 12 s | `turn.py:106` |
+| **Post-STT path** | **5 s** orchestration + **6 s** TTS (`live_llm_cap_s` + `talkback_synth_cap_s`, `turn.py:133-143`, `turn.py:140`) | design |
+| STT (wall clock) | up to **2.5 s** **before** post-STT join | `turn.py:104`, `turn.py:486` |
 
-No separate `max_rounds=3` loop; no extra 2.0 s V1 bridge on top of `live_llm_cap_s()`.
+`TURN_BUDGET_S = 12` (`turn.py:106`) caps the **post-STT** orchestration+TTS slice, not STT itself. **Speech-end → audio-done** can therefore exceed 12 s when STT uses the full 2.5 s (2.5 + 5 + 6 = 13.5 s worst case). Do **not** assume 2.5 + 5 + 6 ≤ 12.
+
+No separate `max_rounds=3` loop; no extra 2.0 s V1 bridge on top of `live_llm_cap_s()` (pass `timeout_s=<time left>` to `bridge_question` or the 2.0 s default applies — `v1_bridge.py:62`).
 
 ### 2.3 Grounding validator (orchestrator path)
 
@@ -145,11 +148,11 @@ All tools return an envelope compatible with `ToolReport` (`voice_talkback/v2/co
 | `get_telemetry_snapshot` | Raw `/telemetry` slice | `LiveTurn.snapshot_provider` (`turn.py:699-704`) |
 | `get_phase5_brief` | Current brief dict | `LiveTurn.brief_provider` (`turn.py:705-710`) |
 | `get_race_facts` | `RaceFacts` + `ModelFacts` public view | `RaceContextBuilder.build` (`context.py:537-543`) + `merge_beside_race_facts` (`model_facts.py:384`) |
-| `forecast_outlook` | Read `brief["forecast"]` when `available` + fresh brief | Direct brief read (not only `_apply_forecast`, which omits naive — `model_facts.py:136-173`); include `beats_naive` vs persistence baseline per §7 |
-| `next_lap_predictions` | Read `brief["predictions"]` including `naive_next_lap_time_ms`, `naive_next_wear_delta`, `naive_next_fuel_kg` | `decision_engine.py:1178-1180`; Ridge fields when present; **`beats_naive`** flag; `_apply_predictions` does not copy naive keys (`model_facts.py:176-216`) |
+| `forecast_outlook` | Read `brief["forecast"]` when `available` + fresh brief | Direct brief read (`model_facts.py:136-173`); **`beats_naive`** only from §7.3 E0 artifact (`reports/phase5_forecast_vs_persistence.json`) — **`false` until that file exists**; never from Ridge `naive_*` keys |
+| `next_lap_predictions` | Read `brief["predictions"]` including Ridge + `naive_next_lap_time_ms`, `naive_next_wear_delta`, `naive_next_fuel_kg` | `decision_engine.py:1178-1180`; **`beats_naive`** = Ridge beats those naive fields per target; `_apply_predictions` does not copy naive keys (`model_facts.py:176-216`) |
 | `evaluate_stop_counterfactual` | Lap/compound what-if | Build `RaceContext` via `build_context(snapshot, brief, shadow)`; call `evaluate_proposal(ctx, lap, compound=..., two_stop=...)` (`counterfactual.py:89-207`); `cost_explicit_stops` (`strategy_sim.py:841-852`). Missing `cost_basis` → `status=insufficient_data`, **no** `delta_s` (`counterfactual.py:147-151`) |
 | `weather_speech_bundle` | Grounded weather Q&A | `weather_speech.snap_from_value` (`weather_speech.py:53-69`), `speak_weather_answer` (`weather_speech.py:217`) |
-| `v1_bridge_answer` | Residual unknowns | Build `RaceContext` with `build_context` (same as V1 path); then `bridge_question(question, ctx, facts)` — `bridge_question` expects talkback `RaceContext`, not `RaceFacts` alone (`v1_bridge.py:54-72`) |
+| `v1_bridge_answer` | Residual unknowns | Build `RaceContext` with `build_context`; then `bridge_question(question, ctx, facts, timeout_s=<time left>)` — omitting `timeout_s` uses the **2.0 s** default (`v1_bridge.py:54-62`); expects talkback `RaceContext`, not `RaceFacts` alone (`v1_bridge.py:70-72`) |
 
 **Example JSON Schema — `evaluate_stop_counterfactual`:** parameters `lap`, optional `compound`, `two_stop`; return mirrors `evaluate_proposal` with `status`, `delta_s`, `uncertainty`, `model_versions`.
 
@@ -164,8 +167,8 @@ All tools return an envelope compatible with `ToolReport` (`voice_talkback/v2/co
   "slope_ms_per_lap": 35.0,
   "fuel_margin_laps": 1.2,
   "decision_fresh": true,
-  "beats_naive": true,
-  "evaluation_note": "Phase 5 forecast vs persistence baseline — see §7.3 E0"
+  "beats_naive": false,
+  "evaluation_note": "Set true only when reports/phase5_forecast_vs_persistence.json (E0) says forecast beats persistence"
 }
 ```
 
@@ -200,7 +203,7 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
     "trace_id", "timestamp_utc", "session_uid", "lap", "kind",
     "trigger", "telemetry_inputs", "tools_called",
     "models_used", "predicted_outcomes", "phase5_action",
-    "evidence", "spoken_text", "guards", "llm_calls", "fallback_reason"
+    "evidence", "spoken_text", "guards", "llm_calls", "candidates", "fallback_reason"
   ],
   "properties": {
     "trace_id": { "type": "string" },
@@ -209,17 +212,31 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
     "lap": { "type": ["integer", "null"] },
     "kind": { "enum": ["driver_turn", "proactive_p6"] },
     "trigger": { "type": "object" },
-    "telemetry_inputs": { "type": "array" },
+    "telemetry_inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["field", "value", "source", "fresh", "age_s"],
+        "properties": {
+          "field": { "type": "string" },
+          "value": {},
+          "source": { "type": "string" },
+          "fresh": { "type": "boolean" },
+          "age_s": { "type": ["number", "null"] }
+        }
+      }
+    },
     "tools_called": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "args", "latency_ms", "available", "result", "error"],
+        "required": ["name", "args", "latency_ms", "available", "basis", "result", "error"],
         "properties": {
           "name": { "type": "string" },
           "args": { "type": "object" },
           "latency_ms": { "type": "number" },
           "available": { "type": "boolean" },
+          "basis": { "type": "object" },
           "result": { "type": "object" },
           "error": { "type": ["string", "null"] }
         }
@@ -292,7 +309,11 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
 }
 ```
 
-`result` / `error` on each tool align with `ToolReport.public()` (`contract.py:119-127`).
+`basis`, `result`, and `error` on each tool align with `ToolReport.public()` (`contract.py:119-127`; basis pattern `tools.py:15-22`). Driver turns set **`candidates`: []`** (required field).
+
+### 4.1.1 `candidates` on driver turns
+
+`candidates` is required on every trace row. Driver turns use an empty array; proactive rows populate §6 detectors before phrasing.
 
 ### 4.2 Example row (driver turn, undercut — valid per §5)
 
@@ -319,6 +340,7 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
       "args": {},
       "latency_ms": 1.2,
       "available": true,
+      "basis": { "session_uid": "2700679692537707", "live_lap": 19, "completed_lap": 18, "decision_fresh": true, "decision_age_s": 3.1 },
       "result": {
         "shadow_label": "NOT_A_PIT_CALL",
         "recommendation": "undercut_opportunity",
@@ -331,6 +353,7 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
       "args": {},
       "latency_ms": 0.1,
       "available": true,
+      "basis": { "session_uid": "2700679692537707", "live_lap": 19, "completed_lap": 18, "decision_fresh": true, "decision_age_s": 3.1 },
       "result": { "alternative_loss_s": 2.4, "alternative": "undercut" },
       "error": null
     },
@@ -339,6 +362,7 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
       "args": {},
       "latency_ms": 0.1,
       "available": true,
+      "basis": { "session_uid": "2700679692537707", "live_lap": 19, "completed_lap": 18, "decision_fresh": true, "decision_age_s": 3.1 },
       "result": { "action": "STAY_OUT", "target_lap": 22 },
       "error": null
     }
@@ -395,9 +419,9 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
 
 **Speak only when all hold:**
 
-1. `shadow_state == ok` (`tools.py:231-238`).
+1. `shadow_state == "ok"` as set on the context (`telemetry/voice_talkback/context.py:457` when shadow data is present and not stale/other-session); `shadow_strategy_evidence` returns unavailable for `missing` / `other_session` / `stale` (`tools.py:231-238`).
 2. `recommendation` ∈ `{undercut_opportunity, overcut_opportunity, hold_strategy, insufficient_evidence}`.
-3. **Sim figure present:** `strategy_alternatives.alternative_loss_s` **or** `evaluate_proposal.delta_s` on the same turn (shadow label alone is insufficient — no “looks possible” wording).
+3. **Sim figure present:** `strategy_alternatives.alternative_loss_s` **or** `evaluate_proposal.delta_s` on the same turn (shadow label alone is insufficient — no “looks possible” wording). Missing published `cost_basis` → `evaluate_proposal` returns `status=insufficient_data` with no `delta_s` (`counterfactual.py:147-151`).
 4. Uncertainty stated explicitly, including **“traffic not costed”** and/or **“no validated uncertainty”** (`counterfactual.py:121`, `counterfactual.py:103-104`).
 5. If no sim number → spoken answer is **unavailable** for undercut/overcut (or `_render` fallback without inventing a figure).
 6. Line includes **not a pit call**; quotes `facts.action` when BOX/STAY_OUT (`conversation.py:1182-1187`).
@@ -446,7 +470,7 @@ Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 
 | detector_id | Fires when | Evidence |
 |-------------|------------|----------|
-| `forecast_tyre_cliff` | `brief.forecast.tyre_laps_to_cliff` crosses threshold **and** `beats_naive` per §7 | brief `forecast`; shadow until E0 passes |
+| `forecast_tyre_cliff` | `brief.forecast.tyre_laps_to_cliff` crosses threshold **and** `forecast_outlook.beats_naive` is **true** (E0 file only, §7.3) | **shadow** until `reports/phase5_forecast_vs_persistence.json` exists and passes |
 | `sim_alternative_loss` | `alternative_loss_s` crosses band | `strategy_alternatives` `tools.py:177-192` |
 
 **Shadow / conditional (not production-speakable until gates pass):**
@@ -495,7 +519,7 @@ Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 | E3 | P6 shadow ablation | `logs/engineer_v2/trace.jsonl` `candidates[]` |
 | E4 | Ridge re-fit only if LORO beats naive; display-only until then | `models/phase4/` |
 
-`forecast_outlook` and `next_lap_predictions` must expose **`beats_naive`** computed from brief fields (Ridge vs `naive_*` keys `decision_engine.py:1178-1180`).
+**`beats_naive` split:** `next_lap_predictions.beats_naive` compares Ridge outputs in `brief["predictions"]` to `naive_next_lap_time_ms`, `naive_next_wear_delta`, and `naive_next_fuel_kg` (`decision_engine.py:1178-1180`). **`forecast_outlook.beats_naive`** comes **only** from the E0 persistence report (`reports/phase5_forecast_vs_persistence.json`); it is **`false` until that file exists**, so `forecast_tyre_cliff` stays shadow. Never compute the forecast flag from Ridge naive keys.
 
 ---
 
