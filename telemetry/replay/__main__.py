@@ -351,13 +351,18 @@ def _cmd_test_all(args: argparse.Namespace) -> int:
         print("harness run_all did not return a list", file=sys.stderr)
         return 2
     failed = False
+    counts = {"pass": 0, "fail": 0, "skip": 0}
     for report in reports:
         if not isinstance(report, ReplayReport):
             print("harness run_all returned a non-report", file=sys.stderr)
             return 2
         _print_report(report)
+        counts[_result(report)] += 1
         failed = failed or _report_failed(report)
-    print(f"scenarios: {len(reports)} failed={str(failed).lower()}")
+    print(
+        f"scenarios: {len(reports)} pass={counts['pass']} fail={counts['fail']} "
+        f"skip={counts['skip']} failed={str(failed).lower()}"
+    )
     return 1 if failed else 0
 
 
@@ -536,18 +541,29 @@ def _read_report(path: str) -> ReplayReport | None:
         return None
 
 
+def _result(report: ReplayReport) -> str:
+    """pass, fail or skip. A skip is not a failure and is never shown as pass."""
+    if report.result == "skip":
+        return "skip"
+    return "fail" if _report_failed(report) else "pass"
+
+
 def _report_failed(report: ReplayReport) -> bool:
+    if report.result == "skip" and not report.exceptions:
+        return False
     if report.exceptions:
         return True
     return any(item.severity == SEVERITY_FAIL and not item.passed for item in report.assertions)
 
 
 def _print_report(report: ReplayReport) -> None:
-    failed = _report_failed(report)
+    gaps = "; ".join(report.coverage_gaps)
     print(
         f"scenario={report.scenario_id} fidelity={report.fidelity.value} "
         f"synthetic={str(report.synthetic).lower()} "
-        f"result={'fail' if failed else 'pass'}"
+        f"coverage={report.coverage or 'unknown'} "
+        f"result={_result(report)}"
+        + (f" gaps={gaps}" if gaps else "")
     )
     for item in report.assertions:
         print(f"  assertion {item.name} passed={str(item.passed).lower()} severity={item.severity}")

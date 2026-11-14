@@ -62,7 +62,7 @@ The CLI loads `telemetry.replay.harness` lazily and calls `run_scenario`, `run_a
 
 ```text
 python -m telemetry.replay list
-python -m telemetry.replay run --capture <capture.f1udp>
+python -m telemetry.replay run --recording <capture.f1udp>
 python -m telemetry.replay test --scenario <scenario.json>
 python -m telemetry.replay test-all --dir <scenarios> --out <dir>
 python -m telemetry.replay compare <baseline-report.json> <new-report.json>
@@ -104,7 +104,9 @@ Port 20777 is refused unless the send is explicitly configured with `--allow-liv
 
 ## Scenarios, assertions, and the expectations allowlist
 
-A scenario is one JSON object: `id`, `description`, `fidelity` (or `mode`), `synthetic`, `source_path`, `session_uid`, `track`, `pace`, `speed`, `expected`, `assertions`, and `tags`. `synthetic` is true only for `reconstructed_udp`. `source_path` is not opened by the loader.
+A scenario is one JSON object: `id`, `description`, `fidelity` (or `mode`), `synthetic`, `source_path`, `session_uid`, `track`, `pace`, `speed`, `expected`, `assertions`, and `tags`. `synthetic` is true for synthetic data: always for `reconstructed_udp`, and for a processed scenario whose `expected.data_origin` is `synthetic` (the Phase 6 Catalunya races S2, S3 and S4). `source_path` is not opened by the loader.
+
+Every report has `result` (`pass`, `fail` or `skip`), `coverage` and `coverage_gaps`. A scenario with `expected.skip_reason` reports `skip`, never `pass`, and a skip is not a failure (exit code 0). `test-all` ends with `scenarios: N pass=a fail=b skip=c failed=false`. `coverage` is `real` (REAL_PROCESSED rows or a raw UDP capture), `partial` (real data with documented gaps, such as the derived S1 fixture), `synthetic` (generated or reconstructed data), or `none` for a skip. `coverage_gaps` says what is missing; a processed run always lists that the socket, parser, listener and database writer were not run. `expected.coverage` may lower the class but never raise it, and `expected.coverage_gaps` adds scenario-specific gaps. Capture metadata keeps the stricter rule: `synthetic` is true only for `reconstructed_udp` captures.
 
 An assertion is `{ "name", "params" }`. Plugins register with `register_assertion`. The function is `fn(report, scenario, **params) -> AssertionResult`. Registering a second function under the same name is an error.
 
@@ -351,6 +353,48 @@ $env:F1_PG_DATABASE = "telemetry_replay_test"
 Safe after a look through the file: `telemetry_schema.sanitized.sql`, `schema.json`, `schema_mismatch.json`, and a small exported session folder the owner copies out of `replay_exports/`.
 
 Not safe: anything with a password or a raw DSN, an unsanitized dump the sanitizer rejected, `.env`, and a Beekeeper connection export. `replay_exports/` is gitignored so a local export is not committed by accident.
+
+## Real-data replay (REAL_PROCESSED)
+
+The owner's export (`export_db --profile replay-min`, seven races, November 2026) is decoded Postgres rows. Every session folder says `fidelity=processed` and `synthetic=false`. There is no raw UDP in it.
+
+`tests/replay/real_processed.py` is test wiring. It turns the lap-level rows into `LapSnapshot` objects with the same production functions the database path uses (`feature_validator.row_from_sql`, `LapSnapshot.from_view`, `race_state.mark_standing_starts`). Each lap gets one poll that carries that lap's real race-control events (`RDFL`, `LGOT`, `SCAR`, `CHQF`) and the real `safety_car_status` at the end of the lap. The harness's `_play_jsonl` then drives the real orchestrator: Phase 5 simulate and forecast, the pit window, the safety-car and red-flag deciders, and the rules radio planner. The loader is swapped for that one run with `mock.patch`. Production code is not changed.
+
+The fixtures in `tests/replay/real/` are trimmed slices labelled `REAL_PROCESSED`. Each one has its session uid, track, track id, lap range and source. Values are copied unchanged. A lap that is not in the database stays missing. High-rate tables (`race_state`, `tyre_state`, `strategy_state`) are not copied. The full export stays out of git.
+
+```text
+python -m tests.replay.real_processed build --export replay_exports/session_<uid> --track Austria --laps 1-36 --out tests/replay/real/<name>.json
+python -m tests.replay.real_processed run --out reports/real
+python -m tests.replay.real_processed run --tags red_flag --out reports/real
+```
+
+Use a new `--out` folder for every run. The harness keeps `<out>/<scenario>/_sandbox` between runs, so a second run into the same folder counts the first run's radio again.
+
+Limits of this path:
+
+- One poll per lap. The live engineer polls about once a second. The safety-car status is debounced over two readings, so a safety car shorter than two lap ends is not seen here. The event packets (`RDFL`, `LGOT`, `SCAR`) are exact.
+- A window that starts after lap 1 seeds the progress store at the lap before it. The Phase 5 prior then sees only the laps in the window, so a window can decide differently from the full race (Madrid lap 42 is BOX in the full race and STAY_OUT in the 36-46 window).
+- A lap decided inside a safety-car or red-flag decider's catch-up `tick()` is not in `laps_processed`. The harness only records what its own `tick()` returns (Madrid lap 42 and Monza lap 46 in the full races).
+- Engineer outputs in `tests/replay/real_scenarios/*.json` (`box_laps`, `decided_laps`, `critical_codes`) are the observed baseline at 48faca7. They are not ground truth. The real driver's in-laps are in each description for comparison.
+
+## What each fidelity proves
+
+| Component | `raw_udp` capture | `reconstructed_udp` from export rows | `processed` / `REAL_PROCESSED` |
+| --- | --- | --- | --- |
+| UDP socket and `recvfrom` | Yes, game bytes | Yes, synthetic bytes | No |
+| Packet parser (`telemetry/parser.py`) | Yes, every family the game sent | Only session (1), lap data (2) and RDFL/SCAR events (3), player car only | No |
+| Listener, `TelemetryState`, session lifecycle | Yes | Yes | No (lifecycle row says no UDP session) |
+| Postgres writer (`pg_sink`), lap builder, feature builder | Only with an isolated database | Only with an isolated database | No. The lap features are the ones the live writer stored |
+| Completed-lap engineer path (`LiveOrchestrator`, Phase 5, decision engine, pit window) | Needs an isolated database for `race_state` rows | Same | Yes, through `MemoryLapSource` |
+| Track status watcher, SC/VSC/red-flag deciders | Yes | RDFL and SCAR only. `LGOT` is not rebuilt, so a red flag never restarts | Yes, lap-granular |
+| Strategy arbiter, lease, audio bus, PTT polling | Wall clock | Wall clock | Wall clock. Not paced by the replay clock |
+| Radio planner | Rules | Rules | Rules (`F1_RADIO_PLANNER=rules`) |
+| ElevenLabs / system TTS / audio playback | Mocked or off | Off | Off. Recorded clip library is not loaded on CI |
+| Frontend WebSocket | No | No | No |
+
+Processed-only coverage means the engineer's decisions are checked on real laps, real pit stops, real safety cars and real red flags. It does not show that the game's bytes are parsed correctly for F1 26, that the listener keeps up with a full packet rate, that the database writer builds the same lap rows live, or that the frontend shows the result. Those need a `raw_udp` capture recorded with `F1_UDP_RECORD=1` and a replay into an isolated database.
+
+The 11 `real_missing` columns in `schema_mismatch.json` (`strategy_state.fuel_start`, `fuel_end`, `dep_first`, `dep_last`, `dep_decreased`, `k_first`, `k_last`, `k_decreased`, `h_first`, `h_last`, `h_decreased`) are a checker false positive. They are output aliases of the `LEFT JOIN LATERAL (...) st` subquery in `feature_builder.FEATURES_SQL`. That subquery is also named `st`, the same alias the inner query gives `strategy_state`, so the checker credits them to that table. They are computed from `strategy_state.fuel_in_tank`, `ers_deployed_this_lap`, `ers_harvested_mguk` and `ers_harvested_mguh`, which are in the export. The stored results are in `lap_feature` (`fuel_consumed_kg`, `fuel_at_end_kg`, `ers_deployed_total_j`, `ers_harvested_total_j`). Replay fidelity is not affected.
 
 ## Slow tier and CI
 

@@ -1,0 +1,78 @@
+{
+  "assertions": [
+    {
+      "name": "no_duplicate_lap_processing",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_radio_playback",
+      "params": {}
+    },
+    {
+      "name": "voice_consistency",
+      "params": {}
+    },
+    {
+      "name": "no_blocked_orchestration",
+      "params": {}
+    },
+    {
+      "name": "no_unauthorized_promotion",
+      "params": {}
+    },
+    {
+      "name": "no_unexpected_exceptions",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_session_creation",
+      "params": {}
+    },
+    {
+      "name": "talkback_isolation",
+      "params": {}
+    },
+    {
+      "name": "repeated_box_without_pit",
+      "params": {
+        "max_consecutive_box": 3
+      }
+    },
+    {
+      "name": "expected_laps",
+      "params": {}
+    },
+    {
+      "name": "expected_actions",
+      "params": {}
+    }
+  ],
+  "description": "REAL_PROCESSED Monaco session -4673527392356552328, laps 33-42. Real in-laps 38-39, C4 to C5 change on lap 39 (compound 18 to 17). Progress is seeded at lap 32. Decoded Postgres rows, not raw UDP. Engineer outputs are the observed baseline on 48faca7.",
+  "expected": {
+    "box_laps": [
+      36,
+      37
+    ],
+    "coverage_gaps": [
+      "window laps 33-42 of 78; progress seeded at lap 32, the Phase 5 prior sees only the window"
+    ],
+    "data_origin": "REAL_PROCESSED",
+    "skipped_laps": [],
+    "track_events": []
+  },
+  "fidelity": "processed",
+  "id": "r5_monaco_pit_real",
+  "mode": "processed",
+  "pace": "flat",
+  "replay_format_version": 1,
+  "session_uid": 13773216681352999288,
+  "source_path": "tests/replay/real/monaco_-4673527392356552328_l33-42.json",
+  "speed": 1000.0,
+  "synthetic": false,
+  "tags": [
+    "pit",
+    "multi_circuit",
+    "real_processed"
+  ],
+  "track": "Monaco"
+}
