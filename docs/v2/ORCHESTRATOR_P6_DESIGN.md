@@ -624,26 +624,6 @@ Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 
 **Laps-to-cliff metric:** scored rows need a tyre cliff prior and enough future laps in each replay stint; many real fixtures lack both, so the artifact often reports **`laps_to_cliff.n = 0`** until replay coverage improves. The gate does not treat zero cliff rows as a pass.
 
-### 9.2 P6-9 slice (capped live API eval — **manual**)
-
-**Why next:** P6-8 (E0) is merged; offline gates and shadow detectors are in place. P6-9 is the design’s last planned P6 slice before E1 work — it gives operators a **capped** paid-key session (Mathias req. 3: E2E latency + cost, critical lines bypassing the LLM).
-
-| Deliverable | Location | Acceptance |
-|-------------|----------|------------|
-| Caps / budget | `telemetry/engineer_v2/p6_live_eval_budget.py` | Pre-call gate: `max_calls_openai`, `max_calls_elevenlabs`, `max_tokens_per_call`, `max_usd_total`, `max_wall_s` |
-| Runner | `telemetry/engineer_v2/p6_live_eval_runner.py` | Fixed scenarios: driver tools, **critical_rules** (no LLM), P6 shadow tick, TTS; p50/p95 on e2e ms |
-| Report | `reports/p6_live_api_eval.json` (gitignored) | Per-call `est_cost_usd`; trace append for driver + proactive turns |
-| CLI | `scripts/run_p6_live_api_eval.py` | Dry-run default; live below |
-
-**Operator command (keys in `.env` / `ElevenLabs-Radio/.env` only — never logged):**
-
-```bash
-F1_P6_LIVE_EVAL=1 F1_PG_ENABLED=0 F1_RADIO_PLANNER=rules \
-python3 scripts/run_p6_live_api_eval.py --live
-```
-
-**Not in CI:** pytest uses dry-run / mocked gateways only; cap tests assert the blocked call is never made.
-
 ---
 
 ## 10. Environment flags (summary)
@@ -656,14 +636,6 @@ python3 scripts/run_p6_live_api_eval.py --live
 | `F1_TALKBACK_ACK_S` | 1.5 | Holding ack (`voice_orchestrator.py:128-142`) |
 | `F1_ENGINEER_V2_P6_SHADOW` | `0` | Proactive shadow/replay |
 | `F1_ENGINEER_V2_P6_LLM` | `0` | Structured proactive variant JSON (`p6_phrase.py`, `p6_render.py`) |
-| `F1_P6_LIVE_EVAL` | `0` | P6-9 manual live eval arm (`run_p6_live_api_eval.py --live`) |
-| `F1_P6_LIVE_EVAL_MAX_TURNS` | `5` | Cap live eval turns (P6-9) |
-| `F1_P6_LIVE_EVAL_MAX_OPENAI` | `10` | Cap OpenAI HTTP calls (P6-9) |
-| `F1_P6_LIVE_EVAL_MAX_ELEVENLABS` | `10` | Cap ElevenLabs TTS calls (P6-9) |
-| `F1_P6_LIVE_EVAL_MAX_TOKENS` | `4096` | Cap tokens estimate per OpenAI call (P6-9) |
-| `F1_P6_LIVE_EVAL_MAX_USD` | `0.50` | Cap total estimated USD (P6-9) |
-| `F1_ENGINEER_V2_P6_LANGUAGE` | `en` | Proactive templates (`it` / `it-IT` / `it_IT` only for Italian) |
-| `F1_P6_LIVE_EVAL_MAX_WALL_S` | `120` | Cap live eval wall clock seconds (P6-9) |
 | `F1_PG_ENABLED` | `0` | No DB |
 | `F1_RADIO_PLANNER` | `rules` | Unchanged |
 
