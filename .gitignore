@@ -22,3 +22,4 @@ recordings/
 # Local Postgres exports. A sanitized schema or a small fixture can be copied out and committed on purpose.
 replay_exports/
 .fastf1_cache/
+reports/phase5_forecast_vs_persistence.json
