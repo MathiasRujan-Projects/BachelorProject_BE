@@ -1,5 +1,5 @@
 @startuml D03_use_cases
-' D03 - Use case diagram. Provisional: Project Report §3.2, Fig 3.4 (replaces RW fig04).
+' D03 - Use case diagram. Project Report §3.2, Fig 3.1 (final, set by the Report Writer; replaces RW fig04).
 ' Starting point: /workspace/reports/diagrams/fig04_use_case_diagram.puml (Report Writer F4, read-only).
 ' Markers copied from /workspace/reports/use_cases.md summary table. UC10/UC11 are additions (see notes/D03_notes.md).
 !include ../style/plantandgo.skin.puml

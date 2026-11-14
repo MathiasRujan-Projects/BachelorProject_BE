@@ -1,5 +1,5 @@
 @startuml D05_packet_table_map
-' D05 - UDP packet to database table mapping (compact). Provisional: Project Report §3.5, Fig 3.3.
+' D05 - UDP packet to database table mapping (compact). Project Report §3.5, Fig 3.5 (final, set by the Report Writer).
 ' Packet ids/names: EA SPORTS F1 UDP specification (cited, not reproduced). Mapping: FULL ARCHITECTURE.md §2 @287f213,
 ' table names verified against telemetry/pg_sink.py (full read by Dev Lead/Grok, diagram_check.md, BE 7e631d3 = 287f213 for telemetry/).
 ' Opponent tables: opponent_telemetry.py. Derived lap/lap_feature: lap_builder / feature_builder.

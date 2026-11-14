@@ -1,6 +1,6 @@
 @startuml D02_authority_layers
 ' D02 - Decision authority and layers (who may issue BOX / STAY_OUT).
-' Provisional: Project Report §3.9, Fig 3.6. Evidence: BE 287f2131c477 (= 7e631d3 for code), PR #40 @b8e7449. See notes/D02_notes.md.
+' Project Report §3.9, Fig 3.7 (final, set by the Report Writer). Evidence: BE 287f2131c477 (= 7e631d3 for code), PR #40 @b8e7449. See notes/D02_notes.md.
 ' Round 5: readability pass only. Long labels moved to the numbered legend; no fact changes.
 !include ../style/plantandgo.skin.puml
 skinparam componentStyle rectangle

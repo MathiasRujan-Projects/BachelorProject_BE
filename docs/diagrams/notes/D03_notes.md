@@ -1,6 +1,6 @@
 # D03 Use case diagram
 
-- **Provisional placement:** Project Report §3.2, **Fig 3.4** (replaces Report Writer fig04).
+- **Placement:** Project Report §3.2, **Fig 3.1** (replaces Report Writer fig04). Final, set by the Report Writer 2026-11-14.
 - **Files:** `src/D03_use_cases.puml` → `export/png/D03_use_cases.png`, `export/svg/D03_use_cases.svg`
 - **Starting point:** Report Writer `/workspace/reports/diagrams/fig04_use_case_diagram.puml` (read-only). Actors, UC1–UC9, include/extend and secondary-actor links are kept as in F4.
 - **Markers:** copied verbatim from the summary table in `/workspace/reports/use_cases.md` (e.g. UC1 "I (+AT via replay)", UC7 "I + AT (CI)", UC8 "AT on open PR only", UC9 "P"). Note: RW's own F4 `.puml` shortens some to "[I]"; D03 follows `use_cases.md` as instructed.

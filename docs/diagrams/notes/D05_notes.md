@@ -1,6 +1,6 @@
 # D05 UDP packet → table mapping (compact)
 
-- **Provisional placement:** Project Report §3.5, **Fig 3.3**.
+- **Placement:** Project Report §3.5, **Fig 3.5**. Final, set by the Report Writer 2026-11-14.
 - **Files:** `src/D05_packet_table_map.puml` → `export/png/D05_packet_table_map.png`, `export/svg/D05_packet_table_map.svg`
 - **Type:** compact mapping diagram (packets left, tables right). A table version is below for use in the text if preferred.
 - **Status label:** UDP ingestion = "Live data captured (recorded real sessions)" (prescribed). DB sink opt-in.

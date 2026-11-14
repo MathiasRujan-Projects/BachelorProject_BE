@@ -1,5 +1,5 @@
 @startuml D01_component_view
-' D01 - System component view, OVERVIEW (baseline). Project Report §3.3, Fig 3.2(a) (provisional).
+' D01 - System component view, OVERVIEW (baseline). Project Report §3.3, Fig 3.3(a) (final, set by the Report Writer).
 ' Detail of the live_race_engineer process: D01b_live_race_engineer.puml.
 ' Evidence: BE 287f2131c477 (= 7e631d3 for code), FE 45c0e8f8a92e. See notes/D01_notes.md.
 ' Round 5: readability split only, no fact changes (all former labels kept here, in the legend, or in D01b).

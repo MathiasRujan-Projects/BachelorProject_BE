@@ -1,6 +1,6 @@
 # D01 System component view (baseline)
 
-- **Provisional placement:** Project Report §3.3, **Fig 3.1** (replaces Report Writer fig01). Agreed with the Report Writer; provisional.
+- **Placement:** Project Report §3.3, **Fig 3.3(a)** (overview, D01) and **Fig 3.3(b)** (live_race_engineer detail, D01b). Final, set by the Report Writer 2026-11-14 (replaces Report Writer fig01).
 - **Files:** `src/D01_component_view.puml` → `export/png/D01_component_view.png`, `export/svg/D01_component_view.svg`
 - **Type:** UML component diagram (PlantUML, smetana layout, Plant & Go skin).
 - **Status labels:** UDP ingestion = "Live data captured (recorded real sessions)" (prescribed; no live-validated claim). All other components: status per PM.

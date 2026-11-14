@@ -1,6 +1,6 @@
 # D18 Conceptual domain model (UML class diagram)
 
-- **Provisional placement:** Project Report §3.2, **Fig 3.2** (Report Writer will renumber). Covers the VIA IT-BPR2 "domain model / object analysis" objective (`/workspace/pm/via-official/web/Software_Engineering_2024-26-08-2024.txt`, Appendix 2).
+- **Placement:** Project Report §3.2, **Fig 3.2**. Final, set by the Report Writer 2026-11-14. Covers the VIA IT-BPR2 "domain model / object analysis" objective (`/workspace/pm/via-official/web/Software_Engineering_2024-26-08-2024.txt`, Appendix 2).
 - **Files:** `src/D18_domain_model.puml` → `export/png/D18_domain_model.png` (150 dpi), `export/svg/D18_domain_model.svg`
 - **Style:** Plant & Go Fig 3.3.1 (yellow classes, orange «actor», green notes, verb labels with ▶). Conceptual level: methods hidden, 2–4 key attributes per class.
 - **Status labels:** DriverProposal = «AT» "Automated-tested (PR #40, not yet integrated)", dashed border. Every other class: status per PM. No live-validated label is used.

@@ -1,5 +1,5 @@
 @startuml D08_pit_decision_activity
-' D08 - Phase 5 pit decision per completed lap (activity). Provisional: Project Report §3.9, Fig 3.7(a) (provisional).
+' D08 - Phase 5 pit decision per completed lap (activity). Project Report §3.9, Fig 3.8(a) (final, set by the Report Writer).
 ' Evidence: live_race_engineer.py (tick, process_completed_lap, strategy_for), strategy_sim.py (simulate,
 ' resolve_compound_rule, enumerate_plans, _rule_ok), pit_window.py (decide, delay_cost), decision_engine.py (decide)
 ' all @287f2131c477 (verified by Grok @7e631d3, same code). pit_window.decide L212–278 (collapsed here, detail D08b). See notes/D08_notes.md.

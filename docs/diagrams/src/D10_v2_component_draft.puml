@@ -1,6 +1,6 @@
 @startuml D10_v2_component_draft
 ' D10 - Race Engineer V2 component view. DRAFT on PR #40 @b8e7449 (rebased Round 4 from 2e816d4) (cursor/v2-live -> cursor/v2-b-conversation).
-' Provisional: Project Report §3.13, Fig 3.11. See notes/D10_notes.md.
+' Project Report §3.13, Fig 3.12 (final number, set by the Report Writer; diagram is a draft). See notes/D10_notes.md.
 !include ../style/plantandgo.skin.puml
 skinparam nodesep 10
 skinparam componentStyle rectangle

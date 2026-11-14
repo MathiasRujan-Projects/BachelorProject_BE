@@ -1,6 +1,6 @@
 # D02 Decision authority and layers
 
-- **Provisional placement:** Project Report §3.9, **Fig 3.6**.
+- **Placement:** Project Report §3.9, **Fig 3.7**. Final, set by the Report Writer 2026-11-14.
 - **Files:** `src/D02_authority_layers.puml` → `export/png/D02_authority_layers.png`, `export/svg/D02_authority_layers.svg`
 - **Type:** layered component diagram.
 - **Status labels:** V2 memory/proposals = "Automated-tested (PR #40, not yet integrated)" (prescribed). Data layer = "Live data captured (recorded real sessions)" (prescribed). Others: status per PM.

@@ -1,5 +1,5 @@
 @startuml D18_domain_model
-' D18 - Conceptual domain model (UML class diagram). Project Report §3.2, new figure (PD-approved; number assigned by the Report Writer).
+' D18 - Conceptual domain model (UML class diagram). Project Report §3.2, Fig 3.2 (final, set by the Report Writer; PD-approved).
 ' Evidence: BE 287f2131c477; DriverProposal from PR #40 @2e816d4. See notes/D18_notes.md.
 ' Conceptual level: names and attributes are domain terms, each traced to a code field in the notes.
 !include ../style/plantandgo.skin.puml

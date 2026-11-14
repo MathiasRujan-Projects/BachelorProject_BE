@@ -1,7 +1,7 @@
 # D10 Race Engineer V2 component view — DRAFT
 
 - **Header on figure:** "Draft – to be frozen after M1 live test".
-- **Provisional placement:** Project Report §3.13, **Fig 3.11**.
+- **Placement:** Project Report §3.13, **Fig 3.12** (number final, set by the Report Writer 2026-11-14; the diagram stays a draft).
 - **Basis:** BE PR #40 @2e816d4 (`cursor/v2-live` → `cursor/v2-b-conversation`), open, not merged.
 - **Files:** `src/D10_v2_component_draft.puml` → `export/png/D10_v2_component_draft.png`, `export/svg/D10_v2_component_draft.svg`
 - **Status labels:** all V2 parts incl. memory/proposals = "Automated-tested (PR #40, not yet integrated)" (prescribed). policy.py live use = Planned (UC9).

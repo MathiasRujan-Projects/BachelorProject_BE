@@ -1,5 +1,5 @@
 @startuml D01b_live_race_engineer
-' D01b - live_race_engineer process, detail view of D01 (baseline). Project Report §3.3, Fig 3.2(b) (provisional).
+' D01b - live_race_engineer process, detail view of D01 (baseline). Project Report §3.3, Fig 3.3(b) (final, set by the Report Writer).
 ' Content moved here from the former single D01 (Round 4, verified); no fact changes.
 ' Evidence: BE 287f2131c477 (= 7e631d3 for code). See notes/D01_notes.md.
 !include ../style/plantandgo.skin.puml

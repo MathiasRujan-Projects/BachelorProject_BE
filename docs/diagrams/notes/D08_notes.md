@@ -1,6 +1,6 @@
 # D08 Phase 5 pit decision per completed lap (activity)
 
-- **Provisional placement:** Project Report §3.9, **Fig 3.7**. Behaviour diagram for the VIA "behaviour analysis" objective.
+- **Placement:** Project Report §3.9, **Fig 3.8(a)** (outer flow, D08) and **Fig 3.8(b)** (pit_window.decide, D08b). Final, set by the Report Writer 2026-11-14. Behaviour diagram for the VIA "behaviour analysis" objective.
 - **Files:** `src/D08_pit_decision_activity.puml` → `export/png/D08_pit_decision_activity.png`, `export/svg/D08_pit_decision_activity.svg`
 - **Type:** UML activity diagram with partitions per module.
 - **Status:** status per PM (Phase 5 pipeline; replay-tested per RW F5).
@@ -49,7 +49,7 @@ Verified by Dev Lead 2026-11-14
 
 Consecutive steps merged into multi-line boxes (build state → Phase 4 → strategy_for; resolve rule → enumerate → cost), the two early-exit guards placed side by side (`if … elseif`), branch order in `pit_window.decide` unchanged (L212–278), long guard labels wrapped, note made floating. Graphviz dot. Height 3248 → 3145 px at a larger font (16–17 px); prints at 16 × 22.4 cm (fits one A4 portrait page), but the smallest text is only ≈ 5.0 pt because the six pit_window outcomes need the full width. Landscape does not help (the diagram is taller than wide). (Superseded by the Round 6 split below.)
 
-## Round 6 — split approved: D08 (Fig 3.7(a)) + D08b (Fig 3.7(b))
+## Round 6 — split approved: D08 (now Fig 3.8(a)) + D08b (now Fig 3.8(b))
 
 Same facts, same evidence as Round 4/5; nothing added or removed across the pair.
 
