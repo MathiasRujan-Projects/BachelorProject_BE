@@ -98,16 +98,25 @@ class SpeechNumberParserTests(unittest.TestCase):
         self.assertEqual(spoken_numeric_values("twenty and thirty"), [20.0, 30.0])
         self.assertEqual(spoken_numeric_values("venti e trenta"), [20.0, 30.0])
         self.assertEqual(spoken_numeric_values("one hundred and five"), [105.0])
+        self.assertEqual(spoken_numeric_values("two hundred and thirty"), [230.0])
+        self.assertEqual(spoken_numeric_values("one hundred and twenty and thirty"), [120.0, 30.0])
 
     def test_filler_one_not_measured(self) -> None:
         self.assertEqual(spoken_numeric_values("one moment"), [])
         self.assertEqual(spoken_numeric_values("un attimo"), [])
         self.assertEqual(spoken_numeric_values("un momento"), [])
         self.assertEqual(spoken_numeric_values("copy, one moment"), [])
-        self.assertEqual(spoken_numeric_values("one sec"), [])
-        self.assertEqual(spoken_numeric_values("one second"), [1.0])
         rows = [{"name": "t", "basis": {}, "result": {"note": "ok"}}]
         self.assertTrue(tool_results_grounded("Copy, one moment.", rows))
+
+    def test_sec_as_timing(self) -> None:
+        self.assertEqual(spoken_numeric_values("one sec"), [1.0])
+        self.assertEqual(spoken_numeric_values("a sec"), [1.0])
+        self.assertEqual(spoken_numeric_values("un sec"), [1.0])
+        self.assertEqual(spoken_numeric_values("gap is one sec"), [1.0])
+        self.assertEqual(spoken_numeric_values("one sec and a half"), [1.5])
+        rows = [{"name": "t", "basis": {}, "result": {"gap_ahead_s": 1.0}}]
+        self.assertTrue(tool_results_grounded("Gap is one sec.", rows))
 
     def test_lap_five_and_six_grounding(self) -> None:
         both = [{"name": "t", "basis": {}, "result": {"lap_a": 5, "lap_b": 6}}]
