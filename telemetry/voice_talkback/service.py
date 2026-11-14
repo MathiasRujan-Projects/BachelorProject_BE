@@ -14,8 +14,10 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import threading
 import time
+import urllib.parse
 import urllib.request
 from collections import deque
 from pathlib import Path
@@ -119,11 +121,6 @@ class TalkbackService:
 
     def start(self, control_port: Optional[int] = None) -> bool:
         self._prime_feed()
-        if self._v2_live():
-            try:
-                self._v2_session().announce_intro()
-            except Exception:
-                logger.exception("v2 intro was not published")
         self._stop.clear()
         if self.poller is not None and self.capture is not None:
             self._threads.append(self._spawn(self._ptt_loop, "talkback-ptt"))
@@ -225,10 +222,7 @@ class TalkbackService:
         self._close_reason = None
         self._set_mic("recording", overwrite=True)
         if self._v2_live():
-            try:
-                self._v2_session().set_ptt(True)
-            except Exception:
-                logger.warning("v2 push-to-talk hold was not recorded")
+            self._v2_signal_ptt(True)
         # A new question cancels an in-flight talkback reply. It must not
         # stop a BOX, safety-car, or damage call that already holds the speakers.
         if not self._speakers_blocked(default_bus=True):
@@ -249,10 +243,7 @@ class TalkbackService:
         if self.machine.open:
             self.machine.force_close(wait_for_release=self._level_down())
         if self._v2_live():
-            try:
-                self._v2_session().set_ptt(False)
-            except Exception:
-                logger.warning("v2 push-to-talk release was not recorded")
+            self._v2_signal_ptt(False)
         reason = self._close_reason or error or "release"
         if reason == "timeout":
             logger.warning("push-to-talk recording timed out after %.1fs", self.machine.timeout_s)
@@ -1032,56 +1023,109 @@ class TalkbackService:
 
         return v2_live_enabled()
 
-    def _v2_session(self):
-        turn = getattr(self, "_v2_turn", None)
-        if turn is not None:
-            return turn
-        from telemetry.engineer_v2.turn import LiveTurn
+    def _v2_origin(self) -> str:
+        explicit = (os.getenv("F1_ENGINEER_V2_API_ORIGIN") or "").strip().rstrip("/")
+        if explicit:
+            return explicit
+        raw = str(getattr(self.config, "telemetry_url", "") or "")
+        parts = urllib.parse.urlsplit(raw)
+        if parts.scheme and parts.netloc:
+            return f"{parts.scheme}://{parts.netloc}"
+        return "http://127.0.0.1:8000"
 
-        turn = LiveTurn(
-            microphone=self.capture,
-            recognizer=self.recognizer,
-            snapshot_provider=getattr(self, "v2_snapshot_provider", None) or self._v2_snapshot,
-            brief_provider=getattr(self, "v2_brief_provider", None) or self._v2_brief,
-            feed_path=self.feed_path,
-            bus_path=getattr(self, "v2_bus_path", None),
-            claims_path=getattr(self, "v2_claims_path", None),
-            log_path=self.log_path,
-            player=None,
+    def _v2_signal_ptt(self, down: bool) -> None:
+        """Tell the API process the button state. This process does not hold the arbiter."""
+        poster = getattr(self, "v2_ptt_poster", None)
+        if poster is not None:
+            try:
+                poster(bool(down))
+            except Exception:
+                logger.warning("v2 push-to-talk signal failed")
+            return
+        url = self._v2_origin() + "/api/race-engineer/ptt"
+        payload = json.dumps({"down": bool(down)}).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
         )
-        self._v2_turn = turn
-        return turn
-
-    def _v2_snapshot(self) -> dict[str, Any]:
         try:
-            payload = _get_json(self.config.telemetry_url, self.config.telemetry_timeout_s)
+            with urllib.request.urlopen(req, timeout=0.4) as resp:
+                resp.read()
         except Exception:
-            logger.warning("live telemetry was not read")
-            return {}
-        return payload if isinstance(payload, dict) else {}
+            logger.info("v2 push-to-talk signal was not delivered")
 
-    def _v2_brief(self) -> dict[str, Any]:
-        from telemetry.race_brief import read_brief
+    def _v2_forward_talk(self, text: str) -> dict[str, Any]:
+        cleaned = " ".join(str(text or "").split())
+        poster = getattr(self, "v2_talk_poster", None)
+        body: Any = None
+        if poster is not None:
+            try:
+                body = poster(cleaned)
+            except Exception:
+                logger.warning("v2 talk forward failed")
+                body = None
+        else:
+            body = self._v2_http_talk(cleaned)
+        if not isinstance(body, dict):
+            body = {}
+        payload = dict(body)
+        payload["speak"] = False
+        payload.setdefault("text", "")
+        payload.setdefault("voice", "text")
+        payload.setdefault("question", cleaned)
+        self._write_log(payload)
+        return payload
 
+    def _v2_http_talk(self, text: str) -> dict[str, Any]:
+        url = (os.getenv("F1_ENGINEER_V2_TALK_URL") or "").strip() or (self._v2_origin() + "/api/race-engineer/talk")
+        payload = json.dumps({"text": text}).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
         try:
-            brief = read_brief()
+            with urllib.request.urlopen(req, timeout=2.0) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
         except Exception:
-            return {}
-        return brief if isinstance(brief, dict) else {}
+            logger.warning("v2 talk endpoint was not reached")
+            return {"text": "", "reason": "talk_unreachable", "playback": "skipped"}
+        return data if isinstance(data, dict) else {}
+
+    def _v2_transcribe(self, pcm: bytes) -> Optional[str]:
+        recognizer = self.recognizer
+        if recognizer is None or not pcm:
+            return None
+        try:
+            transcript = recognizer.transcribe(pcm, self.config.sample_rate)
+        except Exception:
+            logger.info("speech recognition failed")
+            return None
+        if transcript is None or not getattr(transcript, "accepted", False):
+            return None
+        text = " ".join(str(getattr(transcript, "text", "") or "").split())
+        return text or None
 
     def _v2_ask_text(self, text: str) -> dict[str, Any]:
-        result = self._v2_session().ask_text(text)
-        payload = result.public()
-        payload["speak"] = False
-        self._write_log(payload)
-        return payload
+        return self._v2_forward_talk(text)
 
     def _v2_ask_pcm(self, pcm: bytes) -> dict[str, Any]:
-        result = self._v2_session().ask_pcm(pcm)
-        payload = result.public()
-        payload["speak"] = False
-        self._write_log(payload)
-        return payload
+        text = self._v2_transcribe(pcm)
+        if not text:
+            payload = {
+                "text": "",
+                "speak": False,
+                "voice": "text",
+                "playback": "skipped",
+                "reason": "timeout",
+                "question": "",
+            }
+            self._write_log(payload)
+            return payload
+        return self._v2_forward_talk(text)
 
     def _context(self):
         ctx = self.context_provider()

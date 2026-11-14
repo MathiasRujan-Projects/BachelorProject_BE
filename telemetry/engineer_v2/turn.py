@@ -1,9 +1,11 @@
 """One live engineer turn.
 
 Desktop push-to-talk audio goes through the existing microphone and speech
-recogniser, then ``ConversationLayer``, then ``RadioArbiter.submit``. The
-orchestrator is what publishes the line. This module does not play audio and
-does not open a Realtime session.
+recogniser, then ``ConversationMemory`` (proposals, references, and
+``ConversationLayer``), then ``RadioArbiter.submit``. The orchestrator is
+what publishes the line. This module does not play audio and does not open
+a Realtime session. Confirmed proposals stay stored with
+``adopted_by_strategy`` false.
 
 OpenAI, measured TTS, and model facts are imported when those packages are
 installed. Tests keep ``FakeLlm`` and never call a paid API.
@@ -29,6 +31,7 @@ from telemetry.engineer_v2.contract import (
 )
 from telemetry.engineer_v2.conversation import ConversationLayer
 from telemetry.engineer_v2.llm import FakeLlm, ValidatingLlm, phrasing_grounded
+from telemetry.engineer_v2.memory import ConversationMemory
 from telemetry.engineer_v2.voice_orchestrator import VoiceOrchestrator, scrub_log_fields
 from telemetry.radio_delivery import log_delivery
 
@@ -128,6 +131,9 @@ class LiveTurn:
         brief_provider: Optional[BriefFn] = None,
         shadow_provider: Optional[Callable[[], Any]] = None,
         dialogue: Optional[Dialogue] = None,
+        memory: Optional[ConversationMemory] = None,
+        memory_root: Any = None,
+        context_provider: Optional[Callable[..., Any]] = None,
         composer: Any = None,
         feed_path: Any = None,
         bus_path: Any = None,
@@ -147,7 +153,12 @@ class LiveTurn:
         self.snapshot_provider = snapshot_provider or (lambda: {})
         self.brief_provider = brief_provider or (lambda: {})
         self.shadow_provider = shadow_provider or (lambda: None)
-        self.dialogue = dialogue or Dialogue()
+        self.dialogue = dialogue or (memory.dialogue if memory is not None else Dialogue())
+        self.memory = memory
+        self.memory_root = memory_root
+        self.context_provider = context_provider
+        self._brief: dict[str, Any] = {}
+        self._shadow: Any = None
         self.composer = composer
         self._composer_loaded = composer is not None
         self.log_path = log_path
@@ -311,14 +322,18 @@ class LiveTurn:
         self._llm_calls += 1
         if isinstance(llm, FakeLlm):
             started = time.perf_counter()
-            utterance = ConversationLayer(llm=llm).reply(question, facts, self.dialogue, snapshot)
+            try:
+                utterance = self._via_memory(question, facts, snapshot, llm)
+            except Exception:
+                logger.warning("memory reply failed; using the conversation draft")
+                utterance = ConversationLayer(llm=FakeLlm()).reply(question, facts, self.dialogue, snapshot)
+                return utterance, (time.perf_counter() - started) * 1000.0, "fake"
             return utterance, (time.perf_counter() - started) * 1000.0, None
-        scratch = _copy_dialogue(self.dialogue)
         holder: dict[str, Any] = {}
 
         def run() -> None:
             try:
-                holder["utterance"] = ConversationLayer(llm=llm).reply(question, facts, scratch, snapshot)
+                holder["utterance"] = self._via_memory(question, facts, snapshot, llm)
             except Exception as exc:
                 holder["error"] = exc
 
@@ -337,11 +352,69 @@ class LiveTurn:
             logger.info("conversation provider fell back (%s)", reason)
             utterance = ConversationLayer(llm=FakeLlm()).reply(question, facts, self.dialogue, snapshot)
             return utterance, elapsed, reason
-        self.dialogue.last_referent = scratch.last_referent
-        self.dialogue.recent_questions = list(scratch.recent_questions)
-        self.dialogue.recent_spoken = list(scratch.recent_spoken)
+        if self.memory is not None:
+            self.dialogue = self.memory.dialogue
         rejected = bool(getattr(provider, "grounding_rejected", False))
         return holder["utterance"], elapsed, "grounding" if rejected else None
+
+    def _memory_for(self, llm: Any) -> ConversationMemory:
+        if self.memory is None:
+            self.memory = ConversationMemory(
+                session_uid="pending",
+                root=self.memory_root,
+                dialogue=self.dialogue,
+                llm=llm,
+                load=True,
+            )
+            return self.memory
+        self.memory.llm = llm
+        if self.memory.dialogue is not self.dialogue and not self.memory.turns:
+            self.memory.dialogue = self.dialogue
+        return self.memory
+
+    def _proposal_context(self, snapshot: dict[str, Any]) -> Any:
+        """Published-plan context for a proposal comparison. Does not decide or simulate."""
+        if self.context_provider is not None:
+            try:
+                return self.context_provider(snapshot, self._brief, self._shadow)
+            except Exception:
+                logger.info("proposal context was not built")
+                return None
+        try:
+            from telemetry.voice_talkback.context import build_context
+
+            shadow = self._shadow if isinstance(self._shadow, dict) else None
+            return build_context(snapshot, self._brief, shadow)
+        except Exception:
+            logger.info("proposal context was not built")
+            return None
+
+    def _via_memory(self, question: str, facts: Any, snapshot: dict[str, Any], llm: Any) -> Utterance:
+        memory = self._memory_for(llm)
+        record = memory.respond(
+            question,
+            facts,
+            ctx=self._proposal_context(snapshot),
+            telemetry=snapshot if isinstance(snapshot, dict) else None,
+            conversation=ConversationLayer(llm=llm),
+        )
+        self.dialogue = memory.dialogue
+        text = " ".join(str(record.spoken or "").split()) or SAY_AGAIN
+        names = tuple(str(name) for name, _value in (record.facts_quoted or ()))
+        topic = str(record.route or "conversation")
+        return Utterance(
+            text=text,
+            priority=PRIORITY_CONVERSATION,
+            audio=AUDIO_DYNAMIC,
+            facts_used=names,
+            topic=topic,
+            logical_key=make_logical_key(
+                session_uid=getattr(facts, "session_uid", None),
+                topic=topic,
+                text=text,
+                action="",
+            ),
+        )
 
     def _resolve_llm(self) -> tuple[Any, Optional[str], Any]:
         if self.llm is not None:
@@ -394,6 +467,8 @@ class LiveTurn:
             shadow = self.shadow_provider()
         except Exception:
             shadow = None
+        self._brief = brief
+        self._shadow = shadow
         race = self._builder.build(snapshot, brief, shadow if isinstance(shadow, dict) else None)
         composed = self._compose(race, brief, snapshot, shadow if isinstance(shadow, dict) else None)
         if composed is None:

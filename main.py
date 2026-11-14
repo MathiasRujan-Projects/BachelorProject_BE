@@ -119,6 +119,16 @@ async def on_startup() -> None:
         udp_recorder = _ensure_recorder()
         udp_recorder.start()
     udp_listener.start()
+    from telemetry.engineer_v2.voice_orchestrator import v2_live_enabled
+
+    if v2_live_enabled():
+        def publish_intro() -> None:
+            try:
+                _v2_turn().announce_intro()
+            except Exception:
+                logger.exception("v2 intro was not published")
+
+        await asyncio.to_thread(publish_intro)
 
 
 @app.on_event("shutdown")
@@ -515,11 +525,12 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
         _log_speak(event_id, {"tts_ms": 0.0, "tts_chars": len(text), "fallback": "voice_unconfigured", "cache_hit": False})
         raise HTTPException(status_code=409, detail="configured engineer voice is unavailable")
     before = snapshot()
+    timeout_s = _speak_timeout_s(payload, event_id)
 
     def render() -> tuple[bytes | None, dict[str, Any]]:
         from telemetry.engineer_v2.voice_orchestrator import render_dynamic
 
-        return render_dynamic(text, "calm", 2.0)
+        return render_dynamic(text, "calm", timeout_s)
 
     wav, measured = await asyncio.to_thread(render)
     after = snapshot()
@@ -532,6 +543,28 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
     if not wav:
         raise HTTPException(status_code=503, detail="engineer voice did not render")
     return Response(content=wav, media_type="audio/wav")
+
+
+def _speak_timeout_s(payload: dict[str, Any], event_id: str) -> float:
+    """Talkback rows use the 2 second cap. Every other speak caller keeps 6 seconds."""
+    from telemetry.engineer_v2.voice_orchestrator import render_timeout_s
+    from telemetry.live_message_feed import read_live_messages
+
+    kind = str(payload.get("kind") or "")
+    priority = payload.get("priority")
+    dynamic = bool(payload.get("dynamic"))
+    if not kind and event_id and event_id != "speak":
+        try:
+            feed = read_live_messages()
+        except Exception:
+            feed = {}
+        for row in feed.get("messages") or []:
+            if isinstance(row, dict) and row.get("event_id") == event_id:
+                kind = str(row.get("kind") or "")
+                priority = row.get("priority")
+                dynamic = bool(row.get("dynamic"))
+                break
+    return render_timeout_s(kind, priority, dynamic)
 
 
 def _log_speak(event_id: str, measured: dict[str, Any]) -> None:
@@ -584,6 +617,22 @@ async def api_race_engineer_talk(payload: dict[str, Any] = Body(...)) -> dict[st
         body = result.public()
         body["voice"] = "elevenlabs" if result.speak else "text"
         return body
+
+    return await asyncio.to_thread(run)
+
+
+@app.post("/api/race-engineer/ptt")
+async def api_race_engineer_ptt(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """Button state for the API arbiter. The talkback process does not publish from here."""
+    from telemetry.engineer_v2.voice_orchestrator import v2_live_enabled
+
+    if not v2_live_enabled():
+        raise HTTPException(status_code=409, detail="engineer v2 live is off")
+    down = bool(payload.get("down"))
+
+    def run() -> dict[str, Any]:
+        released = _v2_turn().set_ptt(down)
+        return {"down": down, "released": len(released or [])}
 
     return await asyncio.to_thread(run)
 
@@ -1013,6 +1062,12 @@ async def api_race_engineer_live_status() -> dict[str, Any]:
 @app.post("/api/race-engineer/realtime/connect")
 async def api_race_engineer_realtime(request: Request) -> Response:
     """Browser SDP offer in, SDP answer out. The API key stays in Backend/.env."""
+    from telemetry.engineer_v2.voice_orchestrator import realtime_disabled
+
+    blocked = realtime_disabled()
+    if blocked is not None:
+        status, detail = blocked
+        raise HTTPException(status_code=status, detail=detail)
     raw = (await request.body()).decode("utf-8", errors="replace")
     sdp = raw
     if raw.lstrip().startswith("{"):

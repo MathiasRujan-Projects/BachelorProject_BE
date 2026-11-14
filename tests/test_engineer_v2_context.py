@@ -328,9 +328,14 @@ class RaceFactsTests(unittest.TestCase):
         self.assertIsNone(facts.gap_behind_s)
         self.assertIn("position", facts.unknown)
         self.assertIn("gap_ahead_s", facts.unknown)
-        blob = json.dumps(facts.public())
-        self.assertNotIn("2.5", blob)
-        self.assertNotIn("2500", blob)
+        public = facts.public()
+        for name in ("gap_ahead_s", "gap_behind_s", "position"):
+            self.assertIsNone(public.get(name), name)
+        gap_blob = json.dumps(
+            {name: public.get(name) for name in ("gap_ahead_s", "gap_behind_s", "position")}
+        )
+        self.assertNotIn("2.5", gap_blob)
+        self.assertNotIn("2500", gap_blob)
 
     def test_fixture_is_labelled_synthetic(self) -> None:
         data = load_mock_session()

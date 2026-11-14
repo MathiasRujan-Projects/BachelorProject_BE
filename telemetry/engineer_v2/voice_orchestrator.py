@@ -32,11 +32,34 @@ from telemetry.radio_delivery import library_voice_id, playback_priority, voice_
 logger = logging.getLogger("telemetry.engineer_v2.voice_orchestrator")
 
 TTS_CAP_S = 2.0
+TTS_DEFAULT_S = 6.0
 SPEAKER_OWNER = "engineer_v2"
+REALTIME_DISABLED_STATUS = 410
+REALTIME_DISABLED_DETAIL = "Realtime voice is disabled while engineer v2 live is on"
 
 
 def v2_live_enabled() -> bool:
     return (os.getenv("F1_ENGINEER_V2_LIVE") or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def realtime_disabled() -> Optional[tuple[int, str]]:
+    """Block the second voice while V2 live owns playback. None keeps the current route."""
+    if v2_live_enabled():
+        return REALTIME_DISABLED_STATUS, REALTIME_DISABLED_DETAIL
+    return None
+
+
+def render_timeout_s(kind: str = "", priority: Any = None, dynamic: bool = False) -> float:
+    """Two seconds for a dynamic talkback line. Other speech keeps the 6 second synthesizer cap."""
+    if str(kind or "") == "talkback":
+        return TTS_CAP_S
+    try:
+        pri = int(priority)
+    except (TypeError, ValueError):
+        pri = None
+    if dynamic and pri == PRIORITY_CONVERSATION:
+        return TTS_CAP_S
+    return TTS_DEFAULT_S
 
 
 def credential_status() -> dict[str, bool]:

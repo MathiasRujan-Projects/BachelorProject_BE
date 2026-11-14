@@ -2,9 +2,13 @@
 
 Manual test for the owner, on the owner's machine, with the owner's keys. Do not run it from CI and do not commit the key file.
 
-This is the critical path: one desktop push-to-talk capture, one grounded reply, one browser speaker. The desktop process does not play audio and does not open an OpenAI Realtime `alloy` session.
+Run the backend from this branch, `cursor/v2-live` (PR #40), and the page from frontend PR #8, branch `cursor/v2-live-audio-b96c` (`Tiaszz-03/BachelorProject_FE`). That page's `RadioAudioBus` is the only player.
+
+One desktop push-to-talk capture is transcribed and posted to the API. The API process owns the dialogue, the pre-race intro, and the feed row. The talkback process does not publish and does not play audio.
 
 ## Before you start
+
+Backend checkout: `cursor/v2-live`. Frontend checkout: `cursor/v2-live-audio-b96c`.
 
 In `Backend/.env` (this repo root, not committed):
 
@@ -13,14 +17,15 @@ In `Backend/.env` (this repo root, not committed):
 - `ELEVENLABS_VOICE_ID` exactly `VsQmyFHffusQDewmHB5v` (the recorded library voice)
 - `ELEVENLABS_MODEL_ID=eleven_v4`
 - `F1_RADIO_PLANNER=rules`
+- `F1_PG_ENABLED=0`
 - `F1_ENGINEER_V2_LIVE=1`
 - `F1_ENGINEER_V2_LLM=openai`
 
-Do not set `F1_RADIO_GROW`. Leave `F1_PG_ENABLED` unset or `0` unless you are pointing the engineer at your own database on purpose.
+Do not set `F1_RADIO_GROW`.
 
-`F1_ENGINEER_V2_LLM=openai` is used only when `telemetry/engineer_v2/llm_openai.py` imports and a key is present. Otherwise the turn stays on `FakeLlm` and the log says `fallback=fake`. Dynamic speech is rendered only by `InstrumentedRadioSynthesizer` when that module is installed, through `POST /api/radio/speak`. A missing or mismatched ElevenLabs voice plays nothing.
+`F1_ENGINEER_V2_LLM=openai` uses `OpenAiLlmProvider` inside `ValidatingLlm` when the key is present. A missing key or a timeout falls back to `FakeLlm` and the turn log says `fallback=fake` or `fallback=timeout`. Talkback speech is rendered by `InstrumentedRadioSynthesizer` through `POST /api/radio/speak` with a 2 second cap. Other callers of that route keep the 6 second cap. A missing or mismatched ElevenLabs voice plays nothing.
 
-## 1. Start the two processes
+## 1. Start the API, then talkback
 
 From `Backend/`:
 
@@ -29,9 +34,9 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8000
 python -m telemetry.voice_talkback
 ```
 
-The talkback window should capture the microphone. It must not call `winsound`. With `F1_ENGINEER_V2_LIVE=1` the process is built without `WindowsPlayer`.
+Open the race control page from the frontend branch. With `F1_ENGINEER_V2_LIVE=1` the API publishes the pre-race intro once. The talkback process only captures, transcribes, and posts to `POST /api/race-engineer/talk`. It also posts button state to `POST /api/race-engineer/ptt`. It must not call `winsound`.
 
-Leave the Realtime button on the page unused.
+`POST /api/race-engineer/realtime/connect` returns HTTP 410 while the flag is on, so a second voice cannot start. With the flag off, that route behaves as it does today.
 
 ## 2. Health shows configuration, not secrets
 
@@ -39,13 +44,13 @@ Leave the Realtime button on the page unused.
 GET http://127.0.0.1:8000/api/race-engineer/health
 ```
 
-Expect booleans:
+Expect booleans, and only booleans, for the keys:
 
-- `openai_key_configured` / `openai_configured`
-- `elevenlabs_key_configured`
-- `voice_id_configured`
-- `elevenlabs_configured` (true only when both the key and the voice id are set)
-- `engineer_v2_live`
+- `openai_key_configured` / `openai_configured` true when `OPENAI_API_KEY` or `OPEN_AI_API_KEY` is set
+- `elevenlabs_key_configured` true when `ELEVENLABS_API_KEY` is set
+- `voice_id_configured` true when `ELEVENLABS_VOICE_ID` is set
+- `elevenlabs_configured` true only when both the key and the voice id are set
+- `engineer_v2_live` true
 
 The body must not contain the key strings or the voice id.
 
@@ -53,51 +58,55 @@ The body must not contain the key strings or the voice id.
 
 Hold the existing push-to-talk control (Right Ctrl, or the wheel button already bound in talkback). Ask "How's the car behind?".
 
-The reply is a row on `GET /api/race-engineer/messages`:
+The talkback process posts the transcript. The reply is one row on `GET /api/race-engineer/messages`:
 
 - `kind` = `talkback`
 - unique `event_id`
 - `emitted_utc`
 - `priority` = 20
-- `audio` = `dynamic`
+- `dynamic` = true and `audio` = `dynamic`
 - `text` = the grounded reply
 
-The page plays that row through `POST /api/radio/event` and `POST /api/radio/speak`. You should hear the library voice once. The gap, if any, has to be on the live `/telemetry` snapshot. A stale or missing gap is "I don't have the gap behind right now."
+The page plays that row through `POST /api/radio/event` and `POST /api/radio/speak` (`{text, event_id}`). You should hear the library voice once. The gap has to be on the live `/telemetry` snapshot. A stale or missing gap is "I don't have the gap behind right now."
 
-A typed check of the same path, without the microphone:
+A typed check of the same API turn, without the microphone:
 
 ```text
 POST /api/race-engineer/talk
 {"text": "How's the car behind?"}
 ```
 
-The JSON has `text`, `event_id`, `playback`, and `ticket`. `voice` is `elevenlabs` or `text`. It is never `alloy`.
+The JSON has `text`, `event_id`, `playback`, and `ticket`. `voice` is `elevenlabs` or `text`. The page plays the feed row, not the HTTP body. A second question such as "Is he faster?" uses the same dialogue, so "he" is the car from the previous line.
 
-At session start the pre-race intro from the intro module is published on this same feed, once per session. A provisional circuit is named as not confirmed by telemetry. A race already under way does not get a late intro.
+At API startup the pre-race intro is on this same feed, once. A provisional circuit is named as not confirmed by telemetry. Starting talkback as well must not add a second intro.
+
+Ask "Can we extend this stint?" when the Phase 5 brief has a fresh `forecast.tyre_laps_to_cliff`. The sentence quotes that stint length. If the figure is missing or stale, the sentence says stint length is not available. The same rule applies to fuel margin and to "What does the model predict?".
 
 ## 4. A critical call cuts the reply
 
 While the answer is playing, trigger a critical clip the usual way (safety car, or a recorded `FLAG_002`).
 
-- `GET /api/radio/owner` shows `priority` 40 and a new `generation` immediately. The page uses that generation to stop the current sample.
+- `GET /api/radio/owner` shows `priority` 40 and a new `generation` immediately. The page watches that generation and pauses the current sample.
 - The critical clip plays once, from the browser, not from the talkback process.
 - The preempted talkback row is `playback` `interrupted`. Asking the radio bus to play that `event_id` again is refused.
 
 ## 5. The pit call stays Phase 5
 
-Ask "Should we box?" or "box now".
+Ask "Should we box?".
 
-The sentence quotes the current Phase 5 line ("Stay out." or "Box this lap.") or says "The call isn't current." Then read `GET /api/race-engineer/brief`. `action` is the same value as before the question. The turn does not write the brief.
+The sentence quotes the current Phase 5 line ("Stay out." or "Box this lap.") or says "The call isn't current." Then read `GET /api/race-engineer/brief`. `action` is the same value as before the question.
+
+A proposal such as "What if we box on lap 19" is a comparison, not a new call. "Yes" stores the proposal. The stored record has `adopted_by_strategy` false. The brief `action` is still the Phase 5 value.
 
 ## 6. No key, no second voice
 
 Stop the processes, remove `OPENAI_API_KEY` from the environment, start them again, and ask the same question.
 
-You still get the rules sentence. Nothing plays: not `alloy`, not an operating-system voice. The delivery log contains `fallback=fake`. With the ElevenLabs key removed as well, the same row is text only and `fallback` also contains `voice_unconfigured`.
+You still get the rules sentence. Nothing plays: not a second realtime voice, not an operating-system voice. The delivery log contains `fallback=fake`. With the ElevenLabs key removed as well, the same row is text only and `fallback` also contains `voice_unconfigured`. `POST /api/race-engineer/realtime/connect` is still 410 while `F1_ENGINEER_V2_LIVE=1`.
 
-## 7. Read the latency log
+## 7. Read the latency and cost log
 
-File: `logs/voice_talkback/radio_delivery.jsonl` (one JSON object per line).
+File: `logs/voice_talkback/radio_delivery.jsonl` (one JSON object per line). Session memory, which is not a strategy output, is under `logs/engineer_v2/` and is gitignored.
 
 A turn line (`kind` `engineer_v2_turn`) carries:
 
@@ -105,13 +114,14 @@ A turn line (`kind` `engineer_v2_turn`) carries:
 | --- | --- |
 | `stt_ms` | Speech recognition after the button release. Also `stt_s` in seconds. Cap 2.5 s, then "Say again." and no model call. |
 | `llm_ms` | Classify and phrase. Cap 1.5 s, then the rules draft. |
-| `prompt_tokens`, `completion_tokens` | From the OpenAI provider when that module is installed. Null on `FakeLlm`. |
-| `llm_est_cost_usd` | `estimate_cost` from the provider module when it imports. A labelled estimate, not an invoice. |
-| `tts_ms`, `tts_chars`, `tts_cache_hit`, `cache_hit` | Filled when `/api/radio/speak` renders. The turn line has `tts_chars` immediately. `tts_ms` is 0 when the voice is not configured. Cap 2 s; a miss returns no audio. |
-| `voice_id` | The library voice id when dynamic speech is allowed. Never the API key. |
-| `tts_est_cost_usd` | Character estimate when the TTS log module is installed. |
+| `prompt_tokens`, `completion_tokens` | Sum of `last_classify_usage` and `last_phrase_usage` when the OpenAI provider ran. Null on `FakeLlm`. |
+| `llm_est_cost_usd` | `estimate_cost` for those token counts. A labelled estimate, not an invoice. |
+| `tts_chars`, `tts_cache_hit`, `cache_hit` | On the turn line, `tts_chars` is the reply length and the cache flags are false. |
+| `tts_ms`, `voice_id`, `tts_est_cost_usd` | On the turn line, `tts_ms` is 0 when the voice is not configured, and null when the browser will render. The speak-route line for that `event_id` has the measured `tts_ms`, `voice_id`, cache flag, and `tts_est_cost_usd`. |
 | `total_ms` | Button release (or request start) to the turn result. |
 | `fallback` | `fake`, `timeout`, `grounding`, `voice_unconfigured`, or a comma-separated list. |
+
+Example, after a keyed question, on the turn line: `llm_ms`, `prompt_tokens`, `completion_tokens`, and `llm_est_cost_usd`. On the later speak line for the same `event_id`: `tts_ms`, `tts_chars`, `cache_hit`, `voice_id`, `tts_est_cost_usd`.
 
 Confirm the file does not contain `OPENAI_API_KEY`, `ELEVENLABS_API_KEY`, PCM, or an SDP secret.
 
@@ -122,6 +132,7 @@ Caps, with no retry when a stage misses:
 | Capture | 8 s record, 20 s wait | Discard. No recognition. |
 | Speech recognition | 2.5 s | "Say again." No model call. |
 | Classify and phrase | 1.5 s | Rules draft. |
-| Dynamic speech | 2.0 s | Show the text. Play nothing. |
+| Talkback speech | 2.0 s | Show the text. Play nothing. |
+| Other `/api/radio/speak` callers | 6.0 s | The previous synthesizer cap. |
 
-Critical radio does not wait on any of these. A critical claim during `/api/radio/speak` drops the WAV.
+Critical radio does not wait on these. A critical claim during a talkback `/api/radio/speak` drops the WAV.

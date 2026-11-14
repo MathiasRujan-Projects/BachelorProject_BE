@@ -11,6 +11,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ["F1_RADIO_PLANNER"] = "rules"
 os.environ["F1_PG_ENABLED"] = "0"
@@ -25,8 +26,16 @@ from telemetry.engineer_v2.contract import (
     make_logical_key,
 )
 from telemetry.engineer_v2.llm import FakeLlm
+from telemetry.engineer_v2.model_facts import merge_beside_race_facts
 from telemetry.engineer_v2.turn import LiveTurn
-from telemetry.engineer_v2.voice_orchestrator import credential_status
+from telemetry.engineer_v2.tts_log import InstrumentedRadioSynthesizer
+from telemetry.engineer_v2.voice_orchestrator import (
+    credential_status,
+    realtime_disabled,
+    render_dynamic,
+    render_timeout_s,
+)
+from telemetry.engineer_v2.llm_openai import OpenAiLlmProvider
 from telemetry.live_message_feed import read_live_messages
 from telemetry.radio_delivery import library_voice_id
 from telemetry.voice_talkback.audio_bus import snapshot
@@ -137,6 +146,7 @@ class VoiceTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def _turn(self, telemetry: dict, brief: dict, **kwargs) -> LiveTurn:
+        kwargs.setdefault("memory_root", Path(self.tmp.name) / "memory")
         return LiveTurn(
             llm=kwargs.pop("llm", FakeLlm()),
             player=kwargs.pop("player", self.player),
@@ -253,7 +263,7 @@ class VoiceTests(unittest.TestCase):
         telemetry, brief, _shadow = _frame(2)
         before = json.dumps(brief, sort_keys=True)
         turn = self._turn(telemetry, brief, player=None)
-        result = turn.ask_text("box now")
+        result = turn.ask_text("Should we box?")
         self.assertEqual(json.dumps(brief, sort_keys=True), before)
         self.assertEqual(brief["action"], "STAY_OUT")
         self.assertIn("Stay out", result.text)
@@ -317,7 +327,7 @@ class VoiceTests(unittest.TestCase):
         facts, _snapshot = turn._load_facts()
         self.assertEqual(facts.fact("tyre_laps_to_cliff").value, 12)
         self.assertIn("fuel_margin_laps", list(facts.unknown))
-        result = turn.ask_text("box now")
+        result = turn.ask_text("Should we box?")
         self.assertIn("Stay out", result.text)
         self.assertEqual(brief["action"], "STAY_OUT")
 
@@ -363,11 +373,179 @@ class VoiceTests(unittest.TestCase):
     def test_talk_route_is_mounted_without_alloy(self) -> None:
         source = (ROOT / "main.py").read_text(encoding="utf-8")
         self.assertIn('@app.post("/api/race-engineer/talk")', source)
+        self.assertIn('@app.post("/api/race-engineer/ptt")', source)
         self.assertIn("openai_key_configured", source)
         self.assertIn("voice_id_configured", source)
+        self.assertIn("realtime_disabled", source)
+        self.assertIn("render_timeout_s", source)
         talk = source.split('@app.post("/api/race-engineer/talk")', 1)[1].split("@app.", 1)[0]
         self.assertNotIn("alloy", talk.lower())
         self.assertNotIn("connect_realtime", talk)
+
+    def test_realtime_is_blocked_only_while_v2_live(self) -> None:
+        with _Env(F1_ENGINEER_V2_LIVE="1"):
+            blocked = realtime_disabled()
+        self.assertIsNotNone(blocked)
+        self.assertEqual(blocked[0], 410)
+        with _Env(F1_ENGINEER_V2_LIVE=None):
+            self.assertIsNone(realtime_disabled())
+
+    def test_synth_cap_is_talkback_only(self) -> None:
+        self.assertEqual(render_timeout_s(kind="talkback"), 2.0)
+        self.assertEqual(render_timeout_s(kind="", priority=20, dynamic=True), 2.0)
+        self.assertEqual(render_timeout_s(kind="track", priority=40, dynamic=False), 6.0)
+        self.assertEqual(render_timeout_s(), 6.0)
+
+    def test_openai_fake_transport_and_measured_tts_and_model_facts(self) -> None:
+        self.assertTrue(callable(OpenAiLlmProvider))
+        self.assertTrue(callable(InstrumentedRadioSynthesizer))
+        self.assertTrue(callable(merge_beside_race_facts))
+        telemetry, brief, _shadow = _frame(2)
+        brief = dict(brief)
+        brief["forecast"] = {
+            "available": True,
+            "tyre_laps_to_cliff": 12,
+            "fuel_margin_laps": 2.4,
+            "fuel_laps_left": 10.0,
+            "wear_rate_pct": 1.5,
+            "slope_ms_per_lap": 20.0,
+        }
+        brief["predictions"] = {
+            "next_lap_time_ms": 88000,
+            "next_wear_delta": 0.4,
+            "next_fuel_kg": 1.6,
+            "model_name": "phase4_ridge",
+        }
+        calls: list[str] = []
+
+        def fake_urlopen(req, timeout=0, context=None):
+            body = json.loads(req.data.decode("utf-8"))
+            system = body["messages"][0]["content"]
+            if "turn_class" in system:
+                content = json.dumps({"intent": "FUEL", "turn_class": "question"})
+                calls.append("classify")
+            else:
+                user = json.loads(body["messages"][1]["content"])
+                content = user["draft"]
+                calls.append("phrase")
+            payload = json.dumps(
+                {
+                    "choices": [{"message": {"content": content}}],
+                    "usage": {"prompt_tokens": 11, "completion_tokens": 4},
+                }
+            ).encode("utf-8")
+            response = mock.MagicMock()
+            response.read.return_value = payload
+            response.__enter__.return_value = response
+            response.__exit__.return_value = False
+            return response
+
+        turn = self._turn(telemetry, brief, llm=None, player=None)
+        with _Env(F1_ENGINEER_V2_LLM="openai", OPENAI_API_KEY="sk-test-not-a-real-key", OPEN_AI_API_KEY=None):
+            with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                fuel = turn.ask_text("How's my fuel?")
+        self.assertIn("classify", calls)
+        self.assertIn("phrase", calls)
+        self.assertIn("margin", fuel.text.lower())
+        self.assertIn("two point four", fuel.text.lower())
+        self.assertNotIn("sk-test-not-a-real-key", self.log.read_text(encoding="utf-8"))
+        record = json.loads(self.log.read_text(encoding="utf-8").strip().splitlines()[-1])
+        self.assertGreater(record.get("prompt_tokens") or 0, 0)
+        self.assertGreater(record.get("completion_tokens") or 0, 0)
+        self.assertIsNotNone(record.get("llm_est_cost_usd"))
+        extend = turn.ask_text("Can we extend this stint?")
+        self.assertIn("twelve", extend.text.lower())
+        self.assertIn("stint length", extend.text.lower())
+        self.assertNotIn("not available", extend.text.lower())
+        self.assertIn("not changing the call", extend.text.lower())
+        self.assertNotIn("box", extend.text.lower())
+        predicted = turn.ask_text("What does the model predict?")
+        self.assertIn("88000", predicted.text)
+        self.assertIn("phase4_ridge", predicted.text)
+        self.assertNotIn("box", predicted.text.lower())
+        self.assertEqual(brief.get("action"), brief["action"])
+
+        with self._voice_on():
+            with mock.patch(
+                "telemetry.voice_talkback.synth.RadioSynthesizer._tts",
+                return_value=b"RIFFfake",
+            ) as synth:
+                wav, measured = render_dynamic("Copy. Fuel margin is two point four laps.", "calm", 2.0)
+        synth.assert_called_once()
+        self.assertEqual(wav, b"RIFFfake")
+        self.assertEqual(measured.get("voice_id"), library_voice_id())
+        self.assertGreater(measured.get("tts_chars") or 0, 0)
+        self.assertIn("tts_ms", measured)
+        self.assertIn("cache_hit", measured)
+
+    def test_follow_up_and_confirmed_proposal_stay_stored(self) -> None:
+        from telemetry.voice_talkback.context import RaceContext
+
+        telemetry, brief, _shadow = _frame(2)
+        before = json.dumps(brief, sort_keys=True)
+        basis = {
+            "lap": 18,
+            "total_laps": 71,
+            "anchor_ms": 90000.0,
+            "anchor_age": 8.0,
+            "tyre_age_at_start": 10.0,
+            "slope_ms_per_lap": 80.0,
+            "wear_end_pct": 25.0,
+            "wear_rate_pct": 1.5,
+            "current_compound": 17,
+            "pit_loss_ms": 20000.0,
+            "pit_loss_source": "circuit",
+            "min_stint_laps": 3,
+            "compound_rule": "compound_change_not_required",
+            "model_version": "phase5_v2",
+            "models": {"17": {"fresh_ms": 88000.0, "slope_ms": 40.0, "wear_rate_pct": 1.2}},
+            "tyre_labels": {"17": "mediums"},
+            "damage_unrepaired_ms": 0.0,
+            "damage_repaired_ms": 0.0,
+            "repair_ms": 0.0,
+        }
+        strategy = {
+            "available": True,
+            "plan": "lap 35 mediums",
+            "target_lap": 35,
+            "pit_window": {"first_lap": 30, "last_lap": 50},
+            "recommended_tyre": "mediums",
+            "total_laps": 71,
+            "cost_basis": basis,
+        }
+        ctx = RaceContext(
+            session_uid="race-a",
+            live_lap=19,
+            completed_lap=18,
+            total_laps=71,
+            decision_fresh=True,
+            action="STAY_OUT",
+            strategy=strategy,
+        )
+        turn = self._turn(
+            telemetry,
+            brief,
+            player=None,
+            context_provider=lambda *_args: ctx,
+        )
+        first = turn.ask_text("How's the car behind?")
+        follow = turn.ask_text("Is he faster?")
+        self.assertNotEqual(follow.text, "Say again?")
+        self.assertEqual(turn.dialogue.last_referent, "car_behind")
+        self.assertIn("faster", follow.text.lower())
+        self.assertNotEqual(follow.text, first.text)
+        proposal = turn.ask_text("What if we box on lap 19")
+        self.assertEqual(turn.memory.turns[-1].route, "proposal")
+        self.assertIn("Phase 5", proposal.text)
+        self.assertIsNotNone(turn.memory.pending)
+        confirmed = turn.ask_text("yes")
+        self.assertEqual(len(turn.memory.confirmed), 1)
+        self.assertFalse(turn.memory.confirmed[0].adopted_by_strategy)
+        self.assertFalse(turn.memory.confirmed[0].public()["adopted_by_strategy"])
+        self.assertIn("Phase 5", confirmed.text)
+        self.assertEqual(json.dumps(brief, sort_keys=True), before)
+        self.assertEqual(brief["action"], "STAY_OUT")
+        self.assertNotIn("strategy_for", (ROOT / "telemetry/engineer_v2/turn.py").read_text(encoding="utf-8"))
 
 
 class PrimeFeedTests(unittest.TestCase):
@@ -411,36 +589,54 @@ class PrimeFeedTests(unittest.TestCase):
         self.assertEqual(during, before)
         self.assertEqual(player.calls, [])
 
-    def test_v2_live_does_not_play_on_the_desktop_player(self) -> None:
-        telemetry, brief, _shadow = _frame(2)
+    def test_v2_live_talkback_forwards_and_does_not_publish(self) -> None:
+        posted: list[str] = []
+        ptt: list[bool] = []
 
         class LocalPlayer:
             def __init__(self) -> None:
                 self.calls: list[bytes] = []
-                self.stops = 0
 
             def play(self, wav: bytes, max_s: float | None = None) -> str:
                 self.calls.append(wav)
                 return "played"
 
             def stop(self) -> None:
-                self.stops += 1
+                return None
 
         player = LocalPlayer()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            service = TalkbackService(load_config(), player=player, feed_reader=lambda: {"messages": []})
+            service = TalkbackService(
+                load_config(),
+                player=player,
+                feed_reader=lambda: {"messages": []},
+                recognizer=FakeRecognizer("How's the car behind?"),
+            )
             service.engineer_v2_live = True
             service.feed_path = root / "feed.json"
-            service.v2_bus_path = root / "bus.json"
-            service.v2_claims_path = root / "claims.json"
             service.log_path = root / "events.jsonl"
-            service.v2_snapshot_provider = lambda: telemetry
-            service.v2_brief_provider = lambda: brief
+            service.v2_talk_poster = lambda text: posted.append(text) or {
+                "text": "from-api",
+                "speak": True,
+                "event_id": "evt_api",
+                "voice": "elevenlabs",
+            }
+            service.v2_ptt_poster = ptt.append
+            self.assertTrue(service.start())
+            time.sleep(0.2)
+            service.stop()
+            self.assertEqual(read_live_messages(service.feed_path).get("messages") or [], [])
             result = service.ask_text("How's the car behind?")
+            audio = service._v2_ask_pcm(_loud_pcm())
+            service._v2_signal_ptt(True)
+            service._v2_signal_ptt(False)
         self.assertEqual(player.calls, [])
-        self.assertTrue(result.get("text"))
+        self.assertEqual(posted, ["How's the car behind?", "How's the car behind?"])
+        self.assertEqual(result.get("text"), "from-api")
         self.assertFalse(result.get("speak"))
+        self.assertFalse(audio.get("speak"))
+        self.assertEqual(ptt, [True, False])
         self.assertNotIn("alloy", json.dumps(result).lower())
 
 

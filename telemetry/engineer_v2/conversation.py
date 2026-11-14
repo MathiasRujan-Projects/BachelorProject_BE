@@ -110,6 +110,7 @@ _SAFETY = {
 _ADVICE = re.compile(r"\b(box|boxing|pit|pitting|stay out)\b", re.I)
 _ACTION_TOKEN = re.compile(r"\b(BOX|STAY_OUT)\b")
 _FORECAST_Q = re.compile(r"\b(forecast|going to rain|when will it rain|when is the rain)\b", re.I)
+_PREDICTION_Q = re.compile(r"\b(predict(?:ion|ed|ions|s)?|ridge|model)\b", re.I)
 # Live tyre wear is quoted only when its packet stamp is inside this window.
 TYRE_MAX_AGE_S = 5.0
 
@@ -516,6 +517,35 @@ def _untouched_zero_ers(number: float, telemetry: Optional[Mapping[str, Any]]) -
     return energy <= 0 and deployed <= 0 and harvest <= 0
 
 
+def _spoken_number(value: float) -> str:
+    """Speak a validated number. Integers above one hundred stay digits so the value is not rewritten."""
+    if abs(value - round(value)) < 1e-6:
+        whole = int(round(value))
+        if abs(whole) <= 100:
+            return speak_int(whole)
+        return str(whole)
+    return speak_quantity(value)
+
+
+def _stint_clause(facts: RaceFacts) -> tuple[str, tuple[str, ...], tuple[tuple[str, Any], ...]]:
+    """Tyre life from a fresh model fact. Missing or stale is said as not available."""
+    fact = _usable(facts, "tyre_laps_to_cliff")
+    number = None if fact is None else _finite(fact.value)
+    if fact is None or number is None or number < 0:
+        return (
+            "Stint length is not available right now.",
+            (),
+            (("missing", "tyre_laps_to_cliff"),),
+        )
+    shown = _spoken_number(number)
+    unit = "lap" if abs(number - 1.0) < 0.05 else "laps"
+    return (
+        f"Stint length is {shown} {unit}.",
+        ("tyre_laps_to_cliff",),
+        (("tyre_laps_to_cliff", fact.value),),
+    )
+
+
 def _tyres(facts: RaceFacts, *, extend: bool, hide: bool = False) -> _Draft:
     parts: list[str] = []
     used: list[str] = []
@@ -551,6 +581,11 @@ def _tyres(facts: RaceFacts, *, extend: bool, hide: bool = False) -> _Draft:
         parts = []
         used = []
         pairs = []
+    else:
+        stint, stint_used, stint_pairs = _stint_clause(facts)
+        parts.append(stint)
+        used.extend(stint_used)
+        pairs.extend(stint_pairs)
     if not parts:
         return _missing(
             "a tyre figure",
@@ -560,7 +595,6 @@ def _tyres(facts: RaceFacts, *, extend: bool, hide: bool = False) -> _Draft:
             also=("tyre_age", "tyre_compound"),
         )
     if extend:
-        parts.append("I don't have a stint length right now.")
         parts.append("I am not changing the call.")
     return _Draft(_finish(" ".join(parts)), _uniq(used), (), topic, REFERENT_TYRES, tuple(pairs))
 
@@ -661,19 +695,35 @@ def _quote_call(facts: RaceFacts) -> _Draft:
 
 
 def _fuel(facts: RaceFacts, telemetry: Optional[Mapping[str, Any]] = None) -> _Draft:
+    parts: list[str] = []
+    used: list[str] = []
+    pairs: list[tuple[str, Any]] = []
+    unknown: list[str] = []
     fact = _usable(facts, "fuel_laps")
-    if fact is None:
-        return _missing("a fuel figure", "fuel_laps", topic="fuel")
-    number = _finite(fact.value)
-    if number is None or _untouched_zero_fuel(number, telemetry):
-        return _missing("a fuel figure", "fuel_laps", topic="fuel")
-    if number < 0:
-        text = f"Fuel is short by {speak_quantity(abs(number))} laps."
+    number = None if fact is None else _finite(fact.value)
+    if fact is None or number is None or _untouched_zero_fuel(number, telemetry):
+        parts.append("I don't have a fuel figure right now.")
+        unknown.append("fuel_laps")
+    elif number < 0:
+        parts.append(f"Fuel is short by {speak_quantity(abs(number))} laps.")
+        used.append("fuel_laps")
+        pairs.append(("fuel_laps", fact.value))
     else:
         shown = speak_quantity(number)
         unit = "lap" if abs(number - 1.0) < 0.05 else "laps"
-        text = f"Fuel for {shown} {unit}."
-    return _Draft(_finish(text), ("fuel_laps",), (), "fuel", None, (("fuel_laps", fact.value),))
+        parts.append(f"Fuel for {shown} {unit}.")
+        used.append("fuel_laps")
+        pairs.append(("fuel_laps", fact.value))
+    margin = _usable(facts, "fuel_margin_laps")
+    margin_n = None if margin is None else _finite(margin.value)
+    if margin is not None and margin_n is not None:
+        parts.append(f"Fuel margin is {speak_quantity(margin_n)} laps.")
+        used.append("fuel_margin_laps")
+        pairs.append(("fuel_margin_laps", margin.value))
+    else:
+        parts.append("Fuel margin is not available right now.")
+        unknown.append("fuel_margin_laps")
+    return _Draft(_finish(" ".join(parts)), _uniq(used), _uniq(unknown), "fuel", None, tuple(pairs))
 
 
 def _ers(facts: RaceFacts, telemetry: Optional[Mapping[str, Any]] = None) -> _Draft:
@@ -919,6 +969,56 @@ def _bind_pace(intent: str, dialogue: Dialogue) -> str:
     return PACE
 
 
+_PREDICTION_SPECS = (
+    ("wear_rate_pct", "percent per lap", "Wear rate is"),
+    ("slope_ms_per_lap", "milliseconds per lap", "Pace slope is"),
+    ("next_lap_time_ms", "milliseconds", "Next lap time is"),
+    ("next_wear_delta", "percent", "Next lap wear is"),
+    ("next_fuel_kg", "kilograms", "Next lap fuel is"),
+)
+
+
+def _predictions(facts: RaceFacts, *, announce_missing: bool) -> _Draft:
+    """Quote fresh model predictions. A missing set is one not-available sentence."""
+    parts: list[str] = []
+    used: list[str] = []
+    pairs: list[tuple[str, Any]] = []
+    missing: list[str] = []
+    for name, unit, lead in _PREDICTION_SPECS:
+        fact = _usable(facts, name)
+        number = None if fact is None else _finite(fact.value)
+        if fact is None or number is None:
+            missing.append(name)
+            continue
+        parts.append(f"{lead} {_spoken_number(number)} {unit}.")
+        used.append(name)
+        pairs.append((name, fact.value))
+    model = _usable(facts, "prediction_model_name")
+    label = ""
+    if model is not None and isinstance(model.value, str):
+        label = " ".join(model.value.split())
+    if label and len(label) <= 40 and not re.search(r"\b(box|stay out|pit)\b", label, re.I):
+        parts.append(f"The prediction model is {label}.")
+        used.append("prediction_model_name")
+        pairs.append(("prediction_model_name", model.value))
+    elif announce_missing:
+        missing.append("prediction_model_name")
+    if not used:
+        if not announce_missing:
+            return _Draft("", (), (), "prediction", None, ())
+        return _Draft(
+            "Model predictions are not available right now.",
+            (),
+            _uniq(missing),
+            "prediction",
+            None,
+            tuple(("missing", name) for name in missing),
+        )
+    if announce_missing and missing:
+        parts.append("The rest of the model prediction is not available right now.")
+    return _Draft(_finish(" ".join(parts)), _uniq(used), _uniq(missing), "prediction", None, tuple(pairs))
+
+
 def _render(
     intent: str,
     question: str,
@@ -958,9 +1058,22 @@ def _render(
     if intent == WEATHER:
         return _weather(facts, question)
     if intent == FULL_UPDATE:
-        return _full(facts, telemetry)
+        draft = _full(facts, telemetry)
+        extra = _predictions(facts, announce_missing=False)
+        if extra.text and extra.facts_used:
+            return _Draft(
+                _finish(f"{draft.text} {extra.text}"),
+                _uniq((*draft.facts_used, *extra.facts_used)),
+                _uniq((*draft.say_unknown, *extra.say_unknown)),
+                draft.topic,
+                draft.referent,
+                tuple(draft.spoken) + tuple(extra.spoken),
+            )
+        return draft
     if intent == REPEAT:
         return _repeat(dialogue)
+    if _PREDICTION_Q.search(question) and intent not in (SHOULD_BOX, EXTEND_STINT, TYRE_STATUS, FUEL):
+        return _predictions(facts, announce_missing=True)
     return _Draft("Say again?", (), (), "unknown", None, ())
 
 
