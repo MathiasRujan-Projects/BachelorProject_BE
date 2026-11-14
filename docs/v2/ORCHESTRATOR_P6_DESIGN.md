@@ -622,6 +622,8 @@ Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 
 **E0 gate (Nov 2026, `tests/replay/real` only):** configurable `F1_E0_MIN_LAPS` (default 200) and `F1_E0_MAE_MARGIN` (default 5%). Phase 5 must beat **both** `naive_last` and `naive_stint_mean` on wear horizons 1/3/5 and on laps-to-cliff when scored, on aggregate **and** fold majority. Current corpus: **109** scored h=1 wear rows (`insufficient_laps`); wear MAE h1 phase5 **0.118** vs stint_mean **0.118** (phase5 does not clear 5% margin vs stint_mean). **`beats_persistence` stays `false`** → `forecast_tyre_cliff` remains **shadow**.
 
+**Laps-to-cliff metric:** scored rows need a tyre cliff prior and enough future laps in each replay stint; many real fixtures lack both, so the artifact often reports **`laps_to_cliff.n = 0`** until replay coverage improves. The gate does not treat zero cliff rows as a pass.
+
 ---
 
 ## 10. Environment flags (summary)

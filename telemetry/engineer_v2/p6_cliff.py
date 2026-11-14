@@ -6,17 +6,24 @@ from typing import Any, Mapping, Optional, Sequence
 
 from telemetry.engineer_v2.p6_render import format_cliff_draft, render_cliff_variant
 
+_CLIFF_INT_EPS = 1e-9
+
 
 def normalize_cliff_laps(value: Any) -> Optional[int]:
-    """Reject bool/NaN/negative; round non-integers explicitly (never truncate)."""
+    """Accept only finite integers ≥1 within ``1e-9``; fail closed otherwise."""
     if isinstance(value, bool) or value is None:
         return None
     if not isinstance(value, (int, float)):
         return None
     number = float(value)
-    if math.isnan(number) or number < 0:
+    if not math.isfinite(number):
         return None
-    return int(round(number))
+    if number < 1.0:
+        return None
+    nearest = round(number)
+    if abs(number - nearest) > _CLIFF_INT_EPS:
+        return None
+    return int(nearest)
 
 
 def cliff_laps_from_forecast_row(tool_rows: Sequence[Mapping[str, Any]]) -> Optional[int]:

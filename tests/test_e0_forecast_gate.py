@@ -52,6 +52,19 @@ class E0GateTests(unittest.TestCase):
         ok, reason = validate_e0_artifact(payload)
         self.assertEqual(reason, "alias_conflict")
 
+    def test_rejects_missing_model_version(self) -> None:
+        payload = _valid_payload()
+        del payload["phase5_model_version"]
+        ok, reason = validate_e0_artifact(payload)
+        self.assertEqual(reason, "model_version_missing")
+
+    def test_rejects_future_generated_at(self) -> None:
+        payload = _valid_payload()
+        future = datetime.now(timezone.utc) + timedelta(minutes=30)
+        payload["generated_at_utc"] = future.strftime("%Y-%m-%dT%H:%M:%SZ")
+        ok, reason = validate_e0_artifact(payload, now=datetime.now(timezone.utc))
+        self.assertEqual(reason, "generated_at_future")
+
     def test_rejects_stale_artifact(self) -> None:
         payload = _valid_payload()
         old = datetime.now(timezone.utc) - timedelta(days=400)

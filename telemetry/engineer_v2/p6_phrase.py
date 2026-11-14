@@ -17,7 +17,7 @@ from telemetry.engineer_v2.p6_render import (
     proactive_variant_ids,
     render_proactive_variant,
 )
-from telemetry.engineer_v2.tool_orchestrator import tool_results_grounded
+from telemetry.engineer_v2.p6_grounding import proactive_results_grounded
 from telemetry.engineer_v2.turn import live_llm_cap_s
 
 _PROACTIVE_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="p6-phrase")
@@ -216,39 +216,44 @@ def apply_proactive_llm_phrasing(
     rendered = render_proactive_variant(parsed.variant_id, ctx) or draft
     if not rows:
         return ProactivePhraseOutcome(
-            draft,
-            False,
+            "",
+            True,
             (
                 _llm_call_record(
                     draft,
                     rendered,
-                    dropped=False,
+                    dropped=True,
                     latency_ms=round(llm_ms, 3),
                     reason="empty_tool_rows",
                 ),
             ),
-            "kept",
+            "dropped",
             draft_text=draft,
-            selection_reason=trace_reason,
+            selection_reason=trace_reason or "empty_tool_rows",
         )
 
     allowed_facts = facts.public()
-    if not tool_results_grounded(rendered, rows, facts=allowed_facts):
+    if not proactive_results_grounded(
+        rendered,
+        rows,
+        detector_id=ctx.detector_id,
+        facts=allowed_facts,
+    ):
         return ProactivePhraseOutcome(
-            draft,
-            False,
+            "",
+            True,
             (
                 _llm_call_record(
                     draft,
                     rendered,
-                    dropped=False,
+                    dropped=True,
                     latency_ms=round(llm_ms, 3),
                     reason="grounding",
                 ),
             ),
-            "kept",
+            "dropped",
             draft_text=draft,
-            selection_reason=trace_reason,
+            selection_reason=trace_reason or "grounding",
         )
 
     used = parsed.variant_id != "0"

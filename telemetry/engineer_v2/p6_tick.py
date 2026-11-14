@@ -15,8 +15,8 @@ from telemetry.engineer_v2.trace import new_trace_id, utc_now_iso, validate_trac
 from telemetry.engineer_v2.model_facts import ModelFacts
 from telemetry.engineer_v2.p6_cliff import cliff_laps_from_forecast_row, normalize_cliff_laps, render_cliff_candidate
 from telemetry.engineer_v2.p6_phrase import apply_proactive_llm_phrasing, p6_llm_phrasing_enabled
-from telemetry.engineer_v2.p6_render import format_sim_alternative_draft, round_sim_loss_for_speech
-from telemetry.engineer_v2.tool_orchestrator import tool_results_grounded
+from telemetry.engineer_v2.p6_grounding import proactive_results_grounded
+from telemetry.engineer_v2.p6_render import format_sim_alternative_draft, round_sim_loss_for_speech, sim_spoken_magnitude
 from telemetry.engineer_v2.tools_registry import forecast_beats_naive_from_e0
 from telemetry.engineer_v2.undercut_speech import sim_seconds_from_rows
 
@@ -59,10 +59,12 @@ def detect_sim_alternative_loss(
     loss, source = sim_seconds_from_rows(tool_rows)
     if loss is None:
         return None, source
-    if loss == 0:
-        return None, "sim_margin_zero"
     loss_spoken = round_sim_loss_for_speech(loss)
-    text = format_sim_alternative_draft(loss_spoken)
+    if loss_spoken == 0 or sim_spoken_magnitude(loss) is None:
+        return None, "sim_margin_zero"
+    text = format_sim_alternative_draft(loss)
+    if not text:
+        return None, "sim_margin_zero"
     return (
         P6Candidate(
             "sim_alternative_loss",
@@ -249,35 +251,54 @@ def run_p6_tick(
         candidate = phrase_out.spoken_text
     guarded = guard_phase5_text(candidate, facts) if candidate else ""
     phase5_rejected = bool(candidate) and guarded != candidate
+    grounding_reason: Optional[str] = phrase_out.selection_reason
     if phase5_rejected:
-        spoken = "" if phrase_out.dropped else draft_line
+        spoken = ""
         phase5_text = "rejected"
         grounding = "rejected"
+        grounding_reason = grounding_reason or "phase5_guard"
     else:
         spoken = guarded
         phase5_text = "allowed" if spoken == candidate or not candidate else "held"
-        if active_detector in ("sim_alternative_loss", "forecast_tyre_cliff") and candidate:
+        if active_detector in ("sim_alternative_loss", "forecast_tyre_cliff") and spoken:
             if not rows:
-                spoken = "" if phrase_out.dropped else draft_line
+                spoken = ""
                 grounding = "rejected"
-            elif tool_results_grounded(spoken, rows, facts=facts.public()):
+                grounding_reason = grounding_reason or "empty_tool_rows"
+            elif proactive_results_grounded(
+                spoken,
+                rows,
+                detector_id=active_detector,
+                facts=facts.public(),
+            ):
                 grounding = "passed"
             else:
-                spoken = "" if phrase_out.dropped else draft_line
+                spoken = ""
                 grounding = "rejected"
-        elif p6_llm_phrasing_enabled() and phrase_out.grounding_passed:
+                grounding_reason = grounding_reason or "grounding"
+        elif spoken_parts:
+            grounding = "n/a"
+        elif p6_llm_phrasing_enabled() and phrase_out.grounding_passed and spoken:
             grounding = "passed"
         elif p6_llm_phrasing_enabled() and phrase_out.llm_calls:
+            spoken = ""
             grounding = "rejected"
+            grounding_reason = grounding_reason or "grounding"
+        elif active_detector and not spoken:
+            grounding = "rejected"
+            grounding_reason = grounding_reason or "no_line"
         elif active_detector:
             grounding = "n/a"
         else:
             grounding = "n/a"
+    if grounding == "rejected":
+        spoken = ""
+    published = (not shadow_mode) and bool(spoken) and grounding == "passed"
     guards = {
         "phase5_text": phase5_text,
         "phase5_quote": "n/a",
         "grounding": grounding,
-        "reason": phrase_out.selection_reason,
+        "reason": grounding_reason,
     }
     trace = build_proactive_trace_record(
         facts=facts,
@@ -295,7 +316,7 @@ def run_p6_tick(
         candidates=candidates,
         spoken_text=spoken,
         trace_record=trace,
-        published=False,
+        published=published,
     )
 
 

@@ -21,6 +21,14 @@ def e0_mae_margin() -> float:
         return 0.05
 
 
+def e0_clock_skew_minutes() -> int:
+    raw = os.environ.get("F1_E0_CLOCK_SKEW_MINUTES", "10").strip()
+    try:
+        return max(0, int(float(raw)))
+    except ValueError:
+        return 10
+
+
 def e0_artifact_max_age_days() -> int:
     raw = os.environ.get("F1_E0_ARTIFACT_MAX_AGE_DAYS", "365").strip()
     try:
@@ -63,11 +71,18 @@ def validate_e0_artifact(data: Any, *, now: Optional[datetime] = None) -> tuple[
     now = now or datetime.now(timezone.utc)
     if stamp.tzinfo is None:
         stamp = stamp.replace(tzinfo=timezone.utc)
-    age_days = (now - stamp).total_seconds() / 86400.0
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    age_seconds = (now - stamp).total_seconds()
+    if age_seconds < -e0_clock_skew_minutes() * 60:
+        return False, "generated_at_future"
+    age_days = age_seconds / 86400.0
     if age_days > e0_artifact_max_age_days():
         return False, "artifact_stale"
     model_ver = data.get("phase5_model_version")
-    if model_ver is not None and model_ver != MODEL_VERSION:
+    if not isinstance(model_ver, str) or not model_ver:
+        return False, "model_version_missing"
+    if model_ver != MODEL_VERSION:
         return False, "model_version_mismatch"
     data_ver = data.get("data_version")
     expected_data = data.get("expected_data_version")
@@ -92,6 +107,7 @@ def load_e0_artifact_dict(path: Path) -> Optional[dict[str, Any]]:
 __all__ = [
     "E0_SCHEMA",
     "e0_artifact_max_age_days",
+    "e0_clock_skew_minutes",
     "e0_gate_passed",
     "e0_mae_margin",
     "load_e0_artifact_dict",
