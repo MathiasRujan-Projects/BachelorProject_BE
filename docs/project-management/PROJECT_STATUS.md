@@ -38,10 +38,10 @@ Highest earned bucket only. Notes may mention tests or `main` without changing t
 | V2 Package C — intro, policy, arbiter | Automated-tested | [`#33`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/33) → `#34` branch. Tests reported passing; **no CI** (workflow does not watch `cursor/v2-*` bases). |
 | V2 ModelFacts (Phase 4/5 / profile facts) | Automated-tested | [`#38`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/38) → `#36` branch. Tests reported passing; **no CI**. |
 | V2 P1-FE — RadioAudioBus + talkback UI | Automated-tested | [`FE #8`](https://github.com/Tiaszz-03/BachelorProject_FE/pull/8), 22/22. |
-| V2 P1-BE — live voice wiring | Implemented | In progress on `cursor/v2-live` (cloud agent). Will add `docs/V2_LIVE_TEST.md`. Not complete; no test counts cited yet. |
+| V2 P1-BE — live voice wiring | Automated-tested | [`#40`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/40) `turn.py`, `voice_orchestrator.py`, `docs/V2_LIVE_TEST.md`, `main.py`/talkback wiring; 14/14 voice tests, safe regression 1504/1464/0/0/40 (fakes only). Integration of #38/#39/#41 onto this branch in progress. Not Live-validated. |
 | V2 P2+P3 — OpenAI provider + TTS measurement | Automated-tested | [`#39`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/39) → `#36` branch. Local safe regression cited (see below); **no CI**. |
-| V2 P4 | Unknown — needs Development Lead confirmation | P6 is planned “after P1+P4”. P4 is not named in the 17:36 status note. |
-| V2 P5 — memory and driver proposals | Planned | In progress as proposals; no PR cited. Secondary to live voice and the reports. |
+| V2 P4 — ModelFacts | Automated-tested | Same as [`#38`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/38) (`model_facts.py`, 9/9, synthetic fixtures). Being merged into #40. |
+| V2 P5 — memory and driver proposals | Automated-tested | [`#41`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/41) `memory.py`, `proposals.py`, 30/30. Confirmed proposals are stored only (never change the Phase 5 plan). Being merged into #40. |
 | V2 P6 — proactive radio | Planned | After P1+P4. Package C already has a policy/arbiter foundation; P6 is the later live proactive behaviour. Secondary. |
 
 ## Active PRs (Development Lead)
@@ -55,9 +55,11 @@ Highest earned bucket only. Notes may mention tests or `main` without changing t
 | [BE #35](https://github.com/Tiaszz-03/BachelorProject_BE/pull/35) | V2 conversation layer (draft) | `cursor/v2-conversation-layer-e7a3` → `feature/race-engineer-baseline` | [CI green](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43611342259) | Draft. Close once #36 is confirmed to cover it. |
 | [BE #38](https://github.com/Tiaszz-03/BachelorProject_BE/pull/38) | ModelFacts for Phase 4/5 and profile | `cursor/v2-live-facts-58f3` → `cursor/v2-b-conversation` | Tests reported passing; no CI | Stacked on #36. |
 | [BE #39](https://github.com/Tiaszz-03/BachelorProject_BE/pull/39) | OpenAI LLM provider and TTS measurement | `cursor/v2-live-openai` → `cursor/v2-b-conversation` | 1488 ran / 1448 passed / 0 failed / 0 errors / 40 skipped (safe regression, Development Lead 14 Nov); no CI | Stacked on #36. |
+| [BE #40](https://github.com/Tiaszz-03/BachelorProject_BE/pull/40) | V2 live: voice turn + single playback authority | `cursor/v2-live` → `cursor/v2-b-conversation` (includes #33) | 14/14 voice; 1504/1464/0/0/40 safe regression; no CI | Integration branch for the live test. |
+| [BE #41](https://github.com/Tiaszz-03/BachelorProject_BE/pull/41) | V2 memory and driver proposals | `cursor/v2-live-memory` → `cursor/v2-b-conversation` | 30/30 package; regression shows 1 flaky context test (fix in #40) ; no CI | Stacked on #36. |
 | [FE #8](https://github.com/Tiaszz-03/BachelorProject_FE/pull/8) | RadioAudioBus + talkback UI | `cursor/v2-live-audio-b96c` → `feature/race-engineer-ui-baseline` | 22/22 `race-radio.test.js`; no FE workflows | Pairs with BE live-talk APIs. |
 
-In progress, no PR number yet: P1-BE on `cursor/v2-live`.
+In progress: integration of #38, #39 and #41 into #40, plus a flaky-test fix in `tests/test_engineer_v2_context.py`.
 
 Recently merged into baseline (not a status change request): [#30](https://github.com/Tiaszz-03/BachelorProject_BE/pull/30) `dc310f6`, [#31](https://github.com/Tiaszz-03/BachelorProject_BE/pull/31) `88546d9` (14 Nov 2026, 16:33–16:37 Europe/Paris).
 
@@ -71,7 +73,7 @@ Recently merged into baseline (not a status change request): [#30](https://githu
 ## Blockers (Development Lead)
 
 1. V2 is not complete until Mathias runs the **real live voice test** with his own API keys.
-2. **Paid OpenAI / ElevenLabs calls require Mathias’s approval** before that test.
+2. ~~Paid-call approval~~ resolved 14 Nov 17:39: Mathias approved limited OpenAI/ElevenLabs calls for V2 development with his existing keys.
 3. Draft [#35](https://github.com/Tiaszz-03/BachelorProject_BE/pull/35) should be closed only after #36 is confirmed to cover it (coordination, not a hard blocker).
 4. [#32](https://github.com/Tiaszz-03/BachelorProject_BE/pull/32) waits on independent review of the Barcelona and Suzuka points above.
 
@@ -86,6 +88,13 @@ Append newest entry at the top. Do not rewrite earlier entries.
 - Blockers / decisions needed:
 - Next step:
 ```
+
+### 2026-11-14 17:45 Europe/Paris — Development Lead corrections
+
+- PRs opened: BE #40 (P1-BE live voice), BE #41 (P5 memory/proposals). P4 is #38.
+- Tests: #40 14/14 voice, safe regression 1504/1464/0/0/40; #39 v2 suites 59/59, safe regression 1488/1448/0/0/40 at `c95d249`; #41 30/30.
+- Decisions: merge policy updated by Mathias (standing authorization with rollback point and full validation); limited paid API calls approved.
+- Next step: finish #40 integration, live API smoke test, then merge order #34 → #36/#33 → #38/#39/#41 → #40; extend CI to `cursor/v2-*` bases.
 
 ### 2026-11-14 17:36 Europe/Paris — Development Lead snapshot (recorded by Project Director)
 
