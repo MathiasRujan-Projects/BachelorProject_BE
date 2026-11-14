@@ -246,14 +246,15 @@ def next_lap_predictions(session: ToolSession) -> ToolReport:
     ctx = session.race_context()
     available = bool(pred and ctx.decision_fresh)
     by_target = predictions_beats_naive(pred) if pred else {}
-    beats = all(value is True for value in by_target.values() if value is not None) if by_target else False
+    beats_labels = ("lap_time", "wear", "fuel")
+    beats = bool(by_target) and all(by_target.get(label) is True for label in beats_labels)
     result = {
         "predictions": {k: pred.get(k) for k in pred},
         "naive_next_lap_time_ms": pred.get("naive_next_lap_time_ms"),
         "naive_next_wear_delta": pred.get("naive_next_wear_delta"),
         "naive_next_fuel_kg": pred.get("naive_next_fuel_kg"),
         "beats_naive_by_target": by_target,
-        "beats_naive": beats if any(v is not None for v in by_target.values()) else False,
+        "beats_naive": beats,
         "model_name": pred.get("model_name"),
     }
     return _orch_report(
@@ -300,10 +301,11 @@ def evaluate_stop_counterfactual(session: ToolSession, args: Mapping[str, Any]) 
 
 def weather_speech_bundle(session: ToolSession, args: Mapping[str, Any]) -> ToolReport:
     from telemetry.engineer_v2.weather_speech import snap_from_value, speak_weather_answer
+    from telemetry.weather_snapshot import snapshot_from_telemetry
 
     question = str(args.get("question") or session.question or "weather")
-    session_block = session.snapshot.get("session") if isinstance(session.snapshot.get("session"), dict) else {}
-    snap = snap_from_value(session_block.get("weather") or session_block)
+    built = snapshot_from_telemetry(session.snapshot)
+    snap = snap_from_value(built) if built else None
     if snap is None:
         snap = snap_from_value(session.snapshot.get("weather_snapshot"))
     text = speak_weather_answer(question, snap) if snap else None

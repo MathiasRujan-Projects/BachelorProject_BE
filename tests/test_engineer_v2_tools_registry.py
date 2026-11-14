@@ -129,6 +129,36 @@ class BeatsNaiveSplitTests(unittest.TestCase):
         self.assertFalse(split["wear"])
         self.assertIsNone(split["fuel"])
 
+    def test_next_lap_beats_naive_roll_up_requires_all_three(self) -> None:
+        session = _live_session(
+            predictions={
+                "model_name": "ridge",
+                "next_lap_time_ms": 79000.0,
+                "naive_next_lap_time_ms": 79500.0,
+                "next_wear_delta": 0.8,
+                "naive_next_wear_delta": 1.2,
+            }
+        )
+        report = next_lap_predictions(session)
+        self.assertTrue(report.result["beats_naive_by_target"]["lap_time"])
+        self.assertFalse(report.result["beats_naive"])
+
+
+class WeatherSpeechBundleTests(unittest.TestCase):
+    def test_live_udp_weather_int_snap_produces_clear_track_temp(self) -> None:
+        session = _live_session()
+        report, _ = invoke_tool(
+            "weather_speech_bundle",
+            session,
+            {"question": "What's the weather?"},
+        )
+        self.assertTrue(report.available)
+        spoken = (report.result.get("spoken") or "").lower()
+        self.assertIn("clear", spoken)
+        self.assertIn("forty-two", spoken)
+        snap = report.result.get("snapshot") or {}
+        self.assertEqual(snap.get("freshness_status"), "fresh")
+
 
 class CounterfactualTests(unittest.TestCase):
     def test_missing_cost_basis_returns_insufficient_data_without_delta(self) -> None:
