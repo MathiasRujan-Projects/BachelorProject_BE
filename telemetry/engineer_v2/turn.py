@@ -32,7 +32,12 @@ from telemetry.engineer_v2.contract import (
 from telemetry.engineer_v2.conversation import ConversationLayer
 from telemetry.engineer_v2.llm import FakeLlm, ValidatingLlm, phrasing_grounded
 from telemetry.engineer_v2.memory import ConversationMemory
-from telemetry.engineer_v2.voice_orchestrator import VoiceOrchestrator, ack_delay_s, scrub_log_fields
+from telemetry.engineer_v2.voice_orchestrator import (
+    VoiceOrchestrator,
+    ack_delay_s,
+    scrub_log_fields,
+    talkback_synth_cap_s,
+)
 from telemetry.radio_delivery import log_delivery
 
 logger = logging.getLogger("telemetry.engineer_v2.turn")
@@ -74,12 +79,45 @@ def warm_live_stack() -> None:
         logger.info("openai provider was not warmed")
 
 STT_CAP_S = 2.5
-LLM_CAP_S = 1.5
+LLM_TIMEOUT_DEFAULT_S = 5.0
+TURN_BUDGET_S = 12.0
 CAPTURE_MAX_S = 8.0
 MIN_RECORD_S = 0.25
 SILENCE_RMS = 250.0
 SAMPLE_RATE = 16000
 SAY_AGAIN = "Say again."
+
+
+def llm_timeout_s() -> float:
+    """How long one live classify-and-phrase may run. Default 5 seconds.
+
+    ``F1_ENGINEER_V2_LLM_TIMEOUT_S`` overrides it. A blank, invalid, or
+    non-positive value keeps the default. The turn still falls back to the
+    rules draft on timeout or error. Phase 5 stays the only pit call.
+    """
+    raw = (os.getenv("F1_ENGINEER_V2_LLM_TIMEOUT_S") or "").strip()
+    if not raw:
+        return LLM_TIMEOUT_DEFAULT_S
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return LLM_TIMEOUT_DEFAULT_S
+    if value <= 0:
+        return LLM_TIMEOUT_DEFAULT_S
+    return value
+
+
+def live_llm_cap_s() -> float:
+    """Model wait that still leaves the talkback synth inside the 12 second budget.
+
+    A configured timeout longer than ``12 - talkback synth cap`` is cut.
+    The holding acknowledgement stays on its own clock. A row older than
+    120 seconds is still stale.
+    """
+    room = TURN_BUDGET_S - talkback_synth_cap_s()
+    if room <= 0:
+        return 0.0
+    return min(llm_timeout_s(), room)
 
 SnapshotFn = Callable[[], dict[str, Any]]
 BriefFn = Callable[[], dict[str, Any]]
@@ -244,7 +282,7 @@ class LiveTurn:
         log_path: Any = None,
         player: Any = None,
         stt_cap_s: float = STT_CAP_S,
-        llm_cap_s: float = LLM_CAP_S,
+        llm_cap_s: Optional[float] = None,
         min_record_s: float = MIN_RECORD_S,
         silence_rms: float = SILENCE_RMS,
         sample_rate: int = SAMPLE_RATE,
@@ -268,7 +306,7 @@ class LiveTurn:
         self._composer_loaded = composer is not None
         self.log_path = log_path
         self.stt_cap_s = float(stt_cap_s)
-        self.llm_cap_s = float(llm_cap_s)
+        self.llm_cap_s = live_llm_cap_s() if llm_cap_s is None else float(llm_cap_s)
         self.min_record_s = float(min_record_s)
         self.silence_rms = float(silence_rms)
         self.sample_rate = int(sample_rate)
@@ -469,6 +507,10 @@ class LiveTurn:
                 utterance = ConversationLayer(llm=FakeLlm()).reply(question, facts, self.dialogue, snapshot)
                 return utterance, (time.perf_counter() - started) * 1000.0, "fake"
             return utterance, (time.perf_counter() - started) * 1000.0, None
+        if self.llm_cap_s <= 0:
+            logger.info("conversation reply has no time left inside the %.0fs budget", TURN_BUDGET_S)
+            utterance = ConversationLayer(llm=FakeLlm()).reply(question, facts, self.dialogue, snapshot)
+            return utterance, 0.0, "timeout"
         holder: dict[str, Any] = {}
 
         def run() -> None:
@@ -564,6 +606,7 @@ class LiveTurn:
             return FakeLlm(), None, None
         try:
             from telemetry.engineer_v2.llm_openai import (
+                OpenAiLlmConfig,
                 OpenAiLlmMissingKeyError,
                 OpenAiLlmProvider,
                 api_key as openai_api_key,
@@ -575,7 +618,7 @@ class LiveTurn:
             logger.info("openai key is not configured; using FakeLlm")
             return FakeLlm(), "fake", None
         try:
-            provider = OpenAiLlmProvider()
+            provider = OpenAiLlmProvider(OpenAiLlmConfig(timeout_s=self.llm_cap_s))
         except OpenAiLlmMissingKeyError:
             logger.info("openai provider refused the missing key; using FakeLlm")
             return FakeLlm(), "fake", None

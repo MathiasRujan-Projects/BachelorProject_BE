@@ -100,6 +100,21 @@ class SlowLlm:
         return draft
 
 
+class DelayedModel:
+    """Not a FakeLlm, so the live cap applies. The phrase is the model line."""
+
+    def __init__(self, pause_s: float) -> None:
+        self.pause_s = pause_s
+        self._inner = FakeLlm()
+
+    def classify_intent(self, question: str, dialogue: Any = None) -> str:
+        time.sleep(self.pause_s)
+        return self._inner.classify_intent(question, dialogue)
+
+    def phrase(self, draft: str, facts_allowed: Any) -> str:
+        return f"Copy. {draft}"
+
+
 class FakeRecognizer:
     def __init__(self, text: str = "How's the car behind?", *, delay: float = 0.0, accepted: bool = True) -> None:
         self.text = text
@@ -312,6 +327,34 @@ class VoiceTests(unittest.TestCase):
         result = turn.ask_text("box now")
         self.assertIn("timeout", result.fallback or "")
         self.assertIn("Stay out", result.text)
+        self.assertEqual(brief["action"], "STAY_OUT")
+
+    def test_live_llm_cap_defaults_to_five_inside_twelve_seconds(self) -> None:
+        from telemetry.engineer_v2.turn import TURN_BUDGET_S, live_llm_cap_s, llm_timeout_s
+        from telemetry.engineer_v2.voice_orchestrator import SPEAK_MAX_AGE_S
+
+        with _Env(F1_ENGINEER_V2_LLM_TIMEOUT_S=None, F1_TALKBACK_SYNTH_CAP_S=None):
+            self.assertEqual(llm_timeout_s(), 5.0)
+            self.assertEqual(live_llm_cap_s(), 5.0)
+            self.assertLessEqual(5.0 + 6.0, TURN_BUDGET_S)
+        with _Env(F1_ENGINEER_V2_LLM_TIMEOUT_S="30", F1_TALKBACK_SYNTH_CAP_S="6"):
+            self.assertEqual(live_llm_cap_s(), 6.0)
+        with _Env(F1_ENGINEER_V2_LLM_TIMEOUT_S="9", F1_TALKBACK_SYNTH_CAP_S="8"):
+            self.assertEqual(live_llm_cap_s(), 4.0)
+        with _Env(F1_ENGINEER_V2_LLM_TIMEOUT_S="nope", F1_TALKBACK_SYNTH_CAP_S="6"):
+            self.assertEqual(llm_timeout_s(), 5.0)
+            self.assertEqual(live_llm_cap_s(), 5.0)
+        self.assertEqual(SPEAK_MAX_AGE_S, 120.0)
+        self.assertEqual(TURN_BUDGET_S, 12.0)
+
+    def test_llm_over_the_budget_uses_the_rules_draft(self) -> None:
+        telemetry, brief, _shadow = _frame(2)
+        with _Env(F1_ENGINEER_V2_LLM_TIMEOUT_S="0.05", F1_TALKBACK_SYNTH_CAP_S="6"):
+            turn = self._turn(telemetry, brief, llm=DelayedModel(0.3), player=None, ack_clip=None)
+            result = turn.ask_text("How's the car behind?")
+        self.assertIn("timeout", result.fallback or "")
+        self.assertNotIn("Copy.", result.text)
+        self.assertIn("two seconds", result.text.lower())
         self.assertEqual(brief["action"], "STAY_OUT")
 
     def test_composed_facts_are_passed_when_the_module_is_available(self) -> None:
@@ -817,6 +860,25 @@ class HoldingAckTests(unittest.TestCase):
             turn.ask_text("How's the car behind?")
         self.assertEqual(self._acks(), [])
         self.assertEqual(synth.calls, 1)
+
+    def test_slow_model_plays_the_ack_then_the_model_line(self) -> None:
+        telemetry, brief, _shadow = _frame(2)
+        with self._voice_on(), _Env(
+            F1_TALKBACK_ACK_S="0.05",
+            F1_ENGINEER_V2_LLM_TIMEOUT_S="2",
+            F1_TALKBACK_SYNTH_CAP_S="6",
+        ):
+            turn = self._turn(telemetry, brief, llm=DelayedModel(0.25), ack_clip=_ACK)
+            answer = turn.ask_text("How's the car behind?")
+        kinds = [getattr(ticket, "kind", "") for ticket in self.player.started]
+        self.assertEqual(kinds[0], "talkback_ack")
+        self.assertIn("talkback", kinds[1:])
+        self.assertTrue(answer.text.startswith("Copy. "))
+        self.assertIn("two seconds", answer.text.lower())
+        self.assertNotIn("timeout", answer.fallback or "")
+        self.assertEqual(brief["action"], "STAY_OUT")
+        answer_ticket = next(ticket for ticket in self.player.started if ticket.event_id == answer.event_id)
+        self.assertGreater(self.player.started.index(answer_ticket), 0)
 
 
 if __name__ == "__main__":
