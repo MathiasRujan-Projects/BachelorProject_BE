@@ -11,9 +11,11 @@ os.environ.setdefault("F1_PG_ENABLED", "0")
 os.environ.setdefault("F1_RADIO_PLANNER", "rules")
 
 from telemetry.engineer_v2.contract import Dialogue, Fact, RaceFacts, Utterance
+from telemetry.engineer_v2.model_facts import ModelFacts
 from telemetry.engineer_v2.p6_tick import (
     P6TickThread,
     collect_p6_candidates,
+    detect_forecast_tyre_cliff,
     p6_shadow_enabled,
     run_p6_tick,
 )
@@ -86,6 +88,52 @@ class P6TickTests(unittest.TestCase):
         assert result is not None
         self.assertTrue(result.utterances)
         self.assertIn("1.5", result.spoken_text)
+
+    def _model_cliff(self, laps: int = 2) -> ModelFacts:
+        return ModelFacts(
+            tyre_laps_to_cliff=Fact(laps, "phase5_forecast", True, "laps"),
+        )
+
+    def test_forecast_cliff_shadow_without_e0(self) -> None:
+        cand, reason = detect_forecast_tyre_cliff(self._facts(), self._model_cliff(2))
+        self.assertIsNone(reason)
+        assert cand is not None
+        self.assertEqual(cand.disposition, "shadow")
+        self.assertIn("e0_gate=blocked", cand.evidence)
+
+    def test_forecast_cliff_tick_records_shadow_candidate(self) -> None:
+        with mock.patch(
+            "telemetry.engineer_v2.p6_tick.forecast_beats_naive_from_e0",
+            return_value=False,
+        ):
+            result = run_p6_tick(
+                None,
+                self._facts(),
+                Dialogue(),
+                shadow=True,
+                model=self._model_cliff(2),
+            )
+        assert result is not None
+        cliff = [row for row in result.candidates if row.detector_id == "forecast_tyre_cliff"]
+        self.assertEqual(len(cliff), 1)
+        self.assertEqual(cliff[0].disposition, "shadow")
+        self.assertEqual(result.spoken_text, "")
+
+    def test_forecast_cliff_spoken_when_e0_passes(self) -> None:
+        with mock.patch(
+            "telemetry.engineer_v2.p6_tick.forecast_beats_naive_from_e0",
+            return_value=True,
+        ):
+            result = run_p6_tick(
+                None,
+                self._facts(),
+                Dialogue(),
+                shadow=True,
+                model=self._model_cliff(2),
+            )
+        assert result is not None
+        self.assertIn("cliff", result.spoken_text.lower())
+        self.assertEqual(result.trace_record["models_used"][0]["name"], "phase5_forecast")
 
     def test_gate_rejects_direction_mismatch(self) -> None:
         session = _undercut_session(plan="lap 30 C4", alternative="lap 35 C4")

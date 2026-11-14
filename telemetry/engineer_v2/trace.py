@@ -20,7 +20,7 @@ _GUARD_PHASE5 = frozenset({"allowed", "held", "rejected"})
 _GUARD_QUOTE = frozenset({"allowed", "stripped", "n/a"})
 _GUARD_GROUNDING = frozenset({"passed", "rejected", "n/a"})
 _LLM_ROLES = frozenset({"prefetch", "speak", "proactive_phrase"})
-_CANDIDATE_DISP = frozenset({"kept", "dropped"})
+_CANDIDATE_DISP = frozenset({"kept", "dropped", "shadow"})
 _SECRET_KEYS = frozenset(
     {
         "api_key",

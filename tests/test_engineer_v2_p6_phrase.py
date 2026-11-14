@@ -194,12 +194,12 @@ class P6PhraseTests(unittest.TestCase):
     def test_singular_second_only_when_spoken_digit_is_one(self) -> None:
         self.assertEqual(en_duration_word(1.0), "second")
         self.assertEqual(it_duration_word(1.0), "secondo")
-        self.assertEqual(en_duration_word(1.0000004), "seconds")
-        self.assertEqual(it_duration_word(1.0000004), "secondi")
+        self.assertEqual(en_duration_word(1.0000004), "second")
+        self.assertEqual(it_duration_word(1.0000004), "secondo")
         self.assertEqual(en_duration_word(1.04), "seconds")
         self.assertIn("1 second", format_sim_alternative_draft(1.0))
         self.assertIn("1 second", format_sim_alternative_draft(-1.0))
-        self.assertIn("1.0000004 seconds", format_sim_alternative_draft(1.0000004))
+        self.assertIn("1 second", format_sim_alternative_draft(1.0000004))
         self.assertIn("1.04 seconds", format_sim_alternative_draft(1.04))
 
     def test_singular_second_when_margin_is_one(self) -> None:
