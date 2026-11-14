@@ -228,32 +228,39 @@ def proactive_variant_ids(detector_id: str) -> tuple[str, ...]:
     return tuple(sorted(keys, key=lambda k: (k != "0", k)))
 
 
+_IT_LANGUAGE_TAGS = frozenset({"it", "it-it", "it_it"})
+
+
+def normalize_p6_language(raw: str) -> str:
+    """``it`` only for exact Italian tags (e.g. not ``item``)."""
+    tag = str(raw or "").strip().lower().replace("_", "-")
+    if tag in _IT_LANGUAGE_TAGS:
+        return "it"
+    return "en"
+
+
 def p6_proactive_language() -> str:
     """Active radio language for proactive templates (``en`` or ``it``)."""
     for key in ("F1_ENGINEER_V2_P6_LANGUAGE", "TALKBACK_LANGUAGE"):
-        raw = (os.environ.get(key) or "").strip().lower()
+        raw = os.environ.get(key, "").strip()
         if raw:
-            return "it" if raw.startswith("it") else "en"
+            return normalize_p6_language(raw)
     return "en"
 
 
 def proactive_variant_ids_for_language(detector_id: str, language: str) -> tuple[str, ...]:
-    """Variant ids exposed to the picker for a detector and locale."""
+    """Variant ids for the picker: ``0`` is locale draft; no cross-language ids."""
     all_ids = proactive_variant_ids(detector_id)
-    lang = "it" if str(language or "").lower().startswith("it") else "en"
+    lang = normalize_p6_language(str(language or ""))
     if lang == "it":
         localized = tuple(v for v in all_ids if "_it_" in v)
-        if localized:
-            return ("0",) + localized
-    else:
-        localized = tuple(v for v in all_ids if v == "0" or "_en_" in v)
-        if localized:
-            return localized
-    return all_ids
+        return ("0",) + localized if localized else ("0",)
+    localized = tuple(v for v in all_ids if "_en_" in v)
+    return ("0",) + localized if localized else ("0",)
 
 
 def default_localized_variant(detector_id: str, language: str) -> str:
-    lang = "it" if str(language or "").lower().startswith("it") else "en"
+    lang = normalize_p6_language(str(language or ""))
     for vid in proactive_variant_ids_for_language(detector_id, lang):
         if lang == "it" and "_it_" in vid:
             return vid
@@ -274,8 +281,11 @@ def render_localized_proactive(ctx: ProactiveRenderContext, *, language: Optiona
 
 def render_proactive_variant(variant_id: str, ctx: ProactiveRenderContext) -> Optional[str]:
     allowed = _DETECTORS.get(ctx.detector_id)
-    if not allowed or variant_id not in allowed:
+    picker_allowed = frozenset(proactive_variant_ids_for_language(ctx.detector_id, p6_proactive_language()))
+    if variant_id not in picker_allowed:
         return None
+    if variant_id == "0":
+        return render_localized_proactive(ctx)
     if ctx.detector_id == "forecast_tyre_cliff":
         laps = int(ctx.value_s)
         return render_cliff_variant(variant_id, laps)
@@ -297,6 +307,7 @@ __all__ = [
     "it_duration_word",
     "it_lap_word",
     "default_localized_variant",
+    "normalize_p6_language",
     "p6_proactive_language",
     "proactive_variant_ids",
     "proactive_variant_ids_for_language",
