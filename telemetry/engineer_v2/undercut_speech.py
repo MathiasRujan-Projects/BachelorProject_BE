@@ -13,7 +13,8 @@ from telemetry.engineer_v2.trace import new_trace_id, utc_now_iso, validate_trac
 
 _STRATEGY_RECOMMENDATIONS = _UNDERCUT_KEYS
 _HIGH_TRAFFIC = frozenset({"close_group", "pit_train", "close_traffic", "slower_traffic"})
-_PLAN_LAP_RE = re.compile(r"\blap\s+(\d+)\b", re.IGNORECASE)
+_PLAN_LAP_RE = re.compile(r"\blap\s*(\d+)\b", re.IGNORECASE)
+_NO_STOP_RE = re.compile(r"\bno\s+stop\b", re.IGNORECASE)
 
 
 def _row(rows: Sequence[Mapping[str, Any]], name: str) -> Mapping[str, Any]:
@@ -45,8 +46,45 @@ def _fresh_row(row: Mapping[str, Any]) -> bool:
     return _row_basis(row).get("decision_fresh") is True
 
 
-def _plan_pit_laps(plan: Any) -> list[int]:
-    return [int(match.group(1)) for match in _PLAN_LAP_RE.finditer(str(plan or ""))]
+def _parse_stop_list(plan: Any) -> Optional[list[int]]:
+    if plan is None:
+        return None
+    text = str(plan).strip()
+    if not text:
+        return None
+    if _NO_STOP_RE.search(text):
+        return []
+    laps = [int(match.group(1)) for match in _PLAN_LAP_RE.finditer(text)]
+    if not laps:
+        return None
+    return laps
+
+
+def _direction_from_stop_lists(
+    mode: str,
+    *,
+    plan_laps: list[int],
+    alt_laps: list[int],
+) -> Optional[bool]:
+    if not plan_laps or not alt_laps:
+        return None
+    min_len = min(len(plan_laps), len(alt_laps))
+    first_diff: Optional[int] = None
+    for index in range(min_len):
+        if plan_laps[index] != alt_laps[index]:
+            first_diff = index
+            break
+    if first_diff is None:
+        if len(plan_laps) != len(alt_laps):
+            return None
+        return False
+    plan_lap = plan_laps[first_diff]
+    alt_lap = alt_laps[first_diff]
+    if alt_lap < plan_lap:
+        return mode == "undercut"
+    if alt_lap > plan_lap:
+        return mode == "overcut"
+    return False
 
 
 def _alternative_mode_match(
@@ -54,33 +92,26 @@ def _alternative_mode_match(
     *,
     plan: Any,
     alternative: Any,
-    rival_pit_lap: Any = None,
 ) -> Optional[bool]:
     """True when pit timing supports ``mode``; False when it contradicts; None if unknown."""
-    plan_laps = _plan_pit_laps(plan)
-    alt_laps = _plan_pit_laps(alternative)
-    if not plan_laps and not alt_laps:
+    plan_laps = _parse_stop_list(plan)
+    alt_laps = _parse_stop_list(alternative)
+    if plan_laps is None or alt_laps is None:
         return None
-    plan_lap = plan_laps[0] if plan_laps else None
-    alt_lap = alt_laps[0] if alt_laps else None
-    rival_lap: Optional[int] = None
-    if rival_pit_lap is not None:
-        try:
-            rival_lap = int(rival_pit_lap)
-        except (TypeError, ValueError):
-            rival_lap = None
-    if plan_lap is not None and alt_lap is not None:
-        if alt_lap < plan_lap:
-            return mode == "undercut"
-        if alt_lap > plan_lap:
-            return mode == "overcut"
-        return False
-    if plan_lap is not None and rival_lap is not None:
-        if rival_lap < plan_lap:
-            return mode == "undercut"
-        if rival_lap > plan_lap:
-            return mode == "overcut"
-    return None
+    return _direction_from_stop_lists(mode, plan_laps=plan_laps, alt_laps=alt_laps)
+
+
+def _counterfactual_mode_match(mode: str, result: Mapping[str, Any]) -> Optional[bool]:
+    try:
+        baseline = int(result.get("baseline_lap"))
+        requested = int(result.get("requested_lap"))
+    except (TypeError, ValueError):
+        return None
+    if requested < baseline:
+        return mode == "undercut"
+    if requested > baseline:
+        return mode == "overcut"
+    return False
 
 
 def sim_seconds_from_rows(
@@ -98,24 +129,30 @@ def sim_seconds_from_rows(
     alt_row = _row(tool_rows, "strategy_alternatives")
     if _row_available(alt_row) and _fresh_row(alt_row):
         result = _row_result(alt_row)
-        loss = result.get("alternative_loss_s")
-        plan = result.get("plan")
-        alternative = result.get("alternative")
-        rival_lap = result.get("rival_expected_pit_lap")
         direction = _alternative_mode_match(
             mode,
-            plan=plan,
-            alternative=alternative,
-            rival_pit_lap=rival_lap,
+            plan=result.get("plan"),
+            alternative=result.get("alternative"),
         )
-        if _is_sim_number(loss) and direction is True:
+        if direction is False:
+            return None, "direction_mismatch"
+        if direction is None:
+            return None, "direction_unknown"
+        loss = result.get("alternative_loss_s")
+        if _is_sim_number(loss):
             return float(loss), "strategy_alternatives"
+        return None, "sim_figure_missing"
 
     stop_row = _row(tool_rows, "evaluate_stop_counterfactual")
     if _row_available(stop_row) and _fresh_row(stop_row):
         result = _row_result(stop_row)
         status = str(result.get("status") or "")
-        if status == "evaluated":
+        cf_dir = _counterfactual_mode_match(mode, result)
+        if cf_dir is False:
+            return None, "direction_mismatch"
+        if cf_dir is None:
+            return None, "direction_unknown"
+        if status == "evaluated" and cf_dir is True:
             delta = result.get("delta_s")
             if _is_sim_number(delta):
                 return float(delta), "evaluate_stop_counterfactual"

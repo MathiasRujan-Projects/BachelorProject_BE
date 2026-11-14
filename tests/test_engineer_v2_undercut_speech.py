@@ -107,13 +107,33 @@ class SimFigureGateTests(unittest.TestCase):
         self.assertEqual(source, "strategy_alternatives")
         self.assertAlmostEqual(value, 2.4)
 
-    def test_wrong_direction_falls_through_to_counterfactual(self) -> None:
+    def test_later_alternative_rejects_undercut(self) -> None:
         session = _undercut_session(plan="lap 30 C4", alternative="lap 35 C4")
         rows = _tool_rows(session, eval_lap=35)
         value, source = sim_seconds_from_rows(rows, overcut=False)
-        self.assertNotEqual(source, "alternative_mismatch")
-        if source == "evaluate_stop_counterfactual":
-            self.assertIsNotNone(value)
+        self.assertIsNone(value)
+        self.assertEqual(source, "direction_mismatch")
+        self.assertFalse(undercut_speakable(rows).speakable)
+
+    def test_plan_no_stop_rejects(self) -> None:
+        session = _undercut_session(plan="no stop", alternative="lap 32 C4")
+        rows = _tool_rows(session)
+        self.assertEqual(sim_seconds_from_rows(rows)[1], "direction_unknown")
+        self.assertFalse(undercut_speakable(rows).speakable)
+
+    def test_lap35_glued_text(self) -> None:
+        session = _undercut_session(plan="lap35 C4", alternative="lap32 C4")
+        rows = _tool_rows(session)
+        self.assertEqual(sim_seconds_from_rows(rows)[1], "strategy_alternatives")
+
+    def test_two_stop_second_lap_undercut_not_overcut(self) -> None:
+        session = _undercut_session(
+            plan="lap 32 C4, lap 51 C4",
+            alternative="lap 32 C4, lap 48 C4",
+        )
+        rows = _tool_rows(session)
+        self.assertEqual(sim_seconds_from_rows(rows, overcut=False)[1], "strategy_alternatives")
+        self.assertEqual(sim_seconds_from_rows(rows, overcut=True)[1], "direction_mismatch")
 
     def test_stale_alternative_row_uses_counterfactual(self) -> None:
         session = _undercut_session()
@@ -139,6 +159,12 @@ class SimFigureGateTests(unittest.TestCase):
         self.assertIsNotNone(value)
         cf["result"]["status"] = "conditional"
         self.assertEqual(sim_seconds_from_rows([cf])[1], "counterfactual_status")
+
+    def test_counterfactual_wrong_mode_rejects(self) -> None:
+        session = _undercut_session()
+        rows = _tool_rows(session, eval_lap=40)
+        cf = next(r for r in rows if r["name"] == "evaluate_stop_counterfactual")
+        self.assertEqual(sim_seconds_from_rows([cf], overcut=False)[1], "direction_mismatch")
 
     def test_overcut_plan_direction(self) -> None:
         session = _undercut_session(
