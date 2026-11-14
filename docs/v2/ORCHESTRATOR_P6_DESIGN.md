@@ -6,6 +6,24 @@
 
 ---
 
+## 0. Owner clarifications (20:07 UTC)
+
+### 0.1 E0 scope (forecast gate only)
+
+§7.3 **E0** (Phase 5 forecast vs persistence) gates **only** model-dependent proactive messages that need it: today **`forecast_tyre_cliff`** and any **future forecast-derived** proactive candidate. It does **not** gate P6 live wiring as a whole. **Safety** lines (SC, penalty, damage, mandatory stop) and **`sim_alternative_loss`** (simulator-backed via `strategy_alternatives`) may go **production** once **P6’s own** shadow/replay validation (`F1_ENGINEER_V2_P6_SHADOW`, §6.3) passes.
+
+### 0.2 Dynamic tools (not intent-limited)
+
+On the tools path (`F1_ENGINEER_V2_TOOLS=1`), OpenAI **chooses and combines** read-only tools freely for complex questions. In **one model round** it may issue **several parallel `tool_calls`**; **round 2** may request more based on results. The **19 V2 intents** do **not** cap tool selection: intent classify + §3.3 prefetch is a **latency optimisation** and the **flag-off** fallback only. **Unknown or compound** questions use the tool loop (with `_render` fallback on grounding/timeout), **not** default “Say again?” (`turn.py:111`, `conversation.py` draft path). Keep the **shared deadline** and **max 2 model rounds**; each round may carry **N parallel** tool executions (in-process). **Test:** compound question invoking **≥3 tools** (§8, P6-3).
+
+### 0.3 Latency in trace + critical bypass
+
+Each driver-turn trace row carries **per-stage timing**: `latencies.stt_ms`, `latencies.ack_ms`, `llm_calls[i].latency_ms`, each `tools_called[i].latency_ms`, `latencies.tts_ms`, `latencies.speech_end_to_audio_ms`, plus `fallback_reason` (§4.1). **`scripts/trace_latency_summary.py`** reports **p50/p95** from `logs/engineer_v2/trace.jsonl` for live tests.
+
+**Critical communications bypass the LLM** and **preempt** conversational audio: recorded **BOX** / stay-out authority lines (`radio_delivery.py:35-47`), Phase 9 rules-only calls that skip GPT delay (`radio_orchestrator.py:10-11`, `30-33`), V2 **priority 40** preemption (`voice_orchestrator.py:567-588`, `arbiter.py:91-99`), and `LiveTurn.preempt_critical` (`turn.py:413-414`). Safety SC / damage / critical tyre-fuel templates on the P6 path use **recorded** or **rules** lines without `tool_orchestrator`.
+
+---
+
 ## 0. Fixed requirements (Mathias)
 
 | # | Requirement | Grounding in `build-1` |
@@ -79,10 +97,10 @@ DriverQuestion
   → single worker thread with deadline = live_llm_cap_s()  [default 5.0 s, turn.py:133-143]
   → build RaceFacts (RaceContextBuilder.build, context.py:537-543)
   → merge_beside_race_facts (model_facts.py:384+)
-  → deterministic prefetch (intent → tools, §3.3)
-  → at most **two** OpenAI calls (prefetch round + final phrasing round)
+  → optional prefetch hints (§3.3; not a tool whitelist)
+  → at most **two model rounds** (round 1: parallel tool_calls + optional speak; round 2: more tools or final phrasing)
         each HTTP timeout = remaining time until deadline
-        tool handlers in-process on snapshot/brief (turn.py:699-723)
+        each round may execute **N parallel** read-only tool handlers in-process (turn.py:699-723)
   → SUCCESS: model utterance grounded in tool payloads only
   → FALLBACK: conversation._render(intent, …) + FakeLlm/phrase (same guards)
   → guard_phase5_text
@@ -97,7 +115,7 @@ DriverQuestion
 | STT | ≤ 2.5 s; **ends before** ack is armed | `turn.py:104`, `turn.py:486` |
 | Shared orchestration | ≤ `live_llm_cap_s()` (**5.0 s** default) | `turn.py:133-143` |
 | Holding ack delay | `max(0, ack_delay_s() − since_speech_end)`; parallel to orchestration | `turn.py:251`, `voice_orchestrator.py:128-142` |
-| OpenAI calls | **Max 2** (prefetch + speak); per-request timeout = time left | design |
+| OpenAI calls | **Max 2 rounds**; each round may include **N parallel** `tool_calls`; per-request timeout = time left | §0.2 |
 | V1 bridge | Only as `v1_bridge_answer` **inside** the 5 s budget | §3.2 |
 | TTS | ≤ `talkback_synth_cap_s()` default 6 s | `voice_orchestrator.py:35-36`, `turn.py:140` |
 | **Post-STT path** | **5 s** orchestration + **6 s** TTS (`live_llm_cap_s` + `talkback_synth_cap_s`, `turn.py:133-143`, `turn.py:140`) | design |
@@ -172,19 +190,19 @@ All tools return an envelope compatible with `ToolReport` (`voice_talkback/v2/co
 }
 ```
 
-### 3.3 Intent → default tool set (deterministic prefetch)
+### 3.3 Intent → prefetch hints (optional, not exclusive)
 
-Counted as **call 1 of 2** OpenAI rounds (handlers run in-process before/within that call):
+When `F1_ENGINEER_V2_TOOLS=0`, intents still drive `conversation._render` (`llm.py:22-39`). When tools are on, the model may call **any** catalog tool; the table below is injected as **hints** only (warm-cache / lower latency):
 
-| Intent | Prefetch tools |
-|--------|----------------|
-| `SHOULD_BOX` | `operational_strategy`, `pit_window`, `strategy_alternatives`, `forecast_outlook` |
+| Intent hint | Suggested first tools |
+|-------------|----------------------|
+| `SHOULD_BOX` | `operational_strategy`, `pit_window`, `strategy_alternatives` |
 | `EXTEND_STINT` / `TYRE_STATUS` | `tyre_state`, `degradation_estimate`, `forecast_outlook` |
 | `PACE*` / `GAP*` / `CAR_*` | `relevant_telemetry`, `opponent_recent_laps`, `player_recent_laps` |
 | `WEATHER` | `race_conditions`, `weather_speech_bundle` |
-| `UNKNOWN` | minimal set; may invoke `v1_bridge_answer` inside same deadline |
+| `UNKNOWN` / compound | start from `get_race_facts`; add tools until answered or deadline |
 
-Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
+Compound / multi-topic questions **must not** stop at “Say again?”; they continue the tool loop until grounded speech or `_render` fallback (§0.2).
 
 ---
 
@@ -203,7 +221,7 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
     "trace_id", "timestamp_utc", "session_uid", "lap", "kind",
     "trigger", "telemetry_inputs", "tools_called",
     "models_used", "predicted_outcomes", "phase5_action",
-    "evidence", "spoken_text", "guards", "llm_calls", "candidates", "fallback_reason"
+    "evidence", "spoken_text", "guards", "llm_calls", "candidates", "fallback_reason", "latencies"
   ],
   "properties": {
     "trace_id": { "type": "string" },
@@ -304,12 +322,27 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
         }
       }
     },
-    "fallback_reason": { "type": ["string", "null"] }
+    "fallback_reason": { "type": ["string", "null"] },
+    "latencies": {
+      "type": "object",
+      "required": ["stt_ms", "ack_ms", "tts_ms", "speech_end_to_audio_ms"],
+      "properties": {
+        "stt_ms": { "type": ["number", "null"] },
+        "ack_ms": { "type": ["number", "null"] },
+        "tts_ms": { "type": ["number", "null"] },
+        "speech_end_to_audio_ms": { "type": ["number", "null"] },
+        "orchestration_ms": { "type": ["number", "null"] }
+      }
+    }
   }
 }
 ```
 
-`basis`, `result`, and `error` on each tool align with `ToolReport.public()` (`contract.py:119-127`; basis pattern `tools.py:15-22`). Driver turns set **`candidates`: []`** (required field).
+`llm_calls[]` items add optional **`latency_ms`**. `basis`, `result`, and `error` on each tool align with `ToolReport.public()` (`contract.py:119-127`; basis pattern `tools.py:15-22`). Driver turns set **`candidates`: []`** (required field).
+
+### 4.1.2 Live-test latency summary
+
+`scripts/trace_latency_summary.py` reads `logs/engineer_v2/trace.jsonl` and prints **p50/p95** for `stt_ms`, `ack_ms`, each LLM round, tool latency, `tts_ms`, and `speech_end_to_audio_ms` (P6-1).
 
 ### 4.1.1 `candidates` on driver turns
 
@@ -394,6 +427,7 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
       "prompt_tokens": 640,
       "completion_tokens": 52,
       "est_cost_usd": 0.0003,
+      "latency_ms": 820.5,
       "role": "prefetch"
     },
     {
@@ -401,9 +435,17 @@ Intent names: `llm.py:22-39`, `llm_openai.py:23-43`.
       "prompt_tokens": 420,
       "completion_tokens": 38,
       "est_cost_usd": 0.0002,
+      "latency_ms": 410.2,
       "role": "speak"
     }
   ],
+  "latencies": {
+    "stt_ms": 1100.0,
+    "ack_ms": 1500.0,
+    "tts_ms": 2200.0,
+    "speech_end_to_audio_ms": 5800.0,
+    "orchestration_ms": 1230.7
+  },
   "candidates": [],
   "fallback_reason": null
 }
@@ -488,9 +530,14 @@ Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 - **Priority:** `contract.py:17-23`; PTT hold `arbiter.py:93-98`.
 - **Shadow mode:** `F1_ENGINEER_V2_P6_SHADOW=1` — detectors + `candidates[]` + trace; no `VoiceOrchestrator.publish` (replay: `tests/test_replay_harness.py`).
 
-### 6.4 P6 production gate
+### 6.4 P6 production gates
 
-**P6-6** proactive wiring stays **shadow-only** until §7.3 **E0** (Phase 5 forecast vs persistence) is documented and `forecast_tyre_cliff` is cleared for production.
+| Gate | What it blocks | What it does **not** block |
+|------|----------------|----------------------------|
+| **P6 shadow** (`F1_ENGINEER_V2_P6_SHADOW` replay) | First **production** proactive publish | — |
+| **E0** (§7.3) | **`forecast_tyre_cliff`** and future **forecast-derived** proactive candidates only | Safety lines, `sim_alternative_loss`, gap/fuel/ERS commentary |
+
+**P6-6** enables the tick thread in **shadow** first; **production** proactive speech rolls out per-detector: sim + safety when shadow passes; forecast cliff only after E0 file passes (§0.1).
 
 ---
 
@@ -513,7 +560,7 @@ Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 
 | Step | Action | Artifact |
 |------|--------|----------|
-| **E0** | Phase 5 **forecast** vs **persistence baseline** on replay laps (tyre cliff / fuel margin) — **required before `forecast_tyre_cliff` leaves shadow** | `reports/phase5_forecast_vs_persistence.json` |
+| **E0** | Phase 5 **forecast** vs **persistence baseline** on replay laps — **required only** before **`forecast_tyre_cliff`** (and future forecast-derived proactive candidates) leave shadow; **not** a global P6 gate | `reports/phase5_forecast_vs_persistence.json` |
 | E1 | Phase 4 `decision_eval` + `PHASE_4_VALIDATION` | `reports/phase4_vs_naive.json` |
 | E2 | `cost_explicit_stops` vs observed race time | `tests/replay/real/*.json` |
 | E3 | P6 shadow ablation | `logs/engineer_v2/trace.jsonl` `candidates[]` |
@@ -530,8 +577,9 @@ Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 | Unit | Tool adapters, identity, shadow stale | `tests/test_v2_tools.py` |
 | Unit | Pit guards | `tests/test_engineer_v2_phase5_pit_guard.py`, `tests/test_talkback_integration.py:136-177` |
 | Unit | Grounding on tool payloads | `tests/test_engineer_v2_tool_grounding.py` |
-| Unit | Trace schema | `tests/test_engineer_v2_trace.py` |
+| Unit | Trace schema + latencies | `tests/test_engineer_v2_trace.py` |
 | Integration | FakeLlm / scripted tool sequence | `llm.py:195-211`, `ToolScriptLlm` |
+| Integration | Compound question **≥3 parallel tools** (tools flag on) | P6-3 `tests/test_engineer_v2_tool_orchestrator.py` |
 | Integration | P6 candidates | policy + tick tests |
 | **Not now** | Real OpenAI ~$0.05 | `scripts/eval_tool_orchestrator_once.py`; `llm_openai.py:104-110` |
 | **Never** | `validate_e2e.py` | excluded |
@@ -543,13 +591,13 @@ Wear proactive topic is **`tyre_wear`** (`policy.py:35`, `policy.py:356-371`).
 | PR | Title | Effort | Delivers |
 |----|-------|--------|----------|
 | P6-0 | *This design note* | S | `docs/v2/ORCHESTRATOR_P6_DESIGN.md` |
-| P6-1 | Trace writer + schema tests | S | `trace.jsonl` |
+| P6-1 | Trace writer + schema tests + `trace_latency_summary.py` | S | `trace.jsonl`, §4.1 latencies |
 | P6-2 | Tool registry + new tools (§3.2) | M | read-only handlers |
 | P6-3 | `F1_ENGINEER_V2_TOOLS=1` + **grounding validator in same PR**; default off | M | `tool_orchestrator.py`, `turn.py` |
 | P6-5 | Grounded undercut/overcut speech (§5) | S | sim+shadow gates |
-| P6-6 | P6 tick thread + detectors; **shadow-only** until E0 (§7.3) | L | `F1_ENGINEER_V2_P6_SHADOW` |
+| P6-6 | P6 tick thread + detectors; shadow then staged production (§6.4) | L | `F1_ENGINEER_V2_P6_SHADOW` |
 | P6-7 | Proactive LLM phrasing (drop/phrase only) | S | ≤1 line / tick |
-| P6-8 | Model eval: E0 + `beats_naive` on tools + report | M | §7 |
+| P6-8 | Model eval: E0 artifact + `beats_naive` on tools; **E0 unblocks forecast cliff only** | M | §7.3 |
 | P6-9 | Capped live API eval (manual) | S | not in CI |
 
 (P6-4 merged into P6-3 per review.)
