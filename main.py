@@ -372,6 +372,21 @@ async def api_race_engineer_ask(payload: dict[str, Any] = Body(...)) -> dict[str
     return await asyncio.to_thread(_local)
 
 
+@app.post("/engineer/ask")
+async def engineer_v2_ask(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """Read-only V2 question. Does not write a pit call, the brief, or the radio feed."""
+    text = _clean_text(payload.get("text") or payload.get("question"))
+    if not text:
+        raise HTTPException(status_code=400, detail="text required")
+
+    def _run() -> dict[str, Any]:
+        from telemetry.engineer_v2.api import answer_live
+
+        return answer_live(text, telemetry_state.get_latest(), read_brief(), read_live_messages())
+
+    return await asyncio.to_thread(_run)
+
+
 @app.post("/api/race-engineer/exchange")
 async def api_race_engineer_exchange(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     """Record a voice turn that the Realtime session already spoke."""
