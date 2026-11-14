@@ -184,6 +184,8 @@ def advance_window_radio(
     event_phase: Optional[str] = None
     if stayed:
         event_phase = "staying_out"
+    elif phase == "target" and announced == "target" and previous.get("last") == window.get("last"):
+        event_phase = None
     elif announced == phase and _little_shift(previous, window):
         event_phase = None
     elif announced and announced not in ("expired", "staying_out") and announced == phase and not _little_shift(previous, window):
