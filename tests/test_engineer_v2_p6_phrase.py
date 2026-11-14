@@ -129,7 +129,10 @@ class P6PhraseTests(unittest.TestCase):
         for vid in proactive_variant_ids("sim_alternative_loss"):
             if vid == "0":
                 continue
-            with self.subTest(variant=vid), mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_LLM": "1"}):
+            env = {"F1_ENGINEER_V2_P6_LLM": "1"}
+            if "_it_" in vid:
+                env["F1_ENGINEER_V2_P6_LANGUAGE"] = "it"
+            with self.subTest(variant=vid), mock.patch.dict(os.environ, env, clear=False):
                 out = apply_proactive_llm_phrasing(
                     cand,
                     facts,
