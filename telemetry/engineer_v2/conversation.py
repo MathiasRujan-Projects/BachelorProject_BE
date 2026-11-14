@@ -527,11 +527,27 @@ def _spoken_number(value: float) -> str:
     return speak_quantity(value)
 
 
-def _stint_clause(facts: RaceFacts) -> tuple[str, tuple[str, ...], tuple[tuple[str, Any], ...]]:
-    """Tyre life from a fresh model fact. Missing or stale is said as not available."""
+def _compound_radio(raw: str) -> str:
+    """Short compound name for the radio. C4 becomes C4s. Soft becomes softs."""
+    label = " ".join(str(raw or "").split()).strip().rstrip(".")
+    if re.fullmatch(r"C\d", label, re.I):
+        return label.upper() + "s"
+    low = label.lower()
+    if low in {"soft", "medium", "hard", "inter", "wet"}:
+        return low + "s"
+    return label
+
+
+def _stint_clause(facts: RaceFacts, *, required: bool) -> tuple[str, tuple[str, ...], tuple[tuple[str, Any], ...]]:
+    """Tyre life when the driver asked for it, or when a full update already has the number.
+
+    A missing stint is said only when this question asked for that fact.
+    """
     fact = _usable(facts, "tyre_laps_to_cliff")
     number = None if fact is None else _finite(fact.value)
     if fact is None or number is None or number < 0:
+        if not required:
+            return "", (), ()
         return (
             "Stint length is not available right now.",
             (),
@@ -546,25 +562,25 @@ def _stint_clause(facts: RaceFacts) -> tuple[str, tuple[str, ...], tuple[tuple[s
     )
 
 
-def _tyres(facts: RaceFacts, *, extend: bool, hide: bool = False) -> _Draft:
-    parts: list[str] = []
+def _tyres(facts: RaceFacts, *, extend: bool, hide: bool = False, stint_mode: str = "omit") -> _Draft:
+    """One short radio sentence. ``stint_mode`` is omit, known, or required."""
     used: list[str] = []
     pairs: list[tuple[str, Any]] = []
+    compound_name = ""
+    wear_spoken = ""
+    age_spoken = ""
+    average = False
     compound = _usable(facts, "tyre_compound")
     if compound is not None and isinstance(compound.value, str) and compound.value.strip():
-        label = compound.value.strip().rstrip(".")
-        if "tyre" in label.lower() or "tire" in label.lower():
-            parts.append(f"{label}.")
-        else:
-            parts.append(f"{label} tyres.")
+        compound_name = _compound_radio(compound.value)
         used.append("tyre_compound")
         pairs.append(("tyre_compound", compound.value))
     wear = _usable(facts, "tyre_wear")
     if wear is not None:
         number = _wear_number(wear.value)
         if number is not None:
-            kind = "Average tyre wear" if isinstance(wear.value, dict) else "Tyre wear"
-            parts.append(f"{kind} is {speak_quantity(number)} percent.")
+            wear_spoken = speak_quantity(number)
+            average = isinstance(wear.value, dict)
             used.append("tyre_wear")
             pairs.append(("tyre_wear", wear.value))
     age = _usable(facts, "tyre_age")
@@ -573,19 +589,34 @@ def _tyres(facts: RaceFacts, *, extend: bool, hide: bool = False) -> _Draft:
         if number is not None:
             laps = _round_half_up(number)
             unit = "lap" if laps == 1 else "laps"
-            parts.append(f"Age is {speak_int(laps)} {unit}.")
+            age_spoken = f"{speak_int(laps)} {unit}"
             used.append("tyre_age")
             pairs.append(("tyre_age", age.value))
     topic = "extend" if extend else "tyres"
     if hide:
-        parts = []
         used = []
         pairs = []
-    else:
-        stint, stint_used, stint_pairs = _stint_clause(facts)
-        parts.append(stint)
-        used.extend(stint_used)
-        pairs.extend(stint_pairs)
+        compound_name = ""
+        wear_spoken = ""
+        age_spoken = ""
+    bits: list[str] = []
+    if wear_spoken and compound_name:
+        lead = "average " if average else ""
+        bits.append(f"{lead}{wear_spoken} percent wear on the {compound_name}")
+    elif wear_spoken:
+        lead = "average " if average else ""
+        bits.append(f"{lead}{wear_spoken} percent wear")
+    elif compound_name:
+        bits.append(compound_name)
+    if age_spoken:
+        bits.append(f"{age_spoken} in")
+    parts = [f"Tyres, {', '.join(bits)}."] if bits else []
+    if not hide and stint_mode in {"known", "required"}:
+        stint, stint_used, stint_pairs = _stint_clause(facts, required=stint_mode == "required")
+        if stint:
+            parts.append(stint)
+            used.extend(stint_used)
+            pairs.extend(stint_pairs)
     if not parts:
         return _missing(
             "a tyre figure",
@@ -694,7 +725,7 @@ def _quote_call(facts: RaceFacts) -> _Draft:
     return _Draft(text, used, unknown, "pit", REFERENT_PIT, pairs)
 
 
-def _fuel(facts: RaceFacts, telemetry: Optional[Mapping[str, Any]] = None) -> _Draft:
+def _fuel(facts: RaceFacts, telemetry: Optional[Mapping[str, Any]] = None, *, announce_margin_missing: bool = False) -> _Draft:
     parts: list[str] = []
     used: list[str] = []
     pairs: list[tuple[str, Any]] = []
@@ -720,7 +751,7 @@ def _fuel(facts: RaceFacts, telemetry: Optional[Mapping[str, Any]] = None) -> _D
         parts.append(f"Fuel margin is {speak_quantity(margin_n)} laps.")
         used.append("fuel_margin_laps")
         pairs.append(("fuel_margin_laps", margin.value))
-    else:
+    elif announce_margin_missing:
         parts.append("Fuel margin is not available right now.")
         unknown.append("fuel_margin_laps")
     return _Draft(_finish(" ".join(parts)), _uniq(used), _uniq(unknown), "fuel", None, tuple(pairs))
@@ -902,7 +933,7 @@ def _full(facts: RaceFacts, telemetry: Optional[Mapping[str, Any]] = None) -> _D
             used.extend(gap.facts_used)
             pairs.extend(gap.spoken)
     hide_tyres = tyre_stamp_fresh(telemetry) is False
-    tyres = _tyres(facts, extend=False, hide=hide_tyres)
+    tyres = _tyres(facts, extend=False, hide=hide_tyres, stint_mode="known")
     if tyres.facts_used:
         parts.append(tyres.text)
         used.extend(tyres.facts_used)
@@ -1014,9 +1045,7 @@ def _predictions(facts: RaceFacts, *, announce_missing: bool) -> _Draft:
             None,
             tuple(("missing", name) for name in missing),
         )
-    if announce_missing and missing:
-        parts.append("The rest of the model prediction is not available right now.")
-    return _Draft(_finish(" ".join(parts)), _uniq(used), _uniq(missing), "prediction", None, tuple(pairs))
+    return _Draft(_finish(" ".join(parts)), _uniq(used), (), "prediction", None, tuple(pairs))
 
 
 def _render(
@@ -1028,9 +1057,9 @@ def _render(
 ) -> _Draft:
     hide_tyres = tyre_stamp_fresh(telemetry) is False
     if intent == TYRE_STATUS:
-        return _tyres(facts, extend=False, hide=hide_tyres)
+        return _tyres(facts, extend=False, hide=hide_tyres, stint_mode="omit")
     if intent == EXTEND_STINT:
-        return _tyres(facts, extend=True, hide=hide_tyres)
+        return _tyres(facts, extend=True, hide=hide_tyres, stint_mode="required")
     if intent == GAP_BEHIND:
         return _gap_text(facts, "behind", person=False)
     if intent == GAP_AHEAD:
@@ -1046,7 +1075,8 @@ def _render(
     if intent == SHOULD_BOX:
         return _quote_call(facts)
     if intent == FUEL:
-        return _fuel(facts, telemetry)
+        asked_margin = re.search(r"\bmargin\b", question or "", re.I) is not None
+        return _fuel(facts, telemetry, announce_margin_missing=asked_margin)
     if intent == ERS:
         return _ers(facts, telemetry)
     if intent == POSITION:

@@ -124,6 +124,12 @@ async def on_startup() -> None:
     if v2_live_enabled():
         def publish_intro() -> None:
             try:
+                from telemetry.engineer_v2.turn import warm_live_stack
+
+                warm_live_stack()
+            except Exception:
+                logger.exception("v2 warm-up failed")
+            try:
                 _v2_turn().announce_intro()
             except Exception:
                 logger.exception("v2 intro was not published")
@@ -531,12 +537,12 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
         _log_speak(event_id, {"tts_ms": 0.0, "tts_chars": len(text), "fallback": "voice_unconfigured", "cache_hit": False})
         raise HTTPException(status_code=409, detail="configured engineer voice is unavailable")
     before = snapshot()
-    timeout_s = _speak_timeout_s(payload, event_id)
+    timeout_s, talkback = _speak_render(payload, event_id)
 
     def render() -> tuple[bytes | None, dict[str, Any]]:
         from telemetry.engineer_v2.voice_orchestrator import render_dynamic
 
-        return render_dynamic(text, "calm", timeout_s)
+        return render_dynamic(text, "calm", timeout_s, talkback=talkback)
 
     wav, measured = await asyncio.to_thread(render)
     after = snapshot()
@@ -548,11 +554,16 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
     _log_speak(event_id, measured)
     if not wav:
         raise HTTPException(status_code=503, detail="engineer voice did not render")
+    if _V2_TURN is not None:
+        try:
+            _V2_TURN.note_answer_audio(event_id)
+        except Exception:
+            logger.warning("answer audio was not marked ready")
     return Response(content=wav, media_type="audio/wav")
 
 
-def _speak_timeout_s(payload: dict[str, Any], event_id: str) -> float:
-    """Talkback rows use the 2 second cap. Every other speak caller keeps 6 seconds."""
+def _speak_render(payload: dict[str, Any], event_id: str) -> tuple[float, bool]:
+    """Talkback uses the configurable cap and the talkback model. Other callers keep 6 seconds."""
     from telemetry.engineer_v2.voice_orchestrator import render_timeout_s
     from telemetry.live_message_feed import read_live_messages
 
@@ -570,7 +581,13 @@ def _speak_timeout_s(payload: dict[str, Any], event_id: str) -> float:
                 priority = row.get("priority")
                 dynamic = bool(row.get("dynamic"))
                 break
-    return render_timeout_s(kind, priority, dynamic)
+    talkback = kind == "talkback"
+    if not talkback:
+        try:
+            talkback = bool(dynamic) and int(priority) == 20
+        except (TypeError, ValueError):
+            talkback = False
+    return render_timeout_s(kind, priority, dynamic), talkback
 
 
 def _log_speak(event_id: str, measured: dict[str, Any]) -> None:

@@ -41,10 +41,20 @@ def _model() -> str:
     return (os.getenv("TALKBACK_TTS_MODEL") or os.getenv("ELEVENLABS_MODEL_ID") or "eleven_v4").strip()
 
 
+def _tts_url(voice: str, latency: Optional[int]) -> str:
+    """PCM request. Talkback adds ElevenLabs latency optimization on the same voice."""
+    query = "output_format=pcm_16000"
+    if latency is not None:
+        level = max(0, min(4, int(latency)))
+        query += f"&optimize_streaming_latency={level}"
+    return f"https://api.elevenlabs.io/v1/text-to-speech/{voice}?{query}"
+
+
 class RadioSynthesizer:
-    def __init__(self, timeout_s: float = 6.0, model: str = "") -> None:
+    def __init__(self, timeout_s: float = 6.0, model: str = "", optimize_streaming_latency: Optional[int] = None) -> None:
         self.timeout_s = timeout_s
         self.model = model
+        self.optimize_streaming_latency = optimize_streaming_latency
 
     def synthesize(self, result: Answer, style: str) -> Optional[bytes]:
         plan = getattr(result, "clip_plan", None)
@@ -107,7 +117,7 @@ class RadioSynthesizer:
             except OSError:
                 pass
         body = json.dumps({"text": payload_text, "model_id": model}).encode("utf-8")
-        url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=pcm_16000"
+        url = _tts_url(voice, self.optimize_streaming_latency)
         req = urllib.request.Request(
             url,
             data=body,

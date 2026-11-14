@@ -106,7 +106,28 @@ CATALOG: tuple[dict[str, Any], ...] = (
     _clip("PHASE9_EMO_NEUTRAL", "All right, let's get a good start.", "[calm] All right, let's get a good start.", group="preview", emotion="neutral", intensity=0, trigger="preview"),
     _clip("PHASE9_EMO_FIRM", "All right, let's get a good start.", "[firm, focused] All right, let's get a good start.", group="preview", emotion="firm", intensity=2, trigger="preview"),
     _clip("PHASE9_EMO_EXCITED", "All right, let's get a good start.", "[excited] All right, let's get a good start.", group="preview", emotion="excited", intensity=3, trigger="preview"),
+    _clip(
+        "PHASE9_ACK_001",
+        "Copy, give me a second.",
+        "[calm] Copy, give me a second.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack",
+    ),
+    _clip(
+        "PHASE9_ACK_002",
+        "Copy, I'll come back to you.",
+        "[calm] Copy, I'll come back to you.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack",
+    ),
 )
+
+# Spoken while a talkback answer is still being prepared. First available file wins.
+HOLDING_ACK_IDS = ("PHASE9_ACK_001", "PHASE9_ACK_002")
 
 BY_ID = {row["id"]: row for row in CATALOG}
 _COMPOUND_CLIP = {
@@ -153,6 +174,29 @@ def load_available(root: Optional[Path] = None) -> dict[str, Path]:
             continue
         found[str(clip_id)] = audio
     return found
+
+
+def holding_ack_clip(root: Optional[Path] = None) -> Optional[dict[str, Any]]:
+    """A prerecorded holding line, or None when that MP3 has not been generated.
+
+    Nothing is synthesized here. The owner records the catalog lines once with
+    ``python -m telemetry.phase9_radio_build``. A missing file skips the ack.
+    """
+    roots = [root] if root is not None else [radio_root(), pack_root()]
+    for candidate in roots:
+        try:
+            have = load_available(candidate)
+        except Exception:
+            continue
+        for clip_id in HOLDING_ACK_IDS:
+            if clip_id not in have:
+                continue
+            row = BY_ID.get(clip_id) or {}
+            text = str(row.get("text") or "").strip()
+            if not text:
+                continue
+            return {"id": clip_id, "text": text, "clips": [{"message": clip_id}]}
+    return None
 
 
 def supplement_box_clips(radio: Optional[Mapping[str, Any]], available: Optional[set[str]] = None) -> list[dict[str, str]]:

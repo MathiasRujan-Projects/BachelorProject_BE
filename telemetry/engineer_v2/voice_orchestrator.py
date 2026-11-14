@@ -25,18 +25,22 @@ from telemetry.engineer_v2.contract import (
     PRIORITY_CONVERSATION,
     PRIORITY_CRITICAL,
     Utterance,
+    make_logical_key,
 )
 from telemetry.engineer_v2.intro import IntroState, PreRaceIntro
 from telemetry.radio_delivery import library_voice_id, playback_priority, voice_decision
 
 logger = logging.getLogger("telemetry.engineer_v2.voice_orchestrator")
 
-TTS_CAP_S = 2.0
+TTS_CAP_S = 6.0
 TTS_DEFAULT_S = 6.0
+TALKBACK_STREAM_LATENCY = 3
 SPEAK_MAX_AGE_S = 120.0
 SPEAKER_OWNER = "engineer_v2"
-# Kinds the race-control page will play. ``critical`` is not one of them.
+# Kinds the race-control page plays today. ``talkback_ack`` is the holding line.
+# The current page ignores it at priority 20 until that kind is added there.
 FEED_KINDS = frozenset({"lap_radio", "damage", "track", "talkback"})
+ACK_KIND = "talkback_ack"
 REALTIME_DISABLED_STATUS = 410
 REALTIME_DISABLED_DETAIL = "Realtime voice is disabled while engineer v2 live is on"
 
@@ -61,7 +65,7 @@ def feed_kind(kind: str, *, priority: int = 0) -> str:
     name = str(kind or "").strip()
     if name == "critical":
         return "track"
-    if name in FEED_KINDS:
+    if name == ACK_KIND or name in FEED_KINDS:
         return name
     if int(priority or 0) >= PRIORITY_CRITICAL:
         return "track"
@@ -121,16 +125,60 @@ def _row_age_s(stamp: str, now: Any) -> Optional[float]:
     return (current - parsed).total_seconds()
 
 
-def render_timeout_s(kind: str = "", priority: Any = None, dynamic: bool = False) -> float:
-    """Two seconds for a dynamic talkback line. Other speech keeps the 6 second synthesizer cap."""
-    if str(kind or "") == "talkback":
+def ack_delay_s() -> float:
+    """How long to wait after the driver stops talking before a holding clip.
+
+    ``F1_TALKBACK_ACK_S`` overrides the 1.5 second default. The clip is skipped
+    when the answer audio is already ready.
+    """
+    raw = (os.getenv("F1_TALKBACK_ACK_S") or "").strip()
+    if not raw:
+        return 1.5
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return 1.5
+    if value < 0:
+        return 1.5
+    return value
+
+
+def talkback_synth_cap_s() -> float:
+    """Talkback speech cap. ``F1_TALKBACK_SYNTH_CAP_S`` overrides the 6 second default."""
+    raw = (os.getenv("F1_TALKBACK_SYNTH_CAP_S") or "").strip()
+    if not raw:
         return TTS_CAP_S
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return TTS_CAP_S
+    if value <= 0:
+        return TTS_CAP_S
+    return value
+
+
+def talkback_tts_model() -> str:
+    """Talkback model only. The voice id stays the library voice.
+
+    ``F1_TALKBACK_TTS_MODEL`` (for example ``eleven_flash_v2_5``) overrides the
+    library model. Unset, talkback uses ``ELEVENLABS_MODEL_ID`` or ``eleven_v4``.
+    """
+    override = (os.getenv("F1_TALKBACK_TTS_MODEL") or "").strip()
+    if override:
+        return override
+    return (os.getenv("ELEVENLABS_MODEL_ID") or "eleven_v4").strip()
+
+
+def render_timeout_s(kind: str = "", priority: Any = None, dynamic: bool = False) -> float:
+    """Talkback uses the configurable cap. Other speech keeps the 6 second synthesizer cap."""
+    if str(kind or "") == "talkback":
+        return talkback_synth_cap_s()
     try:
         pri = int(priority)
     except (TypeError, ValueError):
         pri = None
     if dynamic and pri == PRIORITY_CONVERSATION:
-        return TTS_CAP_S
+        return talkback_synth_cap_s()
     return TTS_DEFAULT_S
 
 
@@ -186,18 +234,31 @@ def scrub_log_fields(fields: dict[str, Any]) -> dict[str, Any]:
     return clean
 
 
-def render_dynamic(text: str, style: str = "calm", timeout_s: float = TTS_CAP_S) -> tuple[Optional[bytes], dict[str, Any]]:
+def render_dynamic(
+    text: str,
+    style: str = "calm",
+    timeout_s: Optional[float] = None,
+    *,
+    talkback: bool = False,
+    model: str = "",
+) -> tuple[Optional[bytes], dict[str, Any]]:
     """Render one dynamic line. Uses the measured synthesizer when that module is installed.
 
     A missing voice configuration returns no bytes and does not call the network.
-    The returned record is safe to log. PCM is not part of it.
+    The returned record is safe to log. PCM is not part of it. Talkback may use a
+    faster model and ElevenLabs latency optimization. The voice id does not change.
     """
     spoken = " ".join(str(text or "").split())
+    cap = talkback_synth_cap_s() if timeout_s is None and talkback else (TTS_DEFAULT_S if timeout_s is None else timeout_s)
+    chosen = model or (talkback_tts_model() if talkback else "")
+    latency = TALKBACK_STREAM_LATENCY if talkback else None
     try:
         from telemetry.engineer_v2.tts_log import InstrumentedRadioSynthesizer, log_record_safe
         from telemetry.voice_talkback.synth import RadioSynthesizer
 
-        tool = InstrumentedRadioSynthesizer(RadioSynthesizer(timeout_s=timeout_s))
+        tool = InstrumentedRadioSynthesizer(
+            RadioSynthesizer(timeout_s=cap, model=chosen, optimize_streaming_latency=latency)
+        )
         wav = tool.synthesize_tts(spoken, style)
         record = tool.last_record
         safe = log_record_safe(record) if record is not None else {}
@@ -225,7 +286,7 @@ def render_dynamic(text: str, style: str = "calm", timeout_s: float = TTS_CAP_S)
     from telemetry.voice_talkback.synth import RadioSynthesizer
 
     started = time.perf_counter()
-    wav = RadioSynthesizer(timeout_s=timeout_s)._tts(spoken, style)
+    wav = RadioSynthesizer(timeout_s=cap, model=chosen, optimize_streaming_latency=latency)._tts(spoken, style)
     elapsed = (time.perf_counter() - started) * 1000.0
     voice = decision.get("voice_id")
     return wav, {
@@ -288,6 +349,7 @@ class VoiceOrchestrator:
         self._active_logical: str = ""
         self._preempted: set[str] = set()
         self._played: set[str] = set()
+        self._acked_turns: set[str] = set()
 
     def set_ptt(self, down: bool) -> list[dict[str, Any]]:
         """Hold non-critical lines while the driver is talking. Release drains one queued line."""
@@ -305,6 +367,7 @@ class VoiceOrchestrator:
         source: str = "engineer_v2",
         duration_s: float = 8.0,
         fallback: Optional[str] = None,
+        event_id: Optional[str] = None,
     ) -> dict[str, Any]:
         voice = library_voice_id() if utterance.audio == AUDIO_DYNAMIC else None
         decision = self.arbiter.submit(
@@ -325,6 +388,7 @@ class VoiceOrchestrator:
             question=question,
             source=source,
             fallback=fallback,
+            event_id=event_id,
         )
 
     def preempt_feed_row(self, message: dict[str, Any]) -> dict[str, Any]:
@@ -359,6 +423,61 @@ class VoiceOrchestrator:
             return {"granted": False, "reason": "not_playing"}
         return {"granted": False, "reason": str(result.get("reason") or "duplicate_event")}
 
+    def publish_holding_ack(
+        self,
+        *,
+        answer_event_id: str,
+        clip: dict[str, Any],
+        facts: Any = None,
+        question: str = "",
+    ) -> Optional[str]:
+        """One prerecorded holding line for this turn. A second call does nothing.
+
+        The row is ``talkback_ack`` at priority 20 and points at the answer
+        ``event_id``. No speech is synthesized. A critical call can still cut it.
+        """
+        ident = str(answer_event_id or "").strip()
+        text = str(clip.get("text") or "").strip()
+        clips = clip.get("clips") if isinstance(clip.get("clips"), list) else []
+        if not ident or not text or not clips or ident in self._acked_turns:
+            return None
+        self._acked_turns.add(ident)
+        event_id = "evt_" + uuid.uuid4().hex[:24]
+        utterance = Utterance(
+            text=text,
+            priority=PRIORITY_CONVERSATION,
+            audio=AUDIO_RECORDED,
+            topic="talkback_ack",
+            logical_key=make_logical_key(topic="talkback_ack", text=ident),
+        )
+        self._publish(
+            utterance,
+            event_id=event_id,
+            facts=facts,
+            question=question,
+            source="engineer_v2",
+            audio=AUDIO_RECORDED,
+            speak=True,
+            playback="queued",
+            kind=ACK_KIND,
+            clips=clips,
+            extra_context={"holding_ack": True, "answer_event_id": ident},
+        )
+        self._active_event = event_id
+        self._active_logical = utterance.logical_key
+        if self.player is not None:
+            self._start_player(
+                PlaybackTicket(
+                    event_id=event_id,
+                    text=text,
+                    priority=PRIORITY_CONVERSATION,
+                    audio=AUDIO_RECORDED,
+                    logical_key=utterance.logical_key,
+                    kind=ACK_KIND,
+                )
+            )
+        return event_id
+
     def announce(self, facts: Any, *, source: str = "engineer_v2") -> Optional[dict[str, Any]]:
         utterance = self.intro.maybe_intro(facts, self.intro_state, ptt_down=bool(self.arbiter.ptt_down))
         if utterance is None:
@@ -374,8 +493,9 @@ class VoiceOrchestrator:
         question: str,
         source: str,
         fallback: Optional[str],
+        event_id: Optional[str] = None,
     ) -> dict[str, Any]:
-        event_id = "evt_" + uuid.uuid4().hex[:24]
+        event_id = event_id or ("evt_" + uuid.uuid4().hex[:24])
         allowed = self._tts_allowed()
         audio = AUDIO_DYNAMIC if allowed else AUDIO_NONE
         reasons = _reasons(fallback)
@@ -632,6 +752,8 @@ class VoiceOrchestrator:
         speak: bool,
         playback: str,
         kind: str = "talkback",
+        clips: Optional[list[dict[str, Any]]] = None,
+        extra_context: Optional[dict[str, Any]] = None,
     ) -> None:
         from telemetry.live_message_feed import publish_live_message
 
@@ -657,6 +779,7 @@ class VoiceOrchestrator:
                 dynamic=audio == AUDIO_DYNAMIC,
                 path=self.feed_path,
                 lines=lines,
+                clips=clips,
                 context={
                     "audio": audio,
                     "priority": int(utterance.priority or PRIORITY_CONVERSATION),
@@ -664,6 +787,7 @@ class VoiceOrchestrator:
                     "topic": utterance.topic,
                     "solicited": bool(question),
                     "engineer_v2": True,
+                    **(extra_context or {}),
                 },
             )
         except Exception:

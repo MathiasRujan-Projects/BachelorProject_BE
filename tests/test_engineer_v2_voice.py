@@ -414,10 +414,21 @@ class VoiceTests(unittest.TestCase):
             self.assertIsNone(realtime_disabled())
 
     def test_synth_cap_is_talkback_only(self) -> None:
-        self.assertEqual(render_timeout_s(kind="talkback"), 2.0)
-        self.assertEqual(render_timeout_s(kind="", priority=20, dynamic=True), 2.0)
+        self.assertEqual(render_timeout_s(kind="talkback"), 6.0)
+        self.assertEqual(render_timeout_s(kind="", priority=20, dynamic=True), 6.0)
         self.assertEqual(render_timeout_s(kind="track", priority=40, dynamic=False), 6.0)
         self.assertEqual(render_timeout_s(), 6.0)
+        with _Env(F1_TALKBACK_SYNTH_CAP_S="8.5"):
+            self.assertEqual(render_timeout_s(kind="talkback"), 8.5)
+        with _Env(F1_TALKBACK_TTS_MODEL="eleven_flash_v2_5", ELEVENLABS_MODEL_ID="eleven_v4"):
+            from telemetry.engineer_v2.voice_orchestrator import talkback_tts_model
+
+            self.assertEqual(talkback_tts_model(), "eleven_flash_v2_5")
+        with _Env(F1_TALKBACK_TTS_MODEL=None, ELEVENLABS_MODEL_ID="eleven_v4"):
+            from telemetry.engineer_v2.voice_orchestrator import talkback_tts_model
+
+            self.assertEqual(talkback_tts_model(), "eleven_v4")
+        self.assertEqual(feed_kind("talkback_ack", priority=20), "talkback_ack")
 
     def test_openai_fake_transport_and_measured_tts_and_model_facts(self) -> None:
         self.assertTrue(callable(OpenAiLlmProvider))
@@ -661,6 +672,151 @@ class PrimeFeedTests(unittest.TestCase):
         self.assertFalse(audio.get("speak"))
         self.assertEqual(ptt, [True, False])
         self.assertNotIn("alloy", json.dumps(result).lower())
+
+
+_ACK = {
+    "text": "Copy, give me a second.",
+    "clips": [{"message": "PHASE9_ACK_001"}],
+}
+
+
+class _SlowSynth:
+    def __init__(self, player: FakePlayer, *, pause_s: float = 0.0, during=None) -> None:
+        self.player = player
+        self.pause_s = pause_s
+        self.during = during
+        self.calls = 0
+
+    def __call__(self, text: str) -> bytes:
+        self.calls += 1
+        if self.during is not None:
+            deadline = time.perf_counter() + 2.0
+            while time.perf_counter() < deadline:
+                if any(getattr(ticket, "kind", "") == "talkback_ack" for ticket in self.player.started):
+                    break
+                time.sleep(0.01)
+            self.during()
+        elif self.pause_s:
+            time.sleep(self.pause_s)
+        return b"fake-wav"
+
+
+class HoldingAckTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._host = VoiceTests("test_priority_20_is_preempted_and_critical_plays_once")
+        self._host.setUp()
+        self.player = self._host.player
+        self.feed = self._host.feed
+        self.tmp = self._host.tmp
+
+    def tearDown(self) -> None:
+        self._host.tearDown()
+
+    def _turn(self, *args, **kwargs):
+        return self._host._turn(*args, **kwargs)
+
+    def _voice_on(self) -> _Env:
+        return self._host._voice_on()
+
+    def _acks(self) -> list[Any]:
+        return [ticket for ticket in self.player.started if getattr(ticket, "kind", "") == "talkback_ack"]
+
+    def test_ack_plays_when_the_answer_audio_is_slow(self) -> None:
+        telemetry, brief, _shadow = _frame(2)
+        synth = _SlowSynth(self.player, pause_s=0.25)
+        with self._voice_on(), _Env(F1_TALKBACK_ACK_S="0.05"):
+            turn = self._turn(telemetry, brief, answer_synth=synth, ack_clip=_ACK)
+            answer = turn.ask_text("How's the car behind?")
+        acks = self._acks()
+        self.assertEqual(len(acks), 1)
+        self.assertEqual(acks[0].text, "Copy, give me a second.")
+        self.assertEqual(acks[0].priority, PRIORITY_CONVERSATION)
+        feed = read_live_messages(self.feed)
+        row = next(item for item in feed["messages"] if item.get("event_id") == acks[0].event_id)
+        self.assertEqual(row["kind"], "talkback_ack")
+        self.assertEqual(row["priority"], 20)
+        self.assertEqual(row["context"]["answer_event_id"], answer.event_id)
+        self.assertEqual(synth.calls, 1)
+
+    def test_ack_is_skipped_when_the_answer_is_fast(self) -> None:
+        telemetry, brief, _shadow = _frame(2)
+        synth = _SlowSynth(self.player, pause_s=0.01)
+        with self._voice_on(), _Env(F1_TALKBACK_ACK_S="1.5"):
+            turn = self._turn(telemetry, brief, answer_synth=synth, ack_clip=_ACK)
+            turn.ask_text("How's the car behind?")
+            time.sleep(0.05)
+        self.assertEqual(self._acks(), [])
+        self.assertTrue(any(getattr(ticket, "kind", "") != "talkback_ack" for ticket in self.player.started))
+
+    def test_ack_is_not_repeated_for_the_same_turn(self) -> None:
+        telemetry, brief, _shadow = _frame(2)
+        holder: dict[str, LiveTurn] = {}
+
+        def again() -> None:
+            holder["turn"]._hold._fire()
+
+        synth = _SlowSynth(self.player, during=again)
+        with self._voice_on(), _Env(F1_TALKBACK_ACK_S="0.05"):
+            turn = self._turn(telemetry, brief, answer_synth=synth, ack_clip=_ACK)
+            holder["turn"] = turn
+            turn.ask_text("How's the car behind?")
+        self.assertEqual(len(self._acks()), 1)
+
+    def test_critical_preempts_the_ack(self) -> None:
+        telemetry, brief, _shadow = _frame(2)
+        holder: dict[str, LiveTurn] = {}
+
+        def cut() -> None:
+            holder["turn"].orchestrator.submit(
+                Utterance(
+                    text="Box this lap. Safety car.",
+                    priority=PRIORITY_CRITICAL,
+                    audio=AUDIO_RECORDED,
+                    topic="safety",
+                )
+            )
+
+        synth = _SlowSynth(self.player, during=cut)
+        with self._voice_on(), _Env(F1_TALKBACK_ACK_S="0.05"):
+            turn = self._turn(telemetry, brief, answer_synth=synth, ack_clip=_ACK)
+            holder["turn"] = turn
+            answer = turn.ask_text("How's the car behind?")
+        acks = self._acks()
+        self.assertEqual(len(acks), 1)
+        self.assertIn(acks[0].event_id, self.player.stopped)
+        feed = read_live_messages(self.feed)
+        row = next(item for item in feed["messages"] if item.get("event_id") == acks[0].event_id)
+        self.assertEqual(row["playback"], "interrupted")
+        self.assertFalse(row["speak"])
+        self.assertIn("two seconds", answer.text.lower())
+
+    def test_answer_follows_the_ack(self) -> None:
+        telemetry, brief, _shadow = _frame(2)
+        synth = _SlowSynth(self.player, pause_s=0.25)
+        with self._voice_on(), _Env(F1_TALKBACK_ACK_S="0.05"):
+            turn = self._turn(telemetry, brief, answer_synth=synth, ack_clip=_ACK)
+            answer = turn.ask_text("How's the car behind?")
+        kinds = [getattr(ticket, "kind", "") for ticket in self.player.started]
+        self.assertEqual(kinds[0], "talkback_ack")
+        self.assertIn("talkback", kinds[1:])
+        answer_ticket = next(ticket for ticket in self.player.started if ticket.event_id == answer.event_id)
+        self.assertEqual(answer_ticket.text, answer.text)
+        self.assertGreater(
+            self.player.started.index(answer_ticket),
+            self.player.started.index(self._acks()[0]),
+        )
+
+    def test_missing_clip_skips_the_ack(self) -> None:
+        from telemetry.phase9_radio import holding_ack_clip
+
+        self.assertIsNone(holding_ack_clip(Path(self.tmp.name)))
+        telemetry, brief, _shadow = _frame(2)
+        synth = _SlowSynth(self.player, pause_s=0.2)
+        with self._voice_on(), _Env(F1_TALKBACK_ACK_S="0.05"):
+            turn = self._turn(telemetry, brief, answer_synth=synth, ack_clip=None)
+            turn.ask_text("How's the car behind?")
+        self.assertEqual(self._acks(), [])
+        self.assertEqual(synth.calls, 1)
 
 
 if __name__ == "__main__":

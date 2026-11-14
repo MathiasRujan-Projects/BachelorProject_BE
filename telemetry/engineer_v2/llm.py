@@ -81,6 +81,10 @@ _COMPOUND_WORD = re.compile(
     re.I,
 )
 _WEATHER_WORD = re.compile(r"\b(overcast|cloud|clear|storm|rain)\b", re.I)
+_UNAVAILABLE = re.compile(
+    r"not available|don'?t have|do not have|isn'?t current|is not current",
+    re.I,
+)
 # A model reply longer than a radio sentence is rejected and the draft is kept.
 MAX_PHRASE_CHARS = 160
 MAX_PHRASE_WORDS = 28
@@ -255,6 +259,8 @@ def phrasing_grounded(phrased: str, draft: str, facts_allowed: Optional[Mapping[
     if not spoken or "!" in spoken:
         return False
     if len(spoken) > MAX_PHRASE_CHARS or len(spoken.split()) > MAX_PHRASE_WORDS:
+        return False
+    if _UNAVAILABLE.search(spoken) and not _UNAVAILABLE.search(draft):
         return False
     allowed = facts_allowed or {}
     try:

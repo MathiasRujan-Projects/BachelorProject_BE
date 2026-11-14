@@ -63,8 +63,11 @@ class ModelSpeechTests(unittest.TestCase):
         self.assertIn("not available", extend.text.lower())
         self.assertNotIn("twelve", extend.text.lower())
         fuel = ConversationLayer().reply("How's my fuel?", missing, Dialogue())
-        self.assertIn("not available", fuel.text.lower())
+        self.assertNotIn("not available", fuel.text.lower())
+        self.assertIn("eight point five", fuel.text.lower())
         self.assertNotRegex(fuel.text, r"2\.4")
+        margin = ConversationLayer().reply("What's the fuel margin?", missing, Dialogue())
+        self.assertIn("not available", margin.text.lower())
         stale = _facts(tyre_laps_to_cliff=Fact(12, "phase5_forecast", False, "laps"))
         stale_line = ConversationLayer().reply("How is tyre life?", stale, Dialogue())
         self.assertIn("not available", stale_line.text.lower())
@@ -76,6 +79,30 @@ class ModelSpeechTests(unittest.TestCase):
         empty = ConversationLayer().reply("What does the ridge model predict?", _facts(), Dialogue())
         self.assertIn("not available", empty.text.lower())
         self.assertNotIn("88000", empty.text)
+
+    def test_tyre_status_is_short_and_does_not_volunteer_a_missing_stint(self) -> None:
+        race = RaceFacts(
+            session_uid="race-a",
+            decision_fresh=True,
+            action="STAY_OUT",
+            reason="early_stint",
+            tyre_compound=Fact("C4", "observed_udp", True),
+            tyre_wear=Fact(27.5, "observed_udp", True, "pct"),
+            tyre_age=Fact(12, "observed_udp", True, "laps"),
+        )
+        facts = _ReplyFacts(
+            ComposedRaceFacts(
+                race=race,
+                model=ModelFacts(tyre_laps_to_cliff=Fact(12, "phase5_forecast", False, "laps")),
+            )
+        )
+        spoken = ConversationLayer().reply("How are the tyres?", facts, Dialogue())
+        low = spoken.text.lower()
+        self.assertIn("c4s", low)
+        self.assertIn("percent wear", low)
+        self.assertIn("laps in", low)
+        self.assertNotIn("not available", low)
+        self.assertNotIn("stint length", low)
 
     def test_model_facts_do_not_change_the_phase5_call(self) -> None:
         facts = _facts(tyre_laps_to_cliff=Fact(2, "phase5_forecast", True, "laps"))

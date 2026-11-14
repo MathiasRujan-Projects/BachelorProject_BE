@@ -128,6 +128,9 @@ class V2LiveSmokeTests(unittest.TestCase):
             self.assertEqual(code, 0, text)
             self.assertEqual(destination.read_bytes(), b"ID3-fake-mp3")
         self.assertIn("provider: openai", text)
+        self.assertIn("stage_import_ms:", text)
+        self.assertIn("stage_context_ms:", text)
+        self.assertIn("unaccounted_ms:", text)
         self.assertIn("prompt_tokens: 22", text)
         self.assertIn("completion_tokens: 8", text)
         self.assertIn("llm_est_cost_usd:", text)
@@ -138,9 +141,25 @@ class V2LiveSmokeTests(unittest.TestCase):
         self.assertNotIn(SENTINEL_OPENAI, text)
         self.assertNotIn(SENTINEL_ELEVEN, text)
         self.assertNotIn("Traceback", text)
-        reply = text.split("reply: ", 1)[1].strip()
+        reply = text.split("reply: ", 1)[1].split("\n", 1)[0].strip()
         self.assertTrue(reply)
         self.assertLessEqual(len(reply), 120)
+
+    def test_unexpected_error_names_the_type_and_hides_the_key(self) -> None:
+        def boom(argv: list[str] | None = None, *, out_path: Path | None = None) -> int:
+            raise RuntimeError(f"failed {SENTINEL_OPENAI}")
+
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": SENTINEL_OPENAI}, clear=False):
+            with mock.patch.object(self.script, "run", boom):
+                sink = io.StringIO()
+                with redirect_stdout(sink):
+                    code = self.script.main(["--yes"])
+        text = sink.getvalue()
+        self.assertEqual(code, 1)
+        self.assertIn("RuntimeError:", text)
+        self.assertIn("[redacted]", text)
+        self.assertNotIn(SENTINEL_OPENAI, text)
+        self.assertNotIn("Traceback", text)
 
 
 if __name__ == "__main__":

@@ -147,10 +147,12 @@ def _classify_system() -> str:
 
 def _phrase_system() -> str:
     return (
-        "You are the calm, concise, firm British race engineer on team radio. "
-        "Natural phrasing: Copy. Understood. Roger. "
-        "Rewrite the draft in one or two short sentences. "
+        "You are the calm race engineer on the team radio. "
+        "Rewrite the draft as one short natural sentence, the way it would be said on the radio. "
+        "Example shape, only when those facts are already in the draft: "
+        "'Tyres look good, twenty-seven percent wear on the C4s, twelve laps in.' "
         "You may ONLY use numbers and facts that appear in facts_allowed or the draft. "
+        "Do not say a fact is unavailable, missing, or not current unless the draft already says that. "
         "Never add a pit call, box, pit, or stay-out wording unless those words are already in the draft. "
         "If the draft quotes the Phase 5 call, repeat that wording exactly; do not invent a new call. "
         "Plain text only. No markdown."

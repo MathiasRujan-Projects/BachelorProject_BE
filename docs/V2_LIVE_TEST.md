@@ -23,7 +23,13 @@ In `Backend/.env` (this repo root, not committed):
 
 Do not set `F1_RADIO_GROW`.
 
-`F1_ENGINEER_V2_LLM=openai` uses `OpenAiLlmProvider` inside `ValidatingLlm` when the key is present. A missing key or a timeout falls back to `FakeLlm` and the turn log says `fallback=fake` or `fallback=timeout`. Talkback speech is rendered by `InstrumentedRadioSynthesizer` through `POST /api/radio/speak` with a 2 second cap. Other callers of that route keep the 6 second cap. A missing or mismatched ElevenLabs voice plays nothing.
+`F1_ENGINEER_V2_LLM=openai` uses `OpenAiLlmProvider` inside `ValidatingLlm` when the key is present. A missing key or a timeout falls back to `FakeLlm` and the turn log says `fallback=fake` or `fallback=timeout`. Talkback speech is rendered by `InstrumentedRadioSynthesizer` through `POST /api/radio/speak`. The talkback cap defaults to 6 seconds (`F1_TALKBACK_SYNTH_CAP_S`). Other callers of that route keep the 6 second synthesizer cap. A missing or mismatched ElevenLabs voice plays nothing.
+
+The live model cap is still 1.5 seconds. A slower OpenAI call falls back to the rules draft, and that draft is what you hear. The draft is a short radio sentence. A general tyre question uses the compound, wear, and age it has, for example "Tyres, twenty-seven point five percent wear on the C4s, twelve laps in." It does not add that some other fact is unavailable. Stint length is spoken when the driver asked about the stint or tyre life, and when a full update already has the number. Fuel margin is called unavailable only when the question asked for the margin.
+
+`F1_TALKBACK_TTS_MODEL` overrides the ElevenLabs model for talkback only and keeps the library voice id. Unset, talkback uses `ELEVENLABS_MODEL_ID` or `eleven_v4`. Talkback requests send `optimize_streaming_latency=3` on the existing text-to-speech URL. The audio format stays `pcm_16000`. Critical preemption is unchanged.
+
+The API warms the live stack once at startup (context, profile, preferences, and the OpenAI client object) before the intro. A live turn does not import scikit-learn. `driver_dna` loads the synthetic-race helper only when a profile is generated, not when it is read.
 
 ## 0. One paid smoke check, only when you mean it
 
@@ -33,7 +39,9 @@ From `Backend/`, after the keys above are in `.env` (the loader also reads `../E
 python scripts/v2_live_smoke.py --yes
 ```
 
-Without `--yes` it exits and calls nothing. It runs one OpenAI classify-and-phrase turn on the mock race ("How are the tyres?") and one ElevenLabs mp3 of that reply, at most 120 characters, with the library voice. The file is `logs/engineer_v2/smoke.mp3` and is gitignored. The printout is provider, model, `llm_ms`, prompt and completion tokens, `llm_est_cost_usd`, `tts_ms`, `tts_chars`, whether the voice id matches the library, `tts_est_cost_usd`, total milliseconds, and the reply text. A missing key or a timeout prints a short line and no traceback. Do not run this from CI.
+Without `--yes` it exits and calls nothing. It runs one OpenAI classify-and-phrase turn on the mock race ("How are the tyres?") and one ElevenLabs mp3 of that reply, at most 120 characters, with the library voice and the talkback model. The file is `logs/engineer_v2/smoke.mp3` and is gitignored. The printout is provider, model, `llm_ms`, prompt and completion tokens, `llm_est_cost_usd`, `tts_ms`, `tts_chars`, whether the voice id matches the library, `tts_est_cost_usd`, total milliseconds, and the reply text. It then prints `stage_import_ms`, `stage_context_ms`, `stage_draft_ms`, `stage_llm_setup_ms`, `stage_llm_ms`, `stage_tts_setup_ms`, `stage_tts_ms`, `stage_write_ms`, and `unaccounted_ms` (total minus those stages). A missing key or a timeout prints a short line and no traceback. Any other failure prints the exception type and a short message with key-shaped text replaced by `[redacted]`, and no traceback. Do not run this from CI.
+
+On a cold Windows process the old gap inside `total_ms` was the scikit-learn import pulled in by `driver_dna` reading a profile. That import is deferred. The stage lines show whatever is left.
 
 ## 1. Start the API, then talkback
 
@@ -90,7 +98,23 @@ The JSON has `text`, `event_id`, `playback`, and `ticket`. `voice` is `elevenlab
 
 At API startup the pre-race intro is on this same feed, once. A provisional circuit is named as not confirmed by telemetry. Starting talkback as well must not add a second intro.
 
-Ask "Can we extend this stint?" when the Phase 5 brief has a fresh `forecast.tyre_laps_to_cliff`. The sentence quotes that stint length. If the figure is missing or stale, the sentence says stint length is not available. The same rule applies to fuel margin and to "What does the model predict?".
+Ask "Can we extend this stint?" when the Phase 5 brief has a fresh `forecast.tyre_laps_to_cliff`. The sentence quotes that stint length. If the figure is missing or stale, the sentence says stint length is not available, because this question asked for it. "How are the tyres?" does not add that sentence when stint length is missing. "What's the fuel margin?" says the margin is not available when it is missing. "How's my fuel?" still quotes the fuel figure it has and does not volunteer the missing margin. "What does the model predict?" says predictions are not available only when none of them can be used.
+
+### Holding acknowledgement
+
+If the answer audio is not ready within `F1_TALKBACK_ACK_S` (default 1.5 seconds) after the driver stops speaking, the API publishes one prerecorded line and the local player starts it. The clock for `/talk` is the request. The clock for push-to-talk is the button release, before recognition. The lines are "Copy, give me a second." (`PHASE9_ACK_001`) and "Copy, I'll come back to you." (`PHASE9_ACK_002`). They are catalog rows, not speech synthesized on the turn.
+
+Generate them once, from `Backend/`, with the existing clip tooling:
+
+```text
+python -m telemetry.phase9_radio_build
+```
+
+That writes the MP3s and checksums under `ElevenLabs-Radio`. If neither file is present, the ack is skipped and only the answer is published. The live server never calls ElevenLabs for this line.
+
+The ack row is its own feed message: `kind` `talkback_ack`, `priority` 20, `audio` `recorded`, `speak` true, and `context.answer_event_id` set to the answer's `event_id`. It is not repeated for that turn. If the answer audio is ready before the clip starts, the clip is dropped. A critical call cuts it the same way it cuts any other line (`playback` `interrupted`, `speak` false). The answer is still published when it is ready. If that answer later becomes stale or interrupted, nothing further is said.
+
+Frontend playback (PR #8, `race-radio.js`) plays `lap_radio`, `damage`, `track`, and `talkback`. An unknown kind plays only when its effective priority is at least 30. This backend keeps `talkback_ack` at priority 20 so it cannot cut the answer. Until the page is updated, the row is visible and not heard. The page change is: add `"talkback_ack"` to `RADIO_KINDS`, and in `linePriority` return `PRIORITY_TALKBACK` for `message.kind === "talkback_ack"` as well as `talkback`. Do not raise the row's priority to 30.
 
 ## 4. A critical call cuts the reply
 
@@ -143,7 +167,8 @@ Caps, with no retry when a stage misses:
 | Capture | 8 s record, 20 s wait | Discard. No recognition. |
 | Speech recognition | 2.5 s | "Say again." No model call. |
 | Classify and phrase | 1.5 s | Rules draft. |
-| Talkback speech | 2.0 s | Show the text. Play nothing. |
+| Talkback speech | 6.0 s (`F1_TALKBACK_SYNTH_CAP_S`) | Show the text. Play nothing. |
+| Holding acknowledgement | 1.5 s (`F1_TALKBACK_ACK_S`) | Play `PHASE9_ACK_001` or `PHASE9_ACK_002` if that file exists. Otherwise say nothing extra. |
 | Other `/api/radio/speak` callers | 6.0 s | The previous synthesizer cap. |
 
 Critical radio does not wait on these. A critical claim during a talkback `/api/radio/speak` drops the WAV.

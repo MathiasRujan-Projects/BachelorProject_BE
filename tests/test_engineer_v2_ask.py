@@ -134,6 +134,11 @@ class ValidatorTests(unittest.TestCase):
         self.assertTrue(phrasing_grounded("Box this lap.", "BOX.", {"action": "BOX"}))
         self.assertFalse(phrasing_grounded("Box this lap.", "Stay out.", {"action": "STAY_OUT"}))
         self.assertTrue(phrasing_grounded("No safety car.", "No safety car.", {"safety_car": "none"}))
+        draft = "Tyres, twenty-seven point five percent wear on the C4s, twelve laps in."
+        self.assertFalse(
+            phrasing_grounded(draft + " Stint length is not available right now.", draft, {})
+        )
+        self.assertTrue(phrasing_grounded(draft, draft, {}))
 
     def test_validating_provider_falls_back_to_the_draft(self) -> None:
         class Liar:

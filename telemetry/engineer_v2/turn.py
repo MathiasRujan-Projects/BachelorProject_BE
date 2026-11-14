@@ -32,14 +32,49 @@ from telemetry.engineer_v2.contract import (
 from telemetry.engineer_v2.conversation import ConversationLayer
 from telemetry.engineer_v2.llm import FakeLlm, ValidatingLlm, phrasing_grounded
 from telemetry.engineer_v2.memory import ConversationMemory
-from telemetry.engineer_v2.voice_orchestrator import VoiceOrchestrator, scrub_log_fields
+from telemetry.engineer_v2.voice_orchestrator import VoiceOrchestrator, ack_delay_s, scrub_log_fields
 from telemetry.radio_delivery import log_delivery
 
 logger = logging.getLogger("telemetry.engineer_v2.turn")
 
+_WARMED = False
+
+
+def warm_live_stack() -> None:
+    """Import the live turn stack once per process.
+
+    The first import of the driver profile used to pull scikit-learn through
+    the synthetic-race generator. That import is deferred. This still loads the
+    modules a question actually uses, including the read-only context builder,
+    the speech client, and the TLS context, so the first question does not pay
+    for them.
+    """
+    global _WARMED
+    if _WARMED:
+        return
+    _WARMED = True
+    from telemetry.driver_dna import load_preferences, load_profile
+    from telemetry.engineer_v2.context import RaceContextBuilder, _load_build_context
+    from telemetry.engineer_v2.model_facts import merge_beside_race_facts
+    from telemetry.tls import context as tls_context
+    from telemetry.voice_talkback.synth import RadioSynthesizer
+
+    RaceContextBuilder()
+    _load_build_context()
+    merge_beside_race_facts
+    RadioSynthesizer()
+    tls_context()
+    load_profile()
+    load_preferences()
+    try:
+        from telemetry.engineer_v2.llm_openai import OpenAiLlmProvider
+
+        OpenAiLlmProvider()
+    except Exception:
+        logger.info("openai provider was not warmed")
+
 STT_CAP_S = 2.5
 LLM_CAP_S = 1.5
-TTS_CAP_S = 2.0
 CAPTURE_MAX_S = 8.0
 MIN_RECORD_S = 0.25
 SILENCE_RMS = 250.0
@@ -117,6 +152,74 @@ class _ReplyFacts:
         raise AttributeError(name)
 
 
+_USE_DISK = object()
+
+
+class HoldingAck:
+    """Play one prerecorded line when the answer audio is still not ready."""
+
+    def __init__(self, orchestrator: VoiceOrchestrator, clip_source: Callable[[], Any]) -> None:
+        self.orchestrator = orchestrator
+        self.clip_source = clip_source
+        self._lock = threading.Lock()
+        self._timer: Optional[threading.Timer] = None
+        self._ready = False
+        self._started = False
+        self._answer_id = ""
+        self._clip: Any = None
+        self._facts: Any = None
+        self._question = ""
+
+    def arm(self, answer_event_id: str, speech_ended: float, facts: Any, question: str) -> None:
+        try:
+            clip = self.clip_source()
+        except Exception:
+            logger.warning("holding clip was not looked up")
+            return
+        if not clip:
+            return
+        with self._lock:
+            self._ready = False
+            self._started = False
+            self._answer_id = answer_event_id
+            self._clip = clip
+            self._facts = facts
+            self._question = question
+            wait = max(0.0, ack_delay_s() - (time.perf_counter() - speech_ended))
+            timer = threading.Timer(wait, self._fire)
+            timer.daemon = True
+            self._timer = timer
+            timer.start()
+
+    def mark_ready(self, event_id: Optional[str] = None) -> None:
+        with self._lock:
+            if event_id and self._answer_id and event_id != self._answer_id:
+                return
+            self._ready = True
+            timer = self._timer
+        if timer is not None:
+            timer.cancel()
+
+    def _fire(self) -> None:
+        with self._lock:
+            if self._ready or self._started or not self._clip:
+                return
+            self._started = True
+            clip = self._clip
+            answer_id = self._answer_id
+            facts = self._facts
+            question = self._question
+        try:
+            self.orchestrator.publish_holding_ack(
+                answer_event_id=answer_id,
+                clip=clip,
+                facts=facts,
+                question=question,
+            )
+        except Exception:
+            logger.warning("holding acknowledgement was not published")
+
+
 class LiveTurn:
     """Persistent dialogue and one arbiter for the life of the process."""
 
@@ -146,6 +249,8 @@ class LiveTurn:
         silence_rms: float = SILENCE_RMS,
         sample_rate: int = SAMPLE_RATE,
         max_record_s: float = CAPTURE_MAX_S,
+        answer_synth: Optional[Callable[[str], Any]] = None,
+        ack_clip: Any = _USE_DISK,
     ) -> None:
         self.microphone = microphone
         self.recognizer = recognizer
@@ -177,6 +282,20 @@ class LiveTurn:
         )
         self._builder = RaceContextBuilder()
         self._llm_calls = 0
+        self.answer_synth = answer_synth
+        self._ack_clip = ack_clip
+        self._hold = HoldingAck(self.orchestrator, self._ack_clip_now)
+
+    def _ack_clip_now(self) -> Any:
+        if self._ack_clip is _USE_DISK:
+            from telemetry.phase9_radio import holding_ack_clip
+
+            return holding_ack_clip()
+        return self._ack_clip
+
+    def note_answer_audio(self, event_id: str) -> None:
+        """The speak route has the answer audio. A holding clip that has not started is dropped."""
+        self._hold.mark_ready(event_id)
 
     def set_ptt(self, down: bool) -> list[dict[str, Any]]:
         return self.orchestrator.set_ptt(down)
@@ -224,12 +343,12 @@ class LiveTurn:
             )
         finally:
             self.orchestrator.set_ptt(False)
-        return self._from_pcm(bytes(pcm or b""), started)
+        return self._from_pcm(bytes(pcm or b""), started, speech_ended=time.perf_counter())
 
     def preempt_critical(self, message: dict[str, Any]) -> dict[str, Any]:
         return self.orchestrator.preempt_feed_row(message)
 
-    def _from_pcm(self, pcm: bytes, started: float) -> TurnResult:
+    def _from_pcm(self, pcm: bytes, started: float, speech_ended: Optional[float] = None) -> TurnResult:
         if not self._audible(pcm):
             reason = "empty" if len(pcm) < self._min_bytes() else "silence"
             logger.info("push-to-talk clip was not sent to speech recognition (%s)", reason)
@@ -269,7 +388,14 @@ class LiveTurn:
             )
         facts, snapshot = self._load_facts()
         self._maybe_announce(facts)
-        return self._from_question(transcript, facts, snapshot, started, stt_ms=stt_ms)
+        return self._from_question(
+            transcript,
+            facts,
+            snapshot,
+            started,
+            stt_ms=stt_ms,
+            speech_ended=speech_ended,
+        )
 
     def _maybe_announce(self, facts: Any) -> None:
         """Publish the pre-race intro once, without holding the speaker ahead of this answer."""
@@ -286,9 +412,20 @@ class LiveTurn:
         started: float,
         *,
         stt_ms: Optional[float],
+        speech_ended: Optional[float] = None,
     ) -> TurnResult:
-        llm, early_fallback, provider = self._resolve_llm()
-        utterance, llm_ms, fallback = self._reply(question, facts, snapshot, llm, provider)
+        event_id = "evt_" + uuid.uuid4().hex[:24]
+        ended = time.perf_counter() if speech_ended is None else speech_ended
+        self._hold.arm(event_id, ended, facts, question)
+        try:
+            llm, early_fallback, provider = self._resolve_llm()
+            utterance, llm_ms, fallback = self._reply(question, facts, snapshot, llm, provider)
+            if self.answer_synth is not None:
+                self.answer_synth(utterance.text)
+                self._hold.mark_ready(event_id)
+        except Exception:
+            self._hold.mark_ready(event_id)
+            raise
         reasons = [part for part in (early_fallback, fallback) if part]
         played = self.orchestrator.submit(
             utterance,
@@ -296,7 +433,10 @@ class LiveTurn:
             question=question,
             source="typed" if stt_ms is None else "voice",
             fallback=",".join(reasons) if reasons else None,
+            event_id=event_id,
         )
+        if self.answer_synth is None and self.orchestrator.player is not None:
+            self._hold.mark_ready(event_id)
         if played.get("fallback"):
             reasons.append(str(played["fallback"]))
         return self._from_play(
