@@ -19,11 +19,11 @@ V2 product intent and completion criteria are in `/workspace/v2/SPEC.md` and `/w
 | ID | Milestone | Target | Completion criteria | Status |
 | --- | --- | --- | --- | --- |
 | M1 | V2 live voice complete and live-tested | **22–25 Nov 2026** | P1 BE live wiring landed and reviewed; foundational V2 PRs integrated or explicitly deferred; Mathias runs a real F1 26 session with his keys; `docs/V2_LIVE_TEST.md` (or equivalent) records pass/fail, latency, and issues. Status becomes Live-validated only with that evidence. | In progress (P1-BE on `cursor/v2-live`; V2 PRs open, not live-validated) |
-| M2 | Feature freeze | **~30 Nov 2026** (VISION.md also cites 1–2 Dec — **to confirm with Mathias**) | No new feature scope unless it is required for M1 or the reports. Open work is finished, deferred, or cut. | Planned |
+| M2 | Feature freeze | **1 Dec 2026** (end of day; 2 Dec as hard limit), per Mathias's V2 vision/spec ("freeze Dec 1-2"). Supersedes the earlier ~30 Nov estimate. | No new feature scope unless it is required for M1 or the reports. Open work is finished, deferred, or cut. | Planned |
 | M3 | Consolidate `feature/race-engineer-baseline` → `main` | Right after freeze (early Dec) | Integration branch merged to `main` with a **tagged rollback point**. Dependencies correct; required tests green; FE ui-baseline plan confirmed. | Planned (replaces the former “`main` is behind” risk) |
 | M4 | Testing and evidence pack | Through freeze → **~7 Dec** | Evidence index complete enough for the reports: regression counts, replay notes, Phase 4/5 metrics write-up, live-test record, known gaps labelled honestly. | Planned (artefacts exist; write-up not started) |
 | M5 | Project Report + Process Report full drafts | Start **now**; full drafts **~7 Dec 2026** | Drafts exist against official VIA guidelines. Gaps from [EVIDENCE_INDEX.md](EVIDENCE_INDEX.md) are either filled or explicitly scoped out. | Planned (no drafts in the repos today) |
-| M6 | Supervisor review buffer | After M5, before M7 — **to confirm with Mathias/supervisor** | Supervisor comments received and addressed, or the window is recorded as unused. Meeting dates **to confirm**. | Planned |
+| M6 | Supervisor review buffer | After M5, before M7 — **to confirm with Mathias/supervisor** | Supervisor comments received and addressed, or the window is recorded as unused. Meeting dates **to confirm**. Status 14 Nov: no supervisor review date requested yet; action on Mathias to request one (target week of 7 Dec). | Planned |
 | M7 | Submission package | **~15 Dec 2026** (3-day buffer before the 18th) | Final reports, code pointer (expected: tagged `main`), evidence, and any required hand-in format — **format to confirm with Mathias/supervisor**. | Planned |
 | M8 | Submit | **18 Dec 2026** | Package handed in. | Planned |
 
@@ -31,7 +31,7 @@ V2 product intent and completion criteria are in `/workspace/v2/SPEC.md` and `/w
 
 **Now–25 Nov — Live voice and report start.** Finish P1-BE wiring, resolve the V2 PR stack (#34, #33, #36, #38, #39, FE #8), close draft #35 once #36 is confirmed to cover it, complete independent review of #32. Book and run the live voice test with Mathias (blocker: his time and paid-key approval). Open report outlines in parallel. Secondary work (P5 memory, P6 proactive radio) only if it does not delay M1 or M5.
 
-**26 Nov–~2 Dec — Freeze, consolidate, stabilize.** Feature freeze (date to confirm). Merge validated work to the integration branches, then to `main` with a rollback tag (M3). No scope additions unless required for live-validation fixes or the reports.
+**26 Nov–~2 Dec — Freeze, consolidate, stabilize.** Feature freeze 1 Dec (2 Dec hard limit). Merge validated work to the integration branches, then to `main` with a rollback tag (M3). No scope additions unless required for live-validation fixes or the reports.
 
 **Early Dec–7 Dec — Evidence and full drafts.** ML evaluation write-up from existing Phase 4/5 metrics and the tyre-degradation notebook; replay and CI evidence; live-test write-up. Full report drafts by ~7 Dec.
 
@@ -55,4 +55,4 @@ P5 (memory and driver proposals) and P6 (proactive radio, after P1+P4) stay on t
 
 ## Open academic items (to confirm with Mathias/supervisor)
 
-Supervisor meeting dates; exact hand-in channel and format; whether a freeze on 30 Nov or 1–2 Dec is preferred; any intermediate faculty checkpoints. Only 18 December is confirmed.
+Supervisor meeting dates; exact hand-in channel and format; any intermediate faculty checkpoints. Only 18 December is confirmed.

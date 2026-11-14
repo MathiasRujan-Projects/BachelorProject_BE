@@ -172,7 +172,7 @@ The four official documents do **not** state a submission deadline, a page or ch
 
 The following items are left unspecified by the four official documents. They must **not** be treated as settled requirements until confirmed with the supervisor (and, where the guidelines themselves already say so, against the course description and/or course materials).
 
-- **Submission deadline** — not specified in official docs — confirm with supervisor. (The student has stated 18 December 2026; that date is not in these four files.)
+- **Submission deadline** — not specified in official docs — confirm with supervisor **and the official VIA calendar** (tracked, owner: Project Director; status: open). Current working target is 18 December 2026 (stated by Mathias). Note: the original Project Description submitted 18 June 2026 (`/workspace/reports/sources/Project_Description_2026-06-18.pdf`) names January 2027; Mathias says that was his own planning error, not a VIA change. Until verified, plan against 18 December 2026.
 - **Page limit** — not specified in official docs — confirm with supervisor.
 - **Character limit** (the templates require the number of characters to be stated, but give no maximum or minimum, and do not say whether the title page, table of contents, or reference list count) — not specified in official docs — confirm with supervisor.
 - **Submission file format** (Word versus PDF or both) — not specified in official docs — confirm with supervisor.
