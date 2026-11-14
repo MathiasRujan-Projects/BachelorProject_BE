@@ -56,8 +56,9 @@ class ShadowStrategyEvidenceTests(unittest.TestCase):
             shadow_strategy={
                 "recommendation": "undercut_opportunity",
                 "feasible": True,
-                "traffic_high": False,
+                "candidates": [{"traffic_risk": "clean_air"}],
             },
+            shadow_rejoin={"status": "ok", "traffic_risk": "clean_air"},
         )
         report = shadow_strategy_evidence(ctx)
         self.assertTrue(report.available)
@@ -70,6 +71,19 @@ class ShadowStrategyEvidenceTests(unittest.TestCase):
         self.assertIsNotNone(undercut)
         self.assertTrue(undercut["feasible"])
         self.assertFalse(undercut["traffic_high"])
+
+    def test_shadow_traffic_from_pit_train_candidate(self) -> None:
+        ctx = _ctx(
+            shadow_state="ok",
+            shadow_strategy={
+                "recommendation": "undercut_opportunity",
+                "feasible": True,
+                "candidates": [{"traffic_risk": "pit_train"}],
+            },
+        )
+        report = shadow_strategy_evidence(ctx)
+        self.assertTrue(report.result["undercut_overcut"]["traffic_high"])
+        self.assertIn("pit_train", report.result["undercut_overcut"]["candidate_traffic_risks"])
 
     def test_valid_shadow_rejoin_returns_labeled_evidence(self) -> None:
         ctx = _ctx(

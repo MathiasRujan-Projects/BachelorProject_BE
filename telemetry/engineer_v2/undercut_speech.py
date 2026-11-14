@@ -1,46 +1,108 @@
 """§5 gates for grounded undercut/overcut advisory speech (not a pit call)."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional, Sequence
 
+from telemetry.engineer_v2.contract import RaceFacts
+from telemetry.engineer_v2.conversation import guard_phase5_text
 from telemetry.engineer_v2.model_facts import _UNDERCUT_KEYS
+from telemetry.engineer_v2.tool_orchestrator import tool_results_grounded
+from telemetry.engineer_v2.trace import new_trace_id, utc_now_iso, validate_trace_record
 
 _STRATEGY_RECOMMENDATIONS = _UNDERCUT_KEYS
-_NOT_A_PIT = "NOT_A_PIT_CALL"
+_HIGH_TRAFFIC = frozenset({"close_group", "pit_train", "close_traffic", "slower_traffic"})
+_UNDERCUT_ALTS = frozenset({"undercut", "undercut_opportunity"})
+_OVERCUT_ALTS = frozenset({"overcut", "overcut_opportunity"})
 
 
-def _row_result(rows: Sequence[Mapping[str, Any]], name: str) -> Mapping[str, Any]:
+def _row(rows: Sequence[Mapping[str, Any]], name: str) -> Mapping[str, Any]:
     for row in rows:
         if str(row.get("name") or "") == name:
-            block = row.get("result")
-            if isinstance(block, Mapping):
-                return block
+            return row
     return {}
 
 
-def sim_seconds_from_rows(rows: Sequence[Mapping[str, Any]]) -> Optional[float]:
-    """Published simulator margin: strategy alternative or counterfactual delta."""
-    alt = _row_result(rows, "strategy_alternatives")
-    loss = alt.get("alternative_loss_s")
-    if isinstance(loss, (int, float)):
-        return float(loss)
-    stop = _row_result(rows, "evaluate_stop_counterfactual")
-    delta = stop.get("delta_s")
-    if isinstance(delta, (int, float)):
-        return float(delta)
-    return None
+def _row_result(row: Mapping[str, Any]) -> Mapping[str, Any]:
+    block = row.get("result")
+    return block if isinstance(block, Mapping) else {}
 
 
-def _traffic_high(shadow_row: Mapping[str, Any]) -> bool:
-    block = shadow_row.get("undercut_overcut")
-    if isinstance(block, Mapping) and block.get("traffic_high"):
-        return True
-    rejoin = shadow_row.get("rejoin")
-    if isinstance(rejoin, Mapping):
-        risk = str(rejoin.get("traffic_risk") or "")
-        return risk in {"pit_train", "high", "marginal"}
-    return False
+def _row_basis(row: Mapping[str, Any]) -> Mapping[str, Any]:
+    block = row.get("basis")
+    return block if isinstance(block, Mapping) else {}
+
+
+def _row_available(row: Mapping[str, Any]) -> bool:
+    return row.get("available") is True and not row.get("error")
+
+
+def _is_sim_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _fresh_row(row: Mapping[str, Any]) -> bool:
+    return _row_basis(row).get("decision_fresh") is True
+
+
+def _alternative_matches(mode: str, alternative: Any) -> bool:
+    label = str(alternative or "").lower().replace("-", "_")
+    if mode == "overcut":
+        return any(token in label for token in _OVERCUT_ALTS)
+    return any(token in label for token in _UNDERCUT_ALTS)
+
+
+def sim_seconds_from_rows(
+    tool_rows: Sequence[Mapping[str, Any]],
+    *,
+    overcut: bool = False,
+) -> tuple[Optional[float], str]:
+    """Published simulator margin gated on tool availability and plan match."""
+    mode = "overcut" if overcut else "undercut"
+    alt_row = _row(tool_rows, "strategy_alternatives")
+    if _row_available(alt_row) and _fresh_row(alt_row):
+        result = _row_result(alt_row)
+        loss = result.get("alternative_loss_s")
+        alternative = result.get("alternative")
+        if _is_sim_number(loss) and _alternative_matches(mode, alternative):
+            return float(loss), "strategy_alternatives"
+        if _is_sim_number(loss):
+            return None, "alternative_mismatch"
+
+    stop_row = _row(tool_rows, "evaluate_stop_counterfactual")
+    if _row_available(stop_row) and _fresh_row(stop_row):
+        result = _row_result(stop_row)
+        status = str(result.get("status") or "")
+        if status == "ok":
+            delta = result.get("delta_s")
+            if _is_sim_number(delta):
+                return float(delta), "evaluate_stop_counterfactual"
+        if status and status != "ok":
+            return None, "counterfactual_status"
+    return None, "sim_figure_missing"
+
+
+def traffic_high_from_shadow(shadow_result: Mapping[str, Any]) -> bool:
+    kinds: list[str] = []
+    rejoin = shadow_result.get("rejoin")
+    if isinstance(rejoin, Mapping) and rejoin.get("traffic_risk"):
+        kinds.append(str(rejoin.get("traffic_risk")))
+    block = shadow_result.get("undercut_overcut")
+    if isinstance(block, Mapping):
+        for candidate in block.get("candidate_traffic_risks") or []:
+            kinds.append(str(candidate))
+        if block.get("traffic_high") is True:
+            return True
+    return any(kind in _HIGH_TRAFFIC for kind in kinds)
+
+
+def _phase5_phrase(facts: RaceFacts) -> str:
+    action = str(facts.action or "").strip()
+    if action == "STAY_OUT":
+        return "stay out"
+    if action == "BOX":
+        return "box"
+    return action.lower().replace("_", " ") if action else "unchanged"
 
 
 @dataclass(frozen=True)
@@ -49,8 +111,18 @@ class UndercutSpeechVerdict:
     reason: str
     recommendation: Optional[str] = None
     sim_loss_s: Optional[float] = None
+    sim_source: Optional[str] = None
     traffic_high: bool = False
     shadow_state: Optional[str] = None
+
+
+@dataclass
+class UndercutDraftResult:
+    text: str
+    guarded_text: str
+    phase5_guard: str
+    grounding_ok: bool
+    trace_record: dict[str, Any] = field(default_factory=dict)
 
 
 def undercut_speakable(
@@ -58,11 +130,13 @@ def undercut_speakable(
     *,
     overcut: bool = False,
 ) -> UndercutSpeechVerdict:
-    """Return whether an advisory line may quote sim + shadow (§5)."""
-    shadow = _row_result(tool_rows, "shadow_strategy_evidence")
+    shadow_row = _row(tool_rows, "shadow_strategy_evidence")
+    if not _row_available(shadow_row):
+        return UndercutSpeechVerdict(False, "shadow_unavailable")
+    shadow = _row_result(shadow_row)
     state = str(shadow.get("shadow_state") or "")
     if state != "ok":
-        return UndercutSpeechVerdict(False, f"shadow_{state or 'unavailable'}")
+        return UndercutSpeechVerdict(False, f"shadow_{state or 'unavailable'}", shadow_state=state)
     recommendation = str(shadow.get("recommendation") or "")
     if recommendation not in _STRATEGY_RECOMMENDATIONS:
         return UndercutSpeechVerdict(False, "recommendation_missing", shadow_state=state)
@@ -74,48 +148,171 @@ def undercut_speakable(
             recommendation=recommendation,
             shadow_state=state,
         )
-    sim = sim_seconds_from_rows(tool_rows)
+    sim, source = sim_seconds_from_rows(tool_rows, overcut=overcut)
     if sim is None:
-        return UndercutSpeechVerdict(
-            False,
-            "sim_figure_missing",
-            recommendation=recommendation,
-            shadow_state=state,
-        )
-    traffic = _traffic_high(shadow)
+        return UndercutSpeechVerdict(False, source, recommendation=recommendation, shadow_state=state)
+    traffic = traffic_high_from_shadow(shadow)
     return UndercutSpeechVerdict(
         True,
         "ok",
         recommendation=recommendation,
         sim_loss_s=sim,
+        sim_source=source,
         traffic_high=traffic,
         shadow_state=state,
     )
 
 
-def draft_undercut_line(verdict: UndercutSpeechVerdict, *, overcut: bool = False) -> Optional[str]:
+def _uncertainty_note(traffic_high: bool) -> str:
+    if traffic_high:
+        return "traffic not costed; no validated uncertainty"
+    return "no validated uncertainty band"
+
+
+def build_undercut_trace_record(
+    *,
+    spoken_text: str,
+    tool_rows: Sequence[Mapping[str, Any]],
+    facts: RaceFacts,
+    verdict: UndercutSpeechVerdict,
+    guards: Mapping[str, Any],
+    driver_text: str = "",
+    session_uid: Optional[str] = None,
+    lap: Optional[int] = None,
+) -> dict[str, Any]:
+    models_used = [{"name": "phase8_shadow", "version": "shadow_file"}]
+    if verdict.sim_source == "strategy_alternatives":
+        models_used.append({"name": "phase5_sim", "version": "alternative_loss_s"})
+    elif verdict.sim_source == "evaluate_stop_counterfactual":
+        models_used.append({"name": "phase5_sim", "version": "counterfactual_delta_s"})
+    uncertainty = _uncertainty_note(verdict.traffic_high)
+    return {
+        "trace_id": new_trace_id(),
+        "timestamp_utc": utc_now_iso(),
+        "session_uid": session_uid,
+        "lap": lap,
+        "kind": "driver_turn",
+        "trigger": {
+            "driver_text": driver_text,
+            "intent": "UNKNOWN",
+            "detector_id": None,
+            "source": "voice",
+        },
+        "telemetry_inputs": [
+            {
+                "field": "action",
+                "value": facts.action,
+                "source": "phase5",
+                "fresh": facts.decision_fresh,
+                "age_s": None,
+            }
+        ]
+        if facts.action
+        else [],
+        "tools_called": [dict(row) for row in tool_rows],
+        "models_used": models_used,
+        "predicted_outcomes": [
+            {
+                "option": "overcut_advisory" if verdict.recommendation == "overcut_opportunity" else "undercut_advisory",
+                "delta_race_time_s": verdict.sim_loss_s,
+                "confidence": "low",
+                "uncertainty_note": uncertainty,
+            }
+        ]
+        if verdict.sim_loss_s is not None
+        else [],
+        "phase5_action": {
+            "action": facts.action,
+            "decision_fresh": facts.decision_fresh,
+            "target_lap": None,
+        },
+        "evidence": [
+            f"shadow:{verdict.recommendation}",
+            f"sim:{verdict.sim_source}={verdict.sim_loss_s}",
+            f"phase5:{facts.action}",
+        ],
+        "spoken_text": spoken_text,
+        "guards": dict(guards),
+        "llm_calls": [],
+        "latencies": {
+            "stt_ms": None,
+            "ack_ms": None,
+            "tts_ms": None,
+            "speech_end_to_audio_ms": None,
+            "orchestration_ms": None,
+        },
+        "candidates": [
+            {
+                "detector_id": "shadow_undercut_open",
+                "evidence": [f"shadow:{verdict.recommendation}", f"sim:{verdict.sim_loss_s}"],
+                "spoken_candidate": spoken_text,
+                "disposition": "kept" if verdict.speakable else "dropped",
+            }
+        ],
+        "fallback_reason": None if verdict.speakable else verdict.reason,
+    }
+
+
+def draft_undercut_line(
+    verdict: UndercutSpeechVerdict,
+    facts: RaceFacts,
+    tool_rows: Sequence[Mapping[str, Any]],
+    *,
+    overcut: bool = False,
+    driver_text: str = "",
+    session_uid: Optional[str] = None,
+    lap: Optional[int] = None,
+) -> Optional[UndercutDraftResult]:
     if not verdict.speakable or verdict.sim_loss_s is None:
         return None
     name = "Overcut" if overcut else "Undercut"
     loss = verdict.sim_loss_s
-    parts = [
-        f"{name} shows about {loss:g} seconds on the sim.",
-        "Shadow estimate only.",
-        "Not a pit call.",
-    ]
-    if verdict.traffic_high:
-        parts.insert(2, "Traffic is not fully costed.")
+    uncertainty = "Traffic not costed." if verdict.traffic_high else "No validated uncertainty band."
+    if facts.decision_fresh and facts.action:
+        call = _phase5_phrase(facts)
+        phase5_clause = f"Current call stays {call}."
     else:
-        parts.insert(2, "No validated uncertainty band.")
-    label = str(verdict.recommendation or "")
-    if label:
-        parts.append(_NOT_A_PIT)
-    return " ".join(parts)
+        phase5_clause = "The strategy brief is not current."
+    draft = f"{name} shows about {loss:g} seconds on the sim. {phase5_clause} This is a shadow estimate. {uncertainty}"
+    guarded = guard_phase5_text(draft, facts)
+    phase5_guard = "allowed" if guarded == draft else "held"
+    grounding_ok = guarded == draft and tool_results_grounded(
+        guarded, tool_rows, facts=facts.public()
+    )
+    guards = {
+        "phase5_text": phase5_guard,
+        "phase5_quote": "n/a",
+        "grounding": "passed" if grounding_ok else "rejected",
+        "reason": None if grounding_ok else "grounding_or_phase5",
+    }
+    spoken = guarded if grounding_ok else ""
+    trace = build_undercut_trace_record(
+        spoken_text=spoken or draft,
+        tool_rows=tool_rows,
+        facts=facts,
+        verdict=verdict,
+        guards=guards,
+        driver_text=driver_text,
+        session_uid=session_uid,
+        lap=lap,
+    )
+    if validate_trace_record(trace):
+        return None
+    return UndercutDraftResult(
+        text=spoken,
+        guarded_text=guarded,
+        phase5_guard=phase5_guard,
+        grounding_ok=grounding_ok,
+        trace_record=trace,
+    )
 
 
 __all__ = [
+    "UndercutDraftResult",
     "UndercutSpeechVerdict",
+    "build_undercut_trace_record",
     "draft_undercut_line",
     "sim_seconds_from_rows",
+    "traffic_high_from_shadow",
     "undercut_speakable",
 ]
