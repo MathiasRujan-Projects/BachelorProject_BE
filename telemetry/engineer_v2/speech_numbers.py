@@ -102,6 +102,7 @@ _SCALE_EN = {"hundred": 100, "thousand": 1000}
 _SCALE_IT = {"cento": 100, "mille": 1000, "mila": 1000}
 
 _ARTICLE = frozenset({"un", "una", "a", "an", "one"})
+_FILLER_AFTER_ONE = frozenset({"moment", "momento", "attimo", "sec"})
 _DETERMINER = frozenset({"the", "il", "lo", "la", "i", "gli", "le"})
 _TIME_UNIT = frozenset({"second", "seconds", "sec", "secs", "secondo", "secondi"})
 _ORDINAL_CONTEXT = frozenset(
@@ -300,6 +301,35 @@ def _looks_numeric_token(token: str) -> bool:
     return False
 
 
+def _joiner_merges_parts(left: Sequence[str], right: Sequence[str]) -> bool:
+    """Only merge across and/e when a scale/hundred anchors the left side (or cento e venti)."""
+    if not left or not right:
+        return False
+    left_norm = [_norm(x) for x in left]
+    right_norm = [_norm(x) for x in right]
+    if any(x in _SCALE_EN or x in _SCALE_IT or x == "cento" for x in left_norm):
+        return True
+    if left_norm == ["cento"] and all(x in _TENS_IT or x in _ONES_IT for x in right_norm):
+        return True
+    if any(x in _TENS_EN or x in _TENS_IT for x in left_norm + right_norm):
+        return False
+    if len(left_norm) == 1 and len(right_norm) == 1:
+        return False
+    return False
+
+
+def _is_filler_one_phrase(tokens: list[str], index: int) -> bool:
+    word = _norm(tokens[index])
+    if word not in _ARTICLE and word != "uno" and word != "one":
+        return False
+    if index + 1 >= len(tokens):
+        return False
+    nxt = _norm(tokens[index + 1])
+    if nxt in _FILLER_AFTER_ONE:
+        return True
+    return False
+
+
 def _is_pit_or_opinion_after_article(tokens: list[str], index: int) -> bool:
     word = _norm(tokens[index])
     if word not in _ARTICLE and word != "uno":
@@ -459,11 +489,10 @@ def _parse_phrase(tokens: list[str], start: int) -> tuple[Optional[float], int]:
             else:
                 words.append(_norm(raw))
 
-        if len(words) >= 3 and _norm(words[1]) in _JOINER:
-            if _word_value(words[0]) is not None and _word_value(words[2]) is not None:
-                if _norm(words[0]) not in _SCALE_EN and _norm(words[0]) not in _SCALE_IT and _norm(words[0]) != "cento":
-                    if _norm(words[0]) not in _TENS_EN and _norm(words[0]) not in _TENS_IT:
-                        continue
+        join_at = next((i for i, w in enumerate(words) if _norm(w) in _JOINER), None)
+        if join_at is not None and join_at > 0 and join_at + 1 < len(words):
+            if not _joiner_merges_parts(words[:join_at], words[join_at + 1 :]):
+                continue
 
         val = _combine_parts(words)
         if val is not None and words:
@@ -551,6 +580,9 @@ def spoken_numeric_values(text: str) -> list[float]:
         if index > 0 and _norm(tokens[index]) == "me" and _norm(tokens[index - 1]) == "secondo":
             index += 2 if index + 1 < len(tokens) else 1
             continue
+        if _is_filler_one_phrase(tokens, index):
+            index += 2
+            continue
         if _is_pit_or_opinion_after_article(tokens, index):
             index += 1
             continue
@@ -581,6 +613,9 @@ def spoken_numeric_unparsed(text: str) -> bool:
             continue
         if index > 0 and _norm(tokens[index]) == "me" and _norm(tokens[index - 1]) == "secondo":
             index += 2 if index + 1 < len(tokens) else 1
+            continue
+        if _is_filler_one_phrase(tokens, index):
+            index += 2
             continue
         if _is_pit_or_opinion_after_article(tokens, index):
             index += 1
