@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Sequence
 
-_GAP = re.compile(r"\bgap\b|\bdistanz", re.I)
+_GAP = re.compile(r"\bgap\b|\bdistanz|\bdistacco\b", re.I)
 _GAP_AHEAD = re.compile(r"\b(ahead|in front|davanti)\b", re.I)
 _GAP_BEHIND = re.compile(r"\b(behind|dietro)\b", re.I)
 _TYRE_WEAR = re.compile(
@@ -12,7 +12,7 @@ _TYRE_WEAR = re.compile(
     re.I,
 )
 _COMPOUND = re.compile(
-    r"\bcompound\b|\bgomm\w*\b|"
+    r"\bcompound\b|\bmescol\w*\b|\bgomm\w*\b|"
     r"\b(soft|medium|hard|inter|wet|morbid|medi|dur)\w*\b|\bc[0-6]\b",
     re.I,
 )
@@ -20,7 +20,7 @@ _OPPONENT = re.compile(r"\b(opponent|car ahead|ahead car|davanti|dietro|his|thei
 _FUEL = re.compile(r"\bfuel\b|\bbenzin", re.I)
 _PIT = re.compile(r"\bpit window\b|\b(window)\b.*\bpit\b", re.I)
 
-_ITALIAN = re.compile(r"\b(distanza|davanti|dietro|gomm|usura|benzin|pioggia)\b", re.I)
+_ITALIAN = re.compile(r"\b(distanza|distacco|davanti|dietro|gomm|mescol\w*|usura|benzin|pioggia)\b", re.I)
 
 
 def detect_radio_language(question: str) -> str:

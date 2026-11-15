@@ -107,6 +107,23 @@ class ComposerTests(unittest.TestCase):
         slots = ("gap_ahead", "tyre_wear")
         missing = uncovered_slots("Two point five seconds.", slots)
         self.assertIn("tyre_wear", missing)
+        self.assertIn("gap_ahead", missing)
+
+    def test_gap_behind_not_covered_by_ahead_only_seconds(self) -> None:
+        slots = ("gap_ahead", "gap_behind")
+        missing = uncovered_slots("Gap ahead two point five seconds.", slots)
+        self.assertIn("gap_behind", missing)
+        self.assertNotIn("gap_ahead", missing)
+
+    def test_italian_distacco_mescola_slots(self) -> None:
+        from telemetry.engineer_v2.tool_prefetch import prefetch_tool_names
+
+        q = "Distacco davanti e mescola davanti?"
+        self.assertEqual(detect_radio_language(q), "it")
+        slots = extract_request_slots(q)
+        self.assertIn("gap_ahead", slots)
+        self.assertIn("opponent_compound_ahead", slots)
+        self.assertIn("relevant_telemetry", prefetch_tool_names("UNKNOWN", q))
 
 
 class OrchestratorMultipartTests(unittest.TestCase):

@@ -36,7 +36,7 @@ _INTENT_FIRST_TOOLS: dict[str, tuple[str, ...]] = {
     UNKNOWN: ("get_race_facts",),
 }
 
-_GAP = re.compile(r"\bgap\b|\bdistanz", re.I)
+_GAP = re.compile(r"\bgap\b|\bdistanz|\bdistacco\b", re.I)
 _GAP_AHEAD = re.compile(r"\b(ahead|in front|davanti)\b", re.I)
 _GAP_BEHIND = re.compile(r"\b(behind|dietro)\b", re.I)
 _TYRE = re.compile(
@@ -46,7 +46,7 @@ _TYRE = re.compile(
 )
 _OPPONENT = re.compile(r"\b(opponent|ahead car|car ahead|davanti|dietro)\b", re.I)
 _COMPOUND = re.compile(
-    r"\bcompound|gomm|soft|medium|hard|inter|wet|morbid|medi|dur|c[0-6]\b",
+    r"\bcompound|mescol|gomm|soft|medium|hard|inter|wet|morbid|medi|dur|c[0-6]\b",
     re.I,
 )
 

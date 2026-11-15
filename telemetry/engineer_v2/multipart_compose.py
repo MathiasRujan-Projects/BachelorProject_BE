@@ -7,8 +7,16 @@ from typing import Any, Mapping, Optional, Sequence
 from telemetry.engineer_v2.conversation import speak_quantity, speak_seconds
 
 _COVERAGE: dict[str, re.Pattern[str]] = {
-    "gap_ahead": re.compile(r"\b(gap|ahead|front|davanti|distanza|seconds?)\b", re.I),
-    "gap_behind": re.compile(r"\b(gap|behind|dietro|seconds?)\b", re.I),
+    "gap_ahead": re.compile(
+        r"\b(ahead|front|davanti)\b.*\b(second|seconds|punto|gap|distacco|distanza)\b"
+        r"|\b(gap|distacco|distanza)\b.*\b(ahead|front|davanti)\b",
+        re.I,
+    ),
+    "gap_behind": re.compile(
+        r"\b(behind|dietro)\b.*\b(second|seconds|punto|gap|distacco|distanza)\b"
+        r"|\b(gap|distacco|distanza)\b.*\b(behind|dietro)\b",
+        re.I,
+    ),
     "tyre_wear": re.compile(r"\b(wear|percent|tyre|tire|gomm|usura)\b", re.I),
     "opponent_compound_ahead": re.compile(
         r"\b(compound|soft|medium|hard|inter|wet|c\d|gomm|morbid|medi|dur)\b",
@@ -43,14 +51,18 @@ _UNAVAILABLE_IT = {
 }
 
 
+def _slot_covered(text: str, slot: str) -> bool:
+    pattern = _COVERAGE.get(slot)
+    if pattern is not None:
+        return bool(pattern.search(text))
+    return False
+
+
 def uncovered_slots(spoken: str, slots: Sequence[str]) -> list[str]:
     text = " ".join(str(spoken or "").split())
     missing: list[str] = []
     for slot in slots:
-        pattern = _COVERAGE.get(slot)
-        if pattern is None:
-            continue
-        if not pattern.search(text):
+        if not _slot_covered(text, slot):
             missing.append(slot)
     return missing
 
