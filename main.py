@@ -559,6 +559,13 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
             _V2_TURN.note_answer_audio(event_id)
         except Exception:
             logger.warning("answer audio was not marked ready")
+    try:
+        from telemetry.engineer_v2.voice_latency import complete_driver_turn
+
+        tts_ms = measured.get("tts_ms") if isinstance(measured, dict) else None
+        complete_driver_turn(event_id, tts_ms=tts_ms)
+    except Exception:
+        logger.warning("voice latency row was not written")
     return Response(content=wav, media_type="audio/wav")
 
 
@@ -634,12 +641,14 @@ async def api_race_engineer_talk(payload: dict[str, Any] = Body(...)) -> dict[st
         raise HTTPException(status_code=400, detail="text required")
 
     def run() -> dict[str, Any]:
+        from telemetry.engineer_v2.voice_latency import extract_client_timing
         from telemetry.engineer_v2.voice_orchestrator import v2_live_enabled
 
         turn = _v2_turn()
         if v2_live_enabled():
             turn.announce_intro()
-        result = turn.ask_text(text)
+        timing = extract_client_timing(payload)
+        result = turn.ask_text(text, client_timing=timing or None)
         body = result.public()
         body["voice"] = "elevenlabs" if result.speak else "text"
         return body

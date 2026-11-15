@@ -371,11 +371,18 @@ class LiveTurn:
         facts, _snapshot = self._load_facts()
         return self.orchestrator.announce(facts)
 
-    def ask_text(self, question: str) -> TurnResult:
+    def ask_text(self, question: str, *, client_timing: Optional[dict[str, Any]] = None) -> TurnResult:
         started = time.perf_counter()
         facts, snapshot = self._load_facts()
         self._maybe_announce(facts)
-        return self._from_question(question, facts, snapshot, started, stt_ms=None)
+        return self._from_question(
+            question,
+            facts,
+            snapshot,
+            started,
+            stt_ms=None,
+            client_timing=client_timing,
+        )
 
     def ask_pcm(self, pcm: bytes) -> TurnResult:
         """Transcribe one clip that was already recorded. No second capture."""
@@ -482,9 +489,13 @@ class LiveTurn:
         *,
         stt_ms: Optional[float],
         speech_ended: Optional[float] = None,
+        client_timing: Optional[dict[str, Any]] = None,
     ) -> TurnResult:
         event_id = "evt_" + uuid.uuid4().hex[:24]
+        request_start_ms = time.time() * 1000.0
         ended = time.perf_counter() if speech_ended is None else speech_ended
+        if client_timing and isinstance(client_timing.get("stt_ms"), (int, float)) and stt_ms is None:
+            stt_ms = float(client_timing["stt_ms"])
         self._hold.arm(event_id, ended, facts, question)
         try:
             llm, early_fallback, provider = self._resolve_llm()
@@ -508,6 +519,18 @@ class LiveTurn:
             self._hold.mark_ready(event_id)
         if played.get("fallback"):
             reasons.append(str(played["fallback"]))
+        speech_end_ms = request_start_ms
+        if client_timing and isinstance(client_timing.get("speech_end_unix_ms"), (int, float)):
+            speech_end_ms = float(client_timing["speech_end_unix_ms"])
+        self._register_voice_latency(
+            event_id=str(played.get("event_id") or event_id),
+            question=question,
+            stt_ms=stt_ms,
+            orchestration_ms=llm_ms,
+            speech_end_ms=speech_end_ms,
+            client_timing=client_timing,
+            source="typed" if stt_ms is None else "voice",
+        )
         return self._from_play(
             played,
             question=question,
@@ -561,6 +584,7 @@ class LiveTurn:
                 controller=controller,
                 write_trace=trace_on,
             )
+            self._last_driver_trace = result.trace_record
             text = " ".join(str(result.text or "").split()) or SAY_AGAIN
             topic = result.intent or "conversation"
             utterance = Utterance(
@@ -932,6 +956,35 @@ class LiveTurn:
             llm_ms=llm_ms,
             facts=facts,
             provider=provider,
+        )
+
+    def _register_voice_latency(
+        self,
+        *,
+        event_id: str,
+        question: str,
+        stt_ms: Optional[float],
+        orchestration_ms: Optional[float],
+        speech_end_ms: float,
+        client_timing: Optional[dict[str, Any]],
+        source: str,
+    ) -> None:
+        from telemetry.engineer_v2.voice_latency import register_driver_turn
+
+        trace_rec = getattr(self, "_last_driver_trace", None)
+        trace_id = trace_rec.get("trace_id") if isinstance(trace_rec, dict) else None
+        lat = trace_rec.get("latencies") if isinstance(trace_rec, dict) and isinstance(trace_rec.get("latencies"), dict) else {}
+        register_driver_turn(
+            event_id,
+            trace_id=str(trace_id) if trace_id else None,
+            question=question,
+            speech_end_ms=speech_end_ms,
+            stt_ms=stt_ms,
+            orchestration_ms=orchestration_ms,
+            talk_wall_ms=client_timing.get("talk_wall_ms") if isinstance(client_timing, dict) else None,
+            tool_exec_ms=lat.get("tool_exec_ms"),
+            llm_total_ms=lat.get("llm_total_ms"),
+            source=source,
         )
 
     def _log(self, result: TurnResult, facts: Any) -> None:
