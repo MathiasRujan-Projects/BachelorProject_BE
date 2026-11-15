@@ -12,6 +12,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional, Protocol, Sequence
 
+from telemetry.engineer_v2.multipart_compose import compose_multipart_answer, uncovered_slots
+from telemetry.engineer_v2.request_slots import detect_radio_language, extract_request_slots
 from telemetry.engineer_v2.tool_prefetch import prefetch_tool_names
 
 from telemetry.engineer_v2.conversation import (
@@ -57,6 +59,31 @@ def _compact_tool_descriptions() -> bool:
         "no",
         "off",
     }
+
+
+def _enrich_tool_rows_for_grounding(tool_rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Add derived second-scale gap fields so speak_seconds lines ground against ms tools."""
+    out: list[dict[str, Any]] = []
+    for row in tool_rows:
+        copy = dict(row)
+        result = copy.get("result")
+        if isinstance(result, dict):
+            enriched = dict(result)
+            ahead_ms = enriched.get("gap_ahead_ms")
+            behind_ms = enriched.get("gap_behind_ms")
+            try:
+                if ahead_ms is not None:
+                    enriched["gap_ahead_s"] = float(ahead_ms) / 1000.0
+            except (TypeError, ValueError):
+                pass
+            try:
+                if behind_ms is not None:
+                    enriched["gap_behind_s"] = float(behind_ms) / 1000.0
+            except (TypeError, ValueError):
+                pass
+            copy["result"] = enriched
+        out.append(copy)
+    return out
 
 
 def _flatten_tool_payloads(tool_rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -636,8 +663,26 @@ def run_tool_turn(
     timings.llm_round_ms = tuple(llm_rounds)
     timings.orchestration_wall_ms = orchestration_ms
     facts_map = _facts_mapping(facts)
+    requested_slots = extract_request_slots(question)
+    language = detect_radio_language(question)
+    if requested_slots and fallback not in ("timeout", "controller_error"):
+        missing = uncovered_slots(spoken, requested_slots) if spoken else list(requested_slots)
+        if missing or not spoken.strip():
+            composed = compose_multipart_answer(requested_slots, tool_rows, language=language)
+            if composed:
+                grounded_rows = _enrich_tool_rows_for_grounding(tool_rows)
+                if tool_results_grounded(composed, grounded_rows, facts=facts_map):
+                    guarded = guard_phase5_text(composed, facts)
+                    if guarded == composed:
+                        spoken = composed
+                        fallback = None
+                    elif not spoken:
+                        fallback = fallback or "phase5_text"
+                elif not spoken.strip():
+                    fallback = fallback or "grounding"
+    ground_rows = _enrich_tool_rows_for_grounding(tool_rows)
     if not fallback and spoken:
-        if not tool_results_grounded(spoken, tool_rows, facts=facts_map):
+        if not tool_results_grounded(spoken, ground_rows, facts=facts_map):
             fallback = "grounding"
             spoken = ""
         else:
