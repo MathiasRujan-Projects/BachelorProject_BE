@@ -276,6 +276,8 @@ def render_dynamic(
             split = tts_chunks(spoken)
             if len(split) > 1:
                 chunks = split
+        wav: Optional[bytes] = None
+        safe: dict[str, Any] = {}
         if chunks:
             from telemetry.engineer_v2.wav_concat import concat_wav_bytes
 
@@ -283,24 +285,38 @@ def render_dynamic(
             first_byte_ms: Optional[float] = None
             total_ms = 0.0
             total_chars = 0
+            total_est = 0.0
+            chunked_ok = True
             for index, chunk in enumerate(chunks):
                 part = tool.synthesize_tts(chunk, style)
-                if part:
-                    wav_parts.append(part)
                 record = tool.last_record
-                if record is not None:
-                    total_ms += float(record.tts_ms)
-                    total_chars += int(record.tts_chars)
-                    if index == 0:
-                        first_byte_ms = float(record.tts_ms)
-            wav = concat_wav_bytes(wav_parts)
-            record = tool.last_record
-            safe = log_record_safe(record) if record is not None else {}
-            if record is not None:
+                if part is None or record is None or record.fallback:
+                    chunked_ok = False
+                    break
+                wav_parts.append(part)
+                total_ms += float(record.tts_ms)
+                total_chars += int(record.tts_chars)
+                total_est += float(record.est_cost_usd or 0.0)
+                if index == 0:
+                    first_byte_ms = float(record.tts_ms)
+            if chunked_ok and len(wav_parts) == len(chunks):
+                wav = concat_wav_bytes(wav_parts)
+                if wav is None:
+                    chunked_ok = False
+            else:
+                chunked_ok = False
+            if chunked_ok and wav is not None:
+                record = tool.last_record
+                safe = log_record_safe(record) if record is not None else {}
                 safe["tts_ms"] = round(total_ms, 2)
                 safe["tts_chars"] = total_chars
-            if first_byte_ms is not None:
-                safe["tts_first_byte_ms"] = round(first_byte_ms, 2)
+                safe["tts_est_cost_usd"] = round(total_est, 8)
+                if first_byte_ms is not None:
+                    safe["tts_first_byte_ms"] = round(first_byte_ms, 2)
+            else:
+                wav = tool.synthesize_tts(spoken, style)
+                record = tool.last_record
+                safe = log_record_safe(record) if record is not None else {}
         else:
             wav = tool.synthesize_tts(spoken, style)
             record = tool.last_record
