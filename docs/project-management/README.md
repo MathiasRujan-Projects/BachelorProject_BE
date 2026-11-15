@@ -36,7 +36,7 @@ Every feature or work item uses **exactly one** of the following, chosen as the 
 | **Fully integrated** | Merged into the integration branch (`feature/race-engineer-baseline` for BE, `feature/race-engineer-ui-baseline` for FE) **and** wired end-to-end with the rest of the system. May also have passing tests; say so in the notes. Being on `main` is a later consolidation step, not this bucket. |
 | **Live-validated** | Verified in a **real EA F1 26 session**. Cite the evidence (session notes, `docs/V2_LIVE_TEST.md` once it exists, recordings, or a signed-off report). |
 
-Nothing is **Live-validated** unless that evidence exists. Race Engineer V2 is **not** live-validated as of this sync. Build 1 is frozen and ready for Mathias's session. Orchestrator/P6 work on isolated `feature/v2-orchestrator` (`115cb27d`, PRs #70/#71/#73) feeds **Build 2** (M-B2), a real test build on its own tag and clone; `build-1` tags, the baseline, and Mathias's local Backend stay untouched (D09). Whether Build 2 replaces or follows the Build 1 session is **open**.
+Nothing is **Live-validated** unless that evidence exists. Race Engineer V2 is **not** live-validated as of this sync. Build 1 is frozen and ready for Mathias's session. Orchestrator/P6 work on isolated `feature/v2-orchestrator` (`115cb27d`, PRs #70/#71/#73) feeds **Build 2** (M-B2), a real test build on its own tag and clone; `build-1` tags, the baseline, and Mathias's local Backend stay untouched (D09). Build 2 replaces the Build 1 session (Mathias, 15 Nov 09:05). Build 1 stays frozen as the rollback/fallback build.
 
 Unknowns are written as `Unknown — needs Development Lead confirmation`.
 

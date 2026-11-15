@@ -6,16 +6,16 @@
 
 Integration branches: BE [`feature/race-engineer-baseline`](https://github.com/Tiaszz-03/BachelorProject_BE/tree/feature/race-engineer-baseline) @ `3ccef674` (tag [`build-1`](https://github.com/Tiaszz-03/BachelorProject_BE/releases/tag/build-1); includes #32, #40, #42–#45, #47, #49, #50, #51). FE [`feature/race-engineer-ui-baseline`](https://github.com/Tiaszz-03/BachelorProject_FE/tree/feature/race-engineer-ui-baseline) @ `7d9bfc69` (tag [`build-1`](https://github.com/Tiaszz-03/BachelorProject_FE/releases/tag/build-1); includes FE #8). Isolated post-Build-1 work: BE [`feature/v2-orchestrator`](https://github.com/Tiaszz-03/BachelorProject_BE/tree/feature/v2-orchestrator) @ `115cb27d` feeds **Build 2** (M-B2) on a separate tag and clone; D09: do not merge into the frozen Build 1 baseline, and do not move `build-1` tags or touch Mathias's local Backend. `main` on both repos last moved 12 Nov 2026, 01:44 Europe/Paris. Status buckets are defined in [README.md](README.md). V2 is **not** Live-validated.
 
-Feature-table and test-result updates in this 15 Nov header sync were recorded by the Project Director from GitHub PR/CI state and `/workspace/pm/BUILD1_LAUNCH_PACK.md`. The Development Lead should verify the technical sections on the next status pass.
+Feature-table and test-result updates in this 15 Nov header sync were recorded by the Project Director from GitHub PR/CI state and [BUILD1_LAUNCH_PACK.md](BUILD1_LAUNCH_PACK.md). The Development Lead should verify the technical sections on the next status pass.
 
 ## Milestone summary (Project Director)
 
 | Focus | State |
 | --- | --- |
-| Conversational Race Engineer (live voice, live-validated) | **M1a complete.** Build 1 is frozen and Automated-tested on both integration baselines (tags `build-1`). **M1b not started:** blocked on Mathias's live F1 26 session (target 22–25 Nov; may start 16–18 Nov). Not Live-validated. Whether Build 2 replaces or follows this session is **open**. |
+| Conversational Race Engineer (live voice, live-validated) | **M1a complete.** Build 1 is frozen and Automated-tested on both integration baselines (tags `build-1`). **M1b:** superseded for the first in-game test by **M-B2** (Mathias, 15 Nov 09:05). Not Live-validated until the Build 2 session. Build 1 stays frozen as the rollback/fallback build. |
 | Build 2 (M-B2) | **Planned.** First real in-game test of V2 with the orchestrator and P6 enabled where validated, on a **separate tag and clone**. Isolated work at `115cb27d` (#70/#71/#73) feeds this build. Sequence: critical Build 1 fixes when feedback arrives, then the live eval at `115cb27d`, then Build 2. `build-1` tags, the baseline, and Mathias's local Backend stay untouched. Tag/clone not yet prepared; live-eval rerun at the tip is still pending. |
 | VIA Project Report + Process Report | Outline drafts v0.5 exist on the box (`/workspace/reports/`) and are paused pending the AI-writing policy. Not present in the repositories. Full drafts still targeted ~7 Dec. See [VIA_COMPLIANCE.md](VIA_COMPLIANCE.md). |
-| Next roadmap gates | Live test 22–25 Nov (M1b) and/or Build 2 (whether Build 2 replaces or follows the Build 1 session is **open**); critical Build 1 fixes when feedback arrives, then live eval at `115cb27d`, then Build 2; proposed freeze reassessment 26 Nov after the first complete live test; feature freeze 1 Dec (2 Dec hard limit); baseline → `main` with rollback tag after freeze. Do not merge the orchestrator into the frozen Build 1 baseline (D09). |
+| Next roadmap gates | **M-B2 critical path:** live test 22–25 Nov on Build 2 (replaces the Build 1 session; Build 1 frozen as rollback/fallback); critical Build 1 fixes when feedback arrives, then live eval at `115cb27d`, then Build 2; proposed freeze reassessment 26 Nov after the first complete live test; feature freeze 1 Dec (2 Dec hard limit); baseline → `main` with rollback tag after freeze. Do not merge the orchestrator into the frozen Build 1 baseline (D09). |
 
 ## Feature status (Development Lead)
 
@@ -59,7 +59,7 @@ Recently merged into isolated **`feature/v2-orchestrator`** (14–15 Nov, Europe
 
 Cited by the Project Director from the launch pack and GitHub; Development Lead to confirm any later local runs.
 
-- **Build 1 tag `3ccef674`** (`F1_RADIO_PLANNER=rules`, `F1_PG_ENABLED=0`, no DB), from `/workspace/pm/BUILD1_LAUNCH_PACK.md`: safe regression **1667 ran / 1625 passed / 0 failed / 0 errors / 42 skipped**; `test_engineer_v2*.py` **178/178**; `test_radio*.py` **107 passed / 34 skipped** (ElevenLabs library not on CI VM).
+- **Build 1 tag `3ccef674`** (`F1_RADIO_PLANNER=rules`, `F1_PG_ENABLED=0`, no DB), from [BUILD1_LAUNCH_PACK.md](BUILD1_LAUNCH_PACK.md): safe regression **1667 ran / 1625 passed / 0 failed / 0 errors / 42 skipped**; `test_engineer_v2*.py` **178/178**; `test_radio*.py` **107 passed / 34 skipped** (ElevenLabs library not on CI VM).
 - **FE at tag `7d9bfc69`:** **40/40** `node --test race-radio.test.js`. No FE Actions workflows. Analytics dashboard still has no test script.
 - **BE CI** on frozen baseline: [replay.yml run 43629023404](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43629023404) success at `3ccef674` (after #51).
 - **BE CI** on isolated orchestrator tip: [replay.yml run 43668359145](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43668359145) success at `115cb27d` (after #73). Intermediate `cursor/p6-*` PR-head failures on 14–15 Nov were superseded by later green merges.
@@ -70,7 +70,7 @@ Cited by the Project Director from the launch pack and GitHub; Development Lead 
 
 ## Blockers (Development Lead)
 
-1. **M1b / M-B2:** V2 is not Live-validated until Mathias runs a real F1 26 session. Build 1 uses the frozen `build-1` tags and launch pack; Build 2 will use a separate tag and clone with the orchestrator and P6 enabled where validated. Whether Build 2 replaces or follows the Build 1 session is **open**. Do not move the `build-1` tags. Measure end-to-end voice latency (D10).
+1. **M-B2 (critical path):** V2 is not Live-validated until Mathias runs a real F1 26 session on Build 2. Build 2 replaces the Build 1 session (Mathias, 15 Nov 09:05); Build 1 stays frozen as the rollback/fallback build (`build-1` tags, [BUILD1_LAUNCH_PACK.md](BUILD1_LAUNCH_PACK.md)). Build 2 will use a separate tag and clone with the orchestrator and P6 enabled where validated. Do not move the `build-1` tags. Measure end-to-end voice latency (D10).
 2. ~~Paid-call approval~~ resolved 14 Nov 17:39.
 3. **D09 freeze:** do not merge `feature/v2-orchestrator` into the Build 1 baseline, and do not touch Mathias's local Backend. Sequence: critical Build 1 fixes when feedback arrives, then the live eval at `115cb27d`, then Build 2.
 4. ~~Open #67~~ closed 15 Nov 08:53 Europe/Paris (already contained as `345e21c9`).
@@ -88,6 +88,11 @@ Append newest entry at the top. Do not rewrite earlier entries.
 - Blockers / decisions needed:
 - Next step:
 ```
+
+### 2026-11-15 09:05 Europe/Paris — Build 2 replaces Build 1 session; launch pack in repo
+
+- Mathias (15 Nov 09:05): **Build 2 replaces the Build 1 session**; Build 1 stays frozen as rollback/fallback. **M-B2** is the critical path in milestone order.
+- Added [BUILD1_LAUNCH_PACK.md](BUILD1_LAUNCH_PACK.md) to the repo; [EVIDENCE_INDEX.md](EVIDENCE_INDEX.md) cites the repo path.
 
 ### 2026-11-15 09:00 Europe/Paris — Development Lead docs fact-check and M-B2
 

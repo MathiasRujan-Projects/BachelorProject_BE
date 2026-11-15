@@ -20,12 +20,12 @@ V2 product intent and safety rules remain in `/workspace/v2/SPEC.md` and `/works
 
 ## Owner milestone order (14 Nov 2026)
 
-Unchanged order from SCOPE_ALIGNMENT §8. M1 is steps 1–2 and is **not** delayed for steps 3–6.
+Order from SCOPE_ALIGNMENT §8, with **M-B2 as the critical path** for step 2 after Mathias's decision (15 Nov 09:05): Build 2 replaces the Build 1 session; Build 1 stays frozen as rollback/fallback. Steps 3–6 are **not** delayed for each other beyond step 2.
 
 | Step | Owner intent | Roadmap mapping |
 | --- | --- | --- |
 | 1 | Integrate the conversational V2 pipeline | First half of **M1** — **done** 14 Nov 2026 (BE #40/#50/#51, FE #8, tags `build-1`) |
-| 2 | First complete live F1 26 voice test | Second half of **M1** (target 22–25 Nov 2026) |
+| 2 | First complete live F1 26 voice test | **M-B2** — critical path (target 22–25 Nov 2026). Build 2 replaces the Build 1 session (Mathias, 15 Nov 09:05). Build 1 remains rollback/fallback ([BUILD1_LAUNCH_PACK.md](BUILD1_LAUNCH_PACK.md)); M1b Build 1 session is not the primary live-test milestone. |
 | 3 | Implement and verify missing native-engineer information capabilities | **WP-PAR** (research in parallel now; implementation after M1) |
 | 4 | Complete essential proactive intelligence and personalization | **WP-P6** (highest functional priority after conversation) and **WP-PERS** |
 | 5 | Stabilise the integrated software | Between post-M1 WPs and freeze / **M4** |
@@ -36,8 +36,8 @@ Unchanged order from SCOPE_ALIGNMENT §8. M1 is steps 1–2 and is **not** delay
 
 | ID | Milestone | Target | Completion criteria | Status |
 | --- | --- | --- | --- | --- |
-| M1 | V2 live voice complete and live-tested | **22–25 Nov 2026** (Mathias may start as early as 16–18 Nov) | **M1a done:** conversational V2 pipeline is merged into both integration baselines and frozen as tags `build-1` (BE `3ccef674`, FE `7d9bfc69`). Launch pack: `/workspace/pm/BUILD1_LAUNCH_PACK.md` (note: `docs/LIVE_TEST_BUILD1.md` at the tag predates #51). **M1b remaining:** Mathias runs a real F1 26 session with his keys; `docs/V2_LIVE_TEST.md` (or equivalent) records pass/fail, latency, and issues. Status becomes Live-validated only with that evidence. **Do not delay this date to start WP-PERS, WP-LAUNCH, or WP-PKG, and do not merge the orchestrator into the frozen Build 1 baseline.** Whether Build 2 replaces or follows this Build 1 session is **open** (see M-B2). | M1a complete (Build 1 frozen). M1b not started — not live-validated |
-| M-B2 | Build 2: orchestrator + P6 where validated, separate tag and clone, first real in-game test of V2 | After critical Build 1 fixes (when feedback arrives) and the live eval at `115cb27d`. Date, and whether this **replaces or follows** the Build 1 session, are **open** (Project Director is asking Mathias). | A reproducible Build 2 on a **separate tag and clone**, with the orchestrator and P6 enabled where validated. Isolated `feature/v2-orchestrator` work (#70 → `c814cb8`, rollback `be56b5f`; #71 → `f76ce4a`, closed, contained; #73 → `115cb27d`, rollback `f76ce4a`) feeds this build. `build-1` tags, `feature/race-engineer-baseline`, and Mathias's local Backend stay untouched. | Planned — isolated code is Automated-tested at `115cb27d`; tag/clone not yet prepared; live-eval rerun at the tip is still pending |
+| M1 | V2 live voice complete and live-tested | **22–25 Nov 2026** (Mathias may start as early as 16–18 Nov) | **M1a done:** conversational V2 pipeline is merged into both integration baselines and frozen as tags `build-1` (BE `3ccef674`, FE `7d9bfc69`). Rollback/fallback launch pack: [BUILD1_LAUNCH_PACK.md](BUILD1_LAUNCH_PACK.md) (note: `docs/LIVE_TEST_BUILD1.md` at the tag predates #51). **M1b superseded** for the first in-game test by **M-B2** (Mathias, 15 Nov 09:05). Live-validation evidence comes from the Build 2 session; `docs/V2_LIVE_TEST.md` (or equivalent) records pass/fail, latency, and issues. **Do not delay the M-B2 live test to start WP-PERS, WP-LAUNCH, or WP-PKG, and do not merge the orchestrator into the frozen Build 1 baseline.** | M1a complete (Build 1 frozen). Live test blocked on M-B2 — not live-validated |
+| M-B2 | Build 2: orchestrator + P6 where validated, separate tag and clone, first real in-game test of V2 | **Critical path.** After critical Build 1 fixes (when feedback arrives) and the live eval at `115cb27d`. Target 22–25 Nov 2026 (may start 16–18 Nov). **Build 2 replaces the Build 1 session** (Mathias, 15 Nov 09:05). Build 1 stays frozen as the rollback/fallback build. | A reproducible Build 2 on a **separate tag and clone**, with the orchestrator and P6 enabled where validated. Isolated `feature/v2-orchestrator` work (#70 → `c814cb8`, rollback `be56b5f`; #71 → `f76ce4a`, closed, contained; #73 → `115cb27d`, rollback `f76ce4a`) feeds this build. `build-1` tags, `feature/race-engineer-baseline`, and Mathias's local Backend stay untouched. | Planned — isolated code is Automated-tested at `115cb27d`; tag/clone not yet prepared; live-eval rerun at the tip is still pending |
 | M2 | Feature freeze | **1 Dec 2026** (end of day; 2 Dec as hard limit), per Mathias's V2 vision/spec ("freeze Dec 1-2") and SCOPE_ALIGNMENT §8. Supersedes the earlier ~30 Nov estimate. | No new feature scope unless it is required for M1, for a D08 essential already on this roadmap, or for the reports. Open work is finished, deferred, or cut. **Reassessment checkpoint (proposed, not confirmed):** **26 Nov 2026**, after M1. The checkpoint is pending Development Lead estimates for the new work packages and Mathias's confirmation. If essential D08 functionality is not integrated and tested, the 1 Dec target should be reassessed rather than silently missed (SCOPE_ALIGNMENT §8). | Planned |
 | M3 | Consolidate `feature/race-engineer-baseline` → `main` | Right after freeze (early Dec) | Integration branch merged to `main` with a **tagged rollback point**. Dependencies correct; required tests green; FE ui-baseline plan confirmed. | Planned (replaces the former “`main` is behind” risk) |
 | M4 | Testing and evidence pack | Through freeze → **~7 Dec** | Evidence index complete enough for the reports: regression counts, replay notes, Phase 4/5 metrics write-up, Phase 5 live-validation record, live-test record, known gaps labelled honestly. | Planned (artefacts exist; write-up not started) |
@@ -66,19 +66,19 @@ D08 adds the following to this roadmap. None of them may start in a way that del
 
 ## Dependency order
 
-1. **Critical path to M1b:** Mathias sets up the tagged Build 1 checkouts (launch pack) → generates any missing holding-line clips on his PC → runs the live F1 26 voice test (target 22–25 Nov; may start 16–18 Nov) → files results in `docs/V2_LIVE_TEST.md`. The frozen tags must not move. Reports continue in parallel (M5).
+1. **Critical path to M-B2:** Prepare Build 2 on a separate tag and clone (orchestrator + P6 where validated) → critical Build 1 fixes when feedback arrives → live eval rerun at `115cb27d` → Mathias runs the live F1 26 voice test on **Build 2** (target 22–25 Nov; may start 16–18 Nov) → files results in `docs/V2_LIVE_TEST.md`. Build 2 replaces the Build 1 session (Mathias, 15 Nov 09:05); frozen `build-1` tags stay untouched ([BUILD1_LAUNCH_PACK.md](BUILD1_LAUNCH_PACK.md) is rollback/fallback only). Reports continue in parallel (M5).
 2. **In parallel with M1, non-blocking:** WP-PAR *research* (matrix only); WP-LAUNCH; WP-DB; FR-CTRL-01 feasibility note; academic items.
-3. **Next software sequence:** critical Build 1 fixes when feedback arrives; then the live eval rerun at `115cb27d`; then **Build 2** (M-B2) — a real test build on its own tag and clone, with the orchestrator and P6 enabled where validated. `build-1` tags, the baseline, and Mathias's local Backend stay untouched. Whether Build 2 replaces or follows the Build 1 session is **open** (Project Director is asking Mathias). Later WP-P6 live wiring onto a non-frozen integration branch remains after that. WP-PAR *implementation* and WP-PERS in parallel as capacity allows; WP-ERS and WP-UC with or just after WP-P6 (they touch radio/advice). WP-PRERACE stays visible only; no operational Phase 10 without a new decision.
+3. **Next software sequence:** critical Build 1 fixes when feedback arrives; then the live eval rerun at `115cb27d`; then **Build 2** (M-B2) — a real test build on its own tag and clone, with the orchestrator and P6 enabled where validated. `build-1` tags, the baseline, and Mathias's local Backend stay untouched. Build 2 replaces the Build 1 session (Mathias, 15 Nov 09:05). Build 1 stays frozen as the rollback/fallback build. Later WP-P6 live wiring onto a non-frozen integration branch remains after that. WP-PAR *implementation* and WP-PERS in parallel as capacity allows; WP-ERS and WP-UC with or just after WP-P6 (they touch radio/advice). WP-PRERACE stays visible only; no operational Phase 10 without a new decision.
 4. **Then:** stabilise the integrated software → **proposed 26 Nov freeze reassessment** (if M1 has run) → M2 freeze (1 Dec target, pending that reassessment) → M3 `main` tag → M4 evidence / M5 drafts.
 5. **After stabilisation:** WP-PKG → final validation, including the packaged build if it exists, before 18 Dec (M7/M8).
 
 ```mermaid
 flowchart TD
   M1int["M1a DONE 14 Nov: Build 1 tagged\nBE 3ccef674 / FE 7d9bfc69"]
-  M1live["M1b First complete live F1 26 voice test\n22-25 Nov; do not delay"]
+  MB2["M-B2 CRITICAL PATH\nBuild 2 live F1 26 test\n22-25 Nov; replaces Build 1 session"]
+  M1roll["M1b Build 1 session\nrollback/fallback only"]
   FIX["Critical Build 1 fixes\nwhen feedback arrives"]
   EVAL["Live eval rerun at 115cb27d"]
-  MB2["M-B2 Build 2: orchestrator + P6\nseparate tag and clone\nvs M1b session: still open"]
   PARr["WP-PAR research: parity matrix\nparallel now"]
   LAUNCH["WP-LAUNCH + WP-DB\nparallel, non-audio"]
   CTRL["FR-CTRL-01 feasibility\nseparately assessed"]
@@ -97,16 +97,15 @@ flowchart TD
   M5["M5 Report drafts ~7 Dec\nparallel throughout"]
   M7["M7/M8 Package and submit by 18 Dec"]
 
-  M1int --> M1live
+  M1int --> FIX
+  M1int -.-> M1roll
   PARr --> PAR
-  M1live --> FIX
   FIX --> EVAL
   EVAL --> MB2
   MB2 --> P6
-  M1live -.-> MB2
-  M1live --> PAR
-  M1live --> PERS
-  M1live --> ERS
+  MB2 --> PAR
+  MB2 --> PERS
+  MB2 --> ERS
   P6 --> UC
   P6 --> STAB
   PAR --> STAB
@@ -114,7 +113,7 @@ flowchart TD
   ERS --> STAB
   UC --> STAB
   LAUNCH --> STAB
-  M1live --> CKPT
+  MB2 --> CKPT
   STAB --> CKPT
   CKPT --> M2
   M2 --> M3
@@ -129,7 +128,7 @@ flowchart TD
 
 ## Phases
 
-**Now–25 Nov — Live voice test and report start.** M1a is done (Build 1 frozen 14 Nov). Remaining: Mathias's live voice test (blocker: his time and PC setup; holding-line clips still to generate on his machine). Report outlines v0.5 exist on the box and are paused pending the AI-writing policy. Isolated orchestrator/P6 work may continue on `feature/v2-orchestrator` (D09) and feeds Build 2 (M-B2) on a **separate tag and clone**. It must not move the frozen `build-1` tags, merge into the Build 1 baseline, or touch Mathias's local environment. Sequence: critical Build 1 fixes when feedback arrives, then the live eval at `115cb27d`, then Build 2. Whether Build 2 replaces or follows the Build 1 session is **open**. WP-PAR research, WP-LAUNCH, and WP-DB may proceed only if they do not delay M1b, M-B2, or M5. **Do not start WP-PERS implementation or WP-PKG before the first complete live test. Do not merge orchestrator/P6 into the frozen Build 1 baseline.**
+**Now–25 Nov — Live voice test and report start.** M1a is done (Build 1 frozen 14 Nov). **M-B2 is the critical path:** prepare Build 2, then Mathias's live voice test on Build 2 (blocker: his time and PC setup). Build 2 replaces the Build 1 session (Mathias, 15 Nov 09:05); Build 1 stays frozen as rollback/fallback ([BUILD1_LAUNCH_PACK.md](BUILD1_LAUNCH_PACK.md)). Report outlines v0.5 exist on the box and are paused pending the AI-writing policy. Isolated orchestrator/P6 work may continue on `feature/v2-orchestrator` (D09) and feeds Build 2 (M-B2) on a **separate tag and clone**. It must not move the frozen `build-1` tags, merge into the Build 1 baseline, or touch Mathias's local environment. Sequence: critical Build 1 fixes when feedback arrives, then the live eval at `115cb27d`, then Build 2. WP-PAR research, WP-LAUNCH, and WP-DB may proceed only if they do not delay M-B2 or M5. **Do not start WP-PERS implementation or WP-PKG before the first complete live test. Do not merge orchestrator/P6 into the frozen Build 1 baseline.**
 
 **26 Nov–~2 Dec — Reassess, freeze, consolidate, stabilize.** Proposed freeze reassessment on **26 Nov** after M1 (pending Development Lead estimates and Mathias's confirmation). Feature freeze remains **1 Dec** (2 Dec hard limit) unless that checkpoint changes it. Merge validated work to the integration branches, then to `main` with a rollback tag (M3). Post-M1 essential WPs (WP-P6, WP-PAR implementation, WP-PERS, visible ERS / undercut items) are in scope for this window only to the extent estimates show they can be integrated and tested without erasing gameplay-validation time (SCOPE_ALIGNMENT §8).
 
@@ -143,7 +142,7 @@ flowchart TD
 
 | Week | Dates | Priorities |
 | --- | --- | --- |
-| W1 | 14–21 Nov | **Done for M1a (14 Nov):** V2 stack merged (#40, FE #8, #50 launch kit, #51 forecast + V1 bridge); tags `build-1` frozen. Report outlines v0.5 drafted then paused. Isolated orchestrator/P6 built overnight 14–15 Nov on `feature/v2-orchestrator` `@115cb27d` and feeds Build 2 (M-B2). **Remaining this week:** Mathias's Build 1 live test may start 16–18 Nov; whether Build 2 replaces or follows that session is **open**. |
+| W1 | 14–21 Nov | **Done for M1a (14 Nov):** V2 stack merged (#40, FE #8, #50 launch kit, #51 forecast + V1 bridge); tags `build-1` frozen. Report outlines v0.5 drafted then paused. Isolated orchestrator/P6 built overnight 14–15 Nov on `feature/v2-orchestrator` `@115cb27d` and feeds Build 2 (M-B2). **Remaining this week:** prepare Build 2; **M-B2** live test may start 16–18 Nov. Build 2 replaces the Build 1 session (Mathias, 15 Nov 09:05); Build 1 is rollback/fallback only. |
 | W2 | 22–28 Nov | **Live F1 26 voice test** if not already run (target 22–25 Nov); file live-test evidence; critical Build 1 fixes when feedback arrives; then the live eval at `115cb27d`; then prepare Build 2 (M-B2) on a separate tag and clone. Continue report drafting when reactivated. **Proposed 26 Nov freeze reassessment** after the first complete live test. Then sequence later WP-P6 live wiring / WP-PAR implementation / WP-PERS. |
 | W3 | 29 Nov–5 Dec | Feature freeze (1 Dec target, subject to the 26 Nov checkpoint); consolidate baseline → `main` with rollback tag; stabilize; evidence pack (incl. ML and Phase 5 write-up). |
 | W4 | 6–12 Dec | Full drafts ~7 Dec; supervisor review if scheduled; close evidence gaps that the reports still need; WP-PKG only if stabilisation is done. |
