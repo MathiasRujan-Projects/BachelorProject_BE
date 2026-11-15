@@ -32,6 +32,12 @@ def p6_shadow_enabled() -> bool:
     return os.environ.get("F1_ENGINEER_V2_P6_SHADOW", "0").strip().lower() in ("1", "true", "yes", "on")
 
 
+def p6_tick_enabled() -> bool:
+    from telemetry.engineer_v2.p6_airgate import p6_live_enabled
+
+    return p6_shadow_enabled() or p6_live_enabled()
+
+
 @dataclass(frozen=True)
 class P6Candidate:
     detector_id: str
@@ -47,6 +53,8 @@ class P6TickResult:
     spoken_text: str
     trace_record: dict[str, Any]
     published: bool
+    active_detector: Optional[str] = None
+    air_decision: str = "shadow"
 
 
 def detect_sim_alternative_loss(
@@ -215,12 +223,16 @@ def run_p6_tick(
     ptt_down: bool = False,
     tool_rows: Optional[Sequence[Mapping[str, Any]]] = None,
     shadow: Optional[bool] = None,
+    live: Optional[bool] = None,
     model: Optional[ModelFacts] = None,
     llm: Optional[Any] = None,
 ) -> Optional[P6TickResult]:
-    """One P6 tick. Returns None when shadow mode is off or trace validation fails."""
-    shadow_mode = p6_shadow_enabled() if shadow is None else shadow
-    if not shadow_mode:
+    """One P6 tick. Returns None when neither live nor shadow mode is active."""
+    from telemetry.engineer_v2.p6_airgate import detector_air_decision, may_publish_on_air, p6_live_enabled
+
+    shadow_mode = p6_shadow_enabled() if shadow is None else bool(shadow)
+    live_mode = p6_live_enabled() if live is None else bool(live)
+    if not shadow_mode and not live_mode:
         return None
     tick_started = time.perf_counter()
     utterances = decide(previous, facts, dialogue, ptt_down)
@@ -295,12 +307,23 @@ def run_p6_tick(
             grounding = "n/a"
     if grounding == "rejected":
         spoken = ""
-    published = (not shadow_mode) and bool(spoken) and grounding == "passed"
+    proactive_cand = None
+    if active_detector and candidates:
+        proactive_cand = next((row for row in candidates if row.detector_id == active_detector), candidates[0])
+    air_decision = detector_air_decision(active_detector, proactive_cand)
+    published = may_publish_on_air(
+        live_mode=live_mode,
+        detector_id=active_detector,
+        candidate=proactive_cand,
+        spoken=spoken,
+        grounding=grounding,
+    )
     guards = {
         "phase5_text": phase5_text,
         "phase5_quote": "n/a",
         "grounding": grounding,
         "reason": grounding_reason,
+        "p6_air": air_decision,
     }
     trace = build_proactive_trace_record(
         facts=facts,
@@ -311,6 +334,19 @@ def run_p6_tick(
         fallback_reason=gate_reason,
         llm_calls=phrase_out.llm_calls,
     )
+    if tool_rows:
+        traced = [
+            row
+            for row in tool_rows
+            if isinstance(row, dict)
+            and isinstance(row.get("name"), str)
+            and isinstance(row.get("latency_ms"), (int, float))
+            and isinstance(row.get("available"), bool)
+            and isinstance(row.get("basis"), dict)
+            and isinstance(row.get("result"), dict)
+        ]
+        if traced:
+            trace["tools_called"] = traced
     if validate_trace_record(trace):
         return None
     return P6TickResult(
@@ -319,6 +355,8 @@ def run_p6_tick(
         spoken_text=spoken,
         trace_record=trace,
         published=published,
+        active_detector=active_detector,
+        air_decision=air_decision,
     )
 
 
@@ -386,7 +424,7 @@ class P6TickThread:
         while not self._stop.is_set():
             delay = self._tick_s
             try:
-                if p6_shadow_enabled():
+                if p6_tick_enabled():
                     previous, facts, dialogue, ptt_down, tool_rows, model = self._read_inputs()
                     result = run_p6_tick(
                         previous,
@@ -394,7 +432,6 @@ class P6TickThread:
                         dialogue,
                         ptt_down=ptt_down,
                         tool_rows=tool_rows,
-                        shadow=True,
                         model=model,
                     )
                     if result is not None and self._on_result is not None:
@@ -429,5 +466,6 @@ __all__ = [
     "detect_forecast_tyre_cliff",
     "detect_sim_alternative_loss",
     "p6_shadow_enabled",
+    "p6_tick_enabled",
     "run_p6_tick",
 ]

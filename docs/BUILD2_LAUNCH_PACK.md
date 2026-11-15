@@ -40,7 +40,8 @@ UDP Telemetry On; Broadcast; IP = this PC (`127.0.0.1` if same machine); Port **
 | `logs/voice_talkback/voice_latency.jsonl` | **E2E voice latency per driver question** (Build 2) |
 | `logs/voice_talkback/events.jsonl` | Talkback turn log |
 | `logs/voice_talkback/radio_delivery.jsonl` | Delivery / cost |
-| `logs/engineer_v2/trace.jsonl` | Orchestrator + tool trace (per driver turn when `F1_ENGINEER_V2_TRACE=1`) |
+| `logs/engineer_v2/trace.jsonl` | Orchestrator + tool trace (driver turns + proactive P6) |
+| `logs/engineer_v2/p6_shadow.jsonl` | **P6 shadow / deduped** rows (what would have been said + `p6_air` gate) |
 | `logs/live_validation/` | `F1_LIVE_DIAG=1` session JSONL |
 
 **Latency summaries after session:**
@@ -61,8 +62,12 @@ python scripts/trace_latency_summary.py
 | `F1_ENGINEER_V2_TRACE` | `1` | Trace JSONL + `trace_latency_summary.py` (default on) |
 | `F1_TALKBACK_ACK_S` | `1.5` | Holding line (Build 1 validated) |
 | `F1_LIVE_DIAG` | `1` | Live validation logs |
-| `F1_ENGINEER_V2_P6_SHADOW` | `0` | P6 tick thread **not wired** to `live_race_engineer`/`main` yet — shadow mode has no live effect |
-| `F1_ENGINEER_V2_P6_LLM` | `0` | Proactive LLM variant picker off until P6 live |
+| `F1_ENGINEER_V2_P6_LIVE` | `1` | **`P6TickThread` in API** (`main.py` startup); validated detectors on air |
+| `F1_ENGINEER_V2_P6_ON_AIR` | `sim_alternative_loss` | Explicit allowlist (`p6_airgate.py`); override with comma-separated ids |
+| `F1_ENGINEER_V2_P6_SHADOW` | `0` | Replay-only shadow mode; live uses `P6_LIVE` |
+| `F1_ENGINEER_V2_P6_LLM` | `0` | Deterministic `p6_render.py` templates only (LLM phrasing unvalidated live) |
+| `F1_ENGINEER_V2_P6_COOLDOWN_S` | default `45` | Per-detector on-air cooldown |
+| `F1_ENGINEER_V2_P6_V1_DEDUPE_S` | default `120` | Skip P6 if V1 lap radio covered same topic recently |
 | `F1_P6_LIVE_EVAL` | `0` | Offline eval only (`run_p6_live_api_eval.py`) |
 | `F1_TALKBACK_TTS_FIRST_SENTENCE` | `0` | Optional latency exp.; not live-validated (`tests/test_engineer_v2_orchestrator_latency.py` only) |
 | `F1_HTTP_REUSE` | `0` | OpenAI keep-alive; enabled only in P6 live eval harness, not live-validated |
@@ -74,20 +79,29 @@ Everything in **Build 1 active**, plus:
 - **V2 tool-orchestrated talkback** (`F1_ENGINEER_V2_TOOLS=1`): OpenAI parallel tool calls, multipart composer (`gap + compound` questions), grounding + Phase 5 text guards unchanged.
 - **Trace + voice latency JSONL** for live latency measurement.
 - **V1 proactive lap radio**, safety/SC/VSC/flag, critical preemption — unchanged (`live_race_engineer`).
+- **P6 proactive (validated):** `sim_alternative_loss` → dynamic `lap_radio` on feed (`planner=p6`); FE `build-1` plays via existing `race-radio.js`.
+- P6 **does not** duplicate recent V1 lap radio on the same topic (dedupe window) and **does not** talk over driver talkback.
+
+### P6 on-air vs shadow (Build 2)
+| Detector | Air | Evidence |
+|----------|-----|----------|
+| `sim_alternative_loss` | **ON** | `tests/test_p6_grounding.py`, `tests/test_p6_live_integration.py`, `strategy_alternatives` tool + Phase 5 sim |
+| `forecast_tyre_cliff` | **SHADOW** | E0 `beats_persistence=false`; logged to `p6_shadow.jsonl` + trace `candidates[]` |
+| Policy gaps/fuel/ERS (`decide()`) | **SHADOW** in live (not in `P6_ON_AIR` allowlist) | Avoid overlap with V1 lap radio |
 
 ## Shadow / incomplete (not spoken live in Build 2)
 | Item | Reason |
 |------|--------|
-| `forecast_tyre_cliff` (P6) | E0: `beats_persistence=false` on real replay corpus (`docs/v2/ORCHESTRATOR_P6_DESIGN.md` §9.1); detector stays **shadow** disposition |
-| P6 proactive **speech** on track | `P6TickThread` not started in API/live engineer; `F1_ENGINEER_V2_P6_SHADOW=0` |
+| `forecast_tyre_cliff` on air | E0 not passed — remains shadow until `reports/phase5_forecast_vs_persistence.json` passes |
 | `F1_ENGINEER_V2_P6_LLM` proactive phrasing | Off in launcher |
+| P6 policy lines (gap/fuel) on air | Not allowlisted; V1 covers lap/safety radio |
 | Realtime second voice | `410` when `F1_ENGINEER_V2_LIVE=1` |
 | Profile style in phrasing | Not in scope |
 
 **Guards unchanged:** Phase 5 sole BOX/STAY OUT authority; LLM never issues pit calls; critical bypasses LLM; P6 shadow restrictions for forecast cliff.
 
 ## Frontend compatibility (FE `build-1` / `7d9bfc69`)
-**Verdict: reuse Frontend build-1.** `race-radio.js` already handles `talkback`, `talkback_ack`, dynamic `/api/radio/speak`, priority preemption, and recorded clips. Build 2 does not add new feed kinds for driver talkback. P6 proactive lines are **not** published live in Build 2; if enabled later, lines would use existing `lap_radio`-class priorities — FE plays unknown urgent kinds at priority ≥ 30. No FE changes required for Mathias's first orchestrator test.
+**Verdict: reuse Frontend build-1.** P6 on-air speech uses existing `kind=lap_radio` with `dynamic=true` (same path as other engineer commentary). `talkback` / `talkback_ack` unchanged. No FE repo changes.
 
 ## Live test checklist
 1. Health: `engineer_v2_live` true; no secrets in JSON.
@@ -101,12 +115,14 @@ Everything in **Build 1 active**, plus:
 9. After session: `voice_latency_summary.py` → note **p50/p95** `speech_end_to_audio_ms`.
 10. `trace_latency_summary.py` → orchestration / tool / LLM round percentiles.
 11. Reload race page: no talkback replay (`sessionStorage` spoken ids).
-12. Rollback drill: known-good **Build 1** launcher if orchestrator misbehaves.
+12. **P6 sim line:** after a fresh Phase 5 brief + sim margin, hear one grounded alternative-loss comment (`planner=p6` in feed context); check `logs/engineer_v2/p6_shadow.jsonl` for cliff **shadow** rows with `p6_air=shadow`.
+13. P6 does **not** repeat a V1 strategy line said in the last ~2 minutes; does **not** talk during talkback.
+14. Rollback drill: known-good **Build 1** launcher if orchestrator misbehaves.
 
 ## Six levels
-- **Implemented:** tool orchestrator + trace + voice latency logging + launch scripts.
+- **Implemented:** tool orchestrator + P6 live tick (validated on-air) + trace + voice latency + launch scripts.
 - **Merged + integrated:** PR into `feature/v2-orchestrator` (not `main`).
 - **Passing automated tests:** safe regression at head (see PR).
 - **Ready for live:** after preflight + holding ack clips on PC.
 - **Live-validated:** Mathias first in-game test (Build 2 goal).
-- **Missing:** P6 live tick + validated proactive air; E0 pass for forecast cliff; optional HTTP reuse / first-sentence TTS live tuning.
+- **Missing:** E0 pass for `forecast_tyre_cliff` on air; P6 LLM phrasing live; optional HTTP reuse / first-sentence TTS tuning.

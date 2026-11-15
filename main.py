@@ -135,10 +135,26 @@ async def on_startup() -> None:
                 logger.exception("v2 intro was not published")
 
         await asyncio.to_thread(publish_intro)
+    from telemetry.engineer_v2.p6_live import start_p6_live
+
+    def telemetry_getter() -> dict[str, Any]:
+        latest = telemetry_state.get_latest()
+        return latest if isinstance(latest, dict) else {}
+
+    def ptt_down_getter() -> bool:
+        try:
+            return bool(_v2_turn().orchestrator.arbiter.ptt_down)
+        except Exception:
+            return False
+
+    await asyncio.to_thread(start_p6_live, telemetry_getter=telemetry_getter, ptt_down_getter=ptt_down_getter)
 
 
 @app.on_event("shutdown")
 async def on_shutdown() -> None:
+    from telemetry.engineer_v2.p6_live import stop_p6_live
+
+    await asyncio.to_thread(stop_p6_live)
     udp_listener.stop()
     if udp_recorder is not None:
         udp_recorder.stop(timeout=10.0)

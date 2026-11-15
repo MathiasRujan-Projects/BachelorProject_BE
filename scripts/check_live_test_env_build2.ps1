@@ -30,6 +30,8 @@ foreach ($line in @(
     "F1_ENGINEER_V2_TRACE=1",
     "F1_TALKBACK_ACK_S=1.5",
     "F1_LIVE_DIAG=1",
+    "F1_ENGINEER_V2_P6_LIVE=1",
+    "F1_ENGINEER_V2_P6_ON_AIR=sim_alternative_loss",
     "F1_ENGINEER_V2_P6_SHADOW=0",
     "F1_ENGINEER_V2_P6_LLM=0",
     "F1_TALKBACK_TTS_FIRST_SENTENCE=0",
