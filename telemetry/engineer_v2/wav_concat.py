@@ -18,6 +18,14 @@ def concat_wav_bytes(parts: Sequence[bytes]) -> Optional[bytes]:
         with wave.open(io.BytesIO(blob), "rb") as handle:
             if params is None:
                 params = handle.getparams()
+            else:
+                current = handle.getparams()
+                if (
+                    current.nchannels != params.nchannels
+                    or current.framerate != params.framerate
+                    or current.sampwidth != params.sampwidth
+                ):
+                    return None
             frames.append(handle.readframes(handle.getnframes()))
     if params is None:
         return None

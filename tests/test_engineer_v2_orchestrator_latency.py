@@ -260,6 +260,38 @@ class TtsFirstSentenceTests(unittest.TestCase):
 
 
 class TalkbackFirstSentenceTests(unittest.TestCase):
+    def test_render_dynamic_single_call_when_flag_off(self) -> None:
+        from telemetry.engineer_v2.voice_orchestrator import render_dynamic
+
+        calls: list[str] = []
+
+        class _Rec:
+            tts_ms = 3.0
+            tts_chars = 1
+            est_cost_usd = 0.01
+            fallback = None
+
+            def public(self):
+                return {
+                    "tts_ms": self.tts_ms,
+                    "tts_chars": self.tts_chars,
+                    "tts_cache_hit": False,
+                    "tts_est_cost_usd": self.est_cost_usd,
+                }
+
+        os.environ.pop("F1_TALKBACK_TTS_FIRST_SENTENCE", None)
+        with mock.patch("telemetry.engineer_v2.tts_log.InstrumentedRadioSynthesizer") as Synth:
+            inst = Synth.return_value
+            inst.last_record = _Rec()
+
+            def _synth(text: str, style: str = "calm"):
+                calls.append(text)
+                return b"\x00"
+
+            inst.synthesize_tts.side_effect = _synth
+            render_dynamic("First part. Second part.", talkback=True)
+        self.assertEqual(calls, ["First part. Second part."])
+
     def test_render_dynamic_chunks_when_flag_on(self) -> None:
         from telemetry.engineer_v2.voice_orchestrator import render_dynamic
 
@@ -268,6 +300,8 @@ class TalkbackFirstSentenceTests(unittest.TestCase):
         class _Rec:
             tts_ms = 3.0
             tts_chars = 1
+            est_cost_usd = 0.01
+            fallback = None
 
             def public(self):
                 return {"tts_ms": self.tts_ms, "tts_chars": self.tts_chars, "tts_cache_hit": False}
@@ -286,6 +320,55 @@ class TalkbackFirstSentenceTests(unittest.TestCase):
                 with mock.patch("telemetry.engineer_v2.wav_concat.concat_wav_bytes", return_value=b"\x00"):
                     render_dynamic("First part. Second part.", talkback=True)
         self.assertEqual(calls, ["First part.", "Second part."])
+
+    def test_chunk_failure_falls_back_to_full_line(self) -> None:
+        from telemetry.engineer_v2.voice_orchestrator import render_dynamic
+
+        calls: list[str] = []
+
+        class _Rec:
+            tts_ms = 1.0
+            tts_chars = 3
+            est_cost_usd = 0.01
+            fallback = None
+
+            def public(self):
+                return {"tts_ms": self.tts_ms, "tts_chars": self.tts_chars, "tts_cache_hit": False}
+
+        with mock.patch.dict(os.environ, {"F1_TALKBACK_TTS_FIRST_SENTENCE": "1"}, clear=False):
+            with mock.patch("telemetry.engineer_v2.tts_log.InstrumentedRadioSynthesizer") as Synth:
+                inst = Synth.return_value
+                inst.last_record = _Rec()
+
+                def _synth(text: str, style: str = "calm"):
+                    calls.append(text)
+                    if text == "First part.":
+                        inst.last_record.fallback = "timeout"
+                        return None
+                    inst.last_record.fallback = None
+                    return b"\x00\x01"
+
+                inst.synthesize_tts.side_effect = _synth
+                with mock.patch("telemetry.engineer_v2.wav_concat.concat_wav_bytes", return_value=b"\x00"):
+                    render_dynamic("First part. Second part.", talkback=True)
+        self.assertEqual(calls[-1], "First part. Second part.")
+
+    def test_wav_concat_rejects_mismatched_formats(self) -> None:
+        import io
+        import wave
+
+        from telemetry.engineer_v2.wav_concat import concat_wav_bytes
+
+        def _wav(rate: int) -> bytes:
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as handle:
+                handle.setnchannels(1)
+                handle.setsampwidth(2)
+                handle.setframerate(rate)
+                handle.writeframes(b"\x00\x00")
+            return buf.getvalue()
+
+        self.assertIsNone(concat_wav_bytes([_wav(16000), _wav(22050)]))
 
 
 if __name__ == "__main__":
