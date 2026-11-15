@@ -1,4 +1,11 @@
-"""Execute P6-9 scenarios (dry-run manifest or capped live stack)."""
+"""Execute P6-9 scenarios (dry-run manifest or capped live stack).
+
+``e2e_first_audio_ms`` in dry-run / mock-gateway runs is orchestration wall
+plus mocked TTS time, **not** real speech-to-first-byte latency. Use capped
+live eval on hardware with real keys for that. ``F1_HTTP_REUSE`` enables
+OpenAI HTTP keep-alive only (see ``telemetry/http_reuse.py``); ElevenLabs
+still uses per-request ``urllib`` in ``voice_talkback/synth.py``.
+"""
 from __future__ import annotations
 
 import json
@@ -31,7 +38,17 @@ from telemetry.engineer_v2.trace import append_trace_record
 
 Scenario = dict[str, Any]
 PRIORITY_CRITICAL = 40
-_STAGE_KEYS = ("tool_orchestrator_ms", "llm_ms", "policy_ms", "p6_tick_ms", "tts_ms", "e2e_ms")
+_STAGE_KEYS = (
+    "tool_orchestrator_wall_ms",
+    "tool_exec_ms",
+    "llm_ms",
+    "policy_ms",
+    "p6_tick_ms",
+    "tts_ms",
+    "tts_first_byte_ms",
+    "e2e_ms",
+    "e2e_first_audio_ms",
+)
 
 
 def default_live_eval_scenarios() -> tuple[Scenario, ...]:
@@ -165,26 +182,55 @@ class _BudgetedHttp:
         return payload, ms
 
 
-def _real_tts_gateway(budget: LiveEvalBudget) -> TtsFn:
+def _real_tts_gateway(_budget: LiveEvalBudget) -> TtsFn:
+    """Synth-only gateway; :func:`synthesize_spoken_line` owns caps and billing."""
     from telemetry.engineer_v2.tts_log import InstrumentedRadioSynthesizer
 
     synth = InstrumentedRadioSynthesizer()
 
     def _fn(text: str) -> tuple[int, float]:
-        reason = budget.preflight_elevenlabs(char_count=len(text))
-        if reason:
-            budget.abort(reason)
-            raise RuntimeError(f"live_eval_cap:{reason}")
         synth.synthesize_tts(text)
         rec = synth.last_record
         if rec is None:
             return len(text), 0.0
-        if rec.fallback:
-            return rec.tts_chars, rec.tts_ms
-        budget.record_elevenlabs(char_count=rec.tts_chars, latency_ms=rec.tts_ms)
         return rec.tts_chars, rec.tts_ms
 
     return _fn
+
+
+def _synthesize_chunks(
+    chunks: Sequence[str],
+    *,
+    budget: LiveEvalBudget,
+    fn: TtsFn,
+) -> tuple[int, float, float, float]:
+    """One ElevenLabs call per chunk; returns total chars, tts ms, first-byte ms, est USD."""
+    total_chars = 0
+    total_ms = 0.0
+    total_est = 0.0
+    first_byte_ms = 0.0
+    for index, chunk in enumerate(chunks):
+        chunk_text = " ".join(str(chunk or "").split())
+        if not chunk_text:
+            continue
+        reason = budget.preflight_elevenlabs(char_count=len(chunk_text))
+        if reason:
+            budget.abort(reason)
+            raise RuntimeError(f"live_eval_cap:{reason}")
+        log_start = len(budget.call_log)
+        _chars, ms = fn(chunk_text)
+        budget.record_elevenlabs(char_count=int(_chars), latency_ms=float(ms))
+        chunk_est = sum(
+            float(row.get("est_cost_usd") or 0.0)
+            for row in budget.call_log[log_start:]
+            if row.get("provider") == "elevenlabs"
+        )
+        total_chars += int(_chars)
+        total_ms += float(ms)
+        total_est += chunk_est
+        if index == 0:
+            first_byte_ms = float(ms)
+    return total_chars, total_ms, first_byte_ms, total_est
 
 
 def synthesize_spoken_line(
@@ -193,7 +239,10 @@ def synthesize_spoken_line(
     budget: LiveEvalBudget,
     gateways: LiveEvalGateways,
     live: bool,
+    orchestration_ms: float = 0.0,
 ) -> dict[str, Any]:
+    from telemetry.engineer_v2.radio_sentence import tts_chunks
+
     spoken = " ".join(str(text or "").split())
     if not spoken:
         return {}
@@ -205,20 +254,20 @@ def synthesize_spoken_line(
             fn = _real_tts_gateway(budget)
         else:
             return {"skipped": "missing_config"}
-    reason = budget.preflight_elevenlabs(char_count=len(spoken))
-    if reason:
-        budget.abort(reason)
-        return {"aborted": reason}
+    chunks = tts_chunks(spoken) or (spoken,)
     try:
-        chars, ms = fn(spoken)
+        chars, ms, first_byte_ms, est = _synthesize_chunks(chunks, budget=budget, fn=fn)
     except RuntimeError as exc:
         if str(exc).startswith("live_eval_cap:"):
             return {"aborted": budget.aborted_reason}
         raise
-    if gateways.tts_synthesize is not None:
-        budget.record_elevenlabs(char_count=chars, latency_ms=ms)
-    est = budget.call_log[-1].get("est_cost_usd") if budget.call_log else 0.0
-    return {"tts_chars": chars, "stages_ms": {"tts_ms": ms}, "est_cost_usd": est}
+    stages = {"tts_ms": ms, "tts_first_byte_ms": first_byte_ms}
+    return {
+        "tts_chars": chars,
+        "stages_ms": stages,
+        "est_cost_usd": est,
+        "e2e_first_audio_ms": orchestration_ms + float(first_byte_ms),
+    }
 
 
 def _llm_ms_since(budget: LiveEvalBudget, start_idx: int) -> float:
@@ -273,8 +322,14 @@ def _run_driver_tools(
         if str(exc).startswith("live_eval_cap:"):
             return {"scenario_id": scenario["id"], "kind": scenario["kind"], "aborted": budget.aborted_reason}
         raise
-    tool_ms = (time.perf_counter() - turn_started) * 1000.0
-    llm_ms = _llm_ms_since(budget, log_start)
+    timings = getattr(result, "timings", None)
+    wall_ms = float(getattr(timings, "orchestration_wall_ms", 0.0) or 0.0)
+    tool_exec_ms = float(getattr(timings, "tool_exec_ms", 0.0) or 0.0)
+    llm_ms = float(getattr(timings, "llm_total_ms", 0.0) or 0.0)
+    if wall_ms <= 0.0:
+        wall_ms = (time.perf_counter() - turn_started) * 1000.0
+    if llm_ms <= 0.0:
+        llm_ms = _llm_ms_since(budget, log_start)
     spoken = result.text if result else ""
     trace = getattr(result, "trace_record", None) if result else None
     turn: dict[str, Any] = {
@@ -283,15 +338,32 @@ def _run_driver_tools(
         "spoken_text": spoken,
         "fallback_reason": getattr(result, "fallback_reason", None),
         "llm_bypass": False,
-        "stages_ms": {"tool_orchestrator_ms": tool_ms, "llm_ms": llm_ms},
-        "e2e_ms": tool_ms,
+        "stages_ms": {
+            "tool_orchestrator_wall_ms": wall_ms,
+            "tool_exec_ms": tool_exec_ms,
+            "llm_ms": llm_ms,
+        },
+        "e2e_ms": wall_ms,
     }
     if spoken and live:
-        turn["tts"] = synthesize_spoken_line(spoken, budget=budget, gateways=gateways, live=live)
+        turn["tts"] = synthesize_spoken_line(
+            spoken,
+            budget=budget,
+            gateways=gateways,
+            live=live,
+            orchestration_ms=wall_ms,
+        )
         tts_ms = (turn["tts"].get("stages_ms") or {}).get("tts_ms")
         if tts_ms is not None:
             turn["stages_ms"]["tts_ms"] = float(tts_ms)
-            turn["e2e_ms"] = tool_ms + float(tts_ms)
+            turn["e2e_ms"] = wall_ms + float(tts_ms)
+        first_audio = turn["tts"].get("e2e_first_audio_ms")
+        if first_audio is not None:
+            turn["stages_ms"]["e2e_first_audio_ms"] = float(first_audio)
+            turn["e2e_first_audio_ms"] = float(first_audio)
+        first_tts = (turn["tts"].get("stages_ms") or {}).get("tts_first_byte_ms")
+        if first_tts is not None:
+            turn["stages_ms"]["tts_first_byte_ms"] = float(first_tts)
         if trace and isinstance(trace, dict) and turn.get("tts"):
             enrich_trace_tts(
                 trace,
@@ -427,6 +499,7 @@ def run_p6_live_eval(
 
     os.environ["F1_PG_ENABLED"] = "0"
     os.environ["F1_RADIO_PLANNER"] = "rules"
+    os.environ["F1_HTTP_REUSE"] = "1"
     os.environ["F1_ENGINEER_V2_TOOLS"] = "1"
     os.environ["F1_ENGINEER_V2_LLM"] = "openai"
     os.environ["F1_ENGINEER_V2_P6_SHADOW"] = "1"

@@ -82,8 +82,8 @@ class P6LiveEvalCapTests(unittest.TestCase):
         caps = LiveEvalCaps(max_calls_elevenlabs=1, max_usd_total=5.0)
         budget = LiveEvalBudget(caps=caps)
         gateways = LiveEvalGateways(tts_synthesize=mock_tts)
-        synthesize_spoken_line("line one", budget=budget, gateways=gateways, live=True)
-        synthesize_spoken_line("line two", budget=budget, gateways=gateways, live=True)
+        synthesize_spoken_line("line one.", budget=budget, gateways=gateways, live=True)
+        synthesize_spoken_line("line two.", budget=budget, gateways=gateways, live=True)
         self.assertEqual(len(tts_calls), 1)
         self.assertEqual(budget.aborted_reason, "max_calls_elevenlabs")
 

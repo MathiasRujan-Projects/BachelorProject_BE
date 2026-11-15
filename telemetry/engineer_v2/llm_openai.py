@@ -173,7 +173,14 @@ def _post_json(body: dict[str, Any], key: str, timeout: float) -> tuple[dict[str
     )
     started = time.perf_counter()
     try:
-        with urllib.request.urlopen(req, timeout=timeout, context=tls_context()) as resp:
+        ctx = tls_context()
+        if (os.getenv("F1_HTTP_REUSE") or "0").strip().lower() in {"1", "true", "yes", "on"}:
+            from telemetry.http_reuse import urlopen as _reuse_urlopen
+
+            opened = _reuse_urlopen(req, timeout, context=ctx)
+        else:
+            opened = urllib.request.urlopen(req, timeout=timeout, context=ctx)
+        with opened as resp:
             payload = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         raise OpenAiLlmError(f"OpenAI request failed ({exc.code})") from None
