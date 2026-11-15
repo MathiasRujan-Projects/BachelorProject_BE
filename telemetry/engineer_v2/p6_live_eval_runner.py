@@ -475,6 +475,7 @@ def run_p6_live_eval(
 
     os.environ["F1_PG_ENABLED"] = "0"
     os.environ["F1_RADIO_PLANNER"] = "rules"
+    os.environ["F1_HTTP_REUSE"] = "1"
     os.environ["F1_ENGINEER_V2_TOOLS"] = "1"
     os.environ["F1_ENGINEER_V2_LLM"] = "openai"
     os.environ["F1_ENGINEER_V2_P6_SHADOW"] = "1"

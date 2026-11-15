@@ -127,9 +127,7 @@ class RadioSynthesizer:
         try:
             from telemetry.tls import context as tls_context
 
-            from telemetry.engineer_v2.http_reuse import urlopen as _reuse_urlopen
-
-            with _reuse_urlopen(req, self.timeout_s, context=tls_context()) as resp:
+            with urllib.request.urlopen(req, timeout=self.timeout_s, context=tls_context()) as resp:
                 pcm = resp.read()
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
