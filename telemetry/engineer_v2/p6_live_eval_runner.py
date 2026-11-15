@@ -26,6 +26,7 @@ from telemetry.engineer_v2.p6_live_eval_fixtures import (
     race_facts_for_frame,
 )
 from telemetry.engineer_v2.turn import live_llm_cap_s
+from telemetry.engineer_v2.p6_live_eval_trace import enrich_trace_tts
 from telemetry.engineer_v2.trace import append_trace_record
 
 Scenario = dict[str, Any]
@@ -266,7 +267,7 @@ def _run_driver_tools(
             dialogue=Dialogue(),
             deadline_s=live_llm_cap_s(),
             controller=controller,
-            write_trace=write_trace,
+            write_trace=False,
         )
     except RuntimeError as exc:
         if str(exc).startswith("live_eval_cap:"):
@@ -275,6 +276,7 @@ def _run_driver_tools(
     tool_ms = (time.perf_counter() - turn_started) * 1000.0
     llm_ms = _llm_ms_since(budget, log_start)
     spoken = result.text if result else ""
+    trace = getattr(result, "trace_record", None) if result else None
     turn: dict[str, Any] = {
         "scenario_id": scenario["id"],
         "kind": scenario["kind"],
@@ -290,6 +292,15 @@ def _run_driver_tools(
         if tts_ms is not None:
             turn["stages_ms"]["tts_ms"] = float(tts_ms)
             turn["e2e_ms"] = tool_ms + float(tts_ms)
+        if trace and isinstance(trace, dict) and turn.get("tts"):
+            enrich_trace_tts(
+                trace,
+                tts_ms=tts_ms,
+                tts_chars=int(turn["tts"].get("tts_chars") or len(spoken)),
+                tts_est_cost_usd=float(turn["tts"].get("est_cost_usd") or 0.0),
+            )
+    if write_trace and trace and isinstance(trace, dict):
+        append_trace_record(trace)
     return turn
 
 
@@ -358,9 +369,8 @@ def _run_proactive_p6(
         raise
     tick_ms = (time.perf_counter() - started) * 1000.0
     llm_ms = _llm_ms_since(budget, log_start)
-    if result is not None and write_trace:
-        append_trace_record(result.trace_record)
     spoken = result.spoken_text if result else ""
+    trace = result.trace_record if result is not None else None
     turn: dict[str, Any] = {
         "scenario_id": scenario["id"],
         "kind": scenario["kind"],
@@ -376,6 +386,15 @@ def _run_proactive_p6(
         if tts_ms is not None:
             turn["stages_ms"]["tts_ms"] = float(tts_ms)
             turn["e2e_ms"] = tick_ms + float(tts_ms)
+        if trace and isinstance(trace, dict) and turn.get("tts"):
+            enrich_trace_tts(
+                trace,
+                tts_ms=tts_ms,
+                tts_chars=int(turn["tts"].get("tts_chars") or len(spoken)),
+                tts_est_cost_usd=float(turn["tts"].get("est_cost_usd") or 0.0),
+            )
+    if write_trace and trace and isinstance(trace, dict):
+        append_trace_record(trace)
     return turn
 
 

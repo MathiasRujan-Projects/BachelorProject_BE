@@ -87,6 +87,37 @@ class P6LiveEvalCapTests(unittest.TestCase):
         self.assertEqual(len(tts_calls), 1)
         self.assertEqual(budget.aborted_reason, "max_calls_elevenlabs")
 
+    def test_trace_tts_fields_after_synthesize(self) -> None:
+        from telemetry.engineer_v2.p6_live_eval_trace import enrich_trace_tts
+
+        trace = {
+            "latencies": {
+                "stt_ms": None,
+                "ack_ms": None,
+                "tts_ms": None,
+                "speech_end_to_audio_ms": None,
+            }
+        }
+        enrich_trace_tts(trace, tts_ms=12.5, tts_chars=18, tts_est_cost_usd=0.00054)
+        self.assertEqual(trace["latencies"]["tts_chars"], 18)
+        self.assertAlmostEqual(trace["latencies"]["tts_est_cost_usd"], 0.00054)
+
+    def test_proactive_llm_call_uses_openai_usage(self) -> None:
+        from telemetry.engineer_v2.llm_openai import LlmUsage, OpenAiLlmProvider
+        from telemetry.engineer_v2.p6_phrase import _llm_call_record
+
+        provider = OpenAiLlmProvider()
+        provider.last_proactive_usage = LlmUsage(
+            llm_ms=9.0,
+            prompt_tokens=120,
+            completion_tokens=40,
+            model="gpt-4.1-mini",
+        )
+        row = _llm_call_record("draft line", '{"decision":"keep"}', dropped=False, llm=provider)
+        self.assertEqual(row["model"], "gpt-4.1-mini")
+        self.assertGreater(row["est_cost_usd"], 0.0)
+        self.assertEqual(row["prompt_tokens"], 120)
+
     def test_tts_missing_config_reported(self) -> None:
         budget = LiveEvalBudget(caps=LiveEvalCaps())
         with mock.patch(

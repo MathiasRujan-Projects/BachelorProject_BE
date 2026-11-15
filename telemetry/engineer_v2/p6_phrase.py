@@ -191,6 +191,7 @@ def apply_proactive_llm_phrasing(
                     dropped=False,
                     latency_ms=round(llm_ms, 3),
                     reason=parse_reason,
+                    llm=model,
                 ),
             ),
             "kept",
@@ -217,6 +218,7 @@ def apply_proactive_llm_phrasing(
                     ),
                     dropped=True,
                     latency_ms=round(llm_ms, 3),
+                    llm=model,
                 ),
             ),
             "dropped",
@@ -236,6 +238,7 @@ def apply_proactive_llm_phrasing(
                     dropped=True,
                     latency_ms=round(llm_ms, 3),
                     reason="empty_tool_rows",
+                    llm=model,
                 ),
             ),
             "dropped",
@@ -260,6 +263,7 @@ def apply_proactive_llm_phrasing(
                     dropped=True,
                     latency_ms=round(llm_ms, 3),
                     reason="grounding",
+                    llm=model,
                 ),
             ),
             "dropped",
@@ -269,24 +273,52 @@ def apply_proactive_llm_phrasing(
 
     used = parsed.variant_id != "0"
     return ProactivePhraseOutcome(
-        rendered,
-        False,
-        (
-            _llm_call_record(
-                draft,
-                rendered,
-                dropped=False,
-                latency_ms=round(llm_ms, 3),
-                variant_id=parsed.variant_id,
-                priority=parsed.priority,
+            rendered,
+            False,
+            (
+                _llm_call_record(
+                    draft,
+                    rendered,
+                    dropped=False,
+                    latency_ms=round(llm_ms, 3),
+                    variant_id=parsed.variant_id,
+                    priority=parsed.priority,
+                    llm=model,
+                ),
             ),
-        ),
-        "kept",
-        used_phrasing=used,
-        grounding_passed=True,
-        draft_text=draft,
-        selection_reason=trace_reason,
+            "kept",
+            used_phrasing=used,
+            grounding_passed=True,
+            draft_text=draft,
+            selection_reason=trace_reason,
     )
+
+
+def _proactive_usage_from_llm(
+    llm: ProactivePhraseLlm,
+    draft: str,
+    completion: str,
+) -> dict[str, Any]:
+    from telemetry.engineer_v2.llm_openai import OpenAiLlmProvider, estimate_cost
+
+    if isinstance(llm, OpenAiLlmProvider):
+        usage = getattr(llm, "last_proactive_usage", None)
+        if usage is not None:
+            return {
+                "model": usage.model,
+                "prompt_tokens": int(usage.prompt_tokens),
+                "completion_tokens": int(usage.completion_tokens),
+                "est_cost_usd": round(
+                    estimate_cost(usage.prompt_tokens, usage.completion_tokens, usage.model),
+                    8,
+                ),
+            }
+    return {
+        "model": "fake",
+        "prompt_tokens": len(draft.split()),
+        "completion_tokens": len(completion.split()) if completion else 0,
+        "est_cost_usd": 0.0,
+    }
 
 
 def _llm_call_record(
@@ -298,15 +330,20 @@ def _llm_call_record(
     reason: Optional[str] = None,
     variant_id: Optional[str] = None,
     priority: Optional[str] = None,
+    llm: Optional[ProactivePhraseLlm] = None,
 ) -> dict[str, Any]:
-    prompt_tokens = len(draft.split())
-    completion_tokens = len(completion.split()) if completion else 0
-    row: dict[str, Any] = {
+    usage = _proactive_usage_from_llm(llm, draft, completion) if llm is not None else {
         "model": "fake",
-        "role": "proactive_phrase",
-        "prompt_tokens": prompt_tokens,
-        "completion_tokens": completion_tokens,
+        "prompt_tokens": len(draft.split()),
+        "completion_tokens": len(completion.split()) if completion else 0,
         "est_cost_usd": 0.0,
+    }
+    row: dict[str, Any] = {
+        "model": usage["model"],
+        "role": "proactive_phrase",
+        "prompt_tokens": usage["prompt_tokens"],
+        "completion_tokens": usage["completion_tokens"],
+        "est_cost_usd": usage["est_cost_usd"],
         "latency_ms": latency_ms,
     }
     if reason:
