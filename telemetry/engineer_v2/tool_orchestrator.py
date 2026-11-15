@@ -416,7 +416,6 @@ def _minimal_trace(
             "ack_ms": None,
             "tts_ms": None,
             "speech_end_to_audio_ms": None,
-            "orchestration_ms": round(orchestration_ms, 3),
             **((timings or OrchestratorTimings(orchestration_wall_ms=orchestration_ms)).latencies_payload()),
         },
     }
@@ -626,7 +625,12 @@ def run_tool_turn(
         if time.perf_counter() >= deadline:
             fallback = "timeout"
             break
-        role = "prefetch" if _round == 0 else "speak"
+        if model_round.content:
+            role = "speak"
+        elif _round == 0:
+            role = "prefetch"
+        else:
+            role = "speak"
         if model_round.usage:
             usage_ms = float(model_round.usage.get("latency_ms") or llm_round_ms)
             llm_rounds[-1] = usage_ms

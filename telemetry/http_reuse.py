@@ -1,4 +1,8 @@
-"""Shared HTTPS opener with keep-alive; yields to ``urllib.request.urlopen`` patches in tests."""
+"""OpenAI Chat Completions HTTPS keep-alive (``F1_HTTP_REUSE``).
+
+ElevenLabs TTS in ``voice_talkback/synth.py`` does not use this module.
+Yields to ``urllib.request.urlopen`` patches in unit tests when set.
+"""
 from __future__ import annotations
 
 import urllib.request

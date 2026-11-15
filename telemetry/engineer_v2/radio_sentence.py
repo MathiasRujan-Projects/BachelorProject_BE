@@ -15,3 +15,18 @@ def first_complete_sentence(text: str) -> str:
     if first and first[-1] not in ".!?":
         first = f"{first}."
     return first
+
+
+def tts_chunks(text: str) -> tuple[str, ...]:
+    """First sentence and remainder (one follow-up chunk), never the full line twice."""
+    spoken = " ".join(str(text or "").split())
+    if not spoken:
+        return ()
+    first = first_complete_sentence(spoken)
+    if not first or first == spoken:
+        return (spoken,)
+    parts = _SENTENCE_BOUNDARY.split(spoken, maxsplit=1)
+    remainder = parts[1].strip() if len(parts) > 1 else ""
+    if not remainder:
+        return (first,)
+    return (first, remainder)

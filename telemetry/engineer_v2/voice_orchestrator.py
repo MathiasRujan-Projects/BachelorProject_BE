@@ -169,6 +169,16 @@ def talkback_tts_model() -> str:
     return (os.getenv("ELEVENLABS_MODEL_ID") or "eleven_v4").strip()
 
 
+def talkback_tts_first_sentence() -> bool:
+    """When true, synthesise the first radio sentence before the remainder (talkback only)."""
+    return (os.getenv("F1_TALKBACK_TTS_FIRST_SENTENCE") or "0").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
 def render_timeout_s(kind: str = "", priority: Any = None, dynamic: bool = False) -> float:
     """Talkback uses the configurable cap. Other speech keeps the 6 second synthesizer cap."""
     if str(kind or "") == "talkback":
@@ -259,9 +269,42 @@ def render_dynamic(
         tool = InstrumentedRadioSynthesizer(
             RadioSynthesizer(timeout_s=cap, model=chosen, optimize_streaming_latency=latency)
         )
-        wav = tool.synthesize_tts(spoken, style)
-        record = tool.last_record
-        safe = log_record_safe(record) if record is not None else {}
+        chunks = None
+        if talkback and talkback_tts_first_sentence():
+            from telemetry.engineer_v2.radio_sentence import tts_chunks
+
+            split = tts_chunks(spoken)
+            if len(split) > 1:
+                chunks = split
+        if chunks:
+            from telemetry.engineer_v2.wav_concat import concat_wav_bytes
+
+            wav_parts: list[bytes] = []
+            first_byte_ms: Optional[float] = None
+            total_ms = 0.0
+            total_chars = 0
+            for index, chunk in enumerate(chunks):
+                part = tool.synthesize_tts(chunk, style)
+                if part:
+                    wav_parts.append(part)
+                record = tool.last_record
+                if record is not None:
+                    total_ms += float(record.tts_ms)
+                    total_chars += int(record.tts_chars)
+                    if index == 0:
+                        first_byte_ms = float(record.tts_ms)
+            wav = concat_wav_bytes(wav_parts)
+            record = tool.last_record
+            safe = log_record_safe(record) if record is not None else {}
+            if record is not None:
+                safe["tts_ms"] = round(total_ms, 2)
+                safe["tts_chars"] = total_chars
+            if first_byte_ms is not None:
+                safe["tts_first_byte_ms"] = round(first_byte_ms, 2)
+        else:
+            wav = tool.synthesize_tts(spoken, style)
+            record = tool.last_record
+            safe = log_record_safe(record) if record is not None else {}
         if "cache_hit" not in safe and "tts_cache_hit" in safe:
             safe["cache_hit"] = safe["tts_cache_hit"]
         return wav, scrub_log_fields(safe)
