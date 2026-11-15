@@ -31,7 +31,17 @@ from telemetry.engineer_v2.trace import append_trace_record
 
 Scenario = dict[str, Any]
 PRIORITY_CRITICAL = 40
-_STAGE_KEYS = ("tool_orchestrator_ms", "llm_ms", "policy_ms", "p6_tick_ms", "tts_ms", "e2e_ms")
+_STAGE_KEYS = (
+    "tool_orchestrator_wall_ms",
+    "tool_exec_ms",
+    "llm_ms",
+    "policy_ms",
+    "p6_tick_ms",
+    "tts_ms",
+    "tts_first_byte_ms",
+    "e2e_ms",
+    "e2e_first_audio_ms",
+)
 
 
 def default_live_eval_scenarios() -> tuple[Scenario, ...]:
@@ -193,7 +203,10 @@ def synthesize_spoken_line(
     budget: LiveEvalBudget,
     gateways: LiveEvalGateways,
     live: bool,
+    orchestration_ms: float = 0.0,
 ) -> dict[str, Any]:
+    from telemetry.engineer_v2.radio_sentence import first_complete_sentence
+
     spoken = " ".join(str(text or "").split())
     if not spoken:
         return {}
@@ -209,8 +222,14 @@ def synthesize_spoken_line(
     if reason:
         budget.abort(reason)
         return {"aborted": reason}
+    first_line = first_complete_sentence(spoken)
     try:
-        chars, ms = fn(spoken)
+        if first_line == spoken:
+            chars, ms = fn(spoken)
+            first_byte_ms = ms
+        else:
+            _, first_byte_ms = fn(first_line)
+            chars, ms = fn(spoken)
     except RuntimeError as exc:
         if str(exc).startswith("live_eval_cap:"):
             return {"aborted": budget.aborted_reason}
@@ -218,7 +237,13 @@ def synthesize_spoken_line(
     if gateways.tts_synthesize is not None:
         budget.record_elevenlabs(char_count=chars, latency_ms=ms)
     est = budget.call_log[-1].get("est_cost_usd") if budget.call_log else 0.0
-    return {"tts_chars": chars, "stages_ms": {"tts_ms": ms}, "est_cost_usd": est}
+    stages = {"tts_ms": ms, "tts_first_byte_ms": first_byte_ms}
+    return {
+        "tts_chars": chars,
+        "stages_ms": stages,
+        "est_cost_usd": est,
+        "e2e_first_audio_ms": orchestration_ms + float(first_byte_ms),
+    }
 
 
 def _llm_ms_since(budget: LiveEvalBudget, start_idx: int) -> float:
@@ -273,8 +298,14 @@ def _run_driver_tools(
         if str(exc).startswith("live_eval_cap:"):
             return {"scenario_id": scenario["id"], "kind": scenario["kind"], "aborted": budget.aborted_reason}
         raise
-    tool_ms = (time.perf_counter() - turn_started) * 1000.0
-    llm_ms = _llm_ms_since(budget, log_start)
+    timings = getattr(result, "timings", None)
+    wall_ms = float(getattr(timings, "orchestration_wall_ms", 0.0) or 0.0)
+    tool_exec_ms = float(getattr(timings, "tool_exec_ms", 0.0) or 0.0)
+    llm_ms = float(getattr(timings, "llm_total_ms", 0.0) or 0.0)
+    if wall_ms <= 0.0:
+        wall_ms = (time.perf_counter() - turn_started) * 1000.0
+    if llm_ms <= 0.0:
+        llm_ms = _llm_ms_since(budget, log_start)
     spoken = result.text if result else ""
     trace = getattr(result, "trace_record", None) if result else None
     turn: dict[str, Any] = {
@@ -283,15 +314,32 @@ def _run_driver_tools(
         "spoken_text": spoken,
         "fallback_reason": getattr(result, "fallback_reason", None),
         "llm_bypass": False,
-        "stages_ms": {"tool_orchestrator_ms": tool_ms, "llm_ms": llm_ms},
-        "e2e_ms": tool_ms,
+        "stages_ms": {
+            "tool_orchestrator_wall_ms": wall_ms,
+            "tool_exec_ms": tool_exec_ms,
+            "llm_ms": llm_ms,
+        },
+        "e2e_ms": wall_ms,
     }
     if spoken and live:
-        turn["tts"] = synthesize_spoken_line(spoken, budget=budget, gateways=gateways, live=live)
+        turn["tts"] = synthesize_spoken_line(
+            spoken,
+            budget=budget,
+            gateways=gateways,
+            live=live,
+            orchestration_ms=wall_ms,
+        )
         tts_ms = (turn["tts"].get("stages_ms") or {}).get("tts_ms")
         if tts_ms is not None:
             turn["stages_ms"]["tts_ms"] = float(tts_ms)
-            turn["e2e_ms"] = tool_ms + float(tts_ms)
+            turn["e2e_ms"] = wall_ms + float(tts_ms)
+        first_audio = turn["tts"].get("e2e_first_audio_ms")
+        if first_audio is not None:
+            turn["stages_ms"]["e2e_first_audio_ms"] = float(first_audio)
+            turn["e2e_first_audio_ms"] = float(first_audio)
+        first_tts = (turn["tts"].get("stages_ms") or {}).get("tts_first_byte_ms")
+        if first_tts is not None:
+            turn["stages_ms"]["tts_first_byte_ms"] = float(first_tts)
         if trace and isinstance(trace, dict) and turn.get("tts"):
             enrich_trace_tts(
                 trace,

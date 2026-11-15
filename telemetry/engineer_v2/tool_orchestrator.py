@@ -6,9 +6,13 @@ grounding failure, or controller errors. Never writes ``brief.action``.
 from __future__ import annotations
 
 import json
+import os
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional, Protocol, Sequence
+
+from telemetry.engineer_v2.tool_prefetch import prefetch_tool_names
 
 from telemetry.engineer_v2.conversation import (
     ConversationLayer,
@@ -33,6 +37,26 @@ from telemetry.engineer_v2.tools_registry import (
 from telemetry.engineer_v2.trace import append_trace_record, new_trace_id, utc_now_iso
 
 MAX_MODEL_ROUNDS = 2
+_TOOL_SPEAK_MAX_TOKENS_ENV = "F1_ENGINEER_V2_TOOL_MAX_TOKENS"
+
+
+def tool_speak_max_tokens() -> int:
+    raw = (os.getenv(_TOOL_SPEAK_MAX_TOKENS_ENV) or "").strip()
+    if raw:
+        try:
+            return max(32, min(256, int(raw)))
+        except (TypeError, ValueError):
+            pass
+    return 72
+
+
+def _compact_tool_descriptions() -> bool:
+    return (os.getenv("F1_ENGINEER_V2_TOOL_SCHEMA_COMPACT") or "1").strip().lower() not in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }
 
 
 def _flatten_tool_payloads(tool_rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -77,8 +101,9 @@ def tool_results_grounded(
     return True
 
 
-def tool_openai_definitions() -> list[dict[str, Any]]:
+def tool_openai_definitions(*, compact: Optional[bool] = None) -> list[dict[str, Any]]:
     """Model-facing tool list: any combination allowed."""
+    slim = _compact_tool_descriptions() if compact is None else bool(compact)
     defs: list[dict[str, Any]] = []
     for name in sorted(ALL_TOOL_NAMES):
         parameters: dict[str, Any] = {"type": "object", "properties": {}, "additionalProperties": False}
@@ -99,15 +124,19 @@ def tool_openai_definitions() -> list[dict[str, Any]]:
                 "properties": {"question": {"type": "string"}, "timeout_s": {"type": "number"}},
                 "additionalProperties": False,
             }
+        if slim:
+            desc = f"Read-only `{name}`."
+        else:
+            desc = (
+                f"Read-only race engineer tool `{name}`. "
+                "Combine freely with other tools; results are advisory only."
+            )
         defs.append(
             {
                 "type": "function",
                 "function": {
                     "name": name,
-                    "description": (
-                        f"Read-only race engineer tool `{name}`. "
-                        "Combine freely with other tools; results are advisory only."
-                    ),
+                    "description": desc,
                     "parameters": parameters,
                 },
             }
@@ -181,9 +210,11 @@ class OpenAiToolController:
         body = {
             "model": model,
             "temperature": self._provider._config.temperature,
+            "max_tokens": tool_speak_max_tokens(),
             "messages": messages,
             "tools": tools,
             "tool_choice": "auto",
+            "parallel_tool_calls": True,
         }
         payload, llm_ms = _post_json(body, key, max(0.1, float(timeout_s)))
         usage_block = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
@@ -256,6 +287,29 @@ class ToolScriptLlm:
 
 
 @dataclass
+class OrchestratorTimings:
+    """Disjoint stage timings (ms); wall clock is not duplicated in llm/tool sums."""
+
+    tool_exec_ms: float = 0.0
+    llm_round_ms: tuple[float, ...] = ()
+    orchestration_wall_ms: float = 0.0
+
+    @property
+    def llm_total_ms(self) -> float:
+        return sum(self.llm_round_ms)
+
+    def latencies_payload(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "orchestration_ms": round(self.orchestration_wall_ms, 3),
+            "tool_exec_ms": round(self.tool_exec_ms, 3),
+            "llm_total_ms": round(self.llm_total_ms, 3),
+        }
+        for index, ms in enumerate(self.llm_round_ms):
+            out[f"llm_round_{index + 1}_ms"] = round(ms, 3)
+        return out
+
+
+@dataclass
 class OrchestratorTurnResult:
     text: str
     tool_rows: list[dict[str, Any]]
@@ -263,6 +317,7 @@ class OrchestratorTurnResult:
     fallback_reason: Optional[str]
     intent: str
     orchestration_ms: float
+    timings: OrchestratorTimings = field(default_factory=OrchestratorTimings)
     trace_record: Optional[dict[str, Any]] = None
 
 
@@ -288,6 +343,7 @@ def _minimal_trace(
     facts: Any,
     fallback_reason: Optional[str],
     orchestration_ms: float,
+    timings: Optional[OrchestratorTimings] = None,
 ) -> dict[str, Any]:
     facts_map = _facts_mapping(facts)
     lap_value = facts_map.get("live_lap")
@@ -334,8 +390,126 @@ def _minimal_trace(
             "tts_ms": None,
             "speech_end_to_audio_ms": None,
             "orchestration_ms": round(orchestration_ms, 3),
+            **((timings or OrchestratorTimings(orchestration_wall_ms=orchestration_ms)).latencies_payload()),
         },
     }
+
+
+def _parse_tool_args(raw_args: Any) -> dict[str, Any]:
+    if isinstance(raw_args, dict):
+        return dict(raw_args)
+    if isinstance(raw_args, str):
+        try:
+            parsed = json.loads(raw_args)
+            return parsed if isinstance(parsed, dict) else {}
+        except json.JSONDecodeError:
+            return {}
+    return {}
+
+
+def _invoke_one_tool(
+    call: Mapping[str, Any],
+    *,
+    session: ToolSession,
+    deadline: float,
+    tool_rows: list[dict[str, Any]],
+) -> tuple[dict[str, Any], dict[str, Any], float]:
+    call_id = str(call.get("id") or f"call_{len(tool_rows)}")
+    name = str(call.get("name") or "")
+    args = _parse_tool_args(call.get("arguments"))
+    remaining_tool = max(0.0, deadline - time.perf_counter())
+    session.bridge_timeout_s = remaining_tool
+    if name == "v1_bridge_answer" and args.get("timeout_s") is not None:
+        try:
+            args = dict(args)
+            args["timeout_s"] = min(float(args["timeout_s"]), remaining_tool)
+        except (TypeError, ValueError):
+            pass
+    started = time.perf_counter()
+    report, _latency = invoke_tool(name, session, args)
+    latency_ms = (time.perf_counter() - started) * 1000.0
+    row = tool_report_for_trace(report, args=args, latency_ms=latency_ms)
+    assistant_call = {
+        "id": call_id,
+        "type": "function",
+        "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=True)},
+    }
+    tool_message = {
+        "role": "tool",
+        "tool_call_id": call_id,
+        "content": json.dumps(report.public(), ensure_ascii=True),
+    }
+    return row, {"assistant": assistant_call, "tool": tool_message}, latency_ms
+
+
+def _execute_tool_calls_parallel(
+    calls: Sequence[Mapping[str, Any]],
+    *,
+    session: ToolSession,
+    deadline: float,
+    tool_rows: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], float]:
+    if not calls:
+        return [], [], 0.0
+    if len(calls) == 1:
+        row, parts, latency_ms = _invoke_one_tool(calls[0], session=session, deadline=deadline, tool_rows=tool_rows)
+        tool_rows.append(row)
+        return [parts["assistant"]], [parts["tool"]], latency_ms
+    batch_started = time.perf_counter()
+    rows_local: list[dict[str, Any]] = []
+    assistant: list[dict[str, Any]] = []
+    tool_messages: list[dict[str, Any]] = []
+    order: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+
+    def work(call: Mapping[str, Any]) -> tuple[str, dict[str, Any], dict[str, Any]]:
+        row, parts, _ = _invoke_one_tool(call, session=session, deadline=deadline, tool_rows=rows_local)
+        call_id = str(parts["assistant"].get("id") or "")
+        return call_id, row, parts
+
+    with ThreadPoolExecutor(max_workers=min(8, len(calls))) as pool:
+        futures = [pool.submit(work, call) for call in calls]
+        for future in as_completed(futures):
+            if time.perf_counter() >= deadline:
+                break
+            call_id, row, parts = future.result()
+            order[call_id] = (row, parts)
+    for call in calls:
+        call_id = str(call.get("id") or "")
+        if call_id not in order:
+            continue
+        row, parts = order[call_id]
+        tool_rows.append(row)
+        assistant.append(parts["assistant"])
+        tool_messages.append(parts["tool"])
+    wall_ms = (time.perf_counter() - batch_started) * 1000.0
+    return assistant, tool_messages, wall_ms
+
+
+def _inject_prefetch(
+    messages: list[dict[str, Any]],
+    *,
+    names: Sequence[str],
+    session: ToolSession,
+    deadline: float,
+    tool_rows: list[dict[str, Any]],
+) -> float:
+    if not names:
+        return 0.0
+    synthetic_calls = [{"id": f"prefetch_{index}", "name": name, "arguments": {}} for index, name in enumerate(names)]
+    assistant, tool_messages, wall_ms = _execute_tool_calls_parallel(
+        synthetic_calls, session=session, deadline=deadline, tool_rows=tool_rows
+    )
+    if not assistant:
+        return 0.0
+    messages.append({"role": "assistant", "tool_calls": assistant, "content": ""})
+    messages.extend(tool_messages)
+    return wall_ms
+
+
+_ORCHESTRATOR_SYSTEM = (
+    "Race engineer controller. Use read-only tool results already provided when enough; "
+    "otherwise call tools. Answer in one short radio sentence; only state tool-backed numbers."
+)
 
 
 def _fallback_utterance(
@@ -374,9 +548,12 @@ def run_tool_turn(
     """At most two model rounds; each round may request parallel tool calls."""
     started = time.perf_counter()
     dialogue = dialogue or Dialogue()
-    from telemetry.engineer_v2.llm import FakeLlm
+    try:
+        intent = controller.classify_intent(question, dialogue)
+    except Exception:
+        from telemetry.engineer_v2.llm import FakeLlm
 
-    intent = FakeLlm().classify_intent(question, dialogue)
+        intent = FakeLlm().classify_intent(question, dialogue)
     session = ToolSession(
         snapshot=dict(snapshot),
         brief=dict(brief),
@@ -386,13 +563,7 @@ def run_tool_turn(
     )
     deadline = started + max(0.0, float(deadline_s))
     messages: list[dict[str, Any]] = [
-        {
-            "role": "system",
-            "content": (
-                "You are the race engineer controller. Call read-only tools to gather facts, "
-                "then answer in one short radio sentence using only tool outputs."
-            ),
-        },
+        {"role": "system", "content": _ORCHESTRATOR_SYSTEM},
         {"role": "user", "content": " ".join(str(question).split())},
     ]
     tools = tool_openai_definitions()
@@ -400,6 +571,17 @@ def run_tool_turn(
     llm_calls: list[dict[str, Any]] = []
     spoken = ""
     fallback: Optional[str] = None
+    timings = OrchestratorTimings()
+    llm_rounds: list[float] = []
+
+    prefetch_ms = _inject_prefetch(
+        messages,
+        names=prefetch_tool_names(intent, question),
+        session=session,
+        deadline=deadline,
+        tool_rows=tool_rows,
+    )
+    timings.tool_exec_ms += prefetch_ms
 
     for _round in range(MAX_MODEL_ROUNDS):
         remaining = deadline - time.perf_counter()
@@ -412,11 +594,15 @@ def run_tool_turn(
         except Exception:
             fallback = "controller_error"
             break
+        llm_round_ms = (time.perf_counter() - round_started) * 1000.0
+        llm_rounds.append(llm_round_ms)
         if time.perf_counter() >= deadline:
             fallback = "timeout"
             break
         role = "prefetch" if _round == 0 else "speak"
         if model_round.usage:
+            usage_ms = float(model_round.usage.get("latency_ms") or llm_round_ms)
+            llm_rounds[-1] = usage_ms
             llm_calls.append({**model_round.usage, "role": role})
         else:
             llm_calls.append(
@@ -425,7 +611,7 @@ def run_tool_turn(
                     "prompt_tokens": 0,
                     "completion_tokens": 0,
                     "est_cost_usd": 0.0,
-                    "latency_ms": round((time.perf_counter() - round_started) * 1000.0, 3),
+                    "latency_ms": round(llm_round_ms, 3),
                     "role": role,
                 }
             )
@@ -436,47 +622,19 @@ def run_tool_turn(
         if not model_round.tool_calls:
             fallback = "empty_round"
             break
-        assistant_tools = []
-        tool_messages: list[dict[str, Any]] = []
-        for call in model_round.tool_calls:
-            call_id = str(call.get("id") or f"call_{len(tool_rows)}")
-            name = str(call.get("name") or "")
-            raw_args = call.get("arguments") or {}
-            args = raw_args if isinstance(raw_args, dict) else {}
-            if isinstance(raw_args, str):
-                try:
-                    args = json.loads(raw_args)
-                except json.JSONDecodeError:
-                    args = {}
-            remaining_tool = max(0.0, deadline - time.perf_counter())
-            session.bridge_timeout_s = remaining_tool
-            if name == "v1_bridge_answer" and args.get("timeout_s") is not None:
-                try:
-                    args = dict(args)
-                    args["timeout_s"] = min(float(args["timeout_s"]), remaining_tool)
-                except (TypeError, ValueError):
-                    pass
-            report, latency_ms = invoke_tool(name, session, args)
-            row = tool_report_for_trace(report, args=args, latency_ms=latency_ms)
-            tool_rows.append(row)
-            assistant_tools.append(
-                {
-                    "id": call_id,
-                    "type": "function",
-                    "function": {"name": name, "arguments": json.dumps(args, ensure_ascii=True)},
-                }
-            )
-            tool_messages.append(
-                {
-                    "role": "tool",
-                    "tool_call_id": call_id,
-                    "content": json.dumps(report.public(), ensure_ascii=True),
-                }
-            )
+        assistant_tools, tool_messages, tool_ms = _execute_tool_calls_parallel(
+            model_round.tool_calls,
+            session=session,
+            deadline=deadline,
+            tool_rows=tool_rows,
+        )
+        timings.tool_exec_ms += tool_ms
         messages.append({"role": "assistant", "tool_calls": assistant_tools})
         messages.extend(tool_messages)
 
     orchestration_ms = (time.perf_counter() - started) * 1000.0
+    timings.llm_round_ms = tuple(llm_rounds)
+    timings.orchestration_wall_ms = orchestration_ms
     facts_map = _facts_mapping(facts)
     if not fallback and spoken:
         if not tool_results_grounded(spoken, tool_rows, facts=facts_map):
@@ -504,6 +662,7 @@ def run_tool_turn(
         facts=facts,
         fallback_reason=fallback,
         orchestration_ms=orchestration_ms,
+        timings=timings,
     )
     if write_trace:
         try:
@@ -518,6 +677,7 @@ def run_tool_turn(
         fallback_reason=fallback,
         intent=intent,
         orchestration_ms=orchestration_ms,
+        timings=timings,
         trace_record=trace,
     )
 
@@ -530,6 +690,7 @@ __all__ = [
     "MAX_MODEL_ROUNDS",
     "EmptyToolController",
     "OpenAiToolController",
+    "OrchestratorTimings",
     "OrchestratorTurnResult",
     "ToolRound",
     "ToolScriptLlm",
@@ -537,4 +698,5 @@ __all__ = [
     "run_tool_turn",
     "tool_openai_definitions",
     "tool_results_grounded",
+    "tool_speak_max_tokens",
 ]

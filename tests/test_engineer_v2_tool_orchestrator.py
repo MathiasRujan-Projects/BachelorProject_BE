@@ -61,8 +61,10 @@ class ToolOrchestratorTests(unittest.TestCase):
         names = {row["function"]["name"] for row in tool_openai_definitions()}
         self.assertIn("relevant_telemetry", names)
         self.assertIn("get_race_facts", names)
-        text = json.dumps(tool_openai_definitions())
+        text = json.dumps(tool_openai_definitions(compact=False))
         self.assertIn("Combine freely", text)
+        slim = json.dumps(tool_openai_definitions(compact=True))
+        self.assertIn("Read-only", slim)
 
     def test_compound_question_invokes_at_least_three_tools(self) -> None:
         facts, snapshot = _live_facts_and_snapshot()

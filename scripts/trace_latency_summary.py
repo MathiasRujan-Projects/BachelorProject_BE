@@ -36,6 +36,10 @@ def _collect(path: Path) -> dict[str, list[float]]:
         "orchestration_ms": [],
         "llm_round_ms": [],
         "tool_ms": [],
+        "tool_exec_ms": [],
+        "llm_total_ms": [],
+        "tts_first_byte_ms": [],
+        "e2e_first_audio_ms": [],
     }
     if not path.is_file():
         return buckets
@@ -48,7 +52,17 @@ def _collect(path: Path) -> dict[str, list[float]]:
         except json.JSONDecodeError:
             continue
         lat = row.get("latencies") if isinstance(row.get("latencies"), dict) else {}
-        for key in ("stt_ms", "ack_ms", "tts_ms", "speech_end_to_audio_ms", "orchestration_ms"):
+        for key in (
+            "stt_ms",
+            "ack_ms",
+            "tts_ms",
+            "speech_end_to_audio_ms",
+            "orchestration_ms",
+            "tool_exec_ms",
+            "llm_total_ms",
+            "tts_first_byte_ms",
+            "e2e_first_audio_ms",
+        ):
             val = lat.get(key)
             if isinstance(val, (int, float)):
                 buckets[key].append(float(val))
