@@ -1,4 +1,11 @@
-"""Execute P6-9 scenarios (dry-run manifest or capped live stack)."""
+"""Execute P6-9 scenarios (dry-run manifest or capped live stack).
+
+``e2e_first_audio_ms`` in dry-run / mock-gateway runs is orchestration wall
+plus mocked TTS time, **not** real speech-to-first-byte latency. Use capped
+live eval on hardware with real keys for that. ``F1_HTTP_REUSE`` enables
+OpenAI HTTP keep-alive only (see ``telemetry/http_reuse.py``); ElevenLabs
+still uses per-request ``urllib`` in ``voice_talkback/synth.py``.
+"""
 from __future__ import annotations
 
 import json
@@ -175,26 +182,55 @@ class _BudgetedHttp:
         return payload, ms
 
 
-def _real_tts_gateway(budget: LiveEvalBudget) -> TtsFn:
+def _real_tts_gateway(_budget: LiveEvalBudget) -> TtsFn:
+    """Synth-only gateway; :func:`synthesize_spoken_line` owns caps and billing."""
     from telemetry.engineer_v2.tts_log import InstrumentedRadioSynthesizer
 
     synth = InstrumentedRadioSynthesizer()
 
     def _fn(text: str) -> tuple[int, float]:
-        reason = budget.preflight_elevenlabs(char_count=len(text))
-        if reason:
-            budget.abort(reason)
-            raise RuntimeError(f"live_eval_cap:{reason}")
         synth.synthesize_tts(text)
         rec = synth.last_record
         if rec is None:
             return len(text), 0.0
-        if rec.fallback:
-            return rec.tts_chars, rec.tts_ms
-        budget.record_elevenlabs(char_count=rec.tts_chars, latency_ms=rec.tts_ms)
         return rec.tts_chars, rec.tts_ms
 
     return _fn
+
+
+def _synthesize_chunks(
+    chunks: Sequence[str],
+    *,
+    budget: LiveEvalBudget,
+    fn: TtsFn,
+) -> tuple[int, float, float, float]:
+    """One ElevenLabs call per chunk; returns total chars, tts ms, first-byte ms, est USD."""
+    total_chars = 0
+    total_ms = 0.0
+    total_est = 0.0
+    first_byte_ms = 0.0
+    for index, chunk in enumerate(chunks):
+        chunk_text = " ".join(str(chunk or "").split())
+        if not chunk_text:
+            continue
+        reason = budget.preflight_elevenlabs(char_count=len(chunk_text))
+        if reason:
+            budget.abort(reason)
+            raise RuntimeError(f"live_eval_cap:{reason}")
+        log_start = len(budget.call_log)
+        _chars, ms = fn(chunk_text)
+        budget.record_elevenlabs(char_count=int(_chars), latency_ms=float(ms))
+        chunk_est = sum(
+            float(row.get("est_cost_usd") or 0.0)
+            for row in budget.call_log[log_start:]
+            if row.get("provider") == "elevenlabs"
+        )
+        total_chars += int(_chars)
+        total_ms += float(ms)
+        total_est += chunk_est
+        if index == 0:
+            first_byte_ms = float(ms)
+    return total_chars, total_ms, first_byte_ms, total_est
 
 
 def synthesize_spoken_line(
@@ -205,7 +241,7 @@ def synthesize_spoken_line(
     live: bool,
     orchestration_ms: float = 0.0,
 ) -> dict[str, Any]:
-    from telemetry.engineer_v2.radio_sentence import first_complete_sentence
+    from telemetry.engineer_v2.radio_sentence import tts_chunks
 
     spoken = " ".join(str(text or "").split())
     if not spoken:
@@ -218,25 +254,13 @@ def synthesize_spoken_line(
             fn = _real_tts_gateway(budget)
         else:
             return {"skipped": "missing_config"}
-    reason = budget.preflight_elevenlabs(char_count=len(spoken))
-    if reason:
-        budget.abort(reason)
-        return {"aborted": reason}
-    first_line = first_complete_sentence(spoken)
+    chunks = tts_chunks(spoken) or (spoken,)
     try:
-        if first_line == spoken:
-            chars, ms = fn(spoken)
-            first_byte_ms = ms
-        else:
-            _, first_byte_ms = fn(first_line)
-            chars, ms = fn(spoken)
+        chars, ms, first_byte_ms, est = _synthesize_chunks(chunks, budget=budget, fn=fn)
     except RuntimeError as exc:
         if str(exc).startswith("live_eval_cap:"):
             return {"aborted": budget.aborted_reason}
         raise
-    if gateways.tts_synthesize is not None:
-        budget.record_elevenlabs(char_count=chars, latency_ms=ms)
-    est = budget.call_log[-1].get("est_cost_usd") if budget.call_log else 0.0
     stages = {"tts_ms": ms, "tts_first_byte_ms": first_byte_ms}
     return {
         "tts_chars": chars,
