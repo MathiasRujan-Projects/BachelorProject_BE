@@ -104,10 +104,12 @@ def publish_live_message(
     priority: Optional[int] = None,
     context: Optional[dict[str, Any]] = None,
     dynamic: bool = False,
-) -> Path:
+) -> tuple[Path, bool]:
     target = path or live_messages_path()
+    appended = False
 
     def write_message() -> Path:
+        nonlocal appended
         feed = read_live_messages(target)
         now_dt = datetime.now(timezone.utc)
         now = now_dt.strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -184,6 +186,7 @@ def publish_live_message(
             log_delivery("duplicate", str(prior.get("event_id") or entry["event_id"]), reason="repeat_call")
             return target
         messages.append(entry)
+        appended = True
         payload = {
             "updated_utc": now,
             "session_uid": feed.get("session_uid") if session_uid is None else str(session_uid),
@@ -201,7 +204,8 @@ def publish_live_message(
             log_delivery("queued", str(entry["event_id"]), priority=entry.get("priority"))
         return target
 
-    return _locked_feed(target, write_message)
+    result = _locked_feed(target, write_message)
+    return result, appended
 
 
 def update_playback(event_id: str, playback: str, path: Optional[Path] = None) -> bool:

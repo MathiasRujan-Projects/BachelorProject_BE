@@ -19,6 +19,7 @@ from telemetry.engineer_v2.p6_dedupe import (
     talkback_blocking,
     v1_recent_overlap,
 )
+from telemetry.engineer_v2.contract import Fact
 from telemetry.engineer_v2.p6_live import P6LiveService
 from telemetry.engineer_v2.p6_tick import P6Candidate, P6TickResult, run_p6_tick
 from telemetry.session_lifecycle import LIVE_CONFIRMED
@@ -113,6 +114,44 @@ class P6DedupeTests(unittest.TestCase):
 
 
 class P6LiveServiceE2ETests(unittest.TestCase):
+    def test_sim_replay_bounded_airings(self) -> None:
+        """Stable 2.4 s slower across many laps must not spam radio."""
+        facts = RaceFacts(
+            session_uid="replay-sim",
+            live_lap=Fact(10, "observed_udp", fresh=True, unit="laps"),
+            tyre_compound=Fact("MEDIUM", "observed_udp", fresh=True),
+            tyre_age=Fact(8, "observed_udp", fresh=True, unit="laps"),
+            decision_fresh=True,
+            action="STAY_OUT",
+        )
+        rows = _tool_rows(_undercut_session(alternative_loss_s=2.4))
+        env = {"F1_ENGINEER_V2_P6_LIVE": "1", "F1_ENGINEER_V2_P6_SHADOW": "0"}
+        publishes: list[dict] = []
+        svc = P6LiveService(telemetry_getter=lambda: {}, ptt_down_getter=lambda: False)
+        with mock.patch.dict(os.environ, env, clear=False):
+            for lap in range(12, 72):
+                facts = RaceFacts(
+                    session_uid="replay-sim",
+                    live_lap=Fact(lap, "observed_udp", fresh=True, unit="laps"),
+                    tyre_compound=Fact("MEDIUM", "observed_udp", fresh=True),
+                    tyre_age=Fact(8 + (lap - 12), "observed_udp", fresh=True, unit="laps"),
+                    decision_fresh=True,
+                    action="STAY_OUT",
+                )
+                result = run_p6_tick(None, facts, Dialogue(), tool_rows=rows, live=True, shadow=False)
+                assert result is not None and result.published
+                svc._facts_snapshot = facts
+                svc._tool_rows_snapshot = list(rows)
+                with mock.patch(
+                    "telemetry.engineer_v2.p6_live.publish_live_message",
+                    side_effect=lambda **kw: publishes.append(kw) or (Path("."), True),
+                ):
+                    with mock.patch("telemetry.engineer_v2.p6_live.append_trace_record"):
+                        with mock.patch.object(P6RateLimiter, "blocked", return_value=False):
+                            svc._handle_result(result)
+        self.assertLessEqual(len(publishes), 2)
+        self.assertEqual(len(publishes), 1)
+
     def test_validated_sim_reaches_radio_once(self) -> None:
         facts = RaceFacts(
             session_uid="s-e2e",
@@ -127,7 +166,10 @@ class P6LiveServiceE2ETests(unittest.TestCase):
             result = run_p6_tick(None, facts, Dialogue(), tool_rows=rows, live=True, shadow=False)
         assert result is not None
         svc = P6LiveService(telemetry_getter=lambda: {}, ptt_down_getter=lambda: False)
-        with mock.patch("telemetry.engineer_v2.p6_live.publish_live_message", side_effect=lambda **kw: publishes.append(kw) or Path(".")):
+        with mock.patch(
+            "telemetry.engineer_v2.p6_live.publish_live_message",
+            side_effect=lambda **kw: publishes.append(kw) or (Path("."), True),
+        ):
             with mock.patch("telemetry.engineer_v2.p6_live.append_trace_record"):
                 svc._handle_result(result)
         self.assertEqual(len(publishes), 1)
@@ -135,7 +177,10 @@ class P6LiveServiceE2ETests(unittest.TestCase):
         self.assertTrue(publishes[0]["dynamic"])
         self.assertEqual(publishes[0]["context"]["p6_detector"], "sim_alternative_loss")
 
-        with mock.patch("telemetry.engineer_v2.p6_live.publish_live_message", side_effect=lambda **kw: publishes.append(kw) or Path(".")):
+        with mock.patch(
+            "telemetry.engineer_v2.p6_live.publish_live_message",
+            side_effect=lambda **kw: publishes.append(kw) or (Path("."), True),
+        ):
             with mock.patch("telemetry.engineer_v2.p6_live.append_trace_record"):
                 svc._handle_result(result)
         self.assertEqual(len(publishes), 1)

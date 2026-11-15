@@ -49,7 +49,7 @@ UDP Telemetry On; Broadcast; IP = this PC (`127.0.0.1` if same machine); Port **
 python scripts/voice_latency_summary.py
 python scripts/trace_latency_summary.py
 ```
-`speech_end_to_audio_ms` in `voice_latency.jsonl` is **PTT release or transcript-final → first answer audio byte ready** at `/api/radio/speak` (browser playback start proxy). Stage splits: `stt_ms`, `orchestration_ms`, `tts_ms`, plus orchestration detail in `trace.jsonl`.
+`speech_end_to_audio_ms` in `voice_latency.jsonl` is **PTT `record_until` return (before STT) → full answer WAV buffered** at `/api/radio/speak` (playback-start proxy). Only turns registered from `/api/race-engineer/talk` are logged (not P6 or intro speak). Stage splits: `stt_ms`, `orchestration_ms` (tool loop through compose/grounding/fallback), `talk_wall_ms`, `tts_ms`, plus detail in `trace.jsonl`.
 
 ## Build 2 flag table (launcher values)
 | Flag | Build 2 | Why |
@@ -67,6 +67,9 @@ python scripts/trace_latency_summary.py
 | `F1_ENGINEER_V2_P6_SHADOW` | `0` | Replay-only shadow mode; live uses `P6_LIVE` |
 | `F1_ENGINEER_V2_P6_LLM` | `0` | Deterministic `p6_render.py` templates only (LLM phrasing unvalidated live) |
 | `F1_ENGINEER_V2_P6_COOLDOWN_S` | default `45` | Per-detector on-air cooldown |
+| `F1_ENGINEER_V2_P6_SIM_MATERIAL_DELTA_S` | default `0.5` | Re-air sim alt only if signed rounded loss moves ≥ this (speech tenths) |
+| `F1_ENGINEER_V2_P6_SIM_STINT_CAP` | default `2` | Max sim-alternative airings per tyre stint |
+| `F1_ENGINEER_V2_P6_SIM_MIN_MAG_S` | default `0.1` | Min spoken magnitude (matches `sim_spoken_magnitude`) |
 | `F1_ENGINEER_V2_P6_V1_DEDUPE_S` | default `120` | Skip P6 if V1 lap radio covered same topic recently |
 | `F1_P6_LIVE_EVAL` | `0` | Offline eval only (`run_p6_live_api_eval.py`) |
 | `F1_TALKBACK_TTS_FIRST_SENTENCE` | `0` | Optional latency exp.; not live-validated (`tests/test_engineer_v2_orchestrator_latency.py` only) |

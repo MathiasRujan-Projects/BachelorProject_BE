@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
 from pathlib import Path
 from typing import Any, Optional
 
@@ -17,6 +18,8 @@ from telemetry.engineer_v2.p6_dedupe import (
     talkback_blocking,
     v1_recent_overlap,
 )
+from telemetry.engineer_v2.p6_sim_air import SimAlternativeAirGate
+from telemetry.engineer_v2.trace import scrub_secrets
 from telemetry.engineer_v2.p6_tick import P6TickResult, P6TickThread, p6_shadow_enabled, p6_tick_enabled
 from telemetry.engineer_v2.tools_registry import ToolSession, invoke_tool, tool_report_for_trace
 from telemetry.engineer_v2.trace import append_trace_record, default_trace_path
@@ -26,6 +29,17 @@ from telemetry.race_brief import read_brief
 from telemetry.radio_delivery import log_delivery
 
 _LOG = logging.getLogger(__name__)
+_READ_INPUTS_LOG_AT: dict[str, float] = {}
+_READ_INPUTS_LOG_INTERVAL_S = 60.0
+
+
+def _debug_throttled(key: str, msg: str, *args: object) -> None:
+    now = time.monotonic()
+    last = _READ_INPUTS_LOG_AT.get(key, 0.0)
+    if now - last < _READ_INPUTS_LOG_INTERVAL_S:
+        return
+    _READ_INPUTS_LOG_AT[key] = now
+    _LOG.debug(msg, *args)
 
 
 def p6_shadow_log_path() -> Path:
@@ -47,8 +61,10 @@ class P6LiveService:
         self._dialogue = Dialogue()
         self._previous_facts = None
         self._facts_snapshot = None
+        self._tool_rows_snapshot: list[dict[str, Any]] = []
         self._lock = threading.Lock()
         self._rate = P6RateLimiter()
+        self._sim_air = SimAlternativeAirGate()
         self._thread: Optional[P6TickThread] = None
 
     def start(self) -> None:
@@ -73,14 +89,16 @@ class P6LiveService:
     def _read_inputs(self) -> tuple:
         try:
             telemetry = self._telemetry_getter() or {}
-        except Exception:
+        except Exception as exc:
             telemetry = {}
+            _debug_throttled("telemetry", "P6 read_inputs telemetry failed: %s", exc)
         if not isinstance(telemetry, dict):
             telemetry = {}
         try:
             brief = read_brief() or {}
-        except Exception:
+        except Exception as exc:
             brief = {}
+            _debug_throttled("brief", "P6 read_inputs brief failed: %s", exc)
         if not isinstance(brief, dict):
             brief = {}
         builder = RaceContextBuilder()
@@ -108,6 +126,7 @@ class P6LiveService:
             previous = self._previous_facts
             dialogue = self._dialogue
             self._facts_snapshot = facts
+            self._tool_rows_snapshot = list(tool_rows)
         return previous, facts, dialogue, ptt_down, tool_rows, model
 
     def _on_result(self, result: P6TickResult) -> None:
@@ -123,7 +142,7 @@ class P6LiveService:
         path = p6_shadow_log_path()
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            line = json.dumps(trace, ensure_ascii=True) + "\n"
+            line = json.dumps(scrub_secrets(trace), ensure_ascii=True) + "\n"
             with path.open("a", encoding="utf-8") as handle:
                 handle.write(line)
         except OSError:
@@ -174,6 +193,31 @@ class P6LiveService:
                 )
                 if overlap:
                     dedupe_reason = overlap
+                elif active == "sim_alternative_loss":
+                    with self._lock:
+                        facts = self._facts_snapshot
+                        rows = list(self._tool_rows_snapshot)
+                    sim_reason = None
+                    if facts is not None:
+                        sim_reason = self._sim_air.block_reason(
+                            session_uid=trace.get("session_uid"),
+                            facts=facts,
+                            tool_rows=rows,
+                            spoken_text=result.spoken_text,
+                        )
+                    if sim_reason:
+                        dedupe_reason = sim_reason
+                    else:
+                        published = self._publish(result, active or "", trace)
+                        if published:
+                            self._rate.note(active or "")
+                            if facts is not None:
+                                self._sim_air.note_published(
+                                    session_uid=trace.get("session_uid"),
+                                    facts=facts,
+                                    tool_rows=rows,
+                                    spoken_text=result.spoken_text,
+                                )
                 else:
                     published = self._publish(result, active or "", trace)
                     if published:
@@ -208,7 +252,7 @@ class P6LiveService:
         lap = int(trace.get("lap") or 0)
         live_lap = lap
         try:
-            publish_live_message(
+            _path, added = publish_live_message(
                 lap_number=lap,
                 live_lap=live_lap,
                 text=text,
@@ -225,7 +269,7 @@ class P6LiveService:
                     "trace_id": trace.get("trace_id"),
                 },
             )
-            return True
+            return bool(added)
         except Exception:
             _LOG.exception("P6 proactive was not published")
             return False

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 import logging
 import os
 import threading
@@ -243,7 +244,6 @@ class TalkbackService:
         if self.machine.open:
             self.machine.force_close(wait_for_release=self._level_down())
         if self._v2_live():
-            self._v2_speech_end_unix_ms = time.time() * 1000.0
             self._v2_signal_ptt(False)
         reason = self._close_reason or error or "release"
         if reason == "timeout":
@@ -255,7 +255,12 @@ class TalkbackService:
             logger.info("push-to-talk recording was not sent: %s", error)
         elif pcm:
             self._play_cue("close", max_s=0.35)
-            self._enqueue({"kind": "audio", "pcm": pcm})
+            turn_key = uuid.uuid4().hex
+            if self._v2_live():
+                if not hasattr(self, "_v2_speech_end_ms_by_turn"):
+                    self._v2_speech_end_ms_by_turn = {}
+                self._v2_speech_end_ms_by_turn[str(turn_key)] = time.time() * 1000.0
+            self._enqueue({"kind": "audio", "pcm": pcm, "turn_id": turn_key})
 
     def _still_recording(self) -> bool:
         if self._stop.is_set():
@@ -573,7 +578,7 @@ class TalkbackService:
 
     def _answer_audio_body(self, pcm: bytes, turn_id: Optional[str] = None) -> dict[str, Any]:
         if self._v2_live():
-            return self._v2_ask_pcm(pcm)
+            return self._v2_ask_pcm(pcm, turn_id=turn_id)
         turn = self._begin_turn(typed=False)
         if turn_id:
             turn["turn_id"] = str(turn_id)
@@ -1068,8 +1073,8 @@ class TalkbackService:
         else:
             body = self._v2_http_talk(cleaned, timing=timing)
         talk_wall_ms = round((time.perf_counter() - talk_started) * 1000.0, 2)
-        if isinstance(body, dict) and timing:
-            body.setdefault("timing", dict(timing))
+        if isinstance(body, dict):
+            body.setdefault("timing", dict(timing) if timing else {})
             if isinstance(body.get("timing"), dict):
                 body["timing"]["talk_wall_ms"] = talk_wall_ms
         if not isinstance(body, dict):
@@ -1161,9 +1166,11 @@ class TalkbackService:
     def _v2_ask_text(self, text: str) -> dict[str, Any]:
         return self._v2_forward_talk(text)
 
-    def _v2_ask_pcm(self, pcm: bytes) -> dict[str, Any]:
+    def _v2_ask_pcm(self, pcm: bytes, turn_id: Optional[str] = None) -> dict[str, Any]:
         timing: dict[str, Any] = {}
-        end_ms = getattr(self, "_v2_speech_end_unix_ms", None)
+        end_ms = None
+        if turn_id and hasattr(self, "_v2_speech_end_ms_by_turn"):
+            end_ms = self._v2_speech_end_ms_by_turn.pop(str(turn_id), None)
         if isinstance(end_ms, (int, float)):
             timing["speech_end_unix_ms"] = float(end_ms)
         stt_started = time.perf_counter()

@@ -6,7 +6,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Mapping, Optional
 
-from telemetry.live_message_feed import read_live_messages
+from telemetry.live_message_feed import live_messages_path, read_live_messages
 from telemetry.radio_delivery import message_age_s
 
 _V1_PLANNERS = frozenset({"rules", "gpt", "phase9", ""})
@@ -45,9 +45,7 @@ def _parse_emitted(message: Mapping[str, Any]) -> datetime:
         return datetime.now(timezone.utc)
 
 
-def talkback_blocking(feed: Optional[dict[str, Any]] = None) -> bool:
-    """True when a talkback answer is still queued or playing."""
-    data = feed if isinstance(feed, dict) else read_live_messages()
+def _talkback_blocking_feed(data: Mapping[str, Any]) -> bool:
     now = datetime.now(timezone.utc)
     for row in reversed(data.get("messages") or []):
         if not isinstance(row, dict):
@@ -61,6 +59,20 @@ def talkback_blocking(feed: Optional[dict[str, Any]] = None) -> bool:
         if playback == "played" and message_age_s(row, now) <= 3.0:
             return True
     return False
+
+
+def talkback_blocking(feed: Optional[dict[str, Any]] = None) -> bool:
+    """True when a talkback answer is still queued or playing."""
+    if feed is not None:
+        return _talkback_blocking_feed(feed)
+    from telemetry.voice_talkback.audio_bus import _locked
+
+    path = live_messages_path()
+
+    def action() -> bool:
+        return _talkback_blocking_feed(read_live_messages(path))
+
+    return _locked(path, action)
 
 
 def v1_recent_overlap(

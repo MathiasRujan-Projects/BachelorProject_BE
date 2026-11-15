@@ -38,6 +38,13 @@ class VoiceLatencyTests(unittest.TestCase):
             parsed = json.loads(lines[0])
             self.assertEqual(parsed["trace_id"], "tr_test")
 
+    def test_complete_without_register_writes_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "voice_latency.jsonl"
+            row = complete_driver_turn("evt_no_register", tts_ms=1.0, path=path)
+            self.assertIsNone(row)
+            self.assertFalse(path.exists())
+
     def test_extract_client_timing(self) -> None:
         payload = {"text": "hi", "timing": {"stt_ms": 50, "speech_end_unix_ms": 99}}
         timing = extract_client_timing(payload)

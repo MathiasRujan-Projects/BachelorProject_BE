@@ -1,10 +1,16 @@
 """End-to-end driver-question latency rows for live sessions (Build 2+).
 
-Each completed talkback turn appends one JSON line under
-``logs/voice_talkback/voice_latency.jsonl``. ``speech_end_to_audio_ms`` is
-measured from PTT release or transcript-final (client) / talk request start
-(API) through ``/api/radio/speak`` returning answer audio (browser playback
-start proxy). Stage splits: STT, orchestration (LLM + tools), TTS.
+Each driver turn registered from ``/api/race-engineer/talk`` appends one JSON
+line under ``logs/voice_talkback/voice_latency.jsonl`` when
+``/api/radio/speak`` completes that turn's talkback ``event_id``. Other speak
+calls (P6 proactive, intro, etc.) do not register and are not logged here.
+
+``speech_end_ms`` is stamped when push-to-talk ``record_until`` returns (before
+STT on the API path, or client ``speech_end_unix_ms`` when supplied). The e2e
+window ends when the full answer WAV is buffered at ``/api/radio/speak``.
+``orchestration_ms`` is the tool-orchestrator wall clock through compose,
+grounding, and fallback utterance selection (see ``run_tool_turn``).
+Stage splits: STT, orchestration, TTS, optional ``talk_wall_ms``.
 """
 from __future__ import annotations
 
@@ -14,6 +20,7 @@ import time
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
+from telemetry.engineer_v2.trace import scrub_secrets
 from telemetry.lap_builder import find_backend_dir
 
 _LOCK = threading.Lock()
@@ -73,7 +80,7 @@ def complete_driver_turn(
     with _LOCK:
         pending = _PENDING.pop(ident, None)
     if pending is None:
-        pending = {"event_id": ident, "speech_end_ms": _now_ms()}
+        return None
     audio_ready_ms = _now_ms()
     speech_end = float(pending.get("speech_end_ms") or audio_ready_ms)
     e2e_ms = round(audio_ready_ms - speech_end, 2)
@@ -98,7 +105,7 @@ def complete_driver_turn(
     target = path or default_path()
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        line = json.dumps(row, ensure_ascii=True) + "\n"
+        line = json.dumps(scrub_secrets(row), ensure_ascii=True) + "\n"
         with _LOCK:
             with target.open("a", encoding="utf-8") as handle:
                 handle.write(line)
