@@ -43,18 +43,19 @@ class P6CliffTests(unittest.TestCase):
 
     def test_build_render_context_cliff_it_variant(self) -> None:
         facts = RaceFacts(session_uid="t", decision_fresh=True, action="STAY_OUT")
-        ctx = build_proactive_render_context(
-            detector_id="forecast_tyre_cliff",
-            evidence=("tyre_laps_to_cliff=2",),
-            spoken_candidate="",
-            facts=facts,
-        )
-        assert ctx is not None
-        text = render_proactive_variant("cliff_it_2", ctx)
-        assert text
-        self.assertIn("previsione", text)
-        self.assertIn("degrado", text)
-        self.assertNotIn("forecast", text.lower())
+        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_LANGUAGE": "it"}):
+            ctx = build_proactive_render_context(
+                detector_id="forecast_tyre_cliff",
+                evidence=("tyre_laps_to_cliff=2",),
+                spoken_candidate="",
+                facts=facts,
+            )
+            assert ctx is not None
+            text = render_proactive_variant("cliff_it_2", ctx)
+            assert text
+            self.assertIn("previsione", text)
+            self.assertIn("degrado", text)
+            self.assertNotIn("forecast", text.lower())
 
     def test_cliff_it_3_italian_wording(self) -> None:
         one = render_cliff_variant("cliff_it_3", 1)

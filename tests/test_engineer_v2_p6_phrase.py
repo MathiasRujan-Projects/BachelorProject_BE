@@ -175,6 +175,10 @@ class P6PhraseTests(unittest.TestCase):
 
     def test_it_variants_noun_agreement(self) -> None:
         facts = _facts()
+        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_LANGUAGE": "it"}):
+            self._assert_it_variants_noun_agreement(facts)
+
+    def _assert_it_variants_noun_agreement(self, facts: RaceFacts) -> None:
         for loss, expect in ((2.4, "più lenta"), (-1.0, "più veloce")):
             cand = _candidate(loss)
             ctx = build_proactive_render_context(
@@ -219,7 +223,8 @@ class P6PhraseTests(unittest.TestCase):
         )
         assert ctx is not None
         en = render_proactive_variant("sim_alt_en_1", ctx)
-        it = render_proactive_variant("sim_alt_it_1", ctx)
+        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_LANGUAGE": "it"}):
+            it = render_proactive_variant("sim_alt_it_1", ctx)
         assert en and it
         self.assertIn("1 second slower", en)
         self.assertIn("1 secondo ", it)
@@ -231,6 +236,15 @@ class P6PhraseTests(unittest.TestCase):
                 facts=facts.public(),
             )
         )
+        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_LANGUAGE": "it"}):
+            self.assertTrue(
+                proactive_results_grounded(
+                    it,
+                    rows,
+                    detector_id="sim_alternative_loss",
+                    facts=facts.public(),
+                )
+            )
 
     def test_timeout_uses_draft(self) -> None:
         class SlowLlm(FakeLlm):
@@ -272,7 +286,9 @@ class P6PhraseTests(unittest.TestCase):
             )
             assert ctx is not None
             for vid in proactive_variant_ids("sim_alternative_loss"):
-                text = render_proactive_variant(vid, ctx)
+                env_extra = {"F1_ENGINEER_V2_P6_LANGUAGE": "it"} if "_it_" in vid else {}
+                with mock.patch.dict(os.environ, env_extra, clear=False):
+                    text = render_proactive_variant(vid, ctx)
                 assert text
                 with self.subTest(action=action, fresh=fresh, variant=vid):
                     self.assertTrue(

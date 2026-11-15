@@ -130,21 +130,25 @@ def apply_proactive_llm_phrasing(
         spoken_candidate=candidate.spoken_candidate,
         facts=facts,
     )
-    draft = candidate.spoken_candidate if ctx is None else ctx.draft
     language = p6_proactive_language()
+    localized_draft = (
+        render_localized_proactive(ctx, language=language)
+        if ctx is not None
+        else str(candidate.spoken_candidate or "").strip()
+    )
+    draft = localized_draft
 
     if not draft or ctx is None:
         return ProactivePhraseOutcome(draft, False, (), "kept", draft_text=draft)
 
     if not p6_llm_phrasing_enabled():
-        localized = render_localized_proactive(ctx, language=language)
-        return ProactivePhraseOutcome(localized, False, (), "kept", draft_text=draft)
+        return ProactivePhraseOutcome(localized_draft, False, (), "kept", draft_text=localized_draft)
 
     allowed_ids = frozenset(proactive_variant_ids_for_language(ctx.detector_id, language))
     started = float(tick_started if tick_started is not None else time.perf_counter())
     remaining = max(0.0, live_llm_cap_s() - (time.perf_counter() - started))
     if remaining <= 0:
-        return ProactivePhraseOutcome(draft, False, (), "kept", draft_text=draft)
+        return ProactivePhraseOutcome(localized_draft, False, (), "kept", draft_text=localized_draft)
 
     model = llm if llm is not None else FakeLlm()
     call_started = time.perf_counter()
@@ -160,11 +164,11 @@ def apply_proactive_llm_phrasing(
     except (FuturesTimeout, TimeoutError):
         future.cancel()
         return ProactivePhraseOutcome(
-            draft,
+            localized_draft,
             False,
             (
                 _llm_call_record(
-                    draft,
+                    localized_draft,
                     "",
                     dropped=False,
                     latency_ms=round(remaining * 1000, 3),
@@ -172,17 +176,17 @@ def apply_proactive_llm_phrasing(
                 ),
             ),
             "kept",
-            draft_text=draft,
+            draft_text=localized_draft,
         )
 
     parsed, parse_reason = _parse_proactive_json(str(raw or ""), allowed_ids)
     if parsed is None:
         return ProactivePhraseOutcome(
-            draft,
+            localized_draft,
             False,
             (
                 _llm_call_record(
-                    draft,
+                    localized_draft,
                     str(raw or "")[:500],
                     dropped=False,
                     latency_ms=round(llm_ms, 3),
@@ -190,7 +194,7 @@ def apply_proactive_llm_phrasing(
                 ),
             ),
             "kept",
-            draft_text=draft,
+            draft_text=localized_draft,
             selection_reason=parse_reason,
         )
 
