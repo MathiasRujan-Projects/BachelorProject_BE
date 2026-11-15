@@ -10,7 +10,7 @@ STT on the API path, or client ``speech_end_unix_ms`` when supplied). The e2e
 window ends when the full answer WAV is buffered at ``/api/radio/speak``.
 ``orchestration_ms`` is the tool-orchestrator wall clock through compose,
 grounding, and fallback utterance selection (see ``run_tool_turn``).
-Stage splits: STT, orchestration, TTS, optional ``talk_wall_ms``.
+Stage splits: STT, orchestration, TTS (``talk_wall_ms`` only when the client sends it on ``/talk``).
 """
 from __future__ import annotations
 

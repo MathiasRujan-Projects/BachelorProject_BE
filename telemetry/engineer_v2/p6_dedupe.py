@@ -75,15 +75,13 @@ def talkback_blocking(feed: Optional[dict[str, Any]] = None) -> bool:
     return _locked(path, action)
 
 
-def v1_recent_overlap(
-    text: str,
+def _v1_recent_overlap_feed(
+    data: Mapping[str, Any],
     *,
+    text: str,
     detector_id: str,
     session_uid: Optional[str],
-    feed: Optional[dict[str, Any]] = None,
 ) -> Optional[str]:
-    """If V1 already covered this topic recently, return a dedupe reason."""
-    data = feed if isinstance(feed, dict) else read_live_messages()
     now = datetime.now(timezone.utc)
     window = v1_dedupe_window_s()
     normalized = " ".join(str(text or "").split()).lower()
@@ -108,6 +106,31 @@ def v1_recent_overlap(
                 if len(overlap) >= 3:
                     return "v1_wording_overlap"
     return None
+
+
+def v1_recent_overlap(
+    text: str,
+    *,
+    detector_id: str,
+    session_uid: Optional[str],
+    feed: Optional[dict[str, Any]] = None,
+) -> Optional[str]:
+    """If V1 already covered this topic recently, return a dedupe reason."""
+    if feed is not None:
+        return _v1_recent_overlap_feed(feed, text=text, detector_id=detector_id, session_uid=session_uid)
+    from telemetry.voice_talkback.audio_bus import _locked
+
+    path = live_messages_path()
+
+    def action() -> Optional[str]:
+        return _v1_recent_overlap_feed(
+            read_live_messages(path),
+            text=text,
+            detector_id=detector_id,
+            session_uid=session_uid,
+        )
+
+    return _locked(path, action)
 
 
 class P6RateLimiter:

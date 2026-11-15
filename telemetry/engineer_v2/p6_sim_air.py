@@ -1,14 +1,14 @@
 """On-air dedupe for ``sim_alternative_loss``: stint caps and material delta.
 
-Speech rounds alternative loss to one decimal (``p6_render``). Values below
-0.1 s after rounding are not spoken. Re-air only when the signed rounded loss
+Speech rounds alternative loss to one decimal (``p6_render``). On-air magnitude
+must be at least ``F1_ENGINEER_V2_P6_SIM_MIN_MAG_S`` (default 1.5 s). Re-air only when the signed rounded loss
 changes by at least ``F1_ENGINEER_V2_P6_SIM_MATERIAL_DELTA_S`` (default 0.5 s),
 or on a new stint (compound change or tyre-age reset after a stop).
 """
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
 from telemetry.engineer_v2.contract import RaceFacts
@@ -17,7 +17,7 @@ from telemetry.engineer_v2.undercut_speech import sim_seconds_from_rows
 
 _DEFAULT_MATERIAL_DELTA_S = 0.5
 _DEFAULT_STINT_CAP = 2
-_DEFAULT_MIN_MAG_S = 0.1
+_DEFAULT_MIN_MAG_S = 1.5
 
 
 def _env_float(name: str, default: float) -> float:

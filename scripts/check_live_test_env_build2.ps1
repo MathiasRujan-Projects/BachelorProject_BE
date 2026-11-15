@@ -34,6 +34,7 @@ foreach ($line in @(
     "F1_ENGINEER_V2_P6_ON_AIR=sim_alternative_loss",
     "F1_ENGINEER_V2_P6_SHADOW=0",
     "F1_ENGINEER_V2_P6_LLM=0",
+    "F1_ENGINEER_V2_P6_SIM_MIN_MAG_S=1.5",
     "F1_TALKBACK_TTS_FIRST_SENTENCE=0",
     "F1_HTTP_REUSE=0"
 )) {
