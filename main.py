@@ -135,10 +135,26 @@ async def on_startup() -> None:
                 logger.exception("v2 intro was not published")
 
         await asyncio.to_thread(publish_intro)
+    from telemetry.engineer_v2.p6_live import start_p6_live
+
+    def telemetry_getter() -> dict[str, Any]:
+        latest = telemetry_state.get_latest()
+        return latest if isinstance(latest, dict) else {}
+
+    def ptt_down_getter() -> bool:
+        try:
+            return bool(_v2_turn().orchestrator.arbiter.ptt_down)
+        except Exception:
+            return False
+
+    await asyncio.to_thread(start_p6_live, telemetry_getter=telemetry_getter, ptt_down_getter=ptt_down_getter)
 
 
 @app.on_event("shutdown")
 async def on_shutdown() -> None:
+    from telemetry.engineer_v2.p6_live import stop_p6_live
+
+    await asyncio.to_thread(stop_p6_live)
     udp_listener.stop()
     if udp_recorder is not None:
         udp_recorder.stop(timeout=10.0)
@@ -559,6 +575,13 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
             _V2_TURN.note_answer_audio(event_id)
         except Exception:
             logger.warning("answer audio was not marked ready")
+    try:
+        from telemetry.engineer_v2.voice_latency import complete_driver_turn
+
+        tts_ms = measured.get("tts_ms") if isinstance(measured, dict) else None
+        complete_driver_turn(event_id, tts_ms=tts_ms)
+    except Exception:
+        logger.warning("voice latency row was not written")
     return Response(content=wav, media_type="audio/wav")
 
 
@@ -634,12 +657,14 @@ async def api_race_engineer_talk(payload: dict[str, Any] = Body(...)) -> dict[st
         raise HTTPException(status_code=400, detail="text required")
 
     def run() -> dict[str, Any]:
+        from telemetry.engineer_v2.voice_latency import extract_client_timing
         from telemetry.engineer_v2.voice_orchestrator import v2_live_enabled
 
         turn = _v2_turn()
         if v2_live_enabled():
             turn.announce_intro()
-        result = turn.ask_text(text)
+        timing = extract_client_timing(payload)
+        result = turn.ask_text(text, client_timing=timing or None)
         body = result.public()
         body["voice"] = "elevenlabs" if result.speak else "text"
         return body

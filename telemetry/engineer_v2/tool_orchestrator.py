@@ -663,9 +663,7 @@ def run_tool_turn(
         messages.append({"role": "assistant", "tool_calls": assistant_tools})
         messages.extend(tool_messages)
 
-    orchestration_ms = (time.perf_counter() - started) * 1000.0
     timings.llm_round_ms = tuple(llm_rounds)
-    timings.orchestration_wall_ms = orchestration_ms
     facts_map = _facts_mapping(facts)
     requested_slots = extract_request_slots(question)
     language = detect_radio_language(question)
@@ -701,6 +699,9 @@ def run_tool_turn(
         spoken = _fallback_utterance(question, facts, dialogue, snapshot, intent, reason)
         if not fallback:
             fallback = reason
+
+    orchestration_ms = (time.perf_counter() - started) * 1000.0
+    timings.orchestration_wall_ms = orchestration_ms
 
     trace = _minimal_trace(
         question=question,

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 import logging
 import os
 import threading
@@ -254,7 +255,12 @@ class TalkbackService:
             logger.info("push-to-talk recording was not sent: %s", error)
         elif pcm:
             self._play_cue("close", max_s=0.35)
-            self._enqueue({"kind": "audio", "pcm": pcm})
+            turn_key = uuid.uuid4().hex
+            if self._v2_live():
+                if not hasattr(self, "_v2_speech_end_ms_by_turn"):
+                    self._v2_speech_end_ms_by_turn = {}
+                self._v2_speech_end_ms_by_turn[str(turn_key)] = time.time() * 1000.0
+            self._enqueue({"kind": "audio", "pcm": pcm, "turn_id": turn_key})
 
     def _still_recording(self) -> bool:
         if self._stop.is_set():
@@ -572,7 +578,7 @@ class TalkbackService:
 
     def _answer_audio_body(self, pcm: bytes, turn_id: Optional[str] = None) -> dict[str, Any]:
         if self._v2_live():
-            return self._v2_ask_pcm(pcm)
+            return self._v2_ask_pcm(pcm, turn_id=turn_id)
         turn = self._begin_turn(typed=False)
         if turn_id:
             turn["turn_id"] = str(turn_id)
@@ -1053,9 +1059,10 @@ class TalkbackService:
         except Exception:
             logger.info("v2 push-to-talk signal was not delivered")
 
-    def _v2_forward_talk(self, text: str) -> dict[str, Any]:
+    def _v2_forward_talk(self, text: str, timing: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         cleaned = " ".join(str(text or "").split())
         poster = getattr(self, "v2_talk_poster", None)
+        talk_started = time.perf_counter()
         body: Any = None
         if poster is not None:
             try:
@@ -1064,7 +1071,12 @@ class TalkbackService:
                 logger.warning("v2 talk forward failed")
                 body = None
         else:
-            body = self._v2_http_talk(cleaned)
+            body = self._v2_http_talk(cleaned, timing=timing)
+        talk_wall_ms = round((time.perf_counter() - talk_started) * 1000.0, 2)
+        if isinstance(body, dict):
+            body.setdefault("timing", dict(timing) if timing else {})
+            if isinstance(body.get("timing"), dict):
+                body["timing"]["talk_wall_ms"] = talk_wall_ms
         if not isinstance(body, dict):
             body = {}
         payload = dict(body)
@@ -1117,9 +1129,12 @@ class TalkbackService:
                 continue
             update_playback(event_id, "interrupted", path=self.feed_path)
 
-    def _v2_http_talk(self, text: str) -> dict[str, Any]:
+    def _v2_http_talk(self, text: str, timing: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         url = (os.getenv("F1_ENGINEER_V2_TALK_URL") or "").strip() or (self._v2_origin() + "/api/race-engineer/talk")
-        payload = json.dumps({"text": text}).encode("utf-8")
+        body_obj: dict[str, Any] = {"text": text}
+        if timing:
+            body_obj["timing"] = timing
+        payload = json.dumps(body_obj).encode("utf-8")
         req = urllib.request.Request(
             url,
             data=payload,
@@ -1151,8 +1166,16 @@ class TalkbackService:
     def _v2_ask_text(self, text: str) -> dict[str, Any]:
         return self._v2_forward_talk(text)
 
-    def _v2_ask_pcm(self, pcm: bytes) -> dict[str, Any]:
+    def _v2_ask_pcm(self, pcm: bytes, turn_id: Optional[str] = None) -> dict[str, Any]:
+        timing: dict[str, Any] = {}
+        end_ms = None
+        if turn_id and hasattr(self, "_v2_speech_end_ms_by_turn"):
+            end_ms = self._v2_speech_end_ms_by_turn.pop(str(turn_id), None)
+        if isinstance(end_ms, (int, float)):
+            timing["speech_end_unix_ms"] = float(end_ms)
+        stt_started = time.perf_counter()
         text = self._v2_transcribe(pcm)
+        timing["stt_ms"] = round((time.perf_counter() - stt_started) * 1000.0, 2)
         if not text:
             payload = {
                 "text": "",
@@ -1164,7 +1187,7 @@ class TalkbackService:
             }
             self._write_log(payload)
             return payload
-        return self._v2_forward_talk(text)
+        return self._v2_forward_talk(text, timing=timing)
 
     def _context(self):
         ctx = self.context_provider()
