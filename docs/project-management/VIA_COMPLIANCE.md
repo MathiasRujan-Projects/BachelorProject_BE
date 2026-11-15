@@ -1,6 +1,8 @@
 # VIA Compliance Checklist — Project Report and Process Report
 
-Owner: Project Director (Bachelor Project Manager bot). Last synced: 2026-11-14, Europe/Paris.
+Owner: Project Director (Bachelor Project Manager bot). Last synced: 2026-11-15 08:48 Europe/Paris.
+
+**Drafting status (15 Nov, not an official VIA rule):** Outline drafts v0.5 of both reports exist on the shared box at `/workspace/reports/` (Project and Process Report markdown, plus Word/PDF built from the official templates). They remain outlines/evidence notes, not submission text, and work is paused pending Mathias's AI-writing policy decision. Checklist rows below were not mass-updated in this sync; treat “Not started” as “not started as submission-quality text in the repositories.” Official VIA requirements in sections 2–6 are unchanged.
 
 This checklist is based **strictly** on official VIA University College documents. Sections 2–5 are based on the four report-guideline documents listed first in Section 1. Section 6 records curriculum and exam rules retrieved from via.dk on 2026-11-14. Every requirement cites its source document and section or page. Nothing is invented. Project context is used only in the **Evidence needed** column and in clearly marked notes; it is not treated as an official VIA rule.
 
