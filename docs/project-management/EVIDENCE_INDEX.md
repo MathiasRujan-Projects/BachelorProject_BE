@@ -1,9 +1,9 @@
 # EVIDENCE_INDEX
 
 **Owner:** Project Director (Bachelor Project Manager bot)  
-**Last synced:** 2026-11-14 17:40 Europe/Paris, against BE baseline `88546d9` / FE ui-baseline `45c0e8f8`
+**Last synced:** 2026-11-15 09:00 Europe/Paris, against frozen Build 1 BE baseline `3ccef674` (tag `build-1`) / FE ui-baseline `7d9bfc69` (tag `build-1`). Isolated orchestrator: `feature/v2-orchestrator` `@115cb27d` (feeds Build 2 / M-B2).
 
-Links use BE branch `feature/race-engineer-baseline` (`88546d9`) or FE `feature/race-engineer-ui-baseline` (`45c0e8f8`) unless a PR or Actions URL is given. This is an index, not the evaluation write-up itself.
+Links use BE branch `feature/race-engineer-baseline` (`3ccef674`) or FE `feature/race-engineer-ui-baseline` (`7d9bfc69`) unless a PR, tag, or Actions URL is given. This is an index, not the evaluation write-up itself.
 
 ## ML evaluation
 
@@ -30,11 +30,11 @@ Links use BE branch `feature/race-engineer-baseline` (`88546d9`) or FE `feature/
 
 | Item | Where | Result |
 | --- | --- | --- |
-| Safe regression (includes `tests/test_*.py` and fast replay tests) | [run_safe_regression.py](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/models/phase8/opponent_foundation_v1/run_safe_regression.py) | **1488 ran, 1448 passed, 0 failed, 0 errors, 40 skipped** — cited from PR [#39](https://github.com/Tiaszz-03/BachelorProject_BE/pull/39) / Development Lead, 14 Nov 2026, with `F1_RADIO_PLANNER=rules`, `F1_PG_ENABLED=0`. |
+| Safe regression at frozen Build 1 (BE `3ccef674`) | [run_safe_regression.py](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/models/phase8/opponent_foundation_v1/run_safe_regression.py) | **1667 ran, 1625 passed, 0 failed, 0 errors, 42 skipped** — cited from `/workspace/pm/BUILD1_LAUNCH_PACK.md` at the tagged commit, with `F1_RADIO_PLANNER=rules`, `F1_PG_ENABLED=0`, no DB. Also: `test_engineer_v2*.py` **178/178**; `test_radio*.py` **107 passed, 34 skipped** (ElevenLabs library not on CI VM). |
 | BE unit/integration tests | [tests/](https://github.com/Tiaszz-03/BachelorProject_BE/tree/feature/race-engineer-baseline/tests) | 88 entries on baseline, including replay and fixtures. |
 | Replay fixtures (small) | [tests/fixtures/](https://github.com/Tiaszz-03/BachelorProject_BE/tree/feature/race-engineer-baseline/tests/fixtures) | `austria_red_flag_recovery.json`, `barcelona_gap_recovery.json`. |
 | Slow replay tier | `python scripts/run_replay_tier.py` (see [AGENTS.md](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/AGENTS.md)) | Latest slow-tier transcript: Unknown — needs Development Lead confirmation. |
-| FE radio tests | [race-radio.test.js](https://github.com/Tiaszz-03/BachelorProject_FE/blob/feature/race-engineer-ui-baseline/race-radio.test.js) on ui-baseline; expanded in [#8](https://github.com/Tiaszz-03/BachelorProject_FE/pull/8) | **22/22** on PR #8 (`node --test`). |
+| FE radio tests | [race-radio.test.js](https://github.com/Tiaszz-03/BachelorProject_FE/blob/feature/race-engineer-ui-baseline/race-radio.test.js) on ui-baseline (tag `build-1`, FE #8 merged) | **40/40** at FE `7d9bfc69`, cited from the Build 1 launch pack (`node --test race-radio.test.js`). |
 | FE analytics tests | `analytics-dashboard/package.json` | **Gap:** no test script. |
 
 ## Replay validation
@@ -52,20 +52,19 @@ Links use BE branch `feature/race-engineer-baseline` (`88546d9`) or FE `feature/
 
 | Item | Where | Notes |
 | --- | --- | --- |
-| Workflow | [replay.yml](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/.github/workflows/replay.yml) | Push/PR on `feature/race-engineer-baseline` and `cursor/w3-*` only. Python 3.11, no secrets, no database service. |
-| Latest green run for open #32 | [Actions run 43615521739](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43615521739) | 14 Nov 2026, 17:25 Europe/Paris. |
-| Latest green run for #36 | [Actions run 43613210220](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43613210220) | |
-| Latest green run for #34 | [Actions run 43611250936](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43611250936) | |
-| Latest green run for draft #35 | [Actions run 43611342259](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43611342259) | |
-| Historical failures (later superseded) | [run 4](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43507725264), [run 6](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43508505978), [run 9](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43509154724), [run 13](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43510707049) | 13 Nov 2026. |
+| Workflow | [replay.yml](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/.github/workflows/replay.yml) | Push/PR on `feature/race-engineer-baseline`, and (since [#53](https://github.com/Tiaszz-03/BachelorProject_BE/pull/53)) also on `feature/v2-orchestrator` and P6 branches. Python 3.11, no secrets, no database service. |
+| Latest green run on frozen Build 1 baseline `3ccef674` | [Actions run 43629023404](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43629023404) | 14 Nov 2026, 19:52 Europe/Paris, after #51. Conclusion: success. |
+| Latest green run on isolated orchestrator `115cb27d` | [Actions run 43668359145](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43668359145) | 15 Nov 2026, 03:33–03:35 Europe/Paris, after #73. Conclusion: success. |
+| Intermediate PR-head failures (later superseded) | e.g. runs 145–146, 171–172, 178–181, 195–198 | 14–15 Nov failures on `cursor/p6-*` heads; later merge commits on `feature/v2-orchestrator` are green. |
 | FE Actions | — | **Gap:** no workflows, 0 runs. |
-| CI on V2 stacked PRs #33, #38, #39 | — | **Gap:** no check runs on current heads. |
+| Orchestrator safe-regression count at tip `115cb27d` (after #73) | Development Lead recorded run | **1849 ran, 1799 passed, 0 failed, 8 pre-existing env errors, 42 skipped** (`F1_RADIO_PLANNER=rules`, `F1_PG_ENABLED=0`). Tip CI is also green ([run 43668359145](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43668359145)). Earlier [#67](https://github.com/Tiaszz-03/BachelorProject_BE/pull/67) body count: **1823 passed / 0 failed / 0 errors / 42 skipped** on head `d7c1f03`. |
 
 ## Live testing evidence
 
 | Item | Where | Notes |
 | --- | --- | --- |
-| V2 live EA F1 26 session | — | **None.** V2 is not Live-validated. This is the main product-evidence gap. Planned: `docs/V2_LIVE_TEST.md` from the P1-BE work on `cursor/v2-live`. |
+| V2 live EA F1 26 session | — | **None.** V2 is not Live-validated. This is the main product-evidence gap. Build 1 is ready: tags `build-1`, checklist in `/workspace/pm/BUILD1_LAUNCH_PACK.md` (box only; not in the repo at `3ccef674`) and [docs/V2_LIVE_TEST.md](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/docs/V2_LIVE_TEST.md). Build 2 (M-B2) will be a separate tag and clone with the orchestrator and P6 enabled where validated; it is not prepared yet. Note: [docs/LIVE_TEST_BUILD1.md](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/docs/LIVE_TEST_BUILD1.md) at the tag still predates #51 (forecast + V1 bridge); the launch pack is the correct checklist. Doc fix is for a later docs PR; the `build-1` tag must not move. |
+| V2 capped live API eval (no game) at `be56b5f` | Development Lead recorded run, before #70/#71/#73 | e2e p50 **3384 ms** / p95 **6599 ms**, cost about **$0.0066**. The gap+compound turn fell back to `no_speech`. Rerun at tip `115cb27d` is still pending (Mathias's PC is off). Not a live F1 26 session. |
 | V2 real-API smoke test (no game) | PR [#40](https://github.com/Tiaszz-03/BachelorProject_BE/pull/40), reported by Development Lead 2026-11-14 18:04 | One real OpenAI call (gpt-4.1-mini, 3.7 s, ~$0.0002) and one ElevenLabs TTS (4.6 s for 116 characters, library voice, ~$0.0035) using Mathias's keys. It found three fixes: talkback synth cap too tight (2 s), ~15 s startup overhead, phrasing. **Smoke evidence only, not Live-validated.** Cite the session log once Grok commits it. |
 | V1 live microphone / full-race audio | README limitations | The BE README states that live microphone, weather, and full-race audio still need an F1 26 session. No session report is indexed here. Do not mark Live-validated. |
 
@@ -83,8 +82,8 @@ Links use BE branch `feature/race-engineer-baseline` (`88546d9`) or FE `feature/
 
 ## Gaps for the report
 
-- No live-validation record for V2 (or a cited V1 full-race session report).
-- No Project Report or Process Report drafts in the repositories.
+- No live-validation record for V2 (or a cited V1 full-race session report). Build 1 is frozen and waiting for Mathias's session.
+- No Project Report or Process Report drafts in the repositories. Outline drafts v0.5 exist only on the box (`/workspace/reports/`) and are paused.
 - No `PHASE_5_VALIDATION.md` beside the Phase 2.1/3/4 write-ups, despite Phase 5 metrics existing — needs a prose evaluation.
 - Phase 4/5 `metrics.json` and eval folders are not yet summarised for an examiner.
 - Slow replay-tier results not cited in the 17:36 Development Lead note.

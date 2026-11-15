@@ -2,83 +2,80 @@
 
 **Header and milestone summary owner:** Project Director (Bachelor Project Manager bot)  
 **Technical sections owner:** Development Lead (Grok bot) — implementation status, active PRs, test results, blockers, and the update log  
-**Last synced:** 2026-11-14 18:20 Europe/Paris, against BE baseline `7e631d3` / FE ui-baseline `45c0e8f8`
+**Last synced:** 2026-11-15 09:00 Europe/Paris, against frozen Build 1 BE `3ccef674` (tag `build-1`) / FE ui-baseline `7d9bfc69` (tag `build-1`). Isolated orchestrator: `feature/v2-orchestrator` `@115cb27d` (feeds Build 2 / M-B2).
 
-Integration branches: BE [`feature/race-engineer-baseline`](https://github.com/Tiaszz-03/BachelorProject_BE/tree/feature/race-engineer-baseline) @ `7e631d3` (latest: [#32](https://github.com/Tiaszz-03/BachelorProject_BE/pull/32) W3 state-based radio dedup; [#47](https://github.com/Tiaszz-03/BachelorProject_BE/pull/47); also contains #30, #31, #42, #43, #44, #45). FE [`feature/race-engineer-ui-baseline`](https://github.com/Tiaszz-03/BachelorProject_FE/tree/feature/race-engineer-ui-baseline) @ `45c0e8f8`. `main` on both repos last moved 12 Nov 2026, 01:44 Europe/Paris. Status buckets are defined in [README.md](README.md). V2 is **not** Live-validated.
+Integration branches: BE [`feature/race-engineer-baseline`](https://github.com/Tiaszz-03/BachelorProject_BE/tree/feature/race-engineer-baseline) @ `3ccef674` (tag [`build-1`](https://github.com/Tiaszz-03/BachelorProject_BE/releases/tag/build-1); includes #32, #40, #42–#45, #47, #49, #50, #51). FE [`feature/race-engineer-ui-baseline`](https://github.com/Tiaszz-03/BachelorProject_FE/tree/feature/race-engineer-ui-baseline) @ `7d9bfc69` (tag [`build-1`](https://github.com/Tiaszz-03/BachelorProject_FE/releases/tag/build-1); includes FE #8). Isolated post-Build-1 work: BE [`feature/v2-orchestrator`](https://github.com/Tiaszz-03/BachelorProject_BE/tree/feature/v2-orchestrator) @ `115cb27d` feeds **Build 2** (M-B2) on a separate tag and clone; D09: do not merge into the frozen Build 1 baseline, and do not move `build-1` tags or touch Mathias's local Backend. `main` on both repos last moved 12 Nov 2026, 01:44 Europe/Paris. Status buckets are defined in [README.md](README.md). V2 is **not** Live-validated.
+
+Feature-table and test-result updates in this 15 Nov header sync were recorded by the Project Director from GitHub PR/CI state and `/workspace/pm/BUILD1_LAUNCH_PACK.md`. The Development Lead should verify the technical sections on the next status pass.
 
 ## Milestone summary (Project Director)
 
 | Focus | State |
 | --- | --- |
-| Conversational Race Engineer (live voice, live-validated) | Foundational V2 packages are Automated-tested on open PRs. P1-BE live wiring is in progress on `cursor/v2-live`. Blocked on Mathias’s live session and paid-key approval. |
-| VIA Project Report + Process Report | Not started in the repositories. Drafting should start now. See [VIA_COMPLIANCE.md](VIA_COMPLIANCE.md). |
-| Next roadmap gates | Live test 22–25 Nov; feature freeze ~30 Nov (to confirm); baseline → `main` with rollback tag after freeze. |
+| Conversational Race Engineer (live voice, live-validated) | **M1a complete.** Build 1 is frozen and Automated-tested on both integration baselines (tags `build-1`). **M1b not started:** blocked on Mathias's live F1 26 session (target 22–25 Nov; may start 16–18 Nov). Not Live-validated. Whether Build 2 replaces or follows this session is **open**. |
+| Build 2 (M-B2) | **Planned.** First real in-game test of V2 with the orchestrator and P6 enabled where validated, on a **separate tag and clone**. Isolated work at `115cb27d` (#70/#71/#73) feeds this build. Sequence: critical Build 1 fixes when feedback arrives, then the live eval at `115cb27d`, then Build 2. `build-1` tags, the baseline, and Mathias's local Backend stay untouched. Tag/clone not yet prepared; live-eval rerun at the tip is still pending. |
+| VIA Project Report + Process Report | Outline drafts v0.5 exist on the box (`/workspace/reports/`) and are paused pending the AI-writing policy. Not present in the repositories. Full drafts still targeted ~7 Dec. See [VIA_COMPLIANCE.md](VIA_COMPLIANCE.md). |
+| Next roadmap gates | Live test 22–25 Nov (M1b) and/or Build 2 (whether Build 2 replaces or follows the Build 1 session is **open**); critical Build 1 fixes when feedback arrives, then live eval at `115cb27d`, then Build 2; proposed freeze reassessment 26 Nov after the first complete live test; feature freeze 1 Dec (2 Dec hard limit); baseline → `main` with rollback tag after freeze. Do not merge the orchestrator into the frozen Build 1 baseline (D09). |
 
 ## Feature status (Development Lead)
 
-Highest earned bucket only. Notes may mention tests or `main` without changing the bucket.
+Highest earned bucket only. Notes may mention tests or `main` without changing the bucket. Rows below refreshed 15 Nov by the Project Director from repo state; Development Lead to confirm.
 
 | Feature | Bucket | Notes |
 | --- | --- | --- |
-| UDP telemetry | Fully integrated | `telemetry/udp_listener.py`, `parser.py`, `state.py` on baseline and on `main`. Covered by the safe regression (see test results). Live validation of the current code is unconfirmed: recorded real sessions exist (DB exports, replay fixtures), but it is not yet confirmed which code version captured them. Pending Mathias's confirmation. |
+| UDP telemetry | Fully integrated | `telemetry/udp_listener.py`, `parser.py`, `state.py` on baseline and on `main`. Covered by the safe regression (see test results). Not Live-validated for the current Build 1 code. |
 | ML predictions | Fully integrated | `ml_models.py`, `feature_builder.py`, `residual_models.py`, `personalized_ml.py`, `models/phase4/` (metrics and `eval_*_2026-11-10/`). On baseline and `main`. |
 | Tyre degradation | Fully integrated | `ml/tyre_deg_feasibility.ipynb` plus stint/residual modules; FE `Tyres_type/` assets. On baseline and `main`. |
 | Phase 5 pit strategy | Fully integrated | Sole authority for optional BOX/STAY_OUT; mandatory-stop, damage-repair and critical-tyre (≥70%) safety BOX paths are separate (`decision_engine.py`, `pit_window.py`, `models/phase5/`). On baseline and `main`. Automated tests exist; not Live-validated on the evidence we have. |
 | Opponent analysis (shadow) | Fully integrated | Phase 8 shadow only — not a radio command (`opponent_*`, `shadow_undercut.py`, `models/phase8/`). On baseline and `main`. |
 | OpenAI conversation (V1 talkback STT) | Fully integrated | Phase 9 desktop talkback / `gpt-4o-mini-transcribe` path is on baseline and `main`. README still lists live-microphone limitations. |
-| OpenAI conversation (V2 LLM provider) | Automated-tested | [`#39`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/39) `telemetry/engineer_v2/llm_openai.py`. Not merged. |
+| OpenAI conversation (V2 LLM provider) | Fully integrated | Landed on the Build 1 baseline via [#40](https://github.com/Tiaszz-03/BachelorProject_BE/pull/40) (absorbed [#39](https://github.com/Tiaszz-03/BachelorProject_BE/pull/39)). On tag `build-1`. Not Live-validated. |
 | ElevenLabs TTS (V1 clips + dynamic answers) | Fully integrated | `radio_voice.py`, Phase 9 clips; library in [ElevenLabs-Radio](https://github.com/Tiaszz-03/ElevenLabs-Radio). On baseline and `main`. |
-| ElevenLabs TTS measurement (V2) | Automated-tested | [`#39`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/39) `tts_log.py`. Not merged. |
-| Push-to-talk (desktop) | Fully integrated | Right Ctrl via `telemetry/voice_talkback/` on baseline and `main`. Wheel binding still listed as a limitation in the README. |
-| Push-to-talk / talkback UI (FE) | Automated-tested | [`FE #8`](https://github.com/Tiaszz-03/BachelorProject_FE/pull/8): 29/29 `node --test race-radio.test.js` @ `8522094`. Targets ui-baseline; not merged. |
-| Radio logic (Wave 2+ baseline) | Fully integrated | Orchestrator, delivery, battle radio, claim/release. Wave 2 reliability is on baseline (`88546d9`); not yet on `main` (consolidation is M3). |
+| ElevenLabs TTS measurement (V2) | Fully integrated | Landed on the Build 1 baseline via #40 (absorbed #39 `tts_log.py`). Not Live-validated. |
+| Push-to-talk (desktop) | Fully integrated | Right Ctrl via `telemetry/voice_talkback/` on baseline and `main`. Wheel binding is wired in FE #8 (Build 1); confirm live. |
+| Push-to-talk / talkback UI (FE) | Fully integrated | [FE #8](https://github.com/Tiaszz-03/BachelorProject_FE/pull/8) merged to ui-baseline `7d9bfc69` (tag `build-1`). **40/40** `node --test race-radio.test.js` at the tag (launch pack). Not Live-validated. |
+| Radio logic (Wave 2+ baseline) | Fully integrated | Orchestrator, delivery, battle radio, claim/release. Wave 2 reliability and #32 (W3 state-based radio dedup, `7e631d3`) are on the Build 1 baseline; not yet on `main` (consolidation is M3). |
 | Replay platform | Fully integrated | `telemetry/replay/`, `docs/REPLAY.md`, `tests/replay/`, CI `replay.yml`. On baseline via #23–#31. Not on `main`. |
-| V2 Package A — race facts / mock session | Automated-tested | [`#34`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/34) → baseline. CI green. Not merged. |
-| V2 Package B — conversation layer + ask handler | Automated-tested | [`#36`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/36) → `#34` branch. CI green. Not merged. Draft [`#35`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/35) is a likely overlap; Development Lead will close it once #36 is confirmed to cover it. |
-| V2 Package C — intro, policy, arbiter | Automated-tested | [`#33`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/33) → `#34` branch. Tests reported passing; **no CI** (workflow does not watch `cursor/v2-*` bases). |
-| V2 ModelFacts (Phase 4/5 / profile facts) | Automated-tested | [`#38`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/38) → `#36` branch. Tests reported passing; **no CI**. |
-| V2 P1-FE — RadioAudioBus + talkback UI | Automated-tested | [`FE #8`](https://github.com/Tiaszz-03/BachelorProject_FE/pull/8), 29/29 @ `8522094`. |
-| V2 P1-BE — live voice wiring | Automated-tested | [`#40`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/40) `turn.py`, `voice_orchestrator.py`, `docs/V2_LIVE_TEST.md`, `main.py`/talkback wiring; #38, #39, #41 and baseline `287f213` merged in (head `b8e7449`): holding ack, 6 s talkback synth cap; V2 suites **190/190**, safe regression **1605/1565/0/0/40** (fakes). Live LLM timeout fix in progress. Not Live-validated. |
-| V2 P2+P3 — OpenAI provider + TTS measurement | Automated-tested | [`#39`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/39) → `#36` branch. Local safe regression cited (see below); **no CI**. |
-| V2 P4 — ModelFacts | Automated-tested | Same as [`#38`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/38) (`model_facts.py`, 9/9, synthetic fixtures). Merged into #40; not yet in the baseline. |
-| V2 P5 — memory and driver proposals | Automated-tested | [`#41`](https://github.com/Tiaszz-03/BachelorProject_BE/pull/41) `memory.py`, `proposals.py`, 30/30. Confirmed proposals are stored only (never change the Phase 5 plan). Merged into #40 (integration branch); not yet in the baseline. |
-| V2 P6 — proactive radio | Planned | After P1+P4. Package C already has a policy/arbiter foundation; P6 is the later live proactive behaviour. Secondary. |
+| V2 Packages A–C, ModelFacts, P5 memory | Fully integrated | Absorbed into [#40](https://github.com/Tiaszz-03/BachelorProject_BE/pull/40) and merged to baseline 14 Nov 19:04 Europe/Paris (`f3ff1b3`). Stacked PRs #33/#34/#35/#36/#38/#39/#41 remain closed-unmerged (hygiene). |
+| V2 P1 — live voice wiring + FE bus | Fully integrated | BE [#40](https://github.com/Tiaszz-03/BachelorProject_BE/pull/40) + launch kit [#50](https://github.com/Tiaszz-03/BachelorProject_BE/pull/50) + forecast/V1 bridge [#51](https://github.com/Tiaszz-03/BachelorProject_BE/pull/51) + FE [#8](https://github.com/Tiaszz-03/BachelorProject_FE/pull/8). Frozen as tags `build-1`. Automated-tested (see test results). **Not Live-validated.** |
+| Weather forecast + V1 information bridge | Fully integrated | [#51](https://github.com/Tiaszz-03/BachelorProject_BE/pull/51) on Build 1. Unrecognised questions can use V1 answers (2 s cap) with Phase 5 guards. |
+| OpenAI tool-calling orchestrator | Automated-tested | Isolated [`feature/v2-orchestrator`](https://github.com/Tiaszz-03/BachelorProject_BE/tree/feature/v2-orchestrator) `@115cb27d`. Tools behind `F1_ENGINEER_V2_TOOLS` (default **off**). Includes trace (#52), registry, tool loop (#56), latency prefetch/parallel tools (#70), multi-part grounded composer (#71, merged on the branch; GitHub PR closed without the merge button), chunked-TTS fail-safe (#73, first-sentence flag default **off**). Not on the Build 1 baseline. This work feeds **Build 2** (M-B2) on a separate tag and clone. [CI green](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43668359145). |
+| V2 P6 — proactive radio | Automated-tested | Same isolated branch. Shadow tick, undercut/overcut speech gates, proactive phrasing, E0 forecast/cliff, IT variants, capped live-eval runner (P6-1…P6-9: #52–#69). Feature flags default off; not live-wired into Build 1. P6 is enabled on Build 2 where validated (cliff stays shadow). E0 gates only model-dependent proactive messages (D10). Not Fully integrated. Not Live-validated. |
+| Profile-adapted communication / second voice / packaged `.exe` | Planned | After M1b, per D08. Not in Build 1. |
 
 ## Active PRs (Development Lead)
 
 | PR | Title | Branch → base | Tests / CI | Notes |
 | --- | --- | --- | --- | --- |
-| [BE #32](https://github.com/Tiaszz-03/BachelorProject_BE/pull/32) | Radio: state-based dedup (W3) | `cursor/w3-radio-repetition` → `feature/race-engineer-baseline` | Tests pass; [CI green](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43615521739) | **Not ready.** Independent review found 4 issues (unspoken first fuel_critical latch, all target-to-target pit-window updates dropped incl. Barcelona lap 41, fuel threshold 0→−0.35, active BOX dedup). Fixes in progress. |
-| [BE #34](https://github.com/Tiaszz-03/BachelorProject_BE/pull/34) | V2 race facts and mock session | `cursor/v2-a-race-context` → `feature/race-engineer-baseline` | [CI green](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43611250936) | Base of the V2 stack. |
-| [BE #33](https://github.com/Tiaszz-03/BachelorProject_BE/pull/33) | V2 Package C: intro, policy, arbiter | `cursor/v2-c-intro-policy-arbiter` → `cursor/v2-a-race-context` | Tests reported passing; no CI | Stacked on #34. |
-| [BE #36](https://github.com/Tiaszz-03/BachelorProject_BE/pull/36) | V2 conversation layer + ask handler | `cursor/v2-b-conversation` → `cursor/v2-a-race-context` | [CI green](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43613210220) | Stacked on #34. |
-| [BE #35](https://github.com/Tiaszz-03/BachelorProject_BE/pull/35) | V2 conversation layer (draft) | `cursor/v2-conversation-layer-e7a3` → `feature/race-engineer-baseline` | [CI green](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43611342259) | Draft. Close once #36 is confirmed to cover it. |
-| [BE #38](https://github.com/Tiaszz-03/BachelorProject_BE/pull/38) | ModelFacts for Phase 4/5 and profile | `cursor/v2-live-facts-58f3` → `cursor/v2-b-conversation` | Tests reported passing; no CI | Stacked on #36. |
-| [BE #39](https://github.com/Tiaszz-03/BachelorProject_BE/pull/39) | OpenAI LLM provider and TTS measurement | `cursor/v2-live-openai` → `cursor/v2-b-conversation` | 1488 ran / 1448 passed / 0 failed / 0 errors / 40 skipped (safe regression, Development Lead 14 Nov); no CI | Stacked on #36. |
-| [BE #40](https://github.com/Tiaszz-03/BachelorProject_BE/pull/40) | V2 live: voice turn + single playback authority | `cursor/v2-live` → `cursor/v2-b-conversation` (includes #33) | 190/190 V2; 1605/1565/0/0/40 safe regression @ `b8e7449`; CI via `cursor/v2-**` trigger (#43) | Integration branch for the live test; holding ack + 6 s talkback cap; live LLM timeout fix in progress. |
-| [BE #41](https://github.com/Tiaszz-03/BachelorProject_BE/pull/41) | V2 memory and driver proposals | `cursor/v2-live-memory` → `cursor/v2-b-conversation` | 30/30 package; flaky context test fixed in #40 | Merged into #40. |
-| [FE #8](https://github.com/Tiaszz-03/BachelorProject_FE/pull/8) | RadioAudioBus + talkback UI | `cursor/v2-live-audio-b96c` → `feature/race-engineer-ui-baseline` | 29/29 `race-radio.test.js` @ `8522094`; no FE workflows | Pairs with BE live-talk APIs. |
+| — | No open pull requests on BE or FE | — | — | [BE #67](https://github.com/Tiaszz-03/BachelorProject_BE/pull/67) was closed 15 Nov 08:53 Europe/Paris without the GitHub merge button. The work was already on `feature/v2-orchestrator` as `345e21c9` (15 Nov 01:01 Europe/Paris); later nits in #69. PR body count on head `d7c1f03`: **1823 passed / 0 failed / 0 errors / 42 skipped**. |
 
-In progress: #40 live-voice fixes from the smoke test; #32 review fixes. Next: independent review of #40 + FE #8, then V2 stack merge #34 → #36/#33 → #38/#39/#41 → #40.
+FE: no open pull requests. Last FE activity: #8 merged 14 Nov 19:18 Europe/Paris; ui-baseline has not moved since `7d9bfc69`.
 
-Recently merged into baseline (14 Nov 2026, Europe/Paris; rollback point in brackets): [#30](https://github.com/Tiaszz-03/BachelorProject_BE/pull/30) `dc310f6`, [#31](https://github.com/Tiaszz-03/BachelorProject_BE/pull/31) `88546d9`, [#43](https://github.com/Tiaszz-03/BachelorProject_BE/pull/43) `54cb654` (`88546d9`), [#42](https://github.com/Tiaszz-03/BachelorProject_BE/pull/42) `287f213` (`54cb654`), [#44](https://github.com/Tiaszz-03/BachelorProject_BE/pull/44) `06ea747` (`287f213`), [#45](https://github.com/Tiaszz-03/BachelorProject_BE/pull/45) `41dd90b` (`06ea747`), [#47](https://github.com/Tiaszz-03/BachelorProject_BE/pull/47) `08184ca` (`cbcbea3`), [#32](https://github.com/Tiaszz-03/BachelorProject_BE/pull/32) `7e631d3` (`08184ca`; W3 state-based radio dedup).
+Recently merged into the **Build 1 baseline** (14 Nov 2026, Europe/Paris; rollback points in brackets): #32 `7e631d3`, #49 `f2fbcc2` (diagrams), #40 `f3ff1b3` (`7e631d3` area), #50 `26e56a3` (`f3ff1b3`), #51 `3ccef674` (`26e56a3`). Tags `build-1` point at BE `3ccef674` / FE `7d9bfc69` and **must not move**.
+
+Recently merged into isolated **`feature/v2-orchestrator`** (14–15 Nov, Europe/Paris; not a Build 1 baseline merge; feeds Build 2 / M-B2): #53 CI triggers, #52 P6-1 trace, #56 tool loop, #57–#61 speech nits, #58/#60 undercut + shadow tick, #62/#63 P6-7 phrasing, #64–#66/#68 P6-8 E0/IT, #67/#69 P6-9 live eval (manual merge of #67 as `345e21c9`; GitHub PR later closed unmerged), #70 latency → `c814cb8` (rollback `be56b5f`), #71 multi-part answers → `f76ce4a` (closed, contained), #73 chunked-TTS fallback → `115cb27d` (rollback `f76ce4a`). Tip `115cb27d`.
 
 ## Latest test results (Development Lead)
 
-- **Safe regression** (as reported on [#39](https://github.com/Tiaszz-03/BachelorProject_BE/pull/39), 14 Nov 2026): `python models/phase8/opponent_foundation_v1/run_safe_regression.py` with `F1_RADIO_PLANNER=rules`, `F1_PG_ENABLED=0` — **1488 ran, 1448 passed, 0 failed, 0 errors, 40 skipped**.
-- **BE CI** (`replay.yml` on baseline and `cursor/w3-*` only): 32 runs in the log; latest [#32](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43615521739) and baseline pushes succeeded. Four failures on 13 Nov were later superseded. V2 PRs whose base is `cursor/v2-*` do not get this workflow.
-- **FE:** 29/29 on `race-radio.test.js` for PR #8 @ `8522094`. Analytics dashboard has no test script. No Actions workflows.
-- **Safe regression at baseline `287f213`** (independent read-only check): 1457 ran, ~1413 passed, 0 failed, 4 errors, 40 skipped.
-- **PR #40 at `b8e7449`:** V2 suites **190/190**; safe regression **1605/1565/0/0/40**.
-- **Real-API smoke test (14 Nov 18:04, Mathias's PC, PR #40 `2e816d4`, `scripts/v2_live_smoke.py`):** OpenAI `gpt-4.1-mini` 3.7 s, 404/37 tokens, ~$0.0002; ElevenLabs TTS 4.6 s for 116 chars, same voice as the library, ~$0.0035; 23 s total including ~15 s unexplained overhead (being fixed). Smoke evidence, not live validation.
-- **Live EA F1 26 tests:** none recorded for V2. Gap.
+Cited by the Project Director from the launch pack and GitHub; Development Lead to confirm any later local runs.
+
+- **Build 1 tag `3ccef674`** (`F1_RADIO_PLANNER=rules`, `F1_PG_ENABLED=0`, no DB), from `/workspace/pm/BUILD1_LAUNCH_PACK.md`: safe regression **1667 ran / 1625 passed / 0 failed / 0 errors / 42 skipped**; `test_engineer_v2*.py` **178/178**; `test_radio*.py` **107 passed / 34 skipped** (ElevenLabs library not on CI VM).
+- **FE at tag `7d9bfc69`:** **40/40** `node --test race-radio.test.js`. No FE Actions workflows. Analytics dashboard still has no test script.
+- **BE CI** on frozen baseline: [replay.yml run 43629023404](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43629023404) success at `3ccef674` (after #51).
+- **BE CI** on isolated orchestrator tip: [replay.yml run 43668359145](https://github.com/Tiaszz-03/BachelorProject_BE/actions/runs/43668359145) success at `115cb27d` (after #73). Intermediate `cursor/p6-*` PR-head failures on 14–15 Nov were superseded by later green merges.
+- **Orchestrator full safe regression at tip `115cb27d` (after #73):** **1849 ran, 1799 passed, 0 failed, 8 pre-existing env errors, 42 skipped** (`F1_RADIO_PLANNER=rules`, `F1_PG_ENABLED=0`). Cited by the Development Lead; not from a PR body. Earlier [#67](https://github.com/Tiaszz-03/BachelorProject_BE/pull/67) body count was **1823/1823/0/0/42** on head `d7c1f03`.
+- **Capped live API eval at `be56b5f` (before #70/#71/#73):** e2e p50 **3384 ms** / p95 **6599 ms**, cost about **$0.0066**. The gap+compound turn fell back to `no_speech`. Rerun at `115cb27d` is still pending (Mathias's PC is off).
+- **Real-API smoke test (14 Nov 18:04, Mathias's PC, then-#40):** OpenAI `gpt-4.1-mini` 3.7 s, ElevenLabs TTS 4.6 s, same voice. Smoke evidence, not live validation.
+- **Live EA F1 26 tests:** none recorded for V2. Gap. This is the M1b / M-B2 gate.
 
 ## Blockers (Development Lead)
 
-1. V2 is not complete until Mathias runs the **real live voice test** with his own API keys.
-2. ~~Paid-call approval~~ resolved 14 Nov 17:39: Mathias approved limited OpenAI/ElevenLabs calls for V2 development with his existing keys.
-3. Draft [#35](https://github.com/Tiaszz-03/BachelorProject_BE/pull/35) should be closed only after #36 is confirmed to cover it (coordination, not a hard blocker).
-4. [#32](https://github.com/Tiaszz-03/BachelorProject_BE/pull/32) is not ready: review fixes in progress (see Active PRs).
+1. **M1b / M-B2:** V2 is not Live-validated until Mathias runs a real F1 26 session. Build 1 uses the frozen `build-1` tags and launch pack; Build 2 will use a separate tag and clone with the orchestrator and P6 enabled where validated. Whether Build 2 replaces or follows the Build 1 session is **open**. Do not move the `build-1` tags. Measure end-to-end voice latency (D10).
+2. ~~Paid-call approval~~ resolved 14 Nov 17:39.
+3. **D09 freeze:** do not merge `feature/v2-orchestrator` into the Build 1 baseline, and do not touch Mathias's local Backend. Sequence: critical Build 1 fixes when feedback arrives, then the live eval at `115cb27d`, then Build 2.
+4. ~~Open #67~~ closed 15 Nov 08:53 Europe/Paris (already contained as `345e21c9`).
+5. Report drafting is paused pending Mathias's AI-writing policy (M5). Not a software blocker.
+6. Live-eval rerun at `115cb27d` is still pending (Mathias's PC is off). The `be56b5f` run's gap+compound turn fell back to `no_speech`.
 
 ## Development Lead update log
 
@@ -91,6 +88,25 @@ Append newest entry at the top. Do not rewrite earlier entries.
 - Blockers / decisions needed:
 - Next step:
 ```
+
+### 2026-11-15 09:00 Europe/Paris — Development Lead docs fact-check and M-B2
+
+- Fact-checked the 08:48 PD drafts against GitHub and `/workspace/pm/BUILD1_LAUNCH_PACK.md` (box only; that pack is not in the repo at `3ccef674`). SHAs, tags, CI runs, and `main` timestamps checked out.
+- [#67](https://github.com/Tiaszz-03/BachelorProject_BE/pull/67) was already closed 15 Nov 08:53 Europe/Paris (contained as `345e21c9`); removed from the open-PR table. No open PRs remain on BE or FE.
+- Recorded #73 full safe regression at `115cb27d`: **1849 ran, 1799 passed, 0 failed, 8 pre-existing env errors, 42 skipped**. Recorded capped live eval at `be56b5f`: e2e p50 3384 ms / p95 6599 ms, cost about $0.0066, gap+compound fell back to `no_speech`; rerun at `115cb27d` still pending.
+- Added milestone **M-B2** and updated “Build 2 is not a test build” wording: #70/#71/#73 feed Build 2, a real test build on its own tag and clone; `build-1` tags, the baseline, and Mathias's local Backend stay untouched. Sequence: critical Build 1 fixes when feedback arrives, then live eval at `115cb27d`, then Build 2. Whether Build 2 replaces or follows the Build 1 session is **open**.
+- Next step: this docs PR stays unmerged (Build 1 is frozen). When Mathias's PC is back, rerun the live eval at `115cb27d`, then prepare Build 2.
+
+### 2026-11-15 08:48 Europe/Paris — Project Director daily sync (first run of this routine)
+
+- Frozen Build 1 confirmed unchanged: BE `feature/race-engineer-baseline` `3ccef674` (tag `build-1`), FE ui-baseline `7d9bfc69` (tag `build-1`). `main` still last moved 12 Nov.
+- Isolated orchestrator/P6 advanced overnight on `feature/v2-orchestrator` to `115cb27d` (P6-1…P6-9 plus “Build 2” latency / multi-part / chunked-TTS PRs #70/#71/#73). This is not a new frozen test tag. Feature flags default off.
+- Open PR leftover: #67 still open against a stale base after a manual merge (`345e21c9`).
+- CI: baseline and orchestrator tip both have green `replay.yml`. FE still has no Actions.
+- Live EA F1 26 validation: still none. Critical path is Mathias's Build 1 test (target 22–25 Nov; may start 16–18 Nov).
+- Reports: v0.5 outlines on the box, paused; nothing in the repos.
+- Next step for Development Lead: close #67; commit this docs sync on a docs branch cut from `3ccef674` (do not land it on the isolated orchestrator branch or move `build-1`); stay ready to support the live test and to take critical Build 1 fixes first after feedback (D09).
+- Technical sections in this file were refreshed by the Project Director from GitHub and the launch pack; please verify counts and flag names.
 
 ### 2026-11-14 18:20 Europe/Paris — Smoke test, docs merges
 
