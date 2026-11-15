@@ -213,6 +213,7 @@ class OpenAiLlmProvider:
         self.last_turn_class: Optional[str] = None
         self.last_classify_usage: Optional[LlmUsage] = None
         self.last_phrase_usage: Optional[LlmUsage] = None
+        self.last_proactive_usage: Optional[LlmUsage] = None
 
     def classify_intent(self, question: str, dialogue: Any = None) -> str:
         self._dialogue = dialogue

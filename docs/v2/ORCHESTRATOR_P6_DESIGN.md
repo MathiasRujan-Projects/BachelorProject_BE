@@ -633,7 +633,9 @@ F1_P6_LIVE_EVAL=1 F1_PG_ENABLED=0 F1_RADIO_PLANNER=rules \
 python3 scripts/run_p6_live_api_eval.py --live
 ```
 
-Report path: `reports/p6_live_api_eval.json` (gitignored). Per-stage latency p50/p95; TTS uses `InstrumentedRadioSynthesizer` when configured, else `skipped: missing_config`.
+Report path: `reports/p6_live_api_eval.json` (gitignored). Per-stage latency p50/p95; TTS uses `InstrumentedRadioSynthesizer` when configured, else `skipped: missing_config`. Engineer trace rows from live eval include `latencies.tts_chars` and `latencies.tts_est_cost_usd` after each spoken line.
+
+**Cliff variant picker:** when E0 is false, `forecast_tyre_cliff` stays shadow (no spoken cliff line) — by design. Live eval still lists the cliff candidate in trace; only the sim picker is exercised on air unless E0 passes.
 
 ---
 
