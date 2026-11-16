@@ -20,7 +20,6 @@ from telemetry.radio_importance import (
     track_importance,
 )
 from telemetry.radio_repeat import (
-    MEMORY_KEY_PIT_WINDOW,
     adjust_fuel_critical_hits,
     enrich_box_hit,
     pit_window_context_reminder,
@@ -133,6 +132,8 @@ def clear_brief(path: Optional[Path] = None) -> Path:
 
 def rewind_brief(lap: int, path: Optional[Path] = None) -> dict[str, Any]:
     """After a flashback to the lap after ``lap``: forget every later lap, keep the driver's notes."""
+    from telemetry.pit_window_radio import clear_post_stop_window_state
+
     brief = read_brief(path)
     history = [h for h in brief["gap_history"] if isinstance(h, dict) and int(h.get("lap", 0)) <= lap]
     spoken = brief.get("last_spoken")
@@ -156,6 +157,8 @@ def rewind_brief(lap: int, path: Optional[Path] = None) -> dict[str, Any]:
     brief["last_spoken"] = spoken
     brief["radio_memory"] = {"topics": topics}
     brief["lead_since"] = lead_since
+    if isinstance(brief.get("window_radio"), dict):
+        brief["window_radio"] = clear_post_stop_window_state(brief["window_radio"])
     brief["updated_utc"] = _now()
     write_brief(brief, path)
     return brief
@@ -314,8 +317,6 @@ def plan_radio(
         phase5_call=phase5_call,
     )
     hits = [hit for hit in (scored.get("reasons") or []) if isinstance(hit, dict)]
-    prior_memory = copy_radio_memory(previous.get("radio_memory"))
-    prior_topics = prior_memory.get("topics") if isinstance(prior_memory.get("topics"), dict) else {}
     critical = any(
         int(hit.get("score") or 0) >= 5
         for hit in hits
@@ -340,31 +341,16 @@ def plan_radio(
                     far = int(window["first"]) >= int(live_lap) + 3
                 except (KeyError, TypeError, ValueError):
                     far = False
-            hit = {
-                "score": 4,
-                "code": f"pit_window:{phase}",
-                "priority_code": "pit_window_far" if far else "pit_window_now",
-                "line": window_event.get("line") or "",
-                "token": phase,
-                "window_fp": window_fingerprint(window, phase, strategy=strategy),
-            }
-            if phase == "strategy_update":
-                prev_topic = prior_topics.get(MEMORY_KEY_PIT_WINDOW)
-                if (
-                    isinstance(prev_topic, dict)
-                    and prev_topic.get("armed")
-                    and str(prev_topic.get("last_line") or "") == str(hit["line"] or "")
-                ):
-                    probe = copy_radio_memory(prior_memory)
-                    if not _call_is_new(hit, probe, int(lap)):
-                        hit = None
-                    else:
-                        _, speak_with = select_call([*hits, hit], probe, int(lap))
-                        _, speak_without = select_call(hits, probe, int(lap))
-                        if speak_with and not speak_without:
-                            hit = None
-            if hit is not None:
-                hits.append(hit)
+            hits.append(
+                {
+                    "score": 4,
+                    "code": f"pit_window:{phase}",
+                    "priority_code": "pit_window_far" if far else "pit_window_now",
+                    "line": window_event.get("line") or "",
+                    "token": phase,
+                    "window_fp": window_fingerprint(window, phase, strategy=strategy),
+                }
+            )
         elif window_next:
             reminder = pit_window_context_reminder(
                 window_radio=window_next,
@@ -397,14 +383,14 @@ def plan_radio(
     if not isinstance(controls, dict):
         controls = observed_driver_controls(None)
     chosen, speak = select_call(hits, memory, int(lap))
-    pit_won = str(chosen.get("code") or "").startswith("pit_window:")
+    pit_spoke = speak and str(chosen.get("code") or "").startswith("pit_window:")
     if speak and radio_muted_for_mode(
         {**previous, "driver_controls": controls},
         chosen,
         live_lap=int(live_lap),
     ):
         speak = False
-    if window_event and not pit_won:
+    if window_event and not pit_spoke:
         # The window line lost to another call. Keep the previous state so it can be said next lap.
         window_radio_out = window_radio
     elif window_tick and not critical:
@@ -421,6 +407,13 @@ def plan_radio(
     if speak:
         last_spoken = {"code": importance["code"], "score": importance["score"], "lap": int(lap)}
     notes = [n for n in (previous.get("driver_notes") or []) if isinstance(n, dict)]
+    mute_identical_pit_window_feed = False
+    if speak and importance["code"] == "pit_window:strategy_update":
+        chosen_hit = next((h for h in hits if h.get("code") == importance["code"]), None)
+        if isinstance(chosen_hit, dict):
+            probe = copy_radio_memory(previous.get("radio_memory"))
+            if not _call_is_new(chosen_hit, probe, int(lap)):
+                mute_identical_pit_window_feed = True
     return {
         "updated_utc": _now(),
         "session_uid": None if session_uid is None else str(session_uid),
@@ -457,6 +450,7 @@ def plan_radio(
         "driver_notes": notes,
         "last_spoken": last_spoken,
         "window_radio": window_radio_out,
+        "mute_identical_pit_window_feed": mute_identical_pit_window_feed,
         "radio_memory": memory,
         "position": end_position,
         "lead_since": lead_since,
@@ -566,5 +560,8 @@ def plan_track_decision(
 
 
 def commit_radio(brief: dict[str, Any], path: Optional[Path] = None) -> dict[str, Any]:
-    write_brief(brief, path)
-    return brief
+    payload = brief
+    if str(brief.get("radio_code") or "") == "strategy:new_plan" and not isinstance(brief.get("strategy"), dict):
+        payload = {**read_brief(path, session_uid=brief.get("session_uid")), **brief}
+    write_brief(payload, path)
+    return payload

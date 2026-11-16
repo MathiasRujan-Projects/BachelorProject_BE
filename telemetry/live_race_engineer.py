@@ -658,14 +658,18 @@ def publish_radio(
     kind: str,
     clock: Callable[[], float] = time.monotonic,
     allow_speak: bool = True,
+    commit_brief: bool = True,
 ) -> None:
     """Write the brief every time. Open the radio feed only when this lap should be spoken."""
     if not radio:
         return
     lap = int(radio.get("lap") or 0)
-    if kind != "strategy":
+    to_commit = radio
+    if isinstance(radio, dict):
+        to_commit = {k: v for k, v in radio.items() if k != "mute_identical_pit_window_feed"}
+    if commit_brief and kind != "strategy":
         try:
-            commit_radio(radio)
+            commit_radio(to_commit)
         except Exception:
             logger.exception("could not write race brief")
             return
@@ -677,9 +681,9 @@ def publish_radio(
     if not line:
         return
     print(line, flush=True)
-    logger.info("radio speak lap=%s importance=%s", lap, radio.get("importance"))
+    logger.info("radio speak lap=%s importance=%s", lap, feed.get("importance"))
     try:
-        conf = radio.get("confidence")
+        conf = feed.get("confidence")
         plan = orchestrate(feed, kind=kind, clock=clock)
         # When GPT chose the lines, the box shows what is actually said.
         spoken = plan["text"] if plan["planner"] == "gpt" and plan["text"] else line
@@ -693,23 +697,23 @@ def publish_radio(
             logger.exception("phase 9 pit clips were not added")
         publish_live_message(
             lap_number=lap,
-            live_lap=int(radio.get("live_lap") or lap),
+            live_lap=int(feed.get("live_lap") or lap),
             text=spoken,
-            action=radio.get("action"),
+            action=feed.get("action"),
             confidence=float(conf) if isinstance(conf, (int, float)) else None,
-            session_uid=radio.get("session_uid"),
-            vehicle_idx=radio.get("vehicle_idx"),
+            session_uid=feed.get("session_uid"),
+            vehicle_idx=feed.get("vehicle_idx"),
             kind=kind,
-            importance=int(radio.get("importance") or 0),
+            importance=int(feed.get("importance") or 0),
             speak=True,
             lines=[{"who": "engineer", "text": spoken}],
             clips=clips,
             planner=plan["planner"],
             context={
-                "radio_code": radio.get("radio_code"),
-                "gap_ahead_ms": (radio.get("gaps") or {}).get("ahead_ms") if isinstance(radio.get("gaps"), dict) else None,
-                "gap_behind_ms": (radio.get("gaps") or {}).get("behind_ms") if isinstance(radio.get("gaps"), dict) else None,
-                "position": radio.get("position"),
+                "radio_code": feed.get("radio_code"),
+                "gap_ahead_ms": (feed.get("gaps") or {}).get("ahead_ms") if isinstance(feed.get("gaps"), dict) else None,
+                "gap_behind_ms": (feed.get("gaps") or {}).get("behind_ms") if isinstance(feed.get("gaps"), dict) else None,
+                "position": feed.get("position"),
             },
         )
     except Exception:
@@ -1811,17 +1815,19 @@ class LiveOrchestrator:
                         "live_confirmed",
                         "live_unconfirmed",
                     ) and (not live_startup or not catch_up_speech or lap == newest)
-                    lap_feed_mute = False
-                    if result.new_plan_event and isinstance(result.radio, dict):
-                        result.radio = {**result.radio, "window_radio": {}}
-                        code = str(result.radio.get("radio_code") or "")
-                        if code.startswith("pit_window:"):
-                            lap_feed_mute = True
+                    lap_feed_mute = bool(
+                        result.new_plan_event
+                        and isinstance(result.radio, dict)
+                        and str(result.radio.get("radio_code") or "").startswith("pit_window:")
+                    )
+                    mute_identical_pit = bool(
+                        isinstance(result.radio, dict) and result.radio.get("mute_identical_pit_window_feed")
+                    )
                     publish_radio(
                         result.radio,
                         kind="lap_radio",
                         clock=self.clock,
-                        allow_speak=allow_speak and not lap_feed_mute,
+                        allow_speak=allow_speak and not lap_feed_mute and not mute_identical_pit,
                     )
                     if result.new_plan_event:
                         from telemetry.new_plan_radio_publish import maybe_publish_new_plan_radio

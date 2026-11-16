@@ -30,10 +30,12 @@ def maybe_publish_new_plan_radio(
         publish(
             {
                 "lap": lap,
+                "live_lap": lap + 1,
                 "speak": True,
                 "radio_line": line,
                 "importance": 85,
                 "radio_code": "strategy:new_plan",
+                "session_uid": session_uid,
             },
             kind="strategy",
             clock=clock,
