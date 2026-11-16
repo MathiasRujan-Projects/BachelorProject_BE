@@ -171,11 +171,21 @@ def evaluate_proposal(ctx: RaceContext, lap: int, *, compound: Optional[str] = N
         result["missing"].append("replacement compound")
         result["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
         return result
+    current_code = _int(basis.get("current_compound"))
+    explicit_same = (
+        compound is not None
+        and cand_code is not None
+        and (cand_code == base_code or (current_code is not None and cand_code == current_code))
+    )
     if (
         not two_stop
         and lap == baseline
         and cand_code == base_code
-        and (compound is None or str(compound).strip().lower() in ("", "same", "current"))
+        and (
+            compound is None
+            or str(compound).strip().lower() in ("", "same", "current")
+            or explicit_same
+        )
     ):
         result.update(
             status="evaluated",

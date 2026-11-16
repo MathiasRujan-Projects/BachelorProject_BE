@@ -151,42 +151,11 @@ def tool_openai_definitions(*, compact: Optional[bool] = None) -> list[dict[str,
                 "properties": {"question": {"type": "string"}, "timeout_s": {"type": "number"}},
                 "additionalProperties": False,
             }
-        elif name == "get_gap":
-            parameters = {
-                "type": "object",
-                "properties": {
-                    "to": {"type": "string", "enum": ["leader", "ahead", "behind", "driver", "position"]},
-                    "query": {"type": "string"},
-                },
-                "additionalProperties": False,
-            }
-        elif name == "get_driver":
-            parameters = {
-                "type": "object",
-                "properties": {"query": {"type": "string"}},
-                "additionalProperties": False,
-            }
-        elif name == "get_gap_trend":
-            parameters = {
-                "type": "object",
-                "properties": {
-                    "target": {"type": "string", "enum": ["ahead", "behind"]},
-                    "laps": {"type": "integer"},
-                },
-                "additionalProperties": False,
-            }
-        elif name in ("get_target_lap_time",):
-            parameters = {
-                "type": "object",
-                "properties": {"target": {"type": "string"}, "query": {"type": "string"}, "laps_remaining": {"type": "integer"}},
-                "additionalProperties": False,
-            }
-        elif name == "evaluate_rejoin":
-            parameters = {
-                "type": "object",
-                "properties": {"pit_lap": {"type": ["string", "integer"]}},
-                "additionalProperties": False,
-            }
+        else:
+            from telemetry.engineer_v2.race_tool_schemas import RACE_TOOL_PARAMETERS
+
+            if name in RACE_TOOL_PARAMETERS:
+                parameters = RACE_TOOL_PARAMETERS[name]
         if slim:
             desc = f"Read-only `{name}`."
         else:
@@ -557,7 +526,12 @@ def _inject_prefetch(
 ) -> float:
     if not names:
         return 0.0
-    synthetic_calls = [{"id": f"prefetch_{index}", "name": name, "arguments": {}} for index, name in enumerate(names)]
+    from telemetry.engineer_v2.race_prefetch import prefetch_args_for_tool
+
+    synthetic_calls = []
+    for index, name in enumerate(names):
+        args = prefetch_args_for_tool(name, session.question or "") or {}
+        synthetic_calls.append({"id": f"prefetch_{index}", "name": name, "arguments": args})
     assistant, tool_messages, wall_ms = _execute_tool_calls_parallel(
         synthetic_calls, session=session, deadline=deadline, tool_rows=tool_rows
     )

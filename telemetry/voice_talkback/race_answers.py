@@ -1,19 +1,28 @@
 """Grounded spoken answers for Block 3 race-field questions (v1 / rules path)."""
 from __future__ import annotations
 
-from typing import Any, Optional
+import re
+from typing import Any
 
+from telemetry.engineer_v2 import tools_race
+from telemetry.engineer_v2.race_prefetch import infer_gap_trend_target
 from telemetry.engineer_v2.tools_race import (
-    _interval_ms,
     build_race_field,
     compute_target_lap_time,
     evaluate_overtake_strategy,
     evaluate_rejoin_projection,
+    gap_to_target_ms,
     resolve_driver,
 )
 from telemetry.engineer_v2.tools_registry import ToolSession
-from telemetry.engineer_v2 import tools_race
 from telemetry.voice_talkback.query import Answer, gap_words, speak_lap_time
+
+
+def _int(v: Any) -> int | None:
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
 
 
 def _telemetry(ctx: Any) -> dict[str, Any]:
@@ -28,8 +37,11 @@ def _brief(ctx: Any) -> dict[str, Any]:
     return {"strategy": ctx.strategy if isinstance(ctx.strategy, dict) else {}, "total_laps": ctx.total_laps}
 
 
-def _fresh_unavailable(intent: str) -> Answer:
-    return Answer("Stand by. No reliable gap available.", intent, ["missing"], "unavailable")
+def _extract_name_hint(question: str) -> str | None:
+    m = re.search(r"\b(?:with|con)\s+([a-z][a-z\s'-]{2,})", question, re.I)
+    if m:
+        return m.group(1).strip()
+    return None
 
 
 def answer_gap_leader(ctx: Any, intent: str = "GAP_LEADER") -> Answer:
@@ -40,10 +52,10 @@ def answer_gap_leader(ctx: Any, intent: str = "GAP_LEADER") -> Answer:
     session = ToolSession(snapshot=_telemetry(ctx), brief=_brief(ctx))
     report = tools_race.tool_get_gap(session, {"to": "leader"})
     if not report.available:
-        return _fresh_unavailable(intent)
+        return Answer("Stand by. No reliable gap available.", intent, ["missing"], "unavailable")
     ms = report.result.get("gap_ms")
     if ms is None:
-        return _fresh_unavailable(intent)
+        return Answer("Stand by. No reliable gap available.", intent, ["missing"], "unavailable")
     return Answer(f"Gap to the leader, {gap_words(int(ms))}.", intent, ["live_udp"], "informational", details=report.result)
 
 
@@ -53,49 +65,69 @@ def answer_gap_target(ctx: Any, question: str, intent: str = "GAP_TARGET") -> An
     field = build_race_field(_telemetry(ctx), _brief(ctx))
     player = next((c for c in field.cars if c.get("player")), None)
     car, kind, trace = resolve_driver(question, field)
+    if kind == "team_ambiguous":
+        names = ", ".join(trace.get("drivers") or [])
+        return Answer(f"Two drivers match that team: {names}. Which one?", intent, ["live_udp"], "unavailable")
     if kind == "ambiguous":
         return Answer("More than one driver matches that.", intent, ["live_udp"], "unavailable")
-    if car is None or player is None:
-        return Answer("Gap ahead is not available.", intent, ["missing"], "unavailable")
+    if car is None:
+        hint = _extract_name_hint(question)
+        if hint:
+            return Answer(f"I can't find {hint.title()} in the session.", intent, ["missing"], "unavailable")
+        return Answer("Stand by. No reliable gap available.", intent, ["missing"], "unavailable")
+    if player is None:
+        return Answer("Stand by. No reliable gap available.", intent, ["missing"], "unavailable")
     if car.get("player"):
         return Answer("That is us.", intent, ["live_udp"], "informational")
-    ms = _interval_ms(player, car)
+    ms = gap_to_target_ms(player, car)
     if ms is None:
-        return Answer("Gap ahead is not available.", intent, ["missing"], "unavailable")
+        return Answer("Stand by. No reliable gap available.", intent, ["missing"], "unavailable")
     name = car.get("name") or f"P{car.get('position')}"
     p_pos = int(player.get("position") or 0)
     c_pos = int(car.get("position") or 0)
     side = "ahead" if c_pos < p_pos else "behind"
     return Answer(
-        f"Gap {side} of {name}, {gap_words(abs(int(ms)))}.",
+        f"Gap {side} of {name}, {gap_words(int(ms))}.",
         intent,
         ["live_udp"],
         "informational",
-        details={"gap_ms": ms, "trace": trace},
+        details={"gap_ms": ms, "trace": trace, "vehicle_idx": car.get("vehicle_idx")},
     )
 
 
 def answer_driver_lookup(ctx: Any, question: str, intent: str = "DRIVER_LOOKUP") -> Answer:
     if ctx.finished:
         return Answer("The session is not live.", intent, ["session"], "unavailable")
+    folded = question.lower()
+    if re.search(r"\b(wing|ala)\b", folded):
+        return answer_pit_damage_question(ctx, question, intent)
+    if re.search(r"\b(pitted|pit stop|box)\b", folded) and re.search(r"\b(how long|has|did)\b", folded):
+        return answer_pit_damage_question(ctx, question, intent)
     field = build_race_field(_telemetry(ctx), _brief(ctx))
     car, kind, trace = resolve_driver(question, field)
+    if kind == "team_ambiguous":
+        names = ", ".join(trace.get("drivers") or [])
+        return Answer(f"Two drivers match that team: {names}. Which one?", intent, ["live_udp"], "unavailable")
     if kind == "ambiguous":
         return Answer("More than one driver matches that name.", intent, ["live_udp"], "unavailable")
     if car is None:
-        return Answer("That driver is not in this session.", intent, ["live_udp"], "unavailable")
+        hint = _extract_name_hint(question) or "that driver"
+        if "where is" in folded or "dove" in folded:
+            for token in re.findall(r"\b(verstappen|leclerc|stroll|norris)\b", folded):
+                hint = token
+        return Answer(f"I can't find {hint.title()} in the session.", intent, ["live_udp"], "unavailable")
     if car.get("player"):
         pos = car.get("position")
         return Answer(f"You are P{pos}." if pos else "That is us.", intent, ["live_udp"], "informational")
     name = car.get("name") or "That car"
     pos = car.get("position")
     compound = car.get("compound_actual")
+    visual = car.get("compound_visual")
     age = car.get("tyre_age_laps")
-    from telemetry.engineer_v2.tools_race import compound_label
-
     bits = [f"{name} is P{pos}."]
-    if compound is not None:
-        bits.append(f"On {compound_label(compound)}")
+    label = tools_race.compound_label(compound, visual=_int(visual) if visual is not None else None)
+    if label:
+        bits.append(f"On {label}")
     if isinstance(age, int):
         bits.append(f"tyre age {age} laps.")
     text = " ".join(bits)
@@ -105,8 +137,9 @@ def answer_driver_lookup(ctx: Any, question: str, intent: str = "DRIVER_LOOKUP")
 def answer_gap_trend(ctx: Any, question: str, intent: str = "GAP_TREND") -> Answer:
     if ctx.finished:
         return Answer("The session is not live.", intent, ["session"], "unavailable")
-    folded = question.lower()
-    target = "behind" if "behind" in folded or "dietro" in folded else "ahead"
+    target = infer_gap_trend_target(question)
+    if not target:
+        return Answer("No gap trend yet.", intent, ["phase5"], "unavailable")
     session = ToolSession(snapshot=_telemetry(ctx), brief=_brief(ctx))
     report = tools_race.tool_get_gap_trend(session, {"target": target, "laps": 3})
     if not report.available:
@@ -120,7 +153,7 @@ def answer_gap_trend(ctx: Any, question: str, intent: str = "GAP_TREND") -> Answ
         if gaining:
             text = f"Gaining on the car behind, about {seconds:.1f} seconds over the last few laps."
         else:
-            text = f"Not gaining on the car behind. Gap opened about {seconds:.1f} seconds over the last few laps."
+            text = f"Losing time to the car behind, about {seconds:.1f} seconds over the last few laps."
     else:
         if gaining:
             text = f"Closing on the car ahead, about {seconds:.1f} seconds over the last few laps."
@@ -133,17 +166,24 @@ def answer_target_lap(ctx: Any, question: str, intent: str = "TARGET_LAP_TIME") 
     if ctx.finished:
         return Answer("The session is not live.", intent, ["session"], "unavailable")
     field = build_race_field(_telemetry(ctx), _brief(ctx))
-    car, _, _ = resolve_driver(question, field, to="ahead")
-    if car is None:
+    car, _, _ = resolve_driver(question, field)
+    folded = question.lower()
+    if car is None and re.search(r"\b(ahead|davanti|in front)\b", folded):
+        car, _, _ = resolve_driver(question, field, to="ahead")
+    elif car is None and re.search(r"\b(behind|dietro)\b", folded):
         car, _, _ = resolve_driver(question, field, to="behind")
+    elif car is None and re.search(r"\b(target lap|tempo obiettivo)\b", folded):
+        car, _, _ = resolve_driver(question, field, to="ahead")
     payload = compute_target_lap_time(_telemetry(ctx), _brief(ctx), target=car)
     if payload.get("status") != "ok":
         return Answer("I can't compute a target lap time right now.", intent, ["missing"], "unavailable")
     ms = int(payload["required_lap_time_ms"])
     unc = int(payload.get("uncertainty_ms") or 0)
     who = payload.get("target_name") or "that car"
+    feas = payload.get("feasible_with_current_pace")
+    feas_bit = " Feasible at your current pace." if feas else " That is quicker than your recent pace."
     return Answer(
-        f"Target lap to match {who} is about {speak_lap_time(ms)}, plus or minus {unc / 1000:.1f} seconds.",
+        f"Target lap to {payload.get('mode') or 'match'} {who} is about {speak_lap_time(ms)}, plus or minus {unc / 1000:.1f} seconds.{feas_bit}",
         intent,
         ["live_udp"],
         "informational",
@@ -159,7 +199,7 @@ def answer_rejoin_traffic(ctx: Any, intent: str = "PIT_REJOIN") -> Answer:
         shadow = ctx.shadow_rejoin or {}
         if shadow.get("predicted_rejoin_position") is not None:
             return Answer(
-                f"Estimated pit exit is P{int(shadow['predicted_rejoin_position'])}. Shadow estimate only.",
+                f"Estimated pit exit is P{int(shadow['predicted_rejoin_position'])}. Shadow estimate only, not verified.",
                 intent,
                 ["phase8_3"],
                 "experimental",
@@ -168,14 +208,18 @@ def answer_rejoin_traffic(ctx: Any, intent: str = "PIT_REJOIN") -> Answer:
         return Answer("Not enough data for a rejoin estimate.", intent, ["track_position"], "unavailable")
     pos = int(payload["rejoin_expected"])
     worst = int(payload.get("rejoin_worst") or pos)
-    game = payload.get("game_pit_rejoin_position")
-    text = f"Estimated rejoin P{pos}"
+    estimate = bool(payload.get("pit_loss_is_estimate"))
+    text = "Estimated rejoin"
+    if estimate:
+        text = "Estimated rejoin"
+    text += f" P{pos}"
     if worst != pos:
         text += f", worst P{worst}"
-    text += " from live gaps and pit loss."
-    if game is not None and int(game) != pos:
-        text += f" Game estimate was P{int(game)}; I am not using that figure."
-    return Answer(text + ".", intent, ["track_position"], "informational", details=payload)
+    text += " from live gaps and pit loss"
+    if estimate:
+        text += ", not verified"
+    text += "."
+    return Answer(text, intent, ["track_position"], "informational", details=payload)
 
 
 def answer_overtake_wait(ctx: Any, intent: str = "OVERTAKE_STRATEGY") -> Answer:
@@ -196,12 +240,17 @@ def answer_pit_damage_question(ctx: Any, question: str, intent: str = "DRIVER_LO
     field = build_race_field(_telemetry(ctx), _brief(ctx))
     car, kind, _ = resolve_driver(question, field)
     if car is None:
-        return Answer("I can't identify that driver.", intent, ["missing"], "unavailable")
+        hint = _extract_name_hint(question) or "that driver"
+        return Answer(f"I can't find {hint.title()} in the session.", intent, ["missing"], "unavailable")
     name = car.get("name") or "That driver"
     stops = car.get("num_pit_stops")
     folded = question.lower()
-    if "wing" in folded:
+    if "wing" in folded or "ala" in folded:
         return Answer(f"Wing changes for {name} are not visible in this telemetry.", intent, ["live_udp"], "unavailable")
+    if re.search(r"\bhas\b", folded) and "pit" in folded:
+        if stops is not None:
+            return Answer(f"{name} has made {int(stops)} pit stop(s).", intent, ["live_udp"], "informational")
+        return Answer(f"No pit stop count for {name}.", intent, ["missing"], "unavailable")
     if "pit stop" in folded and "how long" in folded:
         return Answer(f"Pit lane time for {name} is not visible in this telemetry.", intent, ["live_udp"], "unavailable")
     if stops is not None:

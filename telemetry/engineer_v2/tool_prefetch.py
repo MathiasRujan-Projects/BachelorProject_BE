@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 from typing import Sequence
 
+from telemetry.engineer_v2.race_prefetch import filtered_prefetch_names
+
 from telemetry.engineer_v2.llm import (
     CAR_AHEAD,
     CAR_BEHIND,
@@ -89,4 +91,4 @@ def prefetch_tool_names(intent: str, question: str) -> tuple[str, ...]:
     for hint in question_hint_tools(question):
         if hint not in names:
             names.append(hint)
-    return _dedupe(names)
+    return filtered_prefetch_names(intent or UNKNOWN, question, _dedupe(names))

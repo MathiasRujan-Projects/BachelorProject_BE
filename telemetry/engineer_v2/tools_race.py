@@ -13,29 +13,42 @@ import time
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional, Sequence
 
+from telemetry.feature_validator import COMPOUND_NAMES
 from telemetry.opponent_field import GAP_OBSERVED, STALE_SECONDS, snapshot_from_telemetry
-_COMPOUND_LABELS = {
-    7: "intermediates",
-    8: "wets",
-    16: "softs",
-    17: "softs",
-    18: "mediums",
-    19: "hards",
-    20: "softs",
-    21: "softs",
-    22: "hards",
-}
-
-
-def compound_label(code: Optional[int]) -> Optional[str]:
-    if code is None:
-        return None
-    return _COMPOUND_LABELS.get(int(code), f"C{int(code)}")
 from telemetry.track_position import Car, cars_from_progress, estimate_rejoin
 from telemetry.voice_talkback.context import build_context, _int, _names, _num, _player_row
 from telemetry.voice_talkback.v2.contract import ToolReport
 
 _RACE_TOOL_TRACE = "engineer_v2_race_tools_v1"
+_VISUAL_COMPOUND = {
+    16: "soft",
+    17: "medium",
+    18: "hard",
+    7: "intermediate",
+    8: "wet",
+}
+_TEAM_ALIASES = {
+    "ferrari": 1,
+    "mercedes": 2,
+    "red bull": 3,
+    "williams": 4,
+    "aston": 5,
+    "alpine": 6,
+    "rb": 7,
+    "haas": 8,
+    "mclaren": 9,
+    "sauber": 10,
+}
+
+
+def compound_label(code: Optional[int], *, visual: Optional[int] = None) -> Optional[str]:
+    if code is None and visual is None:
+        return None
+    if visual is not None and int(visual) in _VISUAL_COMPOUND:
+        return _VISUAL_COMPOUND[int(visual)]
+    if code is not None:
+        return COMPOUND_NAMES.get(int(code), f"C{int(code)}")
+    return None
 
 
 def _valid_lap_ms(value: Any) -> Optional[int]:
@@ -180,6 +193,11 @@ def _fuzzy_score(query_folded: str, candidate: str) -> float:
     return difflib.SequenceMatcher(a=query_folded, b=cand).ratio()
 
 
+def _is_active(car: Mapping[str, Any]) -> bool:
+    status = _int(car.get("result_status"))
+    return status in (None, 2)
+
+
 def resolve_driver(
     query: str,
     field: RaceField,
@@ -190,29 +208,28 @@ def resolve_driver(
     trace: dict[str, Any] = {"query": query, "to": to}
     q = _fold(query)
     to_fold = _fold(to or "")
-    combined = f"{q} {to_fold}".strip()
     player = next((c for c in field.cars if c.get("player")), None)
     player_pos = _int(player.get("position")) if player else None
 
-    if to_fold in ("leader", "p1", "first") or re.search(r"\b(gap|distanz|distacco).*\b(leader|in testa)\b", combined):
+    if to_fold in ("leader", "p1", "first") or re.search(r"\b(gap|distanz|distacco).*\b(leader|in testa)\b", q):
         lead = next((c for c in field.cars if _int(c.get("position")) == 1), None)
         return lead, "leader", {**trace, "resolved": "leader"}
 
-    if to_fold in ("ahead", "in_front", "davanti") or re.search(r"\bcar ahead\b", combined):
+    if to_fold in ("ahead", "in_front", "davanti") or re.search(r"\b(car ahead|quello davanti|macchina davanti)\b", q):
         if player_pos is None:
             return None, "missing", trace
         target = player_pos - 1
         car = next((c for c in field.cars if _int(c.get("position")) == target), None)
         return car, "ahead", {**trace, "resolved": "ahead", "position": target}
 
-    if to_fold in ("behind", "dietro") or re.search(r"\bcar behind\b", combined):
+    if to_fold in ("behind", "dietro") or re.search(r"\b(car behind|quello dietro|macchina dietro)\b", q):
         if player_pos is None:
             return None, "missing", trace
         target = player_pos + 1
         car = next((c for c in field.cars if _int(c.get("position")) == target), None)
         return car, "behind", {**trace, "resolved": "behind", "position": target}
 
-    pos_match = re.search(r"\b(?:p|position)\s*(\d{1,2})\b", combined)
+    pos_match = re.search(r"\b(?:p|position)\s*(\d{1,2})\b", q)
     if pos_match:
         pos = int(pos_match.group(1))
         matches = [c for c in field.cars if _int(c.get("position")) == pos]
@@ -221,7 +238,7 @@ def resolve_driver(
         if len(matches) > 1:
             return None, "ambiguous", trace
 
-    num_match = re.search(r"\b(?:car\s+)?(?:number|#)\s*(\d{1,2})\b", combined) or re.search(r"\bcar\s+(\d{1,2})\b", combined)
+    num_match = re.search(r"\b(?:car\s+)?(?:number|#)\s*(\d{1,2})\b", q) or re.search(r"\bcar\s+(\d{1,2})\b", q)
     if num_match:
         num = int(num_match.group(1))
         matches = [c for c in field.cars if _int(c.get("race_number")) == num]
@@ -230,22 +247,38 @@ def resolve_driver(
         if len(matches) > 1:
             return None, "ambiguous", trace
 
-    if re.search(r"\b(where|dove)\b", combined) and player is not None and re.search(r"\b(my|our|me|io)\b", combined):
+    if re.search(r"\b(where|dove)\b", q) and player is not None and re.search(r"\b(my|our|me|io)\b", q):
         return player, "player", {**trace, "resolved": "player"}
+
+    for alias, team_id in _TEAM_ALIASES.items():
+        if alias in q:
+            team_cars = [c for c in field.cars if _int(c.get("team_id")) == team_id and _is_active(c) and not c.get("player")]
+            if len(team_cars) == 1:
+                return team_cars[0], "team", {**trace, "team_id": team_id}
+            if len(team_cars) > 1:
+                return None, "team_ambiguous", {**trace, "team_id": team_id, "drivers": [c.get("name") for c in team_cars]}
 
     scored: list[tuple[float, dict[str, Any]]] = []
     for car in field.cars:
         if car.get("player"):
             continue
+        if not _is_active(car) and _int(car.get("position")) is None:
+            continue
         name = str(car.get("name") or "")
         if not name:
             continue
-        score = max(_fuzzy_score(combined, name), _fuzzy_score(combined, " ".join(_name_tokens(name))))
+        score = max(_fuzzy_score(q, name), _fuzzy_score(q, " ".join(_name_tokens(name))))
         for token in _name_tokens(name):
-            score = max(score, _fuzzy_score(combined, token))
+            score = max(score, _fuzzy_score(q, token))
         if score >= 0.62:
             scored.append((score, car))
-    scored.sort(key=lambda item: (-item[0], _int(item[1].get("position")) or 99))
+    scored.sort(
+        key=lambda item: (
+            -item[0],
+            0 if _is_active(item[1]) else 1,
+            _int(item[1].get("position")) or 99,
+        )
+    )
     if not scored:
         return None, "missing", trace
     if len(scored) > 1 and scored[0][0] - scored[1][0] < 0.08:
@@ -260,11 +293,56 @@ def _usable_gap_ms(car: Optional[Mapping[str, Any]]) -> Optional[int]:
 
 
 def _interval_ms(player: Mapping[str, Any], other: Mapping[str, Any]) -> Optional[int]:
+    """Signed interval (other minus player on leader clock); prefer gap_to_target_ms for speech."""
     p_gap = _usable_gap_ms(player)
     o_gap = _usable_gap_ms(other)
     if p_gap is None or o_gap is None:
         return None
     return int(o_gap) - int(p_gap)
+
+
+def gap_to_target_ms(player: Mapping[str, Any], target: Mapping[str, Any]) -> Optional[int]:
+    """Positive milliseconds to the target car (ahead or behind on track)."""
+    p_pos = _int(player.get("position"))
+    t_pos = _int(target.get("position"))
+    p_l = _usable_gap_ms(player)
+    t_l = _usable_gap_ms(target)
+    if p_l is None or t_l is None or p_pos is None or t_pos is None:
+        return None
+    if t_pos < p_pos:
+        return int(p_l) - int(t_l)
+    if t_pos > p_pos:
+        return int(t_l) - int(p_l)
+    return 0
+
+
+def _resolve_live_lap(telemetry: Mapping[str, Any], brief: Mapping[str, Any], field: RaceField) -> Optional[int]:
+    if field.live_lap is not None:
+        return int(field.live_lap)
+    live = _int(brief.get("live_lap"))
+    if live is not None:
+        return live
+    completed = _int(brief.get("lap"))
+    if completed is not None:
+        return completed + 1
+    race = telemetry.get("race_state") if isinstance(telemetry.get("race_state"), dict) else {}
+    return _int(race.get("lap_number"))
+
+
+def _recent_lap_times_ms(telemetry: Mapping[str, Any], vehicle_idx: int, *, fallback: Optional[int]) -> Optional[int]:
+    hist = telemetry.get("session_history_by_car") if isinstance(telemetry.get("session_history_by_car"), dict) else {}
+    block = hist.get(vehicle_idx) or hist.get(str(vehicle_idx))
+    laps_ms: list[int] = []
+    if isinstance(block, dict):
+        for row in block.get("laps") or []:
+            if isinstance(row, dict):
+                val = _valid_lap_ms(row.get("lap_time_ms"))
+                if val is not None:
+                    laps_ms.append(val)
+    if laps_ms:
+        recent = laps_ms[-3:]
+        return int(sum(recent) / len(recent))
+    return fallback
 
 
 def _gap_closed_ms(history: Sequence[dict[str, Any]], key: str) -> Optional[float]:
@@ -322,6 +400,7 @@ def evaluate_rejoin_projection(
     rows = telemetry.get("cars_progress") if isinstance(telemetry.get("cars_progress"), list) else []
     cars = cars_from_progress(rows)
     loss_s, loss_source, loss_rel = pit_loss_s(brief)
+    estimate_only = loss_rel in ("fallback", "fixed_default") or loss_source == "fixed_default"
     period = _safety_period(telemetry, brief)
     est = estimate_rejoin(cars, int(player_idx), float(loss_s), period=period)
     game = None
@@ -336,6 +415,7 @@ def evaluate_rejoin_projection(
             "pit_loss_s": loss_s,
             "pit_loss_source": loss_source,
             "pit_loss_reliability": loss_rel,
+            "pit_loss_is_estimate": estimate_only,
             "game_pit_rejoin_position": game,
             "trace_module": _RACE_TOOL_TRACE,
         }
@@ -372,6 +452,7 @@ def evaluate_rejoin_projection(
         "pit_loss_s": loss_s,
         "pit_loss_source": loss_source,
         "pit_loss_reliability": loss_rel,
+        "pit_loss_is_estimate": estimate_only,
         "game_pit_rejoin_position": game,
         "traffic_neighbors": neighbors,
         "assumption": est.get("assumption"),
@@ -392,41 +473,51 @@ def evaluate_overtake_strategy(telemetry: Mapping[str, Any], brief: Mapping[str,
     ahead_cars = [c for c in field.cars if _int(c.get("position")) is not None and _int(c.get("position")) < pos]
     ahead_cars.sort(key=lambda c: _int(c.get("position")) or 0, reverse=True)
     cluster = ahead_cars[:3]
-    strategy = brief.get("strategy") if isinstance(brief.get("strategy"), dict) else {}
-    window = strategy.get("pit_window") if isinstance(strategy.get("pit_window"), dict) else {}
-    first_pit = _int(window.get("first_lap"))
     rows = []
     for car in cluster:
         age = _int(car.get("tyre_age_laps"))
         compound = car.get("compound_actual")
+        visual = car.get("compound_visual")
+        last = _valid_lap_ms(car.get("last_lap_time_ms"))
+        idx = _int(car.get("vehicle_idx"))
+        recent = _recent_lap_times_ms(telemetry, idx or -1, fallback=last)
+        player_last = _valid_lap_ms(player.get("last_lap_time_ms"))
+        pace_delta = None if recent is None or player_last is None else int(recent) - int(player_last)
+        stop_heuristic = None
+        if isinstance(age, int):
+            stop_heuristic = age + max(0, 22 - age)
         rows.append(
             {
                 "name": car.get("name"),
                 "position": car.get("position"),
                 "tyre_age_laps": age,
-                "compound": compound_label(compound) if compound is not None else None,
-                "projected_stop_window_first_lap": first_pit,
+                "compound": compound_label(compound, visual=_int(visual) if visual is not None else None),
+                "recent_lap_time_ms": recent,
+                "pace_delta_vs_player_ms": pace_delta,
+                "projected_stop_lap_heuristic": stop_heuristic,
             }
         )
     old_ahead = [c for c in cluster if isinstance(_int(c.get("tyre_age_laps")), int) and _int(c.get("tyre_age_laps")) >= 18]
+    slower_cluster = [r for r in rows if isinstance(r.get("pace_delta_vs_player_ms"), int) and r["pace_delta_vs_player_ms"] > 500]
     recommendation = "wait_for_their_stops"
     reasons = []
     if not cluster:
         recommendation = "no_cars_ahead"
-    elif old_ahead:
+    elif old_ahead or slower_cluster:
         recommendation = "wait_for_their_stops"
-        reasons.append(f"{len(old_ahead)} car(s) ahead on tyre age 18+ laps")
-        if first_pit is not None:
-            reasons.append(f"published pit window opens lap {first_pit}")
+        if old_ahead:
+            reasons.append(f"{len(old_ahead)} car(s) ahead on tyre age 18+ laps (heuristic stop soon)")
+        if slower_cluster:
+            reasons.append(f"{len(slower_cluster)} ahead slower on recent pace")
     else:
         recommendation = "consider_passing"
-        reasons.append("no aged tyres directly ahead in the top cluster")
+        reasons.append("no aged tyres directly ahead and pace cluster is not slower")
     return {
         "status": "ok",
         "recommendation": recommendation,
         "reasons": reasons,
         "cars_ahead": rows,
-        "heuristic": "tyre_age_laps>=18 -> wait; else consider pass; pit window from phase5 brief only",
+        "heuristic": "tyre age >=18 + recent pace vs player; per-car stop lap heuristic age+remaining-life",
         "decision_fresh": bool(brief.get("action")),
         "data_freshness_s": field.freshness_s,
         "trace_module": _RACE_TOOL_TRACE,
@@ -444,29 +535,55 @@ def compute_target_lap_time(
     player = next((c for c in field.cars if c.get("player")), None)
     if player is None or target is None:
         return {"status": "missing", "trace_module": _RACE_TOOL_TRACE}
-    gap_ms = _interval_ms(player, target)
+    gap_ms = gap_to_target_ms(player, target)
     if gap_ms is None:
         return {"status": "missing", "reason": "gap", "trace_module": _RACE_TOOL_TRACE}
     total = _int(brief.get("total_laps")) or _int((brief.get("strategy") or {}).get("total_laps"))
-    live = field.live_lap
+    live = _resolve_live_lap(telemetry, brief, field)
     if laps_remaining is None and total is not None and live is not None:
         laps_remaining = max(1, int(total) - int(live) + 1)
     if laps_remaining is None or laps_remaining <= 0:
         return {"status": "missing", "reason": "laps_remaining", "trace_module": _RACE_TOOL_TRACE}
-    opp_pace = _valid_lap_ms(target.get("last_lap_time_ms"))
+    idx = _int(target.get("vehicle_idx"))
+    opp_pace = _recent_lap_times_ms(telemetry, idx or -1, fallback=_valid_lap_ms(target.get("last_lap_time_ms")))
     if opp_pace is None:
         return {"status": "missing", "reason": "opponent_pace", "trace_module": _RACE_TOOL_TRACE}
-    # Need to close gap_ms over laps_remaining while opponent runs opp_pace
-    required_ms = int(opp_pace - (gap_ms / laps_remaining))
+    player_pace = _recent_lap_times_ms(
+        telemetry,
+        _int(player.get("vehicle_idx")) or -1,
+        fallback=_valid_lap_ms(player.get("last_lap_time_ms")),
+    )
+    t_pos = _int(target.get("position"))
+    p_pos = _int(player.get("position"))
+    mode = "catch" if t_pos is not None and p_pos is not None and t_pos < p_pos else "hold"
+    if mode == "catch" and gap_ms > 0:
+        required_ms = int(opp_pace - (gap_ms / laps_remaining))
+    elif mode == "hold" and gap_ms > 0:
+        required_ms = int(opp_pace + (gap_ms / laps_remaining))
+    else:
+        required_ms = int(opp_pace)
+    pace_delta = None
+    if player_pace is not None:
+        pace_delta = int(opp_pace) - int(player_pace)
+    laps_to_catch = None
+    if gap_ms > 0 and pace_delta is not None and pace_delta < 0:
+        laps_to_catch = int(math.ceil(gap_ms / max(1, abs(pace_delta))))
+    feasible = True
+    if player_pace is not None and mode == "catch" and required_ms + 1 < player_pace:
+        feasible = False
     uncertainty_ms = int(abs(gap_ms) * 0.05 + 150)
     return {
         "status": "ok",
         "target_name": target.get("name"),
         "target_position": target.get("position"),
         "gap_ms": gap_ms,
+        "mode": mode,
         "laps_remaining": laps_remaining,
+        "laps_to_catch_at_current_delta": laps_to_catch,
         "opponent_recent_lap_ms": opp_pace,
+        "player_recent_lap_ms": player_pace,
         "required_lap_time_ms": required_ms,
+        "feasible_with_current_pace": feasible,
         "uncertainty_ms": uncertainty_ms,
         "units": {"gap": "ms", "lap_time": "ms"},
         "data_freshness_s": field.freshness_s,
@@ -580,7 +697,12 @@ def tool_get_driver(session: Any, args: Mapping[str, Any]) -> ToolReport:
 
 
 def tool_get_gap(session: Any, args: Mapping[str, Any]) -> ToolReport:
-    to = str(args.get("to") or "ahead")
+    to = str(args.get("to") or "")
+    if not to:
+        from telemetry.engineer_v2.race_prefetch import infer_get_gap_args
+
+        hinted = infer_get_gap_args(session.question or "")
+        to = str((hinted or {}).get("to") or "ahead")
     query = str(args.get("query") or session.question or "")
     field = build_race_field(session.snapshot, session.brief)
     player = next((c for c in field.cars if c.get("player")), None)
@@ -641,7 +763,7 @@ def tool_get_gap(session: Any, args: Mapping[str, Any]) -> ToolReport:
             result={"to": "leader", "gap_ms": ms, "gap_s": None if ms is None else round(ms / 1000.0, 3), "trace": trace},
         )
 
-    interval = _interval_ms(player, target)
+    interval = gap_to_target_ms(player, target)
     return _report(
         session,
         "get_gap",
@@ -653,7 +775,7 @@ def tool_get_gap(session: Any, args: Mapping[str, Any]) -> ToolReport:
             "target_name": target.get("name"),
             "target_position": target.get("position"),
             "gap_ms": interval,
-            "gap_s": None if interval is None else round(interval / 1000.0, 3),
+            "gap_s": None if interval is None else round(abs(interval) / 1000.0, 3),
             "trace": trace,
             "units": {"gap": "ms"},
             "data_freshness_s": field.freshness_s,
@@ -662,7 +784,19 @@ def tool_get_gap(session: Any, args: Mapping[str, Any]) -> ToolReport:
 
 
 def tool_get_gap_trend(session: Any, args: Mapping[str, Any]) -> ToolReport:
-    target = str(args.get("target") or "behind")
+    from telemetry.engineer_v2.race_prefetch import infer_gap_trend_target
+
+    target = str(args.get("target") or infer_gap_trend_target(session.question or "") or "")
+    if not target:
+        field = build_race_field(session.snapshot, session.brief)
+        return _report(
+            session,
+            "get_gap_trend",
+            field,
+            available=False,
+            error="target not specified",
+            result={},
+        )
     laps = _int(args.get("laps")) or 3
     laps = max(2, min(8, int(laps)))
     field = build_race_field(session.snapshot, session.brief)
@@ -680,7 +814,14 @@ def tool_get_gap_trend(session: Any, args: Mapping[str, Any]) -> ToolReport:
             result={"target": target, "samples": len(pts), "laps_requested": laps},
         )
     delta = _gap_closed_ms(pts, key)
-    gaining = delta is not None and delta > 0
+    if target in ("ahead", "in_front", "davanti"):
+        # Shrinking ahead gap -> closing / gaining on car ahead.
+        gaining = delta is not None and delta > 0
+        trend = "closing" if gaining else "opening"
+    else:
+        # Shrinking behind gap -> they gain on you (losing); growing behind gap -> you pull away.
+        gaining = delta is not None and delta < 0
+        trend = "pulling_away" if gaining else "losing"
     return _report(
         session,
         "get_gap_trend",
@@ -692,7 +833,8 @@ def tool_get_gap_trend(session: Any, args: Mapping[str, Any]) -> ToolReport:
             "laps_sampled": len(pts),
             "delta_ms": delta,
             "delta_s": None if delta is None else round(float(delta) / 1000.0, 3),
-            "gaining_on_target": gaining if target == "behind" else (delta is not None and delta < 0),
+            "gaining_on_target": gaining,
+            "trend": trend,
             "history": pts,
             "units": {"gap": "ms"},
             "data_freshness_s": field.freshness_s,
@@ -703,11 +845,14 @@ def tool_get_gap_trend(session: Any, args: Mapping[str, Any]) -> ToolReport:
 def tool_get_target_lap_time(session: Any, args: Mapping[str, Any]) -> ToolReport:
     query = str(args.get("target") or args.get("query") or session.question or "")
     field = build_race_field(session.snapshot, session.brief)
-    car, kind, trace = resolve_driver(query, field, to=str(args.get("to") or "ahead"))
-    if car is None or car.get("player"):
-        car_ahead, _, _ = resolve_driver(query, field, to="ahead")
-        car = car_ahead
-        kind = "ahead"
+    to_hint = str(args.get("to") or "").strip() or None
+    car, kind, trace = resolve_driver(query, field, to=to_hint)
+    if car is None and to_hint in ("ahead", "behind"):
+        car, kind, trace = resolve_driver(query, field, to=to_hint)
+    if car is None and re.search(r"\b(ahead|davanti|in front|macchina davanti)\b", _fold(query)):
+        car, kind, trace = resolve_driver(query, field, to="ahead")
+    elif car is None and re.search(r"\b(behind|dietro|macchina dietro)\b", _fold(query)):
+        car, kind, trace = resolve_driver(query, field, to="behind")
     laps = _int(args.get("laps_remaining"))
     payload = compute_target_lap_time(session.snapshot, session.brief if isinstance(session.brief, dict) else {}, target=car, laps_remaining=laps)
     ok = payload.get("status") == "ok"
@@ -716,10 +861,15 @@ def tool_get_target_lap_time(session: Any, args: Mapping[str, Any]) -> ToolRepor
 
 def tool_evaluate_rejoin(session: Any, args: Mapping[str, Any]) -> ToolReport:
     pit = args.get("pit_lap")
+    mode = str(args.get("pit_lap_mode") or "").strip().lower()
     pit_lap: Optional[int]
-    if pit in (None, "", "now"):
+    if mode == "now" or pit in (None, "", "now"):
         ctx = session.race_context()
         pit_lap = _int(getattr(ctx, "live_lap", None))
+    elif mode == "next" and pit is None:
+        ctx = session.race_context()
+        live = _int(getattr(ctx, "live_lap", None))
+        pit_lap = None if live is None else live + 1
     else:
         try:
             pit_lap = int(pit)
@@ -768,6 +918,7 @@ __all__ = [
     "evaluate_rejoin_projection",
     "resolve_driver",
     "_interval_ms",
+    "gap_to_target_ms",
     "tool_evaluate_rejoin",
     "tool_get_driver",
     "tool_get_gap",

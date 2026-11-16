@@ -15,8 +15,9 @@ from telemetry.voice_talkback.intents import classify
 _LAP = re.compile(r"\blap\s+(\d{1,3})\b", re.I)
 _BARE_LAP = re.compile(r"^(?:what about|how about|and|instead)?\s*lap\s+(\d{1,3})\??$", re.I)
 _PIT = re.compile(r"\b(pit|pitting|box|boxing|stop|stopping)\b", re.I)
-_AHEAD = re.compile(r"\b(ahead|in front|car ahead)\b", re.I)
-_BEHIND = re.compile(r"\b(behind|car behind)\b", re.I)
+_AHEAD = re.compile(r"\b(ahead|in front|car ahead|davanti|quello davanti|macchina davanti)\b", re.I)
+_BEHIND = re.compile(r"\b(behind|car behind|dietro|quello dietro|macchina dietro)\b", re.I)
+_DISTACCO = re.compile(r"\b(gap|distacco|distanza)\b", re.I)
 _COPY = re.compile(r"\b(do you copy|you hear me|can you hear me|radio check|copy that)\b", re.I)
 _NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
 
@@ -121,24 +122,37 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         r"\b(why|are you sure|you sure)\b", folded
     ):
         return Understanding(previous.intent, follow_up=True, explain=True, stops=previous.stops)
-    if re.search(r"\bgap\b", folded) and re.search(r"\bleader\b", folded):
+    if _DISTACCO.search(folded) and re.search(r"\b(leader|in testa|dal leader)\b", folded):
         return Understanding("GAP_LEADER")
     if (
-        re.search(r"\bgap\b", folded)
-        and re.search(r"\bwith\b", folded)
+        _DISTACCO.search(folded)
+        and (re.search(r"\bwith\b", folded) or re.search(r"\b(con|con la|con il)\b", folded))
         and not _AHEAD.search(folded)
         and not _BEHIND.search(folded)
         and "in front" not in folded
     ):
         return Understanding("GAP_TARGET")
-    if re.search(r"\b(where is|dove)\b", folded):
-        return Understanding("DRIVER_LOOKUP")
-    if re.search(r"\b(gaining|gained|closing on)\b", folded) and (_BEHIND.search(folded) or _AHEAD.search(folded)):
+    if re.search(r"\b(where is the pit window|pit window)\b", folded) and not re.search(r"\b(rejoin|position)\b", folded):
+        return Understanding("PIT_WINDOW")
+    if (
+        re.search(r"\b(gaining|gained|closing on|guadagn\w*|losing time)\b", folded)
+        and (_BEHIND.search(folded) or _AHEAD.search(folded))
+    ):
         return Understanding("GAP_TREND")
-    if re.search(r"\btarget lap\b", folded):
+    if re.search(r"\b(target lap|tempo obiettivo)\b", folded):
         return Understanding("TARGET_LAP_TIME")
-    if re.search(r"\b(pass|overtake|wait)\b", folded) and re.search(r"\bpit\b", folded):
+    if re.search(r"\b(where is|dove)\b", folded) and not re.search(r"\bpit window\b", folded):
+        return Understanding("DRIVER_LOOKUP")
+    if re.search(r"\b(wait|should we).*(rain).*(before).*(pit|box)\b", folded) or re.search(
+        r"\b(pit|box).*(before|after).*(rain)\b", folded
+    ):
+        return Understanding("RAIN_BEFORE_PIT")
+    if re.search(r"\b(pass|overtake)\b", folded) and re.search(r"\bpit\b", folded):
         return Understanding("OVERTAKE_STRATEGY")
+    if re.search(r"\bwait\b", folded) and re.search(r"\b(pit|they pit|their pit)\b", folded):
+        return Understanding("OVERTAKE_STRATEGY")
+    if re.search(r"\b(mi fermo ora|pit now)\b", folded) and re.search(r"\b(posizione|position|esco|rejoin)\b", folded):
+        return Understanding("PIT_REJOIN")
     if re.search(r"\b(last lap|previous lap)\b", folded) and not re.search(r"\b(my|our)\b", folded):
         if _AHEAD.search(folded):
             return Understanding("LAP_TIME_AHEAD")
@@ -153,7 +167,7 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("PIT_PROPOSAL", two_stop=True, compound=compound)
     if re.search(r"\b(when|which lap|what lap)\b", folded) and _PIT.search(folded):
         return Understanding("PIT_WINDOW")
-    if re.search(r"\blap time\b", folded) and _AHEAD.search(folded):
+    if re.search(r"\b(tempo sul giro|lap time)\b", folded) and _AHEAD.search(folded):
         return Understanding("LAP_TIME_AHEAD")
     if re.search(r"\b(losing|lose)\b", folded) and _AHEAD.search(folded):
         return Understanding("GAP_AHEAD")

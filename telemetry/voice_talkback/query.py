@@ -65,6 +65,8 @@ def gap_words(ms: int) -> str:
     seconds = ms / 1000.0
     if seconds < 10:
         return f"{seconds:.1f} seconds"
+    if abs(seconds - round(seconds)) >= 0.05:
+        return f"{seconds:.1f} seconds"
     return f"{int(round(seconds))} seconds"
 
 
@@ -921,10 +923,10 @@ def _lap_time_ahead(ctx: RaceContext) -> Answer:
             "unavailable",
         )
     return Answer(
-        f"I don't have the car ahead's lap time. {gap.text}",
+        "I don't have the car ahead's lap time.",
         "LAP_TIME_AHEAD",
-        gap.sources,
-        "informational",
+        ["missing"],
+        "unavailable",
     )
 
 

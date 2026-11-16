@@ -35,7 +35,10 @@ QUESTIONS = [
 
 
 def main() -> int:
-    telem, brief = _synthetic_20_car()
+    telem, brief = _synthetic_20_car(player_pos=12)
+    for row in telem["participants"]:
+        if row.get("race_number") == 18:
+            row["name"] = "Lance Stroll"
     ctx = build_context(telem, brief)
     for q in QUESTIONS:
         ans = answer_text(q, ctx)

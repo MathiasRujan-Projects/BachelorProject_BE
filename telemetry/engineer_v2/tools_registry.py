@@ -6,6 +6,7 @@ Enabled only when callers use this registry behind ``F1_ENGINEER_V2_TOOLS=1``.
 """
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import time
@@ -401,10 +402,11 @@ def invoke_tool(name: str, session: ToolSession, args: Optional[Mapping[str, Any
         report = _V2_HANDLERS[name](ctx)
     elif name in _ORCH_HANDLERS:
         handler = _ORCH_HANDLERS[name]
-        _race_no_args = frozenset({"get_standings", "evaluate_overtake_strategy"})
-        if name in tools_race.RACE_TOOL_NAMES:
-            report = handler(session) if name in _race_no_args else handler(session, params)
-        elif name in ("evaluate_stop_counterfactual", "weather_speech_bundle", "v1_bridge_answer"):
+        try:
+            arity = len(inspect.signature(handler).parameters)
+        except (TypeError, ValueError):
+            arity = 1
+        if arity >= 2:
             report = handler(session, params)
         else:
             report = handler(session)
