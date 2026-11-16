@@ -349,8 +349,9 @@ class RaceCues:
 
     def _final(self, telemetry: Mapping[str, Any], uid: int, lap: int) -> Optional[Cue]:
         fuel = telemetry.get("fuel") if isinstance(telemetry.get("fuel"), dict) else {}
+        raw = fuel.get("fuel_surplus_laps", fuel.get("remaining_laps"))
         try:
-            remaining = float(fuel.get("remaining_laps"))
+            remaining = float(raw)
         except (TypeError, ValueError):
             remaining = None
         damage = telemetry.get("car_damage") if isinstance(telemetry.get("car_damage"), dict) else {}
@@ -362,10 +363,10 @@ class RaceCues:
         chosen = _pick(
             uid,
             final_pool(
-                fuel_short=remaining is not None and 0 < remaining < 1.5,
+                fuel_short=remaining is not None and remaining < 1.5,
                 damaged=wing >= 30,
                 close=gap is not None and gap < 1500,
-                push=gap is not None and 1500 <= gap <= 4000 and not (remaining is not None and 0 < remaining < 1.5) and wing < 30,
+                push=gap is not None and 1500 <= gap <= 4000 and not (remaining is not None and remaining < 1.5) and wing < 30,
             ),
             self.last_clip,
         )

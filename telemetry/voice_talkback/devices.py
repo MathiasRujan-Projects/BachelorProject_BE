@@ -100,7 +100,7 @@ try:
             ("wCaps", wintypes.UINT),
             ("wMaxAxes", wintypes.UINT),
             ("wNumAxes", wintypes.UINT),
-            ("wMaxButtons", wintypes.UINT),
+            ("wNumButtons", wintypes.UINT),
             ("szRegKey", wintypes.WCHAR * 32),
             ("szOEMVxD", wintypes.WCHAR * 260),
         ]
@@ -192,7 +192,7 @@ def list_joysticks() -> list[dict[str, Any]]:
         state = int(_WINMM.joyGetPosEx(index, ctypes.byref(joy_info)))
         if state == JOYERR_UNPLUGGED:
             continue
-        buttons = [] if state != 0 else _pressed(int(info.dwButtons), int(caps.wNumButtons) or 32)
+        buttons = [] if state != 0 else _pressed(int(joy_info.dwButtons), int(caps.wNumButtons) or 32)
         vendor = int(caps.wMid)
         product = int(caps.wPid)
         raw_name = str(caps.szPname).strip()
@@ -206,7 +206,7 @@ def list_joysticks() -> list[dict[str, Any]]:
                 "product_id": product,
                 "buttons": int(caps.wNumButtons),
                 "down": buttons,
-                "mask": 0 if state != 0 else int(info.dwButtons),
+                "mask": 0 if state != 0 else int(joy_info.dwButtons),
                 "read_error": None if state == 0 else state,
             }
         )

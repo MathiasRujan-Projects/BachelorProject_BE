@@ -75,7 +75,7 @@ def cap_spoken_text(text: str, max_chars: Optional[int] = None) -> str:
     limit = max_chars if max_chars is not None else max_spoken_chars()
     if len(spoken) <= limit:
         return spoken
-    ends = [m.end() for m in re.finditer(r"[^.!?]*[.!?]", spoken)]
+    ends = [m.end() for m in re.finditer(r"(?<!\d)[.!?]+(?!\d)(?=\s+|$)", spoken)]
     best = ""
     for end in ends:
         chunk = spoken[:end].strip()

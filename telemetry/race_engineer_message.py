@@ -610,7 +610,7 @@ def format_inlap_race_engineer_message(
         "",
         "FUEL  (observed now)",
         f"In tank:               {_fmt_float(fuel.get('in_tank'), 2)} kg",
-        f"Laps left:             {_fmt_float(fuel.get('remaining_laps'), 2)}",
+        f"Fuel surplus (laps):   {_fmt_float(fuel.get('fuel_surplus_laps', fuel.get('remaining_laps')), 2)}",
         "",
         "POSITION  (observed)",
         f"Position:              {_fmt_pos(pos)}",
