@@ -151,6 +151,42 @@ def tool_openai_definitions(*, compact: Optional[bool] = None) -> list[dict[str,
                 "properties": {"question": {"type": "string"}, "timeout_s": {"type": "number"}},
                 "additionalProperties": False,
             }
+        elif name == "get_gap":
+            parameters = {
+                "type": "object",
+                "properties": {
+                    "to": {"type": "string", "enum": ["leader", "ahead", "behind", "driver", "position"]},
+                    "query": {"type": "string"},
+                },
+                "additionalProperties": False,
+            }
+        elif name == "get_driver":
+            parameters = {
+                "type": "object",
+                "properties": {"query": {"type": "string"}},
+                "additionalProperties": False,
+            }
+        elif name == "get_gap_trend":
+            parameters = {
+                "type": "object",
+                "properties": {
+                    "target": {"type": "string", "enum": ["ahead", "behind"]},
+                    "laps": {"type": "integer"},
+                },
+                "additionalProperties": False,
+            }
+        elif name in ("get_target_lap_time",):
+            parameters = {
+                "type": "object",
+                "properties": {"target": {"type": "string"}, "query": {"type": "string"}, "laps_remaining": {"type": "integer"}},
+                "additionalProperties": False,
+            }
+        elif name == "evaluate_rejoin":
+            parameters = {
+                "type": "object",
+                "properties": {"pit_lap": {"type": ["string", "integer"]}},
+                "additionalProperties": False,
+            }
         if slim:
             desc = f"Read-only `{name}`."
         else:

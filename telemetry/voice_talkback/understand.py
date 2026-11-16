@@ -82,7 +82,13 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
             follow_up=True,
             source="follow_up",
         )
+    if re.search(r"\bwhich position\b", folded) and re.search(r"\bpit\b", folded):
+        return Understanding("PIT_REJOIN")
+    if re.search(r"\b(end up|rejoin|come out)\b", folded) and re.search(r"\bpit\b", folded):
+        return Understanding("PIT_REJOIN")
     if re.search(r"\b(pit|box|stop) now\b", folded) or folded.strip(" ?.!") in {"box now", "pit now"}:
+        if re.search(r"\b(position|rejoin|where)\b", folded):
+            return Understanding("PIT_REJOIN")
         return Understanding("PIT_PROPOSAL", pit_now=True)
     extend = re.search(r"\b(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+more laps\b", folded)
     if extend and re.search(r"\b(stay out|extend|stint)\b", folded):
@@ -115,6 +121,24 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         r"\b(why|are you sure|you sure)\b", folded
     ):
         return Understanding(previous.intent, follow_up=True, explain=True, stops=previous.stops)
+    if re.search(r"\bgap\b", folded) and re.search(r"\bleader\b", folded):
+        return Understanding("GAP_LEADER")
+    if (
+        re.search(r"\bgap\b", folded)
+        and re.search(r"\bwith\b", folded)
+        and not _AHEAD.search(folded)
+        and not _BEHIND.search(folded)
+        and "in front" not in folded
+    ):
+        return Understanding("GAP_TARGET")
+    if re.search(r"\b(where is|dove)\b", folded):
+        return Understanding("DRIVER_LOOKUP")
+    if re.search(r"\b(gaining|gained|closing on)\b", folded) and (_BEHIND.search(folded) or _AHEAD.search(folded)):
+        return Understanding("GAP_TREND")
+    if re.search(r"\btarget lap\b", folded):
+        return Understanding("TARGET_LAP_TIME")
+    if re.search(r"\b(pass|overtake|wait)\b", folded) and re.search(r"\bpit\b", folded):
+        return Understanding("OVERTAKE_STRATEGY")
     if re.search(r"\b(last lap|previous lap)\b", folded) and not re.search(r"\b(my|our)\b", folded):
         if _AHEAD.search(folded):
             return Understanding("LAP_TIME_AHEAD")

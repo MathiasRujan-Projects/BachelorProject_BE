@@ -34,6 +34,13 @@ _INTENT_FIRST_TOOLS: dict[str, tuple[str, ...]] = {
     FUEL: ("relevant_telemetry", "get_phase5_brief"),
     WEATHER: ("race_conditions", "weather_speech_bundle"),
     UNKNOWN: ("get_race_facts",),
+    "GAP_LEADER": ("get_gap", "get_standings"),
+    "GAP_TARGET": ("get_gap", "get_driver"),
+    "DRIVER_LOOKUP": ("get_driver", "get_standings"),
+    "GAP_TREND": ("get_gap_trend", "get_gap"),
+    "TARGET_LAP_TIME": ("get_target_lap_time", "get_gap"),
+    "PIT_REJOIN": ("evaluate_rejoin",),
+    "OVERTAKE_STRATEGY": ("evaluate_overtake_strategy", "get_standings"),
 }
 
 _GAP = re.compile(r"\bgap\b|\bdistanz|\bdistacco\b", re.I)
