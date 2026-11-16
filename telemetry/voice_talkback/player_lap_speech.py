@@ -27,7 +27,7 @@ def answer_rival_lap_delta(ctx: Any, question: str, understood: Understanding) -
     report = player_lap_history(session, {"mode": "last", "count": 1})
     field = build_race_field(_telemetry(ctx), _brief(ctx))
     behind, kind, _ = resolve_driver(question, field, to="behind")
-    if behind is None or kind != "unique":
+    if behind is None or kind in ("missing", "ambiguous", "team_ambiguous"):
         return Answer(
             "I don't have the car behind's last lap yet.",
             "RIVAL_LAP_DELTA",

@@ -62,7 +62,9 @@ def understand(
 def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     raw = " ".join(str(text or "").strip().split())
     folded = raw.lower()
-    if re.search(r"\b(weather|rain|raining|wet|training|is it)\b", folded):
+    if re.search(r"\btraining\b", folded) and re.search(
+        r"\b(is it|is he|gonna|going to|weather|rain|soon)\b", folded
+    ):
         folded = re.sub(r"\btraining\b", "raining", folded)
     if not folded:
         return Understanding("UNKNOWN_INTENT")
@@ -217,6 +219,10 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("DRIVER_LOOKUP")
     if re.search(r"\b(where is|dove)\b", folded) and not re.search(r"\bpit window\b", folded):
         return Understanding("DRIVER_LOOKUP")
+    if re.search(r"\b(wing|ala)\b", folded) and re.search(
+        r"\b(broke|broken|damage|damaged|lost)\b", folded
+    ) and re.search(r"\b(my|our|i|me)\b", folded):
+        return Understanding("DAMAGE_STATUS")
     if re.search(r"\b(wing|ala)\b", folded) and re.search(r"\b(change|changed|damage|broken)\b", folded):
         return Understanding("DRIVER_LOOKUP")
     if re.search(r"\b(pitted|pit stop|boxed)\b", folded) and re.search(r"\b(has|did|how long)\b", folded):

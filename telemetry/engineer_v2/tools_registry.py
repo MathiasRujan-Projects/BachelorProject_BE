@@ -382,6 +382,9 @@ def evaluate_stop_counterfactual(session: ToolSession, args: Mapping[str, Any]) 
         compound=str(compound) if compound is not None else None,
         two_stop=two_stop,
     )
+    if isinstance(evaluation, dict):
+        evaluation = dict(evaluation)
+        evaluation["two_stop"] = two_stop
     return _orch_report(
         session,
         "evaluate_stop_counterfactual",

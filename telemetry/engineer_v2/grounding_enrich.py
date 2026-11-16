@@ -1,0 +1,121 @@
+"""Derive spoken-form aliases so tool-backed answers pass numeric grounding."""
+from __future__ import annotations
+
+from typing import Any, Mapping
+
+
+def _int(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def enrich_gap_ms(ms: int) -> dict[str, Any]:
+    seconds = round(ms / 1000.0, 3)
+    tenths = round(ms / 100.0, 2)
+    return {
+        "ms": ms,
+        "s": seconds,
+        "gap_s": seconds,
+        "gap_tenths": tenths,
+        "spoken_gap_decimal": f"{seconds:.1f}".rstrip("0").rstrip(".") if seconds < 60 else f"{seconds:.3f}",
+    }
+
+
+def enrich_lap_ms(ms: int) -> dict[str, Any]:
+    from telemetry.voice_talkback.query import speak_lap_time
+
+    seconds = round(ms / 1000.0, 3)
+    spoken = speak_lap_time(ms)
+    minute = ms // 60000
+    rem = ms % 60000
+    sec_whole = rem // 1000
+    milli = rem % 1000
+    lap_clock = f"{minute}:{sec_whole:02d}.{milli:03d}" if minute else f"{sec_whole}.{milli:03d}"
+    return {
+        "ms": ms,
+        "s": seconds,
+        "lap_time_s": seconds,
+        "lap_time_total_s": seconds,
+        "lap_clock": lap_clock,
+        "spoken_lap_time": spoken,
+    }
+
+
+def enrich_seconds_value(seconds: float) -> dict[str, Any]:
+    s = round(float(seconds), 3)
+    return {
+        "s": s,
+        "delta_s": s,
+        "spoken_delta_decimal": f"{abs(s):.1f}",
+        "spoken_delta_exact": f"{abs(s):.3f}".rstrip("0").rstrip("."),
+    }
+
+
+def patch_counterfactual_fields(container: dict[str, Any]) -> None:
+    candidate = container.get("candidate")
+    if isinstance(candidate, dict) and isinstance(candidate.get("pit_laps"), list):
+        laps = [int(lap) for lap in candidate["pit_laps"] if lap is not None]
+        container["pit_laps"] = laps
+        container["stop_count"] = len(laps)
+    if container.get("two_stop") is True and "stop_count" not in container:
+        container["stop_count"] = max(2, len(container.get("pit_laps") or []))
+
+
+def patch_ms_fields(container: dict[str, Any]) -> None:
+    patch_counterfactual_fields(container)
+    from telemetry.voice_talkback.query import speak_lap_time
+
+    phrases: list[str] = []
+    for key, value in list(container.items()):
+        if isinstance(value, dict):
+            patch_ms_fields(value)
+            continue
+        if isinstance(value, list):
+            for item in value:
+                if isinstance(item, dict):
+                    patch_ms_fields(item)
+            continue
+        key_l = str(key).lower()
+        if key_l == "delta_s" and isinstance(value, (int, float)):
+            container.update(enrich_seconds_value(float(value)))
+            continue
+        if not key_l.endswith("_ms"):
+            continue
+        ms = _int(value)
+        if ms is None or ms < 0:
+            continue
+        base = str(key)[:-3]
+        if ms >= 40000 or key_l.endswith("lap_time_ms") or "lap" in key_l:
+            if ms <= 180000:
+                extra = enrich_lap_ms(ms)
+                container[f"{base}_s"] = extra["s"]
+                container[f"{base}_lap_clock"] = extra["lap_clock"]
+                container[f"{base}_spoken"] = extra["spoken_lap_time"]
+                phrases.append(extra["spoken_lap_time"])
+        else:
+            extra = enrich_gap_ms(ms)
+            container[f"{base}_s"] = extra["s"]
+            container[f"{base}_gap_s"] = extra["gap_s"]
+            container[f"{base}_spoken_decimal"] = extra["spoken_gap_decimal"]
+        if key_l == "last_lap_time_ms" and ms >= 40000:
+            container["spoken_lap_time"] = speak_lap_time(ms)
+            phrases.append(speak_lap_time(ms))
+    if phrases:
+        existing = container.get("spoken_phrases")
+        if isinstance(existing, list):
+            container["spoken_phrases"] = list(dict.fromkeys([*existing, *phrases]))
+        else:
+            container["spoken_phrases"] = list(dict.fromkeys(phrases))
+
+
+def enrich_tool_row_for_grounding(row: Mapping[str, Any]) -> dict[str, Any]:
+    copy = dict(row)
+    for part_key in ("result", "basis"):
+        part = copy.get(part_key)
+        if isinstance(part, dict):
+            enriched = dict(part)
+            patch_ms_fields(enriched)
+            copy[part_key] = enriched
+    return copy

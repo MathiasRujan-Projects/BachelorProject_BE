@@ -997,6 +997,40 @@ RACE_TOOL_HANDLERS = {
 RACE_TOOL_NAMES = frozenset(RACE_TOOL_HANDLERS)
 
 
+def race_session_best_laps(
+    snapshot: Mapping[str, Any],
+    brief: Optional[Mapping[str, Any]] = None,
+) -> list[dict[str, Any]]:
+    """Per-car best lap time from session history, else last completed lap."""
+    field = build_race_field(snapshot, brief)
+    hist = snapshot.get("session_history_by_car") if isinstance(snapshot.get("session_history_by_car"), dict) else {}
+    out: list[dict[str, Any]] = []
+    for car in field.cars:
+        idx = _int(car.get("vehicle_idx"))
+        best_ms: Optional[int] = None
+        if idx is not None:
+            block = hist.get(idx) or hist.get(str(idx))
+            if isinstance(block, dict):
+                laps_ms = [_valid_lap_ms(row.get("lap_time_ms")) for row in block.get("laps") or [] if isinstance(row, dict)]
+                laps_ms = [ms for ms in laps_ms if ms is not None]
+                if laps_ms:
+                    best_ms = min(laps_ms)
+        if best_ms is None:
+            best_ms = _valid_lap_ms(car.get("last_lap_time_ms"))
+        if best_ms is None:
+            continue
+        out.append(
+            {
+                "name": car.get("name"),
+                "position": car.get("position"),
+                "vehicle_idx": idx,
+                "best_lap_time_ms": best_ms,
+                "player": bool(car.get("player")),
+            }
+        )
+    return out
+
+
 __all__ = [
     "RACE_TOOL_HANDLERS",
     "RACE_TOOL_NAMES",
@@ -1013,4 +1047,5 @@ __all__ = [
     "tool_get_gap_trend",
     "tool_get_standings",
     "tool_get_target_lap_time",
+    "race_session_best_laps",
 ]

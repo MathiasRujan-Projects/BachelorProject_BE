@@ -1074,14 +1074,18 @@ class TalkbackService:
         poster = getattr(self, "v2_talk_poster", None)
         talk_started = time.perf_counter()
         body: Any = None
-        if poster is not None:
-            try:
-                body = poster(cleaned)
-            except Exception:
-                logger.warning("v2 talk forward failed")
-                body = None
-        else:
-            body = self._v2_http_talk(cleaned, timing=timing)
+        self._talkback_in_flight = True
+        try:
+            if poster is not None:
+                try:
+                    body = poster(cleaned)
+                except Exception:
+                    logger.warning("v2 talk forward failed")
+                    body = None
+            else:
+                body = self._v2_http_talk(cleaned, timing=timing)
+        finally:
+            self._talkback_in_flight = False
         talk_wall_ms = round((time.perf_counter() - talk_started) * 1000.0, 2)
         if isinstance(body, dict):
             body.setdefault("timing", dict(timing) if timing else {})

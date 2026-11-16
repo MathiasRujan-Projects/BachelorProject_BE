@@ -48,26 +48,26 @@ def _speak_counterfactual(row: Mapping[str, Any]) -> Optional[str]:
         return None
     res = _result(row)
     delta = res.get("delta_s")
-    stops = res.get("stops") or res.get("candidate_stops") or []
     if not isinstance(delta, (int, float)):
         return None
-    stop_bits: list[str] = []
-    if isinstance(stops, list):
-        for stop in stops:
-            if isinstance(stop, dict):
-                lap = stop.get("lap")
-                comp = stop.get("compound_name") or stop.get("compound")
-                if lap is not None:
-                    bit = f"lap {lap}"
-                    if comp:
-                        bit += f" {comp}"
-                    stop_bits.append(bit)
-            elif isinstance(stop, (list, tuple)) and stop:
-                stop_bits.append(f"lap {stop[0]}")
-    plan = ", ".join(stop_bits) if stop_bits else "a revised stop plan"
+    candidate = res.get("candidate") if isinstance(res.get("candidate"), dict) else {}
+    pit_laps = candidate.get("pit_laps")
+    if not isinstance(pit_laps, list):
+        pit_laps = res.get("pit_laps") or []
+    pit_laps = [int(lap) for lap in pit_laps if lap is not None]
+    two_stop = bool(res.get("two_stop")) or len(pit_laps) >= 2
+    label = "Two-stop" if two_stop else "One-stop"
+    if pit_laps:
+        if len(pit_laps) == 1:
+            laps_bit = f"lap {pit_laps[0]}"
+        else:
+            laps_bit = " and ".join(str(lap) for lap in pit_laps)
+    else:
+        laps_bit = "the proposed stops"
     direction = "slower" if float(delta) > 0 else "faster"
+    delta_spoken = f"{abs(float(delta)):.1f}"
     return _finish(
-        f"Two-stop on {plan} is about {speak_seconds(abs(float(delta)))} {direction} than the current plan."
+        f"{label}, laps {laps_bit}, about {delta_spoken} seconds {direction} than the current plan."
     )
 
 
@@ -122,7 +122,7 @@ def compose_tool_fallback(
     field = build_race_field(snapshot, brief)
     if re.search(r"\b(hamilton|verstappen|leclerc|sainz|norris|stroll)\b", question, re.I):
         car, kind, _ = resolve_driver(question, field)
-        if car and kind == "unique" and not car.get("player"):
+        if car and kind not in ("missing", "ambiguous", "team_ambiguous") and not car.get("player"):
             name = car.get("name") or "That driver"
             pos = car.get("position")
             comp = compound_label(car.get("compound_actual"))
@@ -163,14 +163,14 @@ def fallback_utterance_for_turn(
             ground = _enrich_tool_rows_for_grounding(tool_rows)
             facts_map = facts.public() if hasattr(facts, "public") else {}
             if tool_results_grounded(multipart, ground, facts=facts_map):
-                return guard_phase5_text(multipart, facts)
+                return polish_driver_speech(multipart, facts)
 
     composed = compose_tool_fallback(question, intent, tool_rows, snapshot=snapshot, brief=brief)
     if composed and tool_rows:
         ground = _enrich_tool_rows_for_grounding(tool_rows)
         facts_map = facts.public() if hasattr(facts, "public") else {}
         if tool_results_grounded(composed, ground, facts=facts_map):
-            return guard_phase5_text(composed, facts)
+            return polish_driver_speech(composed, facts)
 
     try:
         from telemetry.voice_talkback.context import build_context
@@ -180,7 +180,7 @@ def fallback_utterance_for_turn(
             ctx = build_context(snapshot, brief, shadow)
             fast = try_rules_fast_answer(question, ctx, facts=facts)
             if fast is not None and fast.text and intent not in _FALLBACK_SKIP_INTENTS:
-                return guard_phase5_text(fast.text.strip(), facts)
+                return polish_driver_speech(fast.text.strip(), facts)
     except Exception:
         pass
 
@@ -189,25 +189,42 @@ def fallback_utterance_for_turn(
         from telemetry.engineer_v2.llm import UNKNOWN
 
         draft = _render(UNKNOWN, question, facts, dialogue, snapshot)
-        return guard_phase5_text(scrub_engineer_internals(draft.text), facts)
+        return polish_driver_speech(draft.text, facts)
 
     text = conversation_fallback(question, facts, dialogue, snapshot, intent, reason)
-    return scrub_engineer_internals(guard_phase5_text(text, facts))
+    return polish_driver_speech(text, facts)
 
 
-_INTERNAL_SPEECH = re.compile(
-    r"\b(milliseconds?|ridge\b|highest score|the sim\b|not current strategy)\b",
-    re.I,
+_CLAUSE_SUBS = (
+    (re.compile(r"\b(highest score among applicable modes[^.!?]*[.!?])", re.I), ""),
+    (re.compile(r"\bthe strategy call is not current[.!?]?", re.I), ""),
+    (re.compile(r"\bthe last strategy call is not current[.!?]?", re.I), ""),
+    (re.compile(r"\bon the sim[.!?]?", re.I), ""),
+    (re.compile(r"\bthe sim[.!?]?", re.I), ""),
+    (re.compile(r"\bridge(?:\s+model)?[.!?]?", re.I), ""),
+    (re.compile(r"\b\d+\s+milliseconds(?:\s+per\s+lap)?[.!?]?", re.I), ""),
+    (re.compile(r"\bmilliseconds?\b", re.I), ""),
 )
 
 
 def scrub_engineer_internals(text: str) -> str:
-    cleaned = _INTERNAL_SPEECH.sub("", str(text or ""))
-    return " ".join(cleaned.split())
+    out = str(text or "")
+    for pattern, repl in _CLAUSE_SUBS:
+        out = pattern.sub(repl, out)
+    out = re.sub(r"\s+([.!?])", r"\1", out)
+    return " ".join(out.split())
+
+
+def polish_driver_speech(text: str, facts: RaceFacts) -> str:
+    from telemetry.engineer_v2.conversation import guard_phase5_text
+
+    guarded = guard_phase5_text(scrub_engineer_internals(text), facts)
+    return guarded
 
 
 __all__ = [
     "compose_tool_fallback",
     "fallback_utterance_for_turn",
+    "polish_driver_speech",
     "scrub_engineer_internals",
 ]
