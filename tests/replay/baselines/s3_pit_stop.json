@@ -128,12 +128,12 @@
     {
       "lap": 24,
       "action": "BOX",
-      "radio_code": "pit_window:staying_out"
+      "radio_code": "position_lead"
     },
     {
       "lap": 25,
       "action": "BOX",
-      "radio_code": "pit_window:target"
+      "radio_code": "box"
     },
     {
       "lap": 26,
@@ -153,7 +153,7 @@
     {
       "lap": 29,
       "action": "NOT_AVAILABLE",
-      "radio_code": "pit_window:approaching"
+      "radio_code": "pit_window:staying_out"
     },
     {
       "lap": 30,
@@ -786,18 +786,10 @@
     },
     {
       "kind": "radio_timing",
-      "code": "pit_window:staying_out",
+      "code": "position_lead",
       "lap": 24,
       "t_session": null,
-      "event_id": "evt_d97dcc37c3677ca10331eecb",
-      "outcome": "queued"
-    },
-    {
-      "kind": "radio_timing",
-      "code": "pit_window:target",
-      "lap": 25,
-      "t_session": null,
-      "event_id": "evt_48564d24c2574c4f90ca41e0",
+      "event_id": "evt_2e40028b4e24ca9da37a695c",
       "outcome": "queued"
     },
     {
@@ -810,10 +802,10 @@
     },
     {
       "kind": "radio_timing",
-      "code": "pit_window:approaching",
+      "code": "pit_window:staying_out",
       "lap": 29,
       "t_session": null,
-      "event_id": "evt_6e63c5b23f868caa8617c0f1",
+      "event_id": "evt_10b0d7b4ff4ea865be103d53",
       "outcome": "queued"
     },
     {
@@ -981,14 +973,8 @@
       "outcome": "queued"
     },
     {
-      "event_id": "evt_d97dcc37c3677ca10331eecb",
-      "code": "pit_window:staying_out",
-      "priority": 40,
-      "outcome": "queued"
-    },
-    {
-      "event_id": "evt_48564d24c2574c4f90ca41e0",
-      "code": "pit_window:target",
+      "event_id": "evt_2e40028b4e24ca9da37a695c",
+      "code": "position_lead",
       "priority": 40,
       "outcome": "queued"
     },
@@ -999,8 +985,8 @@
       "outcome": "queued"
     },
     {
-      "event_id": "evt_6e63c5b23f868caa8617c0f1",
-      "code": "pit_window:approaching",
+      "event_id": "evt_10b0d7b4ff4ea865be103d53",
+      "code": "pit_window:staying_out",
       "priority": 30,
       "outcome": "queued"
     },
@@ -1038,7 +1024,7 @@
     {
       "name": "no_duplicate_radio_playback",
       "passed": true,
-      "detail": "29 playbacks, 0 suppressed repeats",
+      "detail": "28 playbacks, 0 suppressed repeats",
       "severity": "info"
     },
     {

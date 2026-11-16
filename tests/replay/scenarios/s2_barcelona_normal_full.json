@@ -55,9 +55,9 @@
       }
     }
   ],
-  "description": "Synthetic Catalunya scenario A, all 66 laps (phase6 v2). One pit at lap 28. With cap-inclusive planning (no hard drop between 62-70% wear), Phase 5 BOX runs laps 21-27 pre-pit and 41-60 for box_now_cheaper with no second stop in the file. Radio speaks the first lap of each stint episode and reminders every two laps, not every BOX. Not a live session.",
+  "description": "Synthetic Catalunya scenario A, all 66 laps (phase6 v2). One pit at lap 28. Phase 5 BOX laps 21-27 pre-pit and 41-60 box_now_cheaper hold with no second pit in the file. Box radio: first lap per armed episode plus one still_box reminder per episode (queued 21, 23, 27, 41, 43, 47, 49). No staying_out window line while Phase 5 is BOX. Not a live session.",
   "expected": {
-    "box_hold_note": "Wear-cap filter keeps no-stop plans up to the cliff; late mandatory artefact stops are gone. Box radio episodes dedupe on stint; reminders at +2 laps.",
+    "box_hold_note": "Cap-to-cliff planning; box episode dedupe on stint with at most one reminder while the episode stays armed.",
     "box_laps": [
       21,
       22,

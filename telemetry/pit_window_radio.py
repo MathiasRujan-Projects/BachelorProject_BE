@@ -183,8 +183,14 @@ def advance_window_radio(
         return None, previous
     phase = _phase(live_lap, window)
     announced = previous.get("announced")
+    phase5_box = bool(
+        isinstance(strategy, dict)
+        and strategy.get("available")
+        and str(strategy.get("call") or "").upper() == "BOX"
+    )
     stayed = (
-        announced in ("target", "closing")
+        not phase5_box
+        and announced in ("target", "closing")
         and previous.get("target") is not None
         and live_lap > int(previous["target"])
         and not previous.get("said_stay")

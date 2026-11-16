@@ -15,7 +15,19 @@ from telemetry.radio_clips import window_clips  # noqa: E402
 from telemetry.radio_orchestrator import orchestrate  # noqa: E402
 
 
-def _strategy(first: int, last: int, target: int, compound: str = "C5", reason: str = "in_or_before_window", mandatory: bool = False):
+def _strategy(
+    first: int,
+    last: int,
+    target: int,
+    compound: str = "C5",
+    reason: str = "in_or_before_window",
+    mandatory: bool = False,
+    *,
+    call: str | None = None,
+):
+    resolved_call = call
+    if resolved_call is None:
+        resolved_call = "BOX" if reason in ("mandatory", "only_option", "window_closing", "box_now_cheaper") else "STAY_OUT"
     return {
         "available": True,
         "pit_window": {"first_lap": first, "last_lap": last, "laps": list(range(first, last + 1))},
@@ -24,7 +36,7 @@ def _strategy(first: int, last: int, target: int, compound: str = "C5", reason: 
         "recommended_tyre": {"C5": "softs", "C4": "mediums", "C3": "hards"}.get(compound),
         "call_reason": reason,
         "mandatory_stop": mandatory,
-        "call": "BOX" if reason in ("mandatory", "only_option", "window_closing") else "STAY_OUT",
+        "call": resolved_call,
     }
 
 
@@ -67,6 +79,27 @@ class PhaseTests(unittest.TestCase):
         expired, state = advance_window_radio(state, strategy=_strategy(21, 26, 24, compound="C4"), live_lap=27, pitted=False)
         self.assertEqual(expired["phase"], "expired")
         self.assertEqual(state, {})
+
+    def test_staying_out_suppressed_while_phase5_calls_box(self) -> None:
+        _, state = advance_window_radio(
+            {},
+            strategy=_strategy(20, 24, 22, reason="box_now_cheaper", call="BOX"),
+            live_lap=18,
+            pitted=False,
+        )
+        _, state = advance_window_radio(
+            state,
+            strategy=_strategy(20, 24, 22, reason="box_now_cheaper", call="BOX"),
+            live_lap=20,
+            pitted=False,
+        )
+        event, _state = advance_window_radio(
+            state,
+            strategy=_strategy(21, 25, 23, reason="box_now_cheaper", call="BOX"),
+            live_lap=24,
+            pitted=False,
+        )
+        self.assertIsNone(event)
 
     def test_a_large_move_is_a_strategy_update(self) -> None:
         _, state = advance_window_radio({}, strategy=_strategy(18, 22, 20), live_lap=16, pitted=False)

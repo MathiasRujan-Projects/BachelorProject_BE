@@ -71,6 +71,15 @@ class ProcessedHarnessTests(unittest.TestCase):
         self.assertEqual(by_lap[29]["compound"], 18)
         self.assertIn("phase5_simulate", report.components_exercised)
         self.assertNotIn("phase5_simulate", report.components_bypassed)
+        for lap in (23, 24):
+            queued = [
+                row["code"]
+                for row in report.session_transitions
+                if row.get("kind") == "radio_timing"
+                and row.get("lap") == lap
+                and row.get("outcome") == "queued"
+            ]
+            self.assertNotIn("pit_window:staying_out", queued, f"lap {lap}")
         _matches_baseline(self, report)
 
     def test_s4_suppresses_close_racing_commentary(self) -> None:
@@ -171,6 +180,15 @@ class SlowHarnessTests(unittest.TestCase):
             and row.get("outcome") == "queued"
         )
         self.assertEqual(box_queued_laps, [21, 23, 27, 41, 43, 47, 49])
+        for lap in (23, 24, 25):
+            queued = [
+                row["code"]
+                for row in report.session_transitions
+                if row.get("kind") == "radio_timing"
+                and row.get("lap") == lap
+                and row.get("outcome") == "queued"
+            ]
+            self.assertNotIn("pit_window:staying_out", queued, f"lap {lap}")
         _matches_baseline(self, report)
 
 

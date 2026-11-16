@@ -278,8 +278,7 @@ class ImportanceTests(unittest.TestCase):
         )
         self.assertFalse(any(r.get("code") == "pace_hold" for r in hit["reasons"]))
 
-    def test_monaco_pit_window_speaks_box_on_first_mandatory_lap(self) -> None:
-        """Mirrors Monaco r5 laps 35-37: mandatory BOX before the real in-lap."""
+    def test_mandatory_box_repeats_each_lap(self) -> None:
         strat = {
             "available": True,
             "box_this_lap": True,
@@ -296,6 +295,26 @@ class ImportanceTests(unittest.TestCase):
             if brief.get("speak") and brief.get("radio_code") == "box":
                 spoken.append(lap)
         self.assertEqual(spoken, [35, 36, 37])
+
+    def test_monaco_r5_box_now_episode_matches_replay(self) -> None:
+        """r5_monaco_pit_real: box_now_cheaper BOX laps 35-37; radio box on 35 and 37 only."""
+        strat = {
+            "available": True,
+            "box_this_lap": True,
+            "call": "BOX",
+            "call_reason": "box_now_cheaper",
+            "mandatory_stop": True,
+            "pit_window": {"first_lap": 35, "last_lap": 37, "laps": [35, 36, 37]},
+            "target_lap": 37,
+            "cost_basis": {"current_compound": 16},
+        }
+        brief = {}
+        spoken: list[int] = []
+        for lap in (35, 36, 37):
+            brief = plan_radio(brief, lap=lap, live_lap=lap + 1, action="BOX", strategy=strat)
+            if brief.get("speak") and brief.get("radio_code") == "box":
+                spoken.append(lap)
+        self.assertEqual(spoken, [35, 37])
 
     def test_optional_window_box_is_not_spoken_as_box_this_lap(self) -> None:
         strategy = {
