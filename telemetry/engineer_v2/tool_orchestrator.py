@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional, Protocol, Sequence
 
 from telemetry.engineer_v2.multipart_compose import compose_multipart_answer, uncovered_slots
-from telemetry.engineer_v2.request_slots import detect_radio_language, extract_request_slots
+from telemetry.engineer_v2.request_slots import answer_language, extract_request_slots
 from telemetry.engineer_v2.tool_prefetch import prefetch_tool_names
 
 from telemetry.engineer_v2.conversation import (
@@ -792,7 +792,7 @@ def run_tool_turn(
     timings.llm_round_ms = tuple(llm_rounds)
     facts_map = _facts_mapping(facts)
     requested_slots = extract_request_slots(question)
-    language = detect_radio_language(question)
+    language = answer_language(question)
     if requested_slots and fallback not in ("timeout", "controller_error"):
         missing = uncovered_slots(spoken, requested_slots) if spoken else list(requested_slots)
         if missing or not spoken.strip():

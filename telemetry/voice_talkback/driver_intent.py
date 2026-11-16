@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional
 
-from telemetry.engineer_v2.request_slots import detect_radio_language
+from telemetry.engineer_v2.request_slots import answer_language, detect_radio_language
 from telemetry.engineer_v2.tools_registry import ToolSession, invoke_tool
 from telemetry.strategy_sim import plan_text
 from telemetry.voice_talkback.fast_path import clamp_spoken
@@ -178,7 +178,7 @@ def _alt_wear_pct(result: Mapping[str, Any], *, refused: bool = False) -> Option
 
 def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> Answer:
     intent = understood.intent
-    italian = detect_radio_language(question) == "it"
+    italian = answer_language(question) == "it"
     pit_lap = _pit_lap_from_understanding(ctx, understood, question)
     if intent == "TYRE_CHOICE_NOW":
         pit_lap = _next_pit_boundary(ctx)

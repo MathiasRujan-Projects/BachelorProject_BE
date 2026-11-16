@@ -1,6 +1,7 @@
 """Deterministic extraction of requested answer slots from driver questions."""
 from __future__ import annotations
 
+import os
 import re
 from typing import Sequence
 
@@ -30,6 +31,18 @@ _ITALIAN = re.compile(
 
 def detect_radio_language(question: str) -> str:
     if _ITALIAN.search(question or ""):
+        return "it"
+    return "en"
+
+
+def answer_italian_enabled() -> bool:
+    """Spoken answers in Italian only when explicitly opted in (exam default is English)."""
+    return (os.getenv("F1_ANSWER_ITALIAN") or "0").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def answer_language(question: str) -> str:
+    """Locale for spoken/written answers; understanding may still use ``detect_radio_language``."""
+    if answer_italian_enabled() and detect_radio_language(question) == "it":
         return "it"
     return "en"
 

@@ -694,9 +694,9 @@ def _proposal(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
 
 
 def _radio_check(question: str = "") -> Answer:
-    from telemetry.engineer_v2.request_slots import detect_radio_language
+    from telemetry.engineer_v2.request_slots import answer_language
 
-    if detect_radio_language(question) == "it":
+    if answer_language(question) == "it":
         return Answer("Chiaro e forte.", "RADIO_CHECK", ["talkback"], "informational")
     return Answer("Loud and clear.", "RADIO_CHECK", ["talkback"], "informational")
 
@@ -1163,21 +1163,21 @@ def answer(
     if intent == "TRANSCRIPT_GATE":
         return Answer("", intent, ["gate"], "informational")
     if intent == "DAMAGE_ACK":
-        from telemetry.engineer_v2.request_slots import detect_radio_language
+        from telemetry.engineer_v2.request_slots import answer_language
         from telemetry.phase5_damage import maybe_set_damage_ack_from_driver_text
 
         maybe_set_damage_ack_from_driver_text(question, ctx.telemetry_snapshot or {})
-        if detect_radio_language(question) == "it":
+        if answer_language(question) == "it":
             text = "Ricevuto. Continuiamo a monitorare."
         else:
             text = "Copy. We'll keep monitoring."
         return Answer(text, "DAMAGE_ACK", ["live_udp", "set_damage_ack"], "informational")
     if intent == "DRIVER_FEEDBACK":
-        from telemetry.engineer_v2.request_slots import detect_radio_language
+        from telemetry.engineer_v2.request_slots import answer_language
         from telemetry.voice_talkback.driver_feedback import log_driver_feedback
 
         log_driver_feedback(ctx.session_uid, question, topic="handling")
-        if detect_radio_language(question) == "it":
+        if answer_language(question) == "it":
             text = "Ricevuto. Registrato."
         else:
             text = "Copy. Logged."

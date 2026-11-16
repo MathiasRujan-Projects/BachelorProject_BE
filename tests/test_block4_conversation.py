@@ -122,6 +122,16 @@ class Block4ConversationTests(unittest.TestCase):
         self.assertNotIn("Fermata", ans.text)
         self.assertEqual(detect_radio_language("voglio le dure"), "it")
 
+    def test_italian_question_english_answer_by_default(self) -> None:
+        telem, brief = _synthetic_20_car()
+        ctx = build_context(telem, brief)
+        brief_live = PlanForPitToolTests()._live_brief()
+        ctx = build_context(telem, brief_live)
+        with mock.patch("telemetry.strategy_model.load_prior", return_value=None):
+            ans = answer_text("voglio le dure", ctx)
+        self.assertNotIn("Fermata", ans.text)
+        self.assertIn("Stop lap", ans.text)
+
     def test_pit_window_not_target_lap_time(self) -> None:
         self.assertEqual(understand("pit window").intent, "PIT_WINDOW")
         self.assertEqual(understand("target lap").intent, "TARGET_LAP_TIME")
