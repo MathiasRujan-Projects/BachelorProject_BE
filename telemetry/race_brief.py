@@ -25,6 +25,7 @@ from telemetry.radio_repeat import (
     sync_fuel_armed_state,
     window_fingerprint,
 )
+from telemetry.radio_talk_controls import radio_muted_for_mode
 
 NOTE_LIMIT = 8
 
@@ -89,7 +90,7 @@ def _brief_track_id(
     return None
 
 
-def read_brief(path: Optional[Path] = None) -> dict[str, Any]:
+def read_brief(path: Optional[Path] = None, *, session_uid: Any = None) -> dict[str, Any]:
     target = path or brief_path()
     base = empty_brief()
     if not target.exists():
@@ -105,6 +106,13 @@ def read_brief(path: Optional[Path] = None) -> dict[str, Any]:
         base["driver_notes"] = []
     if not isinstance(base.get("gap_history"), list):
         base["gap_history"] = []
+    uid = session_uid if session_uid is not None else base.get("session_uid")
+    try:
+        from telemetry.voice_talkback.driver_plan import apply_plan_overlay
+
+        base = apply_plan_overlay(base, uid)
+    except Exception:
+        pass
     return base
 
 
@@ -366,7 +374,16 @@ def plan_radio(
                 prev_topic=topics.get("box") if isinstance(topics.get("box"), dict) else None,
                 lap=int(lap),
             )
+    controls = driver_controls if driver_controls is not None else previous.get("driver_controls")
+    if not isinstance(controls, dict):
+        controls = observed_driver_controls(None)
     chosen, speak = select_call(hits, memory, int(lap))
+    if speak and radio_muted_for_mode(
+        {**previous, "driver_controls": controls},
+        chosen,
+        live_lap=int(live_lap),
+    ):
+        speak = False
     pit_spoke = speak and str(chosen.get("code") or "").startswith("pit_window:")
     if window_event and not pit_spoke:
         # The window line lost to another call. Keep the previous state so it can be said next lap.
@@ -385,9 +402,6 @@ def plan_radio(
     if speak:
         last_spoken = {"code": importance["code"], "score": importance["score"], "lap": int(lap)}
     notes = [n for n in (previous.get("driver_notes") or []) if isinstance(n, dict)]
-    controls = driver_controls if driver_controls is not None else previous.get("driver_controls")
-    if not isinstance(controls, dict):
-        controls = observed_driver_controls(None)
     return {
         "updated_utc": _now(),
         "session_uid": None if session_uid is None else str(session_uid),

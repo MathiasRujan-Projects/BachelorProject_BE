@@ -657,10 +657,13 @@ def publish_radio(
     *,
     kind: str,
     clock: Callable[[], float] = time.monotonic,
+    allow_speak: bool = True,
 ) -> None:
     """Write the brief every time. Open the radio feed only when this lap should be spoken."""
     if not radio:
         return
+    if not allow_speak:
+        radio = {**radio, "speak": False}
     try:
         commit_radio(radio)
     except Exception:
@@ -1703,6 +1706,15 @@ class LiveOrchestrator:
         last = self.last_processed_lap
         if newest is None and last is None:
             return []
+        phase = lifecycle_phase_from_telemetry(self.last_telemetry)
+        if last is None and newest is not None and phase not in (None, "live_confirmed", "live_unconfirmed"):
+            self._set_last(int(newest))
+            logger.info(
+                "non-live session; skip catch-up radio through lap %s (phase=%s)",
+                newest,
+                phase,
+            )
+            return []
         observed = 0 if newest is None else int(newest)
         if last is not None and observed < last:
             if not self._confirm_regression(observed):
@@ -1717,6 +1729,7 @@ class LiveOrchestrator:
         if newest is None:
             return []
         start = 1 if last is None else last + 1
+        catch_up_speech = newest > start
         emitted: list[ProcessResult] = []
         for lap in range(start, newest + 1):
             key = self._lap_key(lap)
@@ -1780,18 +1793,33 @@ class LiveOrchestrator:
                     )
                     try:
                         tel = fetch_live_telemetry()
+                        if tel:
+                            self.last_telemetry = tel
+                        brief_prev = read_brief(session_uid=self.source.session_uid)
+                        if result.new_plan_event:
+                            brief_prev = {**brief_prev, "window_radio": {}}
                         result.radio = radio_from_completed(
                             result,
                             self.source.gap_for(lap),
                             gap_behind_ms(tel),
-                            read_brief(),
+                            brief_prev,
                             session_uid=self.source.session_uid,
                             vehicle_idx=self.source.vehicle_idx,
                             telemetry=tel,
                         )
                     except Exception:
                         logger.exception("radio score failed for lap %s", lap)
-                    publish_radio(result.radio, kind="lap_radio", clock=self.clock)
+                    allow_speak = (not catch_up_speech or lap == newest) and phase in (
+                        None,
+                        "live_confirmed",
+                        "live_unconfirmed",
+                    )
+                    publish_radio(
+                        result.radio,
+                        kind="lap_radio",
+                        clock=self.clock,
+                        allow_speak=allow_speak,
+                    )
                     if result.new_plan_event:
                         from telemetry.new_plan_radio_publish import maybe_publish_new_plan_radio
 

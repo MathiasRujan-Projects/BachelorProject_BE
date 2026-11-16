@@ -58,9 +58,11 @@ def patch_counterfactual_fields(container: dict[str, Any]) -> None:
     if isinstance(candidate, dict) and isinstance(candidate.get("pit_laps"), list):
         laps = [int(lap) for lap in candidate["pit_laps"] if lap is not None]
         container["pit_laps"] = laps
-        container["stop_count"] = len(laps)
-    if container.get("two_stop") is True and "stop_count" not in container:
-        container["stop_count"] = max(2, len(container.get("pit_laps") or []))
+    if container.get("two_stop") is True:
+        existing = container.get("spoken_phrases")
+        phrases = list(existing) if isinstance(existing, list) else []
+        phrases.extend(["Two-stop", "One-stop"])
+        container["spoken_phrases"] = list(dict.fromkeys(phrases))
 
 
 def patch_ms_fields(container: dict[str, Any]) -> None:
@@ -87,21 +89,22 @@ def patch_ms_fields(container: dict[str, Any]) -> None:
         if ms is None or ms < 0:
             continue
         base = str(key)[:-3]
-        if ms >= 40000 or key_l.endswith("lap_time_ms") or "lap" in key_l:
-            if ms <= 180000:
-                extra = enrich_lap_ms(ms)
-                container[f"{base}_s"] = extra["s"]
-                container[f"{base}_lap_clock"] = extra["lap_clock"]
-                container[f"{base}_spoken"] = extra["spoken_lap_time"]
-                phrases.append(extra["spoken_lap_time"])
+        is_lap_key = key_l.endswith("lap_time_ms") or (
+            "lap_time" in key_l and "gap" not in key_l
+        )
+        if is_lap_key and 55_000 <= ms <= 125_000:
+            extra = enrich_lap_ms(ms)
+            container[f"{base}_s"] = extra["s"]
+            container[f"{base}_lap_clock"] = extra["lap_clock"]
+            container[f"{base}_spoken"] = extra["spoken_lap_time"]
+            phrases.append(extra["spoken_lap_time"])
+            if key_l == "last_lap_time_ms":
+                container["spoken_lap_time"] = extra["spoken_lap_time"]
         else:
             extra = enrich_gap_ms(ms)
             container[f"{base}_s"] = extra["s"]
             container[f"{base}_gap_s"] = extra["gap_s"]
             container[f"{base}_spoken_decimal"] = extra["spoken_gap_decimal"]
-        if key_l == "last_lap_time_ms" and ms >= 40000:
-            container["spoken_lap_time"] = speak_lap_time(ms)
-            phrases.append(speak_lap_time(ms))
     if phrases:
         existing = container.get("spoken_phrases")
         if isinstance(existing, list):

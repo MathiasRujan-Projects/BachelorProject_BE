@@ -73,12 +73,12 @@
     {
       "lap": 13,
       "action": "NOT_AVAILABLE",
-      "radio_code": "pit_window:strategy_update"
+      "radio_code": "pit_window:approaching"
     },
     {
       "lap": 14,
       "action": "PUSH",
-      "radio_code": "push"
+      "radio_code": "pit_window:strategy_update"
     },
     {
       "lap": 15,
@@ -88,12 +88,12 @@
     {
       "lap": 16,
       "action": "MANAGE_TYRES",
-      "radio_code": "manage_tyres"
+      "radio_code": "pit_window:strategy_update"
     },
     {
       "lap": 19,
       "action": "NOT_AVAILABLE",
-      "radio_code": "pit_window:approaching"
+      "radio_code": "pit_window:strategy_update"
     },
     {
       "lap": 20,
@@ -133,7 +133,7 @@
     {
       "lap": 27,
       "action": "NOT_AVAILABLE",
-      "radio_code": "pit_window:strategy_update"
+      "radio_code": "pit_window:approaching"
     },
     {
       "lap": 28,
@@ -158,7 +158,7 @@
     {
       "lap": 32,
       "action": "MANAGE_TYRES",
-      "radio_code": "position_lead"
+      "radio_code": "pit_window:expired"
     },
     {
       "lap": 33,
@@ -676,7 +676,7 @@
       "code": "pit_window:target",
       "lap": 1,
       "t_session": 3198.7275390625,
-      "event_id": "evt_363c70d9c522db64362a3533",
+      "event_id": "evt_8000c8ea4b6bb6fe6c2d12dd",
       "outcome": "queued"
     },
     {
@@ -748,7 +748,7 @@
       "code": "pit_window:target",
       "lap": 10,
       "t_session": 3198.7275390625,
-      "event_id": "evt_8668e12aee615bf00eed2047",
+      "event_id": "evt_1f512c6af711ca99fd4ee54d",
       "outcome": "queued"
     },
     {
@@ -761,26 +761,18 @@
     },
     {
       "kind": "radio_timing",
+      "code": "pit_window:approaching",
+      "lap": 13,
+      "t_session": 3198.7275390625,
+      "event_id": "evt_38dfc9ccc2e61d97b8c2dc1b",
+      "outcome": "queued"
+    },
+    {
+      "kind": "radio_timing",
       "code": "pit_window:strategy_update",
-      "lap": 13,
-      "t_session": 3198.7275390625,
-      "event_id": "evt_87a2a106d3a3568d9a74aef1",
-      "outcome": "queued"
-    },
-    {
-      "kind": "radio_timing",
-      "code": "strategy:new_plan",
-      "lap": 13,
-      "t_session": 3198.7275390625,
-      "event_id": "evt_bd957c1fb9dc84fac01c2687",
-      "outcome": "queued"
-    },
-    {
-      "kind": "radio_timing",
-      "code": "push",
       "lap": 14,
       "t_session": 3198.7275390625,
-      "event_id": "evt_72bdb1768904e444bce094a6",
+      "event_id": "evt_2ba158b1434172d81932fe73",
       "outcome": "queued"
     },
     {
@@ -793,10 +785,10 @@
     },
     {
       "kind": "radio_timing",
-      "code": "manage_tyres",
+      "code": "pit_window:strategy_update",
       "lap": 16,
       "t_session": 3198.7275390625,
-      "event_id": "evt_c9d62d4c914ef7b60e8b3381",
+      "event_id": "evt_62e91ce04e6a633be8d14dbb",
       "outcome": "queued"
     },
     {
@@ -825,18 +817,18 @@
     },
     {
       "kind": "radio_timing",
-      "code": "pit_window:approaching",
+      "code": "pit_window:strategy_update",
       "lap": 19,
       "t_session": 3198.7275390625,
-      "event_id": "evt_897d166e83d8af460047ead5",
+      "event_id": "evt_709fb5bc2515c27ab0a5d063",
       "outcome": "queued"
     },
     {
       "kind": "radio_timing",
       "code": "manage_tyres",
-      "lap": 22,
+      "lap": 20,
       "t_session": 3198.7275390625,
-      "event_id": "evt_e907ed57ec4330d25388863c",
+      "event_id": "evt_7869ccfd96c54fb84c9f2878",
       "outcome": "queued"
     },
     {
@@ -865,18 +857,10 @@
     },
     {
       "kind": "radio_timing",
-      "code": "pit_window:strategy_update",
+      "code": "pit_window:approaching",
       "lap": 27,
       "t_session": 3198.7275390625,
-      "event_id": "evt_5826daef5f6820c612183805",
-      "outcome": "queued"
-    },
-    {
-      "kind": "radio_timing",
-      "code": "strategy:new_plan",
-      "lap": 27,
-      "t_session": 3198.7275390625,
-      "event_id": "evt_7a39e37a3a16a2fb1d5ecd52",
+      "event_id": "evt_b908903d75878cbf2138f122",
       "outcome": "queued"
     },
     {
@@ -904,6 +888,14 @@
       "outcome": "queued"
     },
     {
+      "kind": "radio_timing",
+      "code": "pit_window:expired",
+      "lap": 32,
+      "t_session": 3198.7275390625,
+      "event_id": "evt_afb240ddfdac52d30ade6810",
+      "outcome": "queued"
+    },
+    {
       "kind": "voice",
       "dynamic_tts": false,
       "system_tts": false,
@@ -914,7 +906,7 @@
   ],
   "radio_events": [
     {
-      "event_id": "evt_363c70d9c522db64362a3533",
+      "event_id": "evt_8000c8ea4b6bb6fe6c2d12dd",
       "code": "pit_window:target",
       "priority": 30,
       "outcome": "queued"
@@ -968,7 +960,7 @@
       "outcome": "queued"
     },
     {
-      "event_id": "evt_8668e12aee615bf00eed2047",
+      "event_id": "evt_1f512c6af711ca99fd4ee54d",
       "code": "pit_window:target",
       "priority": 30,
       "outcome": "queued"
@@ -980,20 +972,14 @@
       "outcome": "queued"
     },
     {
-      "event_id": "evt_87a2a106d3a3568d9a74aef1",
-      "code": "pit_window:strategy_update",
+      "event_id": "evt_38dfc9ccc2e61d97b8c2dc1b",
+      "code": "pit_window:approaching",
       "priority": 30,
       "outcome": "queued"
     },
     {
-      "event_id": "evt_bd957c1fb9dc84fac01c2687",
-      "code": "strategy:new_plan",
-      "priority": 40,
-      "outcome": "queued"
-    },
-    {
-      "event_id": "evt_72bdb1768904e444bce094a6",
-      "code": "push",
+      "event_id": "evt_2ba158b1434172d81932fe73",
+      "code": "pit_window:strategy_update",
       "priority": 30,
       "outcome": "queued"
     },
@@ -1004,8 +990,8 @@
       "outcome": "queued"
     },
     {
-      "event_id": "evt_c9d62d4c914ef7b60e8b3381",
-      "code": "manage_tyres",
+      "event_id": "evt_62e91ce04e6a633be8d14dbb",
+      "code": "pit_window:strategy_update",
       "priority": 30,
       "outcome": "queued"
     },
@@ -1028,13 +1014,13 @@
       "outcome": "queued"
     },
     {
-      "event_id": "evt_897d166e83d8af460047ead5",
-      "code": "pit_window:approaching",
+      "event_id": "evt_709fb5bc2515c27ab0a5d063",
+      "code": "pit_window:strategy_update",
       "priority": 30,
       "outcome": "queued"
     },
     {
-      "event_id": "evt_e907ed57ec4330d25388863c",
+      "event_id": "evt_7869ccfd96c54fb84c9f2878",
       "code": "manage_tyres",
       "priority": 30,
       "outcome": "queued"
@@ -1058,15 +1044,9 @@
       "outcome": "queued"
     },
     {
-      "event_id": "evt_5826daef5f6820c612183805",
-      "code": "pit_window:strategy_update",
+      "event_id": "evt_b908903d75878cbf2138f122",
+      "code": "pit_window:approaching",
       "priority": 30,
-      "outcome": "queued"
-    },
-    {
-      "event_id": "evt_7a39e37a3a16a2fb1d5ecd52",
-      "code": "strategy:new_plan",
-      "priority": 40,
       "outcome": "queued"
     },
     {
@@ -1084,6 +1064,12 @@
     {
       "event_id": "evt_1c386cf33555e43a110190fc",
       "code": "position_lead",
+      "priority": 30,
+      "outcome": "queued"
+    },
+    {
+      "event_id": "evt_afb240ddfdac52d30ade6810",
+      "code": "pit_window:expired",
       "priority": 30,
       "outcome": "queued"
     }
@@ -1109,7 +1095,7 @@
     {
       "name": "no_duplicate_radio_playback",
       "passed": true,
-      "detail": "29 playbacks, 0 suppressed repeats",
+      "detail": "28 playbacks, 0 suppressed repeats",
       "severity": "info"
     },
     {

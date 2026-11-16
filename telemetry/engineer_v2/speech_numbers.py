@@ -837,7 +837,11 @@ def _collect_spoken_phrases(allowed: Any) -> list[str]:
     def walk(obj: Any) -> None:
         if isinstance(obj, Mapping):
             for key, value in obj.items():
-                if str(key).startswith("spoken_") and isinstance(value, str) and value.strip():
+                if key == "spoken_phrases" and isinstance(value, list):
+                    for phrase in value:
+                        if isinstance(phrase, str) and phrase.strip():
+                            phrases.append(phrase.strip())
+                elif str(key).startswith("spoken_") and isinstance(value, str) and value.strip():
                     phrases.append(value.strip())
                 walk(value)
         elif isinstance(obj, (list, tuple)):

@@ -259,18 +259,25 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
             parts.append(f"Gomma migliore {rec}.")
         else:
             parts.append(f"Best tyre {rec}.")
-    if delta_s is not None and (compound is None or legal is not False):
+    if delta_s is not None and (compound is None or legal is not False) and abs(float(delta_s)) >= 0.05:
         sign = "gain" if float(delta_s) < 0 else "cost"
         if italian:
             parts.append(f"Verso piano attuale, {abs(float(delta_s)):.1f} s di {sign}.")
         else:
             parts.append(f"Versus current plan, {abs(float(delta_s)):.1f} s {sign}.")
+    elif compound is None or legal is not False:
+        parts.append("Versus current plan, delta unknown." if not italian else "Verso piano attuale, delta sconosciuto.")
     parts.append(rest)
-    if wear is not None:
+    if wear is not None and float(wear) >= 1.0:
         if italian:
             parts.append(f"Usura fine stint ~{float(wear):.0f}%.")
         else:
             parts.append(f"Projected stint end wear {float(wear):.0f}%.")
+    elif compound is None or legal is not False:
+        if italian:
+            parts.append("Usura prevista sconosciuta.")
+        else:
+            parts.append("Projected wear unknown.")
     spoken_plan = plan_text(result.get("plan")) if isinstance(result.get("plan"), dict) else None
     text = clamp_spoken(_spoken_sentences(parts))
     return Answer(

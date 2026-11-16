@@ -309,6 +309,24 @@ def _count(telemetry: Mapping[str, Any], key: str) -> Optional[Fact]:
     return _fact(number, "live_udp", "count")
 
 
+def _damage_snapshot(telemetry: Mapping[str, Any]) -> Optional[Fact]:
+    """Damage block without UDP clock (pre-live / idle briefing)."""
+    raw = telemetry.get("car_damage")
+    if not isinstance(raw, dict) or not raw:
+        return None
+    out: dict[str, Any] = {}
+    for key in _DAMAGE_KEYS:
+        if key not in raw:
+            continue
+        number = _num(raw.get(key))
+        if number is None:
+            continue
+        out[key] = int(number) if number == int(number) else round(number, 3)
+    if not out:
+        return None
+    return _fact(out, "live_udp")
+
+
 def _damage(telemetry: Mapping[str, Any]) -> Optional[Fact]:
     fresh = _clock_ok(
         telemetry.get("session_time"),
@@ -316,7 +334,7 @@ def _damage(telemetry: Mapping[str, Any]) -> Optional[Fact]:
         STALE_SECONDS,
     )
     if fresh is not True:
-        return None
+        return _damage_snapshot(telemetry)
     raw = telemetry.get("car_damage")
     if not isinstance(raw, dict) or not raw:
         return None
@@ -575,6 +593,8 @@ class RaceContextBuilder:
             missing.add("decision_age_s")
             if facts.damage is None:
                 missing.add("damage")
+            else:
+                missing.discard("damage")
             facts.intro_allowed_facts = _intro_allowed(facts)
             facts.unknown = _ordered_unknown(missing, trends=False)
             return facts

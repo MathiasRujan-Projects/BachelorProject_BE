@@ -43,12 +43,12 @@
     {
       "lap": 23,
       "action": "PUSH",
-      "radio_code": "position_lead"
+      "radio_code": "pit_window:staying_out"
     },
     {
       "lap": 24,
       "action": "DEFEND",
-      "radio_code": "defend"
+      "radio_code": "pit_window:target"
     },
     {
       "lap": 25,
@@ -230,7 +230,7 @@
       "code": "pit_window:target",
       "lap": 20,
       "t_session": 2451.91455078125,
-      "event_id": "evt_5c491d55e0a1b4465575ab61",
+      "event_id": "evt_9ca51c7846297930f68c3b74",
       "outcome": "queued"
     },
     {
@@ -246,23 +246,23 @@
       "code": "pit_window:target",
       "lap": 22,
       "t_session": 2451.91455078125,
-      "event_id": "evt_57e4e80c1edea9b5b2cff05f",
+      "event_id": "evt_c51aebe35ba682272a5bd076",
       "outcome": "queued"
     },
     {
       "kind": "radio_timing",
-      "code": "position_lead",
+      "code": "pit_window:staying_out",
       "lap": 23,
       "t_session": 2451.91455078125,
-      "event_id": "evt_b21de9c1eeb97b5659d28ff2",
+      "event_id": "evt_269291274c7793dd28b0d2fa",
       "outcome": "queued"
     },
     {
       "kind": "radio_timing",
-      "code": "defend",
+      "code": "pit_window:target",
       "lap": 24,
       "t_session": 2451.91455078125,
-      "event_id": "evt_504e1335df4279acf21a5dc4",
+      "event_id": "evt_df335062c660f389385da1e9",
       "outcome": "queued"
     },
     {
@@ -302,7 +302,7 @@
       "outcome": "queued"
     },
     {
-      "event_id": "evt_5c491d55e0a1b4465575ab61",
+      "event_id": "evt_9ca51c7846297930f68c3b74",
       "code": "pit_window:target",
       "priority": 30,
       "outcome": "queued"
@@ -314,20 +314,20 @@
       "outcome": "queued"
     },
     {
-      "event_id": "evt_57e4e80c1edea9b5b2cff05f",
+      "event_id": "evt_c51aebe35ba682272a5bd076",
       "code": "pit_window:target",
       "priority": 30,
       "outcome": "queued"
     },
     {
-      "event_id": "evt_b21de9c1eeb97b5659d28ff2",
-      "code": "position_lead",
+      "event_id": "evt_269291274c7793dd28b0d2fa",
+      "code": "pit_window:staying_out",
       "priority": 30,
       "outcome": "queued"
     },
     {
-      "event_id": "evt_504e1335df4279acf21a5dc4",
-      "code": "defend",
+      "event_id": "evt_df335062c660f389385da1e9",
+      "code": "pit_window:target",
       "priority": 30,
       "outcome": "queued"
     },

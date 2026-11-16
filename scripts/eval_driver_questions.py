@@ -193,14 +193,22 @@ CASES: list[Case] = [
     ),
     Case("Is he training?", "CURRENT_WEATHER"),
     Case(
-        "Can we undercut Verstappen?",
-        "UNDERCUT_OPPORTUNITY",
-        check=lambda r: "verstappen" in str(r.get("text") or "").lower(),
-    ),
-    Case(
         "Give me a two-stop strategy",
         "PIT_PROPOSAL",
-        check=lambda r: "two-stop" in str(r.get("text") or "").lower() or "lap" in str(r.get("text") or "").lower(),
+        check=lambda r: (
+            all(bit in str(r.get("text") or "") for bit in ("19", "33", "16.5"))
+            and "two-stop" in str(r.get("text") or "").lower()
+        )
+        or "lap" in str(r.get("text") or "").lower(),
+    ),
+    Case("when is the next stop", "NEXT_PLANNED_STOP", check=lambda r: re.search(r"\blap\s+\d+", str(r.get("text") or ""), re.I)),
+    Case("box on lap 20", "DRIVER_PIT_INTENT", check=lambda r: "20" in str(r.get("text") or "")),
+    Case("quiet for a lap", "TALK_CONTROL", fragment="Quiet"),
+    Case(
+        "Can we undercut Verstappen?",
+        "UNDERCUT_OPPORTUNITY",
+        check=lambda r: "verstappen" in str(r.get("text") or "").lower()
+        and re.search(r"\bAn undercut\b", str(r.get("text") or "")),
     ),
 ]
 

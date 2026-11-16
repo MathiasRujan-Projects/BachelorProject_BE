@@ -47,6 +47,10 @@ RULES_FAST_INTENTS = frozenset(
         "FASTEST_LAP",
         "OPPONENT_LAP",
         "CURRENT_WEATHER",
+        "NEXT_PLANNED_STOP",
+        "TALK_CONTROL",
+        "PIT_PLAN_CONFIRM",
+        "DRIVER_PLAN_REVERT",
     }
 )
 

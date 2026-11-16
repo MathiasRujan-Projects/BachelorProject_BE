@@ -131,19 +131,19 @@ def _line(phase: str, window: Optional[dict[str, Any]]) -> str:
     compound = window.get("compound")
     tyre = f" {compound[:1].upper()}{compound[1:]}." if compound else ""
     if phase == "approaching":
-        return f"Pit window approaching. Opens lap {first}. Closes lap {last}. Target lap {target}."
+        return f"Pit window approaching. Opens lap {first}. Closes lap {last}. Box on lap {target}."
     if phase == "open":
-        return f"Pit window open. Target lap {target}.{tyre} Box when ready."
+        return f"Pit window open. Box on lap {target}.{tyre} Box when ready."
     if phase == "target":
-        return f"Target lap reached. We can box this lap.{tyre}"
+        return f"Box on lap {target}. We can stop this lap.{tyre}"
     if phase == "closing":
         return "Pit window closing. One lap remaining. Recommend boxing soon."
     if phase == "expired":
-        return "Pit window expired. Recalculating strategy. Stand by."
+        return "Pit window closed. Recalculating strategy. Stand by."
     if phase == "staying_out":
         return "Understood, staying out. We'll update the strategy."
     if phase == "strategy_update":
-        return f"Strategy update. New target lap {target}.{tyre}"
+        return f"Strategy update. Box on lap {target}.{tyre}"
     return ""
 
 
