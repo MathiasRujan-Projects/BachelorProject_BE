@@ -165,7 +165,7 @@ def relevant_telemetry(ctx: RaceContext) -> ToolReport:
             "gap_ahead_source": ahead,
             "gap_behind_ms": ctx.gap_behind.ms,
             "gap_behind_source": behind,
-            "fuel_laps": ctx.fuel_laps,
+            "fuel_surplus_laps": ctx.fuel_surplus_laps,
             "fuel_margin": ctx.fuel_margin,
             "fuel_source": ctx.fuel_source,
             "damage_reported": bool(ctx.damage),

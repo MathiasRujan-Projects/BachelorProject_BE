@@ -134,7 +134,7 @@ class RaceFactsTests(unittest.TestCase):
         self.assertIsNone(facts.ers_pct)
         self.assertIsNone(facts.penalties)
         self.assertIsNone(facts.warnings)
-        self.assertIsNone(facts.fuel_laps)
+        self.assertIsNone(facts.fuel_surplus_laps)
         self.assertIsNone(facts.weather)
         self.assertIsNone(facts.action)
         self.assertFalse(facts.decision_fresh)
@@ -145,7 +145,7 @@ class RaceFactsTests(unittest.TestCase):
             "ers_pct",
             "penalties",
             "warnings",
-            "fuel_laps",
+            "fuel_surplus_laps",
             "weather",
             "action",
             "tyre_compound",
@@ -211,10 +211,10 @@ class RaceFactsTests(unittest.TestCase):
         self.assertEqual(facts.intro_allowed_facts, ("track_name",))
         self.assertIsNone(facts.weather)
         self.assertIsNone(facts.position)
-        self.assertIsNone(facts.fuel_laps)
+        self.assertIsNone(facts.fuel_surplus_laps)
         self.assertIsNone(facts.action)
         self.assertFalse(facts.decision_fresh)
-        for name in ("weather", "position", "action", "fuel_laps", "ers_pct", "penalties"):
+        for name in ("weather", "position", "action", "fuel_surplus_laps", "ers_pct", "penalties"):
             self.assertIn(name, facts.unknown, name)
 
     def test_track_id_without_a_name_does_not_invent_a_circuit(self) -> None:
@@ -247,7 +247,7 @@ class RaceFactsTests(unittest.TestCase):
         self.assertEqual(facts.tyre_compound.value, "C4")
         self.assertEqual(facts.tyre_wear.value, 27.5)
         self.assertEqual(facts.tyre_age.value, 12)
-        self.assertEqual(facts.fuel_laps.value, 18.4)
+        self.assertEqual(facts.fuel_surplus_laps.value, 18.4)
         self.assertEqual(facts.ers_pct.value, 62.0)
         self.assertEqual(facts.ers_pct.unit, "pct")
         self.assertEqual(facts.ers_pct.source, "live_udp")
@@ -319,8 +319,8 @@ class RaceFactsTests(unittest.TestCase):
         telemetry = json.loads(json.dumps(telemetry))
         telemetry["fuel"]["remaining_laps"] = 0
         facts = RaceContextBuilder().build(telemetry, brief, shadow)
-        self.assertIsNone(facts.fuel_laps)
-        self.assertIn("fuel_laps", facts.unknown)
+        self.assertIsNone(facts.fuel_surplus_laps)
+        self.assertIn("fuel_surplus_laps", facts.unknown)
 
     def test_estimated_gap_is_not_quoted(self) -> None:
         telemetry, brief, _shadow = frame_inputs(_frames()[2])

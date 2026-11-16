@@ -59,6 +59,7 @@ from telemetry.engineer_v2.llm import (
     phrasing_grounded,
     provider_from_config,
 )
+from telemetry.spoken_text import speak_phase5_action
 from telemetry.engineer_v2.weather_speech import (
     forecast_question,
     is_specific_weather_question,
@@ -500,7 +501,7 @@ def tyre_stamp_fresh(telemetry: Optional[Mapping[str, Any]]) -> Optional[bool]:
 
 def _untouched_zero_fuel(number: float, telemetry: Optional[Mapping[str, Any]]) -> bool:
     """A zero fuel struct that was never filled is not an empty tank."""
-    if number > 0:
+    if number < 0 or number > 0:
         return False
     if not isinstance(telemetry, Mapping):
         return True
@@ -668,13 +669,11 @@ def _action_token(action: str) -> str:
 
 
 def _speak_action(action: str) -> str:
-    token = _action_token(action)
-    if token == "STAY_OUT":
-        return "Stay out."
-    if token == "BOX":
-        return "Box this lap."
-    spoken = str(action).strip().replace("_", " ")
-    return _finish(spoken) if spoken else spoken
+    spoken = speak_phase5_action(action)
+    if spoken:
+        return _finish(spoken) if not spoken.endswith(".") else spoken
+    raw = str(action).strip().replace("_", " ")
+    return _finish(raw) if raw else raw
 
 
 def _speak_reason(reason: str) -> str:
@@ -744,21 +743,21 @@ def _fuel(facts: RaceFacts, telemetry: Optional[Mapping[str, Any]] = None, *, an
     used: list[str] = []
     pairs: list[tuple[str, Any]] = []
     unknown: list[str] = []
-    fact = _usable(facts, "fuel_laps")
+    fact = _usable(facts, "fuel_surplus_laps")
     number = None if fact is None else _finite(fact.value)
     if fact is None or number is None or _untouched_zero_fuel(number, telemetry):
         parts.append("I don't have a fuel figure right now.")
-        unknown.append("fuel_laps")
+        unknown.append("fuel_surplus_laps")
     elif number < 0:
-        parts.append(f"Fuel is short by {speak_quantity(abs(number))} laps.")
-        used.append("fuel_laps")
-        pairs.append(("fuel_laps", fact.value))
+        parts.append(f"Fuel is short by {speak_quantity(abs(number))} laps on the distance.")
+        used.append("fuel_surplus_laps")
+        pairs.append(("fuel_surplus_laps", fact.value))
     else:
         shown = speak_quantity(number)
         unit = "lap" if abs(number - 1.0) < 0.05 else "laps"
-        parts.append(f"Fuel for {shown} {unit}.")
-        used.append("fuel_laps")
-        pairs.append(("fuel_laps", fact.value))
+        parts.append(f"Plus {shown} {unit} over the distance.")
+        used.append("fuel_surplus_laps")
+        pairs.append(("fuel_surplus_laps", fact.value))
     margin = _usable(facts, "fuel_margin_laps")
     margin_n = None if margin is None else _finite(margin.value)
     if margin is not None and margin_n is not None:

@@ -167,11 +167,20 @@ def _fuel(ctx: RaceContext) -> Answer:
         return Answer(text, "FUEL_STATUS", [source], "informational")
     if ctx.fuel_source == "phase5_forecast" and ctx.fuel_margin is not None and ctx.fuel_margin >= 0:
         return Answer("Fuel forecast is on target.", "FUEL_STATUS", ["phase5_forecast"], "informational")
-    if ctx.fuel_source == "live_udp" and ctx.fuel_laps is not None:
+    if ctx.fuel_source == "live_udp" and ctx.fuel_surplus_laps is not None:
+        surplus = float(ctx.fuel_surplus_laps)
+        if surplus < 0:
+            shown = int(abs(surplus)) if surplus == int(surplus) else round(abs(surplus), 1)
+            return Answer(
+                f"Fuel is short by {shown} laps on the distance.",
+                "FUEL_STATUS",
+                ["live_udp"],
+                "informational",
+            )
         if ctx.fuel_margin is not None and ctx.fuel_margin >= 0:
             return Answer("Fuel is on target.", "FUEL_STATUS", ["live_udp", "phase5_forecast"], "informational")
-        shown = int(ctx.fuel_laps) if float(ctx.fuel_laps).is_integer() else round(ctx.fuel_laps, 1)
-        return Answer(f"Fuel for {shown} laps.", "FUEL_STATUS", ["live_udp"], "informational")
+        shown = int(surplus) if surplus == int(surplus) else round(surplus, 1)
+        return Answer(f"Plus {shown} laps over the distance.", "FUEL_STATUS", ["live_udp"], "informational")
     return Answer("No reliable fuel figure.", "FUEL_STATUS", ["missing"], "unavailable")
 
 
@@ -745,23 +754,27 @@ def _player_pace(ctx: RaceContext, question: str) -> Answer:
 
 
 def _full_update(ctx: RaceContext) -> Answer:
-    parts = []
+    from telemetry.spoken_text import prepare_for_tts
+
+    parts: list[str] = []
     if ctx.position and ctx.position_source == GAP_OBSERVED:
         parts.append(f"P{ctx.position}.")
     if ctx.live_lap and ctx.total_laps:
         parts.append(f"Lap {ctx.live_lap} of {ctx.total_laps}.")
     if isinstance(ctx.player_last_lap_ms, int):
         parts.append(f"Last lap {speak_lap_time(ctx.player_last_lap_ms)}.")
-    if ctx.tyre_age is not None:
+    if ctx.action and ctx.decision_fresh:
+        from telemetry.spoken_text import speak_phase5_action
+
+        parts.append(speak_phase5_action(str(ctx.action)))
+    elif ctx.tyre_age is not None:
         parts.append(f"Tyres are {int(ctx.tyre_age)} laps old.")
-    plan = (ctx.strategy or {}).get("plan") if ctx.decision_fresh else None
-    if plan:
-        parts.append(f"Plan is {plan}.")
     if ctx.gap_ahead.source == GAP_OBSERVED and ctx.gap_ahead.ms:
         parts.append(f"Gap ahead {gap_words(ctx.gap_ahead.ms)}.")
     if not parts:
         return Answer("I don't have a live race picture yet.", "FULL_UPDATE", ["missing"], "unavailable")
-    return Answer(" ".join(parts), "FULL_UPDATE", ["live_udp", "phase5"], "informational")
+    text = prepare_for_tts(" ".join(parts[:5]))
+    return Answer(text, "FULL_UPDATE", ["live_udp", "phase5"], "informational")
 
 
 def _saved_stop(ctx: RaceContext, stops: int) -> Optional[dict]:

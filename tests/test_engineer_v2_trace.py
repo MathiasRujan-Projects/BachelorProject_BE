@@ -26,7 +26,7 @@ def _minimal_driver_record() -> dict:
         "kind": "driver_turn",
         "trigger": {"driver_text": "Fuel?", "intent": "FUEL", "detector_id": None, "source": "voice"},
         "telemetry_inputs": [
-            {"field": "fuel_laps", "value": 1.2, "source": "live_udp", "fresh": True, "age_s": 0.5}
+            {"field": "fuel_surplus_laps", "value": 1.2, "source": "live_udp", "fresh": True, "age_s": 0.5}
         ],
         "tools_called": [
             {
@@ -35,15 +35,15 @@ def _minimal_driver_record() -> dict:
                 "latency_ms": 0.4,
                 "available": True,
                 "basis": {"session_uid": "2700679692537707", "live_lap": 19, "decision_fresh": True, "decision_age_s": 1.0},
-                "result": {"fuel_laps": 1.2},
+                "result": {"fuel_surplus_laps": 1.2},
                 "error": None,
             }
         ],
         "models_used": [{"name": "live_udp", "version": "n/a"}],
         "predicted_outcomes": [],
         "phase5_action": {"action": "STAY_OUT", "decision_fresh": True, "target_lap": 22},
-        "evidence": ["live_udp:fuel_laps"],
-        "spoken_text": "Fuel is tight, about 1.2 laps left.",
+        "evidence": ["live_udp:fuel_surplus_laps"],
+        "spoken_text": "Fuel is tight, only plus 1.2 laps over the distance.",
         "guards": {"phase5_text": "allowed", "phase5_quote": "n/a", "grounding": "passed", "reason": None},
         "llm_calls": [],
         "candidates": [],

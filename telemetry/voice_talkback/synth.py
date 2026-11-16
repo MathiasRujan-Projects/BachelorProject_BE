@@ -107,8 +107,12 @@ class RadioSynthesizer:
             log_delivery("failed", ident, reason="voice_unconfigured")
             return None
         model = self.model or _model()
+        from telemetry.spoken_text import prepare_for_tts
+
+        spoken = prepare_for_tts(spoken)
+        if not spoken:
+            return None
         tag = _TAGS.get(style, "[calm]")
-        payload_text = f"{tag} {spoken}"
         digest = hashlib.sha256(f"{voice}|{model}|{style}|{spoken}".encode("utf-8")).hexdigest()
         cached = _cache_dir() / f"{digest}.wav"
         if cached.is_file():
@@ -116,8 +120,15 @@ class RadioSynthesizer:
                 return cached.read_bytes()
             except OSError:
                 pass
+        payload_text = f"{tag} {spoken}"
         body = json.dumps({"text": payload_text, "model_id": model}).encode("utf-8")
-        url = _tts_url(voice, self.optimize_streaming_latency)
+        # eleven_v3/v4 reject optimize_streaming_latency (HTTP 400 unsupported_model).
+        latency = (
+            None
+            if str(model).startswith(("eleven_v3", "eleven_v4"))
+            else self.optimize_streaming_latency
+        )
+        url = _tts_url(voice, latency)
         req = urllib.request.Request(
             url,
             data=body,

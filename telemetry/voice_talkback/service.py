@@ -321,8 +321,6 @@ class TalkbackService:
         self.config.wheel_api = str(match.get("api") or self.config.wheel_api)
 
     def _play_cue(self, kind: str, force: bool = False, max_s: Optional[float] = None) -> str:
-        if self._v2_live():
-            return "disabled"
         enabled = self.config.feedback_open if kind == "open" else self.config.feedback_close
         if not force and not enabled:
             return "disabled"
@@ -340,7 +338,19 @@ class TalkbackService:
             if self.arbiter is not None:
                 return self.arbiter.play_effect(wav, max_s=max_s)
             if self.player is None:
-                return "unavailable"
+                cue_player = getattr(self, "cue_player", None)
+                if cue_player is None:
+                    return "unavailable"
+
+                def _run() -> None:
+                    try:
+                        cue_player.play(wav)
+                    except Exception:
+                        self.failures += 1
+                        logger.exception("radio cue playback failed")
+
+                threading.Thread(target=_run, name="talkback-cue", daemon=True).start()
+                return "played"
             state = self.player.play(wav)
             return "played" if state == "played" else state
         except Exception:
