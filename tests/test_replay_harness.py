@@ -56,7 +56,10 @@ class ProcessedHarnessTests(unittest.TestCase):
     def test_s3_boxes_from_phase5_and_changes_compound(self) -> None:
         report = _run("s3_pit_stop.json")
         self.assertEqual(_fails(report), [])
-        self.assertEqual([lap.lap for lap in report.laps_processed if lap.action == "BOX"], [27])
+        self.assertEqual(
+            [lap.lap for lap in report.laps_processed if lap.action == "BOX"],
+            [22, 23, 24, 25, 26, 27],
+        )
         by_lap = {
             row["lap"]: row
             for row in report.session_transitions

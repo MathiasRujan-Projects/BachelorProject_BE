@@ -720,7 +720,11 @@ def simulate(
     dmg = damage or Damage()
     if wing_by_lap is not None:
         anchor_laps = clean_stint_laps(seen, current)[-ANCHOR_LAPS:]
-        anchor_pct = sum(wing_by_lap.get(s.lap_number, 0.0) for s in anchor_laps) / len(anchor_laps)
+        anchor_pct = (
+            sum(wing_by_lap.get(s.lap_number, 0.0) for s in anchor_laps) / len(anchor_laps)
+            if anchor_laps
+            else 0.0
+        )
         now_pct = dmg.front_wing_pct if damage is not None else wing_by_lap.get(current.lap_number, 0.0)
         dmg = replace(dmg, front_wing_pct=now_pct, anchor_front_wing_pct=anchor_pct)
     stint_models, fresh_source = None, prior.model_version

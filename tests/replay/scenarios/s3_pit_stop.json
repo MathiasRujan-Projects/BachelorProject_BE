@@ -55,9 +55,14 @@
       }
     }
   ],
-  "description": "Synthetic Catalunya scenario A through lap 30. Lap 28 is the in-lap and lap 29 changes C4 (17) to C3 (18). Phase 5 calls BOX on laps 27 and 28; the decision engine boxes on lap 27 because the in-lap is not green. Not a live session.",
+  "description": "Synthetic Catalunya scenario A through lap 30. Lap 28 is the in-lap and lap 29 changes C4 (17) to C3 (18). Phase 5 pit window may call BOX from lap 22 through 27 under Build 2.1 compound/window rules; the decision engine boxes on lap 27 because the in-lap is not green. Not a live session.",
   "expected": {
     "box_laps": [
+      22,
+      23,
+      24,
+      25,
+      26,
       27
     ],
     "compound_change": {

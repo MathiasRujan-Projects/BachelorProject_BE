@@ -285,7 +285,11 @@ def next_lap_predictions(session: ToolSession) -> ToolReport:
 
 
 def plan_for_pit_tool(session: ToolSession, args: Mapping[str, Any]) -> ToolReport:
-    from telemetry.strategy_sim import plan_for_pit, plan_for_pit_state_from_sim
+    import importlib
+
+    sim_mod = importlib.import_module("telemetry.strategy_sim")
+    plan_for_pit = sim_mod.plan_for_pit
+    plan_for_pit_state_from_sim = sim_mod.plan_for_pit_state_from_sim
 
     try:
         pit_lap = int(args.get("pit_lap") or args.get("lap"))
