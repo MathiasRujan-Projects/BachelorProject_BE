@@ -632,7 +632,7 @@ def run_tool_turn(
         session_uid=getattr(facts, "session_uid", None),
         live_lap=getattr(ctx, "live_lap", None),
     )
-    if gate_line:
+    if gate_line is not None:
         orchestration_ms = (time.perf_counter() - started) * 1000.0
         trace = _minimal_trace(
             question=question,
@@ -673,7 +673,7 @@ def run_tool_turn(
             question=question,
             intent=intent,
             spoken=fast.text,
-            tool_rows=[{"name": "rules_fast_path", "available": True, "source": "rules"}],
+            tool_rows=[],
             llm_calls=[],
             facts=facts,
             fallback_reason=fast_fallback,
@@ -681,6 +681,8 @@ def run_tool_turn(
             timings=OrchestratorTimings(),
         )
         trace["fast_path"] = True
+        if not trace.get("evidence"):
+            trace["evidence"] = ["rules:fast_path"]
         if isinstance(driver_trace, dict):
             trace["driver_intent"] = driver_trace
         if write_trace:

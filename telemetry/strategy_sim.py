@@ -1541,6 +1541,14 @@ def build_new_plan_event(
     best = (sim or {}).get("best") if isinstance(sim, dict) else None
     if isinstance(best, dict):
         stops = best.get("stops") or []
+    wear_end = strategy.get("wear_end_pct")
+    if wear_end is None and isinstance(sim, dict):
+        best_wear = (sim.get("best") or {}).get("stint_wear_end")
+        if isinstance(best_wear, list) and best_wear:
+            try:
+                wear_end = float(best_wear[-1])
+            except (TypeError, ValueError):
+                wear_end = None
     return to_jsonable(
         {
             "kind": "phase5_new_plan",
@@ -1553,6 +1561,7 @@ def build_new_plan_event(
             "stops_remaining": len(stops),
             "call": strategy.get("call"),
             "manage": _manage_notes_from_brief(strategy, sim),
+            "wear_projection_end_pct": wear_end,
         }
     )
 

@@ -136,9 +136,9 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     if re.fullmatch(r"pit\??", folded.strip()) or re.fullmatch(r"box\??", folded.strip()):
         return Understanding("SHOULD_BOX")
     if re.search(r"\b(wing feels fine|i continue)\b", folded):
-        return Understanding("DAMAGE_STATUS")
-    if re.search(r"\b(car slides|feedback)\b", folded):
-        return Understanding("PIT_PROPOSAL", explain=True)
+        return Understanding("DAMAGE_ACK")
+    if re.search(r"\b(car slides|slides on exit|feedback)\b", folded):
+        return Understanding("DRIVER_FEEDBACK")
     if re.search(r"\b(full race update|race update|give me an update)\b", folded):
         return Understanding("FULL_UPDATE")
     if re.search(r"\bhow many stops\b", folded) or (
@@ -151,6 +151,29 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         r"\b(why|are you sure|you sure)\b", folded
     ):
         return Understanding(previous.intent, follow_up=True, explain=True, stops=previous.stops)
+    if re.search(r"\bwhat'?s our position\b|\bour position\b", folded):
+        return Understanding("CURRENT_POSITION")
+    if re.search(
+        r"\bfull plan\b|\bwhat strategy\b|\bpit again\b|\btell me about the stop\b|\b(another|more) stops?\b",
+        folded,
+    ):
+        return Understanding("CURRENT_STRATEGY")
+    if re.search(r"\b(am i gaining|are we gaining)\b", folded):
+        return Understanding("GAP_TREND")
+    if re.search(r"\bgap to\s+p\s*(\d{1,2})\b", folded):
+        return Understanding("GAP_TARGET", lap=int(re.search(r"\bgap to\s+p\s*(\d{1,2})\b", folded).group(1)))
+    if re.search(r"\bhow long was\b", folded) and re.search(r"\b(stop|pit)\b", folded):
+        return Understanding("DRIVER_LOOKUP")
+    if re.search(r"\b(how long on these|laps left on these)\b", folded):
+        return Understanding("TYRE_LIFE")
+    if re.search(r"\bwear\b", folded) and re.search(r"\b(rear|front|rl|rr|fl|fr)\b", folded):
+        return Understanding("TYRE_STATUS")
+    if re.search(r"\blaps on hards?\b", folded):
+        return Understanding("TYRE_STATUS")
+    if _compound(folded) and re.search(r"\blaps on\b", folded):
+        return Understanding("TYRE_STATUS")
+    if re.search(r"\bweather forecast\b", folded):
+        return Understanding("WEATHER_FORECAST")
     if _DISTACCO.search(folded) and re.search(r"\b(leader|in testa|dal leader)\b", folded):
         return Understanding("GAP_LEADER")
     if (

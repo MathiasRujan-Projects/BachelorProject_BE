@@ -56,7 +56,13 @@ def answer_gap_leader(ctx: Any, intent: str = "GAP_LEADER") -> Answer:
     ms = report.result.get("gap_ms")
     if ms is None:
         return Answer("Stand by. No reliable gap available.", intent, ["missing"], "unavailable")
-    return Answer(f"Gap to the leader, {gap_words(int(ms))}.", intent, ["live_udp"], "informational", details=report.result)
+    return Answer(
+        f"Gap to the leader, {gap_words(int(ms))}.",
+        intent,
+        ["live_udp", "get_gap"],
+        "informational",
+        details=report.result,
+    )
 
 
 def answer_gap_target(ctx: Any, question: str, intent: str = "GAP_TARGET") -> Answer:
@@ -82,14 +88,17 @@ def answer_gap_target(ctx: Any, question: str, intent: str = "GAP_TARGET") -> An
     ms = gap_to_target_ms(player, car)
     if ms is None:
         return Answer("Stand by. No reliable gap available.", intent, ["missing"], "unavailable")
-    name = car.get("name") or f"P{car.get('position')}"
+    if re.search(r"\bgap to\s+p\s*(\d{1,2})\b", question, re.I):
+        name = f"P{car.get('position')}"
+    else:
+        name = car.get("name") or f"P{car.get('position')}"
     p_pos = int(player.get("position") or 0)
     c_pos = int(car.get("position") or 0)
     side = "ahead" if c_pos < p_pos else "behind"
     return Answer(
         f"Gap {side} of {name}, {gap_words(int(ms))}.",
         intent,
-        ["live_udp"],
+        ["live_udp", "get_gap"],
         "informational",
         details={"gap_ms": ms, "trace": trace, "vehicle_idx": car.get("vehicle_idx")},
     )
@@ -159,7 +168,7 @@ def answer_gap_trend(ctx: Any, question: str, intent: str = "GAP_TREND") -> Answ
             text = f"Closing on the car ahead, about {seconds:.1f} seconds over the last few laps."
         else:
             text = f"Not closing on the car ahead. Gap opened about {seconds:.1f} seconds."
-    return Answer(text, intent, ["live_udp", "phase5"], "informational", details=report.result)
+    return Answer(text, intent, ["live_udp", "phase5", "get_gap_trend"], "informational", details=report.result)
 
 
 def answer_target_lap(ctx: Any, question: str, intent: str = "TARGET_LAP_TIME") -> Answer:
@@ -195,7 +204,7 @@ def answer_target_lap(ctx: Any, question: str, intent: str = "TARGET_LAP_TIME") 
     return Answer(
         f"{core}, plus or minus {unc / 1000:.1f} seconds.{feas_bit}",
         intent,
-        ["live_udp"],
+        ["live_udp", "get_target_lap_time"],
         "informational",
         details=payload,
     )
@@ -229,7 +238,7 @@ def answer_rejoin_traffic(ctx: Any, intent: str = "PIT_REJOIN") -> Answer:
     if estimate:
         text += ", not verified"
     text += "."
-    return Answer(text, intent, ["track_position"], "informational", details=payload)
+    return Answer(text, intent, ["track_position", "evaluate_rejoin"], "informational", details=payload)
 
 
 def answer_overtake_wait(ctx: Any, intent: str = "OVERTAKE_STRATEGY") -> Answer:

@@ -76,10 +76,11 @@ def is_gate_response_intent(intent: str) -> bool:
     return intent == _GATE_INTENT
 
 
-def _rate_limited_playful(session_key: str) -> str | None:
+def _rate_limited_playful(session_key: str) -> str:
+    """Spoken line if allowed; empty string when rate-limited (still gated, no audio)."""
     now = time.time()
     if now - _last_gate_ts.get(session_key, 0.0) < _GATE_COOLDOWN_S:
-        return None
+        return ""
     _last_gate_ts[session_key] = now
     return gate_playful_line()
 
@@ -90,7 +91,7 @@ def evaluate_transcript_gate(
     session_uid: Any = None,
     live_lap: Any = None,
 ) -> str | None:
-    """Return playful line when the transcript should not hit the LLM (rate-limited)."""
+    """Return spoken line when gated (may be '' for silent gate). None means pass through."""
     raw = str(question or "").strip()
     key = str(session_uid or "default")
     if not raw or real_word_count(raw) < 2:
@@ -130,6 +131,6 @@ def gate_understanding_if_needed(question: str, *, session_uid: Any = None, live
     from telemetry.voice_talkback.understand import Understanding
 
     line = evaluate_transcript_gate(question, session_uid=session_uid, live_lap=live_lap)
-    if line:
+    if line is not None:
         return Understanding(_GATE_INTENT)
     return None

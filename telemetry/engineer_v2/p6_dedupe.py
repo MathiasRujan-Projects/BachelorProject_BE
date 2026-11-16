@@ -98,7 +98,20 @@ def _v1_recent_overlap_feed(
             ctx = row.get("context") if isinstance(row.get("context"), dict) else {}
             if ctx.get("p6_detector"):
                 continue
-            prior = " ".join(str(row.get("text") or "").split()).lower()
+            prior = " ".join(str(row.get("text") or row.get("radio_line") or "").split()).lower()
+            if detector_id == "unannounced_stop":
+                if any(
+                    marker in prior
+                    for marker in (
+                        "stop confirmed",
+                        "new plan after your stop",
+                        "pit this lap",
+                        "box this lap",
+                        "box now",
+                        "pit now",
+                    )
+                ):
+                    return "v1_stop_announced"
             if detector_id == "sim_alternative_loss":
                 if any(marker in prior for marker in ("alternative", "undercut", "pit stop", "pit strategy")):
                     return "v1_sim_overlap"

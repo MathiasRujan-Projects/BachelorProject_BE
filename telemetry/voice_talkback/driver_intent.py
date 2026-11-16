@@ -131,13 +131,32 @@ def _human_failure(result: Mapping[str, Any], *, italian: bool) -> str:
     return "Non riesco a pianificare quella fermata." if italian else "Can't plan that stop right now."
 
 
-def _compound_label(spoken: Optional[str]) -> str:
+def _compound_label(spoken: Optional[str]) -> Optional[str]:
     if not spoken:
-        return "tyre"
-    text = spoken.replace(" tyres", "").replace("tyre", "").strip()
+        return None
+    text = spoken.replace(" tyres", "").replace("tyres", "").replace("tyre", "").strip()
     if not text:
-        return spoken
+        return None
     return text[:1].upper() + text[1:]
+
+
+def _alt_wear_pct(result: Mapping[str, Any]) -> Optional[float]:
+    wear = result.get("wear_projection_end_pct")
+    if wear is not None:
+        return float(wear)
+    alt = result.get("best_alternative_plan")
+    if isinstance(alt, dict):
+        wears = alt.get("stint_wear_end") or []
+        nums = [float(w) for w in wears if w is not None]
+        if nums:
+            return max(nums)
+    plan = result.get("plan")
+    if isinstance(plan, dict):
+        wears = plan.get("stint_wear_end") or []
+        nums = [float(w) for w in wears if w is not None]
+        if nums:
+            return max(nums)
+    return None
 
 
 def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> Answer:
@@ -182,10 +201,12 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
     legal = result.get("legal")
     rec = result.get("recommended_compound_name") or result.get("recommended_compound")
     req_name = result.get("requested_compound_name") or _compound_label(compound)
+    if not req_name and compound:
+        req_name = _compound_label(compound)
     delta_s = result.get("delta_vs_baseline_s")
     if delta_s is None and result.get("delta_vs_baseline_ms") is not None:
         delta_s = float(result["delta_vs_baseline_ms"]) / 1000.0
-    wear = result.get("wear_projection_end_pct")
+    wear = _alt_wear_pct(result)
     rest = _rest_plan_phrase(result, italian=italian)
     parts: list[str] = []
     if italian:
@@ -198,11 +219,12 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
         d_s = float(alt_delta_ms) / 1000.0 if alt_delta_ms is not None else delta_s
         reason = str(result.get("explanation") or "not legal here").split(" Best alternative")[0].strip()
         reason = re.sub(r"\s+", " ", reason)
+        label = _compound_label(compound) or str(compound)
         if italian:
-            parts.append(f"{_compound_label(req_name)} non va: {reason}. Meglio {alt}, {d_s:+.1f} s.")
+            parts.append(f"{label} non va: {reason}. Meglio {alt}, {d_s:+.1f} s.")
         else:
-            parts.append(f"{_compound_label(req_name)} don't work here: {reason}. Best is {alt}, {d_s:+.1f} s.")
-    elif legal and req_name:
+            parts.append(f"{label} don't work here: {reason}. Best is {alt}, {d_s:+.1f} s.")
+    elif legal and req_name and compound:
         if italian:
             parts.append(f"Confermo {_compound_label(req_name)}.")
         else:

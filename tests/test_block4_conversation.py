@@ -4,7 +4,6 @@ from __future__ import annotations
 import os
 import unittest
 from unittest import mock
-
 os.environ.setdefault("F1_RADIO_PLANNER", "rules")
 os.environ.setdefault("F1_PG_ENABLED", "0")
 os.environ["F1_ENGINEER_V2_RULES_FAST"] = "1"
@@ -55,8 +54,41 @@ class Block4ConversationTests(unittest.TestCase):
 
         reset_gate_state()
         line = evaluate_transcript_gate("")
-        self.assertIsNotNone(line)
-        self.assertIsNone(evaluate_transcript_gate(""))
+        self.assertTrue(line)
+        self.assertEqual(evaluate_transcript_gate(""), "")
+
+    def test_gated_repeat_skips_llm(self) -> None:
+        from telemetry.voice_talkback.conversation_gate import reset_gate_state
+
+        reset_gate_state()
+        facts, snapshot = _live_facts_and_snapshot()
+        frame = next(f for f in load_mock_session()["frames"] if f.get("id") == "green_p6_gap_2_5")
+        _, brief, shadow = frame_inputs(frame)
+        first = run_tool_turn(
+            "",
+            facts,
+            snapshot,
+            brief=brief,
+            shadow=shadow,
+            deadline_s=3.0,
+            controller=EmptyToolController(),
+            write_trace=False,
+        )
+        self.assertEqual(first.intent, "TRANSCRIPT_GATE")
+        self.assertTrue(first.text)
+        repeat = run_tool_turn(
+            "",
+            facts,
+            snapshot,
+            brief=brief,
+            shadow=shadow,
+            deadline_s=3.0,
+            controller=EmptyToolController(),
+            write_trace=False,
+        )
+        self.assertEqual(repeat.intent, "TRANSCRIPT_GATE")
+        self.assertEqual(repeat.text, "")
+        self.assertEqual(repeat.llm_calls, [])
 
     def test_fast_path_gap_leader(self) -> None:
         telem, brief = _synthetic_20_car(player_pos=12)
@@ -106,40 +138,40 @@ class Block4ConversationTests(unittest.TestCase):
         self.assertIn("not changed", held.lower())
 
     def test_orchestrator_fast_path_guarded(self) -> None:
-        os.environ["F1_ENGINEER_V2_RULES_FAST"] = "1"
-        facts, snapshot = _live_facts_and_snapshot()
-        frame = next(f for f in load_mock_session()["frames"] if f.get("id") == "green_p6_gap_2_5")
-        _, brief, shadow = frame_inputs(frame)
-        stay = RaceFacts(
-            decision_fresh=True,
-            action="STAY_OUT",
-            session_uid=facts.session_uid,
-            position=facts.position,
-        )
-        result = run_tool_turn(
-            "gap to the leader",
-            stay,
-            snapshot,
-            brief=brief,
-            shadow=shadow,
-            deadline_s=3.0,
-            controller=EmptyToolController(),
-            write_trace=False,
-        )
-        self.assertEqual(result.intent, "GAP_LEADER")
-        self.assertTrue(result.trace_record.get("fast_path"))
-        box = RaceFacts(decision_fresh=True, action="BOX", reason="mandatory", session_uid=facts.session_uid)
-        guarded = run_tool_turn(
-            "should we stay out",
-            box,
-            snapshot,
-            brief={**brief, "action": "BOX"},
-            shadow=shadow,
-            deadline_s=3.0,
-            controller=EmptyToolController(),
-            write_trace=False,
-        )
-        self.assertNotIn("stay out", guarded.text.lower())
+        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_RULES_FAST": "1"}, clear=False):
+            facts, snapshot = _live_facts_and_snapshot()
+            frame = next(f for f in load_mock_session()["frames"] if f.get("id") == "green_p6_gap_2_5")
+            _, brief, shadow = frame_inputs(frame)
+            stay = RaceFacts(
+                decision_fresh=True,
+                action="STAY_OUT",
+                session_uid=facts.session_uid,
+                position=facts.position,
+            )
+            result = run_tool_turn(
+                "gap to the leader",
+                stay,
+                snapshot,
+                brief=brief,
+                shadow=shadow,
+                deadline_s=3.0,
+                controller=EmptyToolController(),
+                write_trace=False,
+            )
+            self.assertEqual(result.intent, "GAP_LEADER")
+            self.assertTrue(result.trace_record.get("fast_path"))
+            box = RaceFacts(decision_fresh=True, action="BOX", reason="mandatory", session_uid=facts.session_uid)
+            guarded = run_tool_turn(
+                "should we stay out",
+                box,
+                snapshot,
+                brief={**brief, "action": "BOX"},
+                shadow=shadow,
+                deadline_s=3.0,
+                controller=EmptyToolController(),
+                write_trace=False,
+            )
+            self.assertNotIn("stay out", guarded.text.lower())
 
 
 if __name__ == "__main__":

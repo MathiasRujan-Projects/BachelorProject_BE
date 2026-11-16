@@ -39,7 +39,13 @@ def answer_player_lap_history(ctx: Any, question: str, understood: Understanding
     if mode == "best" and laps:
         best = min(laps, key=lambda row: int(row.get("lap_time_ms") or 999999999))
         text = f"Your best lap is {speak_lap_time(int(best['lap_time_ms']))}."
-        return Answer(clamp_spoken(text), "PLAYER_LAP_HISTORY", ["live_udp"], "informational", details=res)
+        return Answer(
+            clamp_spoken(text),
+            "PLAYER_LAP_HISTORY",
+            ["live_udp", "get_player_lap_history"],
+            "informational",
+            details=res,
+        )
     if mode == "compare_last_three" and len(laps) >= 2:
         last = laps[-1]
         last_ms = int(last.get("lap_time_ms") or 0)
@@ -54,9 +60,21 @@ def answer_player_lap_history(ctx: Any, question: str, understood: Understanding
                 f"{abs(delta) / 1000:.1f}s {'faster' if delta < 0 else 'slower'} than the {label}"
             )
         text = f"Last lap {speak_lap_time(last_ms)}, " + ", ".join(compare_bits)
-        return Answer(clamp_spoken(text), "PLAYER_LAP_HISTORY", ["live_udp"], "informational", details=res)
+        return Answer(
+            clamp_spoken(text),
+            "PLAYER_LAP_HISTORY",
+            ["live_udp", "get_player_lap_history"],
+            "informational",
+            details=res,
+        )
     if laps:
         last = laps[-1]
         text = f"Your last lap was {speak_lap_time(int(last['lap_time_ms']))}."
-        return Answer(clamp_spoken(text), "PLAYER_LAP_HISTORY", ["live_udp"], "informational", details=res)
+        return Answer(
+            clamp_spoken(text),
+            "PLAYER_LAP_HISTORY",
+            ["live_udp", "get_player_lap_history"],
+            "informational",
+            details=res,
+        )
     return Answer("No lap times for you yet.", "PLAYER_LAP_HISTORY", ["missing"], "unavailable")

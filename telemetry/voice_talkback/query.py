@@ -18,6 +18,15 @@ from telemetry.voice_talkback.understand import Understanding, understand
 
 _ONES = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
 _HIGH_TRAFFIC = frozenset({"close_group", "pit_train", "close_traffic", "slower_traffic"})
+
+
+def _num(value: object) -> Optional[float]:
+    try:
+        if value is None:
+            return None
+        return float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
 _WEATHER = {
     0: "Clear.",
     1: "Light cloud.",
@@ -132,9 +141,23 @@ def _strategy_gate(ctx: RaceContext, intent: str) -> Optional[Answer]:
     return None
 
 
-def _tyres(ctx: RaceContext) -> Answer:
+def _tyres(ctx: RaceContext, question: str = "") -> Answer:
     if ctx.finished:
         return _finished("TYRE_STATUS")
+    folded = str(question or "").lower()
+    telem = ctx.telemetry_snapshot if isinstance(ctx.telemetry_snapshot, dict) else {}
+    td = telem.get("tyre_data") if isinstance(telem.get("tyre_data"), dict) else {}
+    if re.search(r"\brear.?left\b|\brear left\b", folded):
+        rl = _num(td.get("tyre_wear_rl"))
+        if rl is not None:
+            return Answer(f"Rear-left wear about {int(rl)}%.", "TYRE_STATUS", ["live_udp"], "informational")
+    if re.search(r"\blaps on hards?\b", folded) and ctx.tyre_age is not None:
+        return Answer(
+            f"{int(ctx.tyre_age)} laps on these hards.",
+            "TYRE_STATUS",
+            ["live_udp"],
+            "informational",
+        )
     if ctx.tyre_wear is None and ctx.tyre_age is None and ctx.wear_delta is None:
         return Answer("No tyre figure yet.", "TYRE_STATUS", ["missing"], "unavailable")
     stable = ctx.wear_delta is not None and abs(ctx.wear_delta) < 1.5 and (ctx.tyre_wear is None or ctx.tyre_wear < 40)
@@ -1063,7 +1086,7 @@ def answer(
     if held is not None:
         return held
     if intent == "TYRE_STATUS":
-        return _tyres(ctx)
+        return _tyres(ctx, question)
     if intent == "TYRE_LIFE":
         return _tyre_life(ctx)
     if intent == "FUEL_STATUS":
@@ -1101,9 +1124,27 @@ def answer(
         u = understood or understand_rules(question)
         return answer_player_lap_history(ctx, question, u)
     if intent == "TRANSCRIPT_GATE":
-        from telemetry.voice_talkback.conversation_gate import gate_playful_line
+        return Answer("", intent, ["gate"], "informational")
+    if intent == "DAMAGE_ACK":
+        from telemetry.engineer_v2.request_slots import detect_radio_language
+        from telemetry.phase5_damage import maybe_set_damage_ack_from_driver_text
 
-        return Answer(gate_playful_line(), intent, ["gate"], "informational")
+        maybe_set_damage_ack_from_driver_text(question, ctx.telemetry_snapshot or {})
+        if detect_radio_language(question) == "it":
+            text = "Ricevuto. Continuiamo a monitorare."
+        else:
+            text = "Copy. We'll keep monitoring."
+        return Answer(text, "DAMAGE_ACK", ["live_udp", "set_damage_ack"], "informational")
+    if intent == "DRIVER_FEEDBACK":
+        from telemetry.engineer_v2.request_slots import detect_radio_language
+        from telemetry.voice_talkback.driver_feedback import log_driver_feedback
+
+        log_driver_feedback(ctx.session_uid, question, topic="handling")
+        if detect_radio_language(question) == "it":
+            text = "Ricevuto. Registrato."
+        else:
+            text = "Copy. Logged."
+        return Answer(text, "DRIVER_FEEDBACK", ["driver_feedback"], "informational")
     if intent == "TARGET_LAP_TIME":
         from telemetry.voice_talkback import race_answers
 
