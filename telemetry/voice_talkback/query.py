@@ -382,6 +382,7 @@ def _pit_plan_confirm(ctx: RaceContext) -> Answer:
 
     row = latest_driver_intent(getattr(ctx, "session_uid", None))
     if isinstance(row, dict):
+        laps = row.get("pit_laps") if isinstance(row.get("pit_laps"), list) else []
         pit_lap = row.get("pit_lap")
         pf = row.get("plan_for_pit") if isinstance(row.get("plan_for_pit"), dict) else {}
         compound = (
@@ -389,6 +390,11 @@ def _pit_plan_confirm(ctx: RaceContext) -> Answer:
             or pf.get("recommended_compound_name")
             or row.get("compound")
         )
+        if row.get("two_stop") and len(laps) >= 2:
+            text = f"Copy. Two stops laps {int(laps[0])} and {int(laps[1])}."
+            if compound:
+                text = f"Copy. Two stops laps {int(laps[0])} and {int(laps[1])}, {compound}."
+            return Answer(text, "PIT_PLAN_CONFIRM", ["driver_intent"], "informational")
         if pit_lap is not None:
             if compound:
                 text = f"Copy. Stop lap {int(pit_lap)}, {compound}."
@@ -755,23 +761,31 @@ def _proposal(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
         lap = int(completed) + 1 if completed is not None else ctx.live_lap
     if understood.extend_laps and ctx.live_lap is not None:
         lap = ctx.live_lap + int(understood.extend_laps)
-    if understood.two_stop and lap is None:
-        from telemetry.voice_talkback.counterfactual import baseline_lap
+    if understood.two_stop:
+        from telemetry.voice_talkback.counterfactual import speak_two_stop
+        from telemetry.voice_talkback.driver_intent import record_two_stop_driver_intent
 
-        baseline = baseline_lap(ctx)
-        live = ctx.live_lap
-        if live is None and ctx.completed_lap is not None:
-            live = int(ctx.completed_lap) + 1
-        if live is not None:
-            lap = max(int(live), 1)
-        else:
-            window = (ctx.strategy or {}).get("pit_window") if isinstance((ctx.strategy or {}).get("pit_window"), dict) else {}
-            try:
-                lap = int(window["first_lap"])
-            except (KeyError, TypeError, ValueError):
-                lap = baseline
-        if lap is None and ctx.live_lap is not None:
-            lap = int(ctx.live_lap) + 5
+        text, facts = speak_two_stop(
+            ctx,
+            first_lap=understood.lap,
+            compound=understood.compound,
+            explain=understood.explain,
+            recommend=understood.recommend,
+        )
+        record_two_stop_driver_intent(
+            getattr(ctx, "session_uid", None),
+            facts=facts,
+            question="",
+            compound=understood.compound,
+            language="en",
+        )
+        return Answer(
+            text,
+            "PIT_PROPOSAL",
+            ["strategy_sim", "counterfactual", "evaluate_stop_counterfactual"],
+            "informational",
+            details={"counterfactual": facts},
+        )
     if lap is None:
         return Answer(
             "Tell me the lap number to compare. The current plan stays as it is.",
@@ -783,7 +797,6 @@ def _proposal(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
         ctx,
         int(lap),
         compound=understood.compound,
-        two_stop=understood.two_stop,
         explain=understood.explain,
         recommend=understood.recommend,
     )

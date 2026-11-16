@@ -59,6 +59,7 @@ def patch_counterfactual_fields(container: dict[str, Any]) -> None:
         laps = [int(lap) for lap in candidate["pit_laps"] if lap is not None]
         container["pit_laps"] = laps
     if container.get("two_stop") is True:
+        container["stop_count"] = 2
         existing = container.get("spoken_phrases")
         phrases = list(existing) if isinstance(existing, list) else []
         phrases.extend(["Two-stop", "One-stop"])

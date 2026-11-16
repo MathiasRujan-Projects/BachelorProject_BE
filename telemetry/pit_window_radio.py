@@ -10,6 +10,9 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+# Same lead band as ``race_brief.plan_radio`` (pit_window_far when first >= live + LEAD).
+APPROACH_LEAD_LAPS = 3
+
 # Spoken names for the compounds a race actually nominates. The index matches
 # the recorded fragments. Visual codes are the game's own labels, checked
 # across the stored F1 26 races: 16 soft, 17 medium, 18 hard, 7 inter, 8 wet.
@@ -147,9 +150,25 @@ def _line(phase: str, window: Optional[dict[str, Any]]) -> str:
     return ""
 
 
-def post_pit_window_state(stop_lap: int) -> dict[str, Any]:
-    """After an unannounced stop: suppress window radio until the cooldown lap passes."""
-    return {"post_pit_cooldown_until": int(stop_lap), "announced": "post_stop"}
+def _window_fp(window: dict[str, Any]) -> tuple[int, int, int]:
+    return (int(window["first"]), int(window["last"]), int(window["target"]))
+
+
+def _approaching_allowed(live_lap: int, window: dict[str, Any]) -> bool:
+    try:
+        first = int(window["first"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return first < live_lap + APPROACH_LEAD_LAPS
+
+
+def reset_window_radio_after_stop(state: Optional[dict[str, Any]], *, live_lap: int) -> dict[str, Any]:
+    """After a real stop: clear phase memory so the next window can announce in order."""
+    previous = dict(state) if isinstance(state, dict) else {}
+    for key in ("post_pit_cooldown_until", "approaching_fp", "announced", "said_stay"):
+        previous.pop(key, None)
+    previous["last_stop_live_lap"] = int(live_lap)
+    return previous
 
 
 def advance_window_radio(
@@ -165,28 +184,20 @@ def advance_window_radio(
     the target drops that target: the next calculation replaces it.
     """
     previous = state if isinstance(state, dict) else {}
-    cooldown_until = previous.get("post_pit_cooldown_until")
-    try:
-        if cooldown_until is not None and live_lap <= int(cooldown_until):
-            window = _window_from_strategy(strategy)
-            next_state = dict(previous)
-            if window:
-                next_state.update(
-                    {
-                        "first": window["first"],
-                        "last": window["last"],
-                        "target": window["target"],
-                        "compound": window.get("compound"),
-                        "compound_index": window.get("compound_index"),
-                    }
-                )
-            return None, next_state
-        if cooldown_until is not None and live_lap > int(cooldown_until):
-            previous = {k: v for k, v in previous.items() if k != "post_pit_cooldown_until"}
-    except (TypeError, ValueError):
-        pass
     if pitted:
-        return None, post_pit_window_state(live_lap)
+        window = _window_from_strategy(strategy)
+        next_state = reset_window_radio_after_stop(previous, live_lap=live_lap)
+        if window:
+            next_state.update(
+                {
+                    "first": window["first"],
+                    "last": window["last"],
+                    "target": window["target"],
+                    "compound": window.get("compound"),
+                    "compound_index": window.get("compound_index"),
+                }
+            )
+        return None, next_state
     reason = str(strategy.get("call_reason") or "") if isinstance(strategy, dict) else ""
     urgent = bool(
         isinstance(strategy, dict)
@@ -221,6 +232,7 @@ def advance_window_radio(
         and not previous.get("said_stay")
     )
     event_phase: Optional[str] = None
+    approaching_fp: Optional[tuple[int, int, int]] = None
     if stayed:
         event_phase = "staying_out"
     elif phase == "target" and announced == "target" and _degenerate_one_lap_band(window):
@@ -231,6 +243,15 @@ def advance_window_radio(
         event_phase = None
     elif announced and announced not in ("expired", "staying_out") and announced == phase and not _little_shift(previous, window):
         event_phase = "strategy_update"
+    elif phase == "approaching":
+        fp = _window_fp(window)
+        if not _approaching_allowed(live_lap, window):
+            event_phase = None
+        elif previous.get("approaching_fp") == fp:
+            event_phase = None
+        else:
+            event_phase = "approaching"
+            approaching_fp = fp
     elif announced != phase:
         event_phase = phase
     # A strategy update is news about the phase we are already in. Remember that
@@ -245,6 +266,8 @@ def advance_window_radio(
         "announced": remembered,
         "said_stay": bool(stayed or previous.get("said_stay")),
     }
+    if approaching_fp is not None:
+        new_state["approaching_fp"] = approaching_fp
     if event_phase is None:
         return None, new_state
     if event_phase == "expired":

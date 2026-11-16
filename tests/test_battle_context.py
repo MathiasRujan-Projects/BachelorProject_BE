@@ -100,8 +100,8 @@ class BattleRadioTests(unittest.TestCase):
         """
         strategy = {
             "available": True,
-            "pit_window": {"first_lap": 14, "last_lap": 14, "laps": [14]},
-            "target_lap": 14,
+            "pit_window": {"first_lap": 6, "last_lap": 8, "laps": [6, 7, 8]},
+            "target_lap": 7,
             "recommended_tyre": "softs",
             "call_reason": "in_or_before_window",
             "call": "STAY_OUT",
@@ -121,7 +121,7 @@ class BattleRadioTests(unittest.TestCase):
         self.assertTrue(fight["battle"]["ahead"])
         self.assertTrue(fight["speak"])
         self.assertEqual(fight["radio_code"], "pit_window:approaching")
-        self.assertIn("Opens lap 14", fight["radio_line"])
+        self.assertIn("Opens lap 6", fight["radio_line"])
         self.assertNotIn("0.5", fight["radio_line"])
         self.assertNotEqual(fight["radio_code"], "ahead_close")
         held = plan_radio(

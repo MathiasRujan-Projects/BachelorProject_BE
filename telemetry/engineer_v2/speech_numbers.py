@@ -1338,7 +1338,11 @@ def _duration_grounds_on_pit_lap(text: str, allowed: Any, value: float) -> bool:
     lap = int(value)
     if lap not in _pit_lap_indices(allowed):
         return False
-    return bool(re.search(rf"\b(?:about|around)\s+{lap}\s+seconds?\b", text, re.I))
+    return bool(
+        re.search(rf"\b(?:about|around)\s+{lap}\s+seconds?\b", text, re.I)
+        or re.search(rf"\b{lap}\s+seconds?\s+slower\b", text, re.I)
+        or re.search(rf"\b{lap}\s+seconds?\s+faster\b", text, re.I)
+    )
 
 
 def _duration_grounds_on_lap_clock(text: str, allowed: Any, value: float) -> bool:

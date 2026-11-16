@@ -31,6 +31,30 @@ class DriverIntentRecord:
     trace_module: str = "block4_driver_intent_v1"
 
 
+def record_two_stop_driver_intent(
+    session_uid: Any,
+    *,
+    facts: Mapping[str, Any],
+    question: str,
+    compound: Optional[str],
+    language: str,
+) -> dict[str, Any]:
+    cand = facts.get("candidate") if isinstance(facts.get("candidate"), dict) else {}
+    laps = [int(lap) for lap in (cand.get("pit_laps") or []) if lap is not None]
+    return record_driver_intent(
+        session_uid,
+        {
+            "two_stop": True,
+            "pit_laps": laps,
+            "pit_lap": laps[0] if laps else None,
+            "compound": compound,
+            "counterfactual": dict(facts),
+            "question": question,
+            "language": language,
+        },
+    )
+
+
 def record_driver_intent(session_uid: str, payload: Mapping[str, Any]) -> dict[str, Any]:
     record = {
         **dict(payload),
@@ -197,29 +221,20 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
         question=question,
     )
     if understood.two_stop:
-        from telemetry.voice_talkback.counterfactual import baseline_lap, speak_proposal
+        from telemetry.voice_talkback.counterfactual import speak_two_stop
 
-        if understood.lap is not None:
-            pit_lap = int(understood.lap)
-        else:
-            baseline = baseline_lap(ctx)
-            pit_lap = int(baseline) if baseline is not None else pit_lap
-        text, facts = speak_proposal(
+        first_lap = int(understood.lap) if understood.lap is not None else None
+        text, facts = speak_two_stop(
             session.race_context(),
-            int(pit_lap),
+            first_lap=first_lap,
             compound=compound,
-            two_stop=True,
         )
-        trace_record = record_driver_intent(
+        trace_record = record_two_stop_driver_intent(
             session_uid,
-            {
-                "pit_lap": pit_lap,
-                "compound": compound,
-                "two_stop": True,
-                "counterfactual": facts,
-                "question": question,
-                "language": "it" if italian else "en",
-            },
+            facts=facts,
+            question=question,
+            compound=compound,
+            language="it" if italian else "en",
         )
         return Answer(
             clamp_spoken(text),

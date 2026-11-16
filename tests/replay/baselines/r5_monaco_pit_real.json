@@ -7,7 +7,7 @@
       "severity": "info"
     },
     {
-      "detail": "9 playbacks, 0 suppressed repeats",
+      "detail": "8 playbacks, 0 suppressed repeats",
       "name": "no_duplicate_radio_playback",
       "passed": true,
       "severity": "info"
@@ -144,7 +144,7 @@
     {
       "action": "STAY_OUT",
       "lap": 42,
-      "radio_code": "pit_window:approaching"
+      "radio_code": "quiet"
     }
   ],
   "latency_ms": {
@@ -204,12 +204,6 @@
     {
       "code": "defend",
       "event_id": "evt_8015e98a86c13626a13428bf",
-      "outcome": "queued",
-      "priority": 30
-    },
-    {
-      "code": "pit_window:approaching",
-      "event_id": "evt_f3756b6de5d217f17d7d6917",
       "outcome": "queued",
       "priority": 30
     }
@@ -437,14 +431,6 @@
       "event_id": "evt_8015e98a86c13626a13428bf",
       "kind": "radio_timing",
       "lap": 41,
-      "outcome": "queued",
-      "t_session": 3272.118896484375
-    },
-    {
-      "code": "pit_window:approaching",
-      "event_id": "evt_f3756b6de5d217f17d7d6917",
-      "kind": "radio_timing",
-      "lap": 42,
       "outcome": "queued",
       "t_session": 3272.118896484375
     },

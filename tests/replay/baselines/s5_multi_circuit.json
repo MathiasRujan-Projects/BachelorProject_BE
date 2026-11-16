@@ -1,70 +1,70 @@
 {
-  "replay_format_version": 1,
-  "scenario_id": "s5_multi_circuit",
-  "fidelity": "processed",
-  "synthetic": false,
-  "code_sha": null,
-  "started_unix_ns": 0,
-  "duration_s": 0.0,
-  "packets_sent": 0,
-  "packets_parsed": 0,
-  "unknown_packet_ids": [],
-  "laps_processed": [],
-  "session_transitions": [
-    {
-      "kind": "source",
-      "synthetic": false,
-      "label": "unavailable",
-      "notes": "requires DB export or future raw recordings"
-    },
-    {
-      "kind": "skipped",
-      "reason": "requires DB export or future raw recordings"
-    }
-  ],
-  "radio_events": [],
-  "talkback": [],
-  "exceptions": [],
-  "latency_ms": {
-    "count": 0,
-    "min": null,
-    "max": null,
-    "mean": null,
-    "p50": null,
-    "p95": null
-  },
-  "queue_backlog_max": 0,
   "assertions": [
     {
+      "detail": "no exceptions",
       "name": "no_unexpected_exceptions",
       "passed": true,
-      "detail": "no exceptions",
       "severity": "info"
     },
     {
+      "detail": "0 session creation(s)",
       "name": "no_duplicate_session_creation",
       "passed": true,
-      "detail": "0 session creation(s)",
       "severity": "info"
     },
     {
+      "detail": "no system TTS and no dynamic TTS outside the library voice",
       "name": "voice_consistency",
       "passed": true,
-      "detail": "no system TTS and no dynamic TTS outside the library voice",
       "severity": "info"
     }
   ],
-  "components_exercised": [],
+  "code_sha": null,
   "components_bypassed": [
     "live_orchestrator",
     "socket",
     "parser",
     "postgres"
   ],
-  "result": "skip",
+  "components_exercised": [],
   "coverage": "none",
   "coverage_gaps": [
     "skipped: requires DB export or future raw recordings",
     "real multi-circuit coverage is in tests/replay/real_scenarios (REAL_PROCESSED, 7 circuits)"
-  ]
+  ],
+  "duration_s": 0.0,
+  "exceptions": [],
+  "fidelity": "processed",
+  "laps_processed": [],
+  "latency_ms": {
+    "count": 0,
+    "max": null,
+    "mean": null,
+    "min": null,
+    "p50": null,
+    "p95": null
+  },
+  "packets_parsed": 0,
+  "packets_sent": 0,
+  "queue_backlog_max": 0,
+  "radio_events": [],
+  "replay_format_version": 1,
+  "result": "skip",
+  "scenario_id": "s5_multi_circuit",
+  "session_transitions": [
+    {
+      "kind": "source",
+      "label": "unavailable",
+      "notes": "requires DB export or future raw recordings",
+      "synthetic": false
+    },
+    {
+      "kind": "skipped",
+      "reason": "requires DB export or future raw recordings"
+    }
+  ],
+  "started_unix_ns": 0,
+  "synthetic": false,
+  "talkback": [],
+  "unknown_packet_ids": []
 }

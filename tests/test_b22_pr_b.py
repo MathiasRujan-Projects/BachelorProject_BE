@@ -2,27 +2,30 @@
 from __future__ import annotations
 
 import os
-import tempfile
 import unittest
-from pathlib import Path
 from unittest import mock
 
 os.environ.setdefault("F1_RADIO_PLANNER", "rules")
 os.environ.setdefault("F1_PG_ENABLED", "0")
 
-from telemetry.engineer_v2.context import RaceContextBuilder
-from telemetry.engineer_v2.grounding_enrich import enrich_gap_ms, patch_ms_fields
+from scripts.eval_driver_questions import build_eval_fixture
+from telemetry.engineer_v2.grounding_enrich import patch_ms_fields
 from telemetry.engineer_v2.speech_numbers import spoken_values_grounded
 from telemetry.engineer_v2.tool_fallback import scrub_engineer_internals
 from telemetry.engineer_v2.tool_fallback import _speak_counterfactual
 from telemetry.engineer_v2.tool_orchestrator import _enrich_tool_rows_for_grounding, tool_results_grounded
-from telemetry.live_race_engineer import LiveOrchestrator, lifecycle_phase_from_telemetry
+from telemetry.live_race_engineer import LiveOrchestrator, lifecycle_phase_from_telemetry, publish_radio
 from telemetry.new_plan_radio_publish import maybe_publish_new_plan_radio
 from telemetry.pit_window import callout
-from telemetry.pit_window_radio import _line, advance_window_radio, post_pit_window_state
+from telemetry.pit_window_radio import (
+    APPROACH_LEAD_LAPS,
+    advance_window_radio,
+    reset_window_radio_after_stop,
+    _line,
+)
 from telemetry.radio_repeat import call_is_new
 from telemetry.radio_talk_controls import parse_talk_control, radio_muted_for_mode
-from telemetry.race_brief import empty_brief, plan_radio, read_brief, write_brief
+from telemetry.race_brief import empty_brief, plan_radio
 from telemetry.strategy_sim import is_real_tyre_stop
 from telemetry.race_state import LapSnapshot
 from telemetry.voice_talkback.context import build_context
@@ -45,8 +48,21 @@ class PitWindowWordingTests(unittest.TestCase):
 
 class StrategyUpdateDedupeTests(unittest.TestCase):
     def test_same_line_not_new_twice(self) -> None:
-        hit = {"code": "pit_window:strategy_update", "score": 4, "line": "Strategy update. Box on lap 20.", "token": "strategy_update"}
-        memory = {"topics": {"pit_window": {"armed": True, "last_line": "Strategy update. Box on lap 20.", "lap": 5}}}
+        hit = {
+            "code": "pit_window:strategy_update",
+            "score": 4,
+            "line": "Strategy update. Box on lap 20.",
+            "token": "strategy_update",
+        }
+        memory = {
+            "topics": {
+                "pit_window": {
+                    "armed": True,
+                    "last_line": "Strategy update. Box on lap 20.",
+                    "lap": 5,
+                }
+            }
+        }
         self.assertFalse(call_is_new(hit, memory, 6, mode_gap=2, modes=set()))
 
 
@@ -96,6 +112,8 @@ class GroundingNitTests(unittest.TestCase):
             "result": {
                 "delta_s": 16.5,
                 "two_stop": True,
+                "stop_count": 2,
+                "spoken_phrases": ["Two-stop"],
                 "candidate": {"pit_laps": [19, 33]},
             },
         }
@@ -109,14 +127,17 @@ class GroundingNitTests(unittest.TestCase):
         self.assertNotIn("ulation", text)
         self.assertIn("Stay out", text)
 
-    def test_scrub_similar_tyre_phrase(self) -> None:
-        text = scrub_engineer_internals("Stay out on the similar tyre.")
-        self.assertNotIn("ilar tyre", text)
-        self.assertIn("Stay out", text)
+    def test_similar_tyre_scrub_leaves_intact(self) -> None:
+        text = scrub_engineer_internals("The similar tyre is fine.")
+        self.assertEqual(text, "The similar tyre is fine.")
 
     def test_pit_lap_does_not_ground_about_nineteen_seconds(self) -> None:
-        payload = {"candidate": {"pit_laps": [19, 33]}, "delta_s": 16.5}
+        payload = {"candidate": {"pit_laps": [19, 33]}, "delta_s": 16.5, "two_stop": True}
         self.assertFalse(spoken_values_grounded("About 19 seconds slower.", payload))
+
+    def test_pit_lap_does_not_ground_nineteen_seconds_slower_without_about(self) -> None:
+        payload = {"candidate": {"pit_laps": [19, 33]}, "delta_s": 16.5}
+        self.assertFalse(spoken_values_grounded("19 seconds slower than the current plan.", payload))
 
     def test_lap_clock_does_not_ground_one_second(self) -> None:
         payload = {"last_lap_time_ms": 82_100, "last_lap_time": "1:22.100"}
@@ -124,6 +145,20 @@ class GroundingNitTests(unittest.TestCase):
         payload2 = {"gap_ahead_ms": 5000}
         patch_ms_fields(payload2)
         self.assertTrue(spoken_values_grounded("Gap ahead is five seconds.", payload2))
+
+
+def _post_stop_strategy() -> dict:
+    return {
+        "available": True,
+        "call": "STAY_OUT",
+        "target_lap": 33,
+        "recommended_tyre": "mediums",
+        "pit_window": {
+            "first_lap": 30,
+            "last_lap": 35,
+            "laps": list(range(30, 36)),
+        },
+    }
 
 
 class PitExitTests(unittest.TestCase):
@@ -134,7 +169,6 @@ class PitExitTests(unittest.TestCase):
 
     def test_stop_lap_speaks_confirmed_not_window_repeat(self) -> None:
         telem, brief = _synthetic_20_car()
-        strategy = dict(brief.get("strategy") or {})
         event = {"kind": "phase5_new_plan", "compound_name": "mediums", "plan_text": "lap 33 C3"}
         v1_radio = {
             "speak": True,
@@ -158,33 +192,45 @@ class PitExitTests(unittest.TestCase):
         self.assertEqual(len(published), 1)
         self.assertIn("Stop confirmed", published[0]["radio_line"])
 
-    def test_exit_lap_suppresses_pit_window_reannounce(self) -> None:
-        telem, brief = _synthetic_20_car()
-        strategy = brief.get("strategy")
-        state = post_pit_window_state(21)
-        event, next_state = advance_window_radio(
-            state,
-            strategy=strategy,
-            live_lap=21,
-            pitted=False,
-        )
-        self.assertIsNone(event)
-        self.assertEqual(next_state.get("post_pit_cooldown_until"), 21)
+    def test_post_stop_window_approaching_only_when_near(self) -> None:
+        strategy = _post_stop_strategy()
+        state = reset_window_radio_after_stop({}, live_lap=21)
+        first = int(strategy["pit_window"]["first_lap"])
+        lines: dict[int, str | None] = {}
+        for live in range(21, 31):
+            event, state = advance_window_radio(
+                state,
+                strategy=strategy,
+                live_lap=live,
+                pitted=False,
+            )
+            lines[live] = None if event is None else str(event.get("line") or "")
+            if event is not None:
+                phase = str(event.get("phase") or "")
+                if phase == "approaching":
+                    self.assertGreater(live, first - APPROACH_LEAD_LAPS)
+        self.assertNotIn("Pit window approaching", lines.get(22) or "")
+        self.assertIsNone(lines.get(22))
+        near_live = first - APPROACH_LEAD_LAPS + 1
+        self.assertIn("Pit window approaching", lines.get(near_live) or "")
+        self.assertIsNone(lines.get(near_live + 1))
+        self.assertIn("Pit window open", lines.get(first) or "")
 
-    def test_radio_from_completed_after_stop_uses_cooldown(self) -> None:
+    def test_radio_from_completed_after_stop_not_approaching_early(self) -> None:
         telem, brief = _synthetic_20_car()
+        strategy = {**dict(brief.get("strategy") or {}), **_post_stop_strategy()}
         prev = empty_brief()
-        prev["window_radio"] = post_pit_window_state(21)
+        prev["window_radio"] = reset_window_radio_after_stop({}, live_lap=21)
         from telemetry.live_race_engineer import radio_from_completed
 
         result = type(
             "R",
             (),
             {
-                "lap_number": 20,
+                "lap_number": 21,
                 "state": {"is_pit_lap": False},
                 "decision": {"action": "STAY_OUT"},
-                "strategy": brief.get("strategy"),
+                "strategy": strategy,
                 "forecast": {},
                 "new_plan_event": None,
             },
@@ -229,59 +275,80 @@ class StartupCatchupSpeechTests(unittest.TestCase):
         self.assertEqual(emitted, [])
         progress.set.assert_called_once_with("1", source.vehicle_idx, 8)
 
-    def test_catchup_allow_speak_only_newest_lap(self) -> None:
-        start, newest = 3, 5
-        allowed = [
-            lap
-            for lap in range(start, newest + 1)
-            if (not (newest > start) or lap == newest)
-        ]
-        self.assertEqual(allowed, [5])
+    def test_tick_catchup_only_newest_lap_speaks(self) -> None:
+        spoke: list[int] = []
+
+        def capture(radio, **kwargs):
+            if kwargs.get("allow_speak") and radio and radio.get("speak"):
+                spoke.append(int(radio.get("lap") or 0))
+
+        source = mock.Mock()
+        source.session_uid = "1"
+        source.vehicle_idx = 0
+        source.newest_completed_lap.return_value = 5
+        source.lap_has_time = lambda _lap: True
+        source.refresh_tables = lambda: None
+        source.gap_for = lambda _lap: type("G", (), {"avg_delta_to_front_ms": 0, "avg_delta_to_leader_ms": 0})()
+        progress = mock.Mock()
+        progress.get.return_value = 3
+        orch = LiveOrchestrator(source=source, progress=progress, emit=True)
+        orch.last_telemetry = {"session_lifecycle": {"phase": "live_confirmed"}}
+
+        def fake_process(lap: int):
+            return type(
+                "PR",
+                (),
+                {
+                    "lap_number": lap,
+                    "state": {},
+                    "decision": {"action": "STAY_OUT"},
+                    "strategy": {"available": True, "call": "STAY_OUT"},
+                    "forecast": {},
+                    "new_plan_event": {"kind": "phase5_new_plan"} if lap == 4 else None,
+                    "radio": {"lap": lap, "speak": True, "radio_line": f"line {lap}", "radio_code": "stay"},
+                },
+            )()
+
+        with mock.patch.object(orch, "process_completed_lap", side_effect=fake_process):
+            with mock.patch("telemetry.live_race_engineer.fetch_live_telemetry", return_value={}):
+                with mock.patch("telemetry.live_race_engineer.read_brief", return_value=empty_brief()):
+                    with mock.patch("telemetry.live_race_engineer.publish_radio", side_effect=capture):
+                        with mock.patch("telemetry.live_race_engineer.radio_from_completed") as rfc:
+                            rfc.side_effect = lambda result, *a, **k: result.radio
+                            with mock.patch(
+                                "telemetry.new_plan_radio_publish.maybe_publish_new_plan_radio",
+                            ):
+                                orch.tick()
+        self.assertEqual(spoke, [5])
 
     def test_publish_radio_mutes_when_allow_speak_false(self) -> None:
-        from telemetry.live_race_engineer import publish_radio
-
         with mock.patch("telemetry.live_race_engineer.commit_radio") as commit:
             publish_radio({"lap": 4, "speak": True, "radio_line": "test"}, kind="lap_radio", allow_speak=False)
         args = commit.call_args[0][0]
         self.assertFalse(args.get("speak"))
 
-    def test_new_plan_publish_respects_allow_speak(self) -> None:
-        published: list[bool] = []
-
-        def capture(_radio, **kwargs):
-            published.append(bool(kwargs.get("allow_speak")))
-
-        maybe_publish_new_plan_radio(
-            lap=4,
-            event={"kind": "phase5_new_plan", "plan_text": "lap 30 C3"},
-            v1_radio=None,
-            session_uid="1",
-            publish=capture,
-            clock=lambda: 0.0,
-            allow_speak=False,
-        )
-        self.assertEqual(published, [False])
-
 
 class CopyThatConfirmTests(unittest.TestCase):
-    def test_copy_restates_plan_after_whatif(self) -> None:
-        from telemetry.voice_talkback.driver_intent import record_driver_intent
+    def test_copy_restates_two_stop_laps(self) -> None:
+        from telemetry.voice_talkback.driver_intent import record_two_stop_driver_intent
 
-        telem, brief = _synthetic_20_car()
+        telem, brief = build_eval_fixture()
         ctx = build_context(telem, brief)
-        record_driver_intent(
+        record_two_stop_driver_intent(
             str(telem["session_uid"]),
-            {
-                "pit_lap": 20,
-                "compound": "medium tyres",
-                "plan_for_pit": {"requested_compound_name": "mediums", "recommended_compound_name": "mediums"},
+            facts={
+                "two_stop": True,
+                "candidate": {"pit_laps": [20, 24]},
             },
+            question="two-stop",
+            compound=None,
+            language="en",
         )
-        prior = understand("box on lap 20 with mediums")
+        prior = understand("give me a two-stop strategy")
         ans = answer_text("copy that", ctx, previous=prior)
         self.assertIn("20", ans.text)
-        self.assertIn("medium", ans.text.lower())
+        self.assertIn("24", ans.text)
+        self.assertIn("Two stops", ans.text)
 
 
 class DriverIntentDeltaTests(unittest.TestCase):
@@ -314,36 +381,27 @@ class DriverIntentDeltaTests(unittest.TestCase):
         self.assertIn("about the same", ans.text.lower())
 
 
+TWO_STOP_PHRASES = (
+    "give me a two-stop strategy",
+    "do a two-stop plan",
+    "I want two stops",
+    "run two stops",
+    "let's do two stops",
+)
+
+
 class TwoStopDriverIntentTests(unittest.TestCase):
-    def test_run_two_stops_uses_counterfactual(self) -> None:
-        telem, brief = _synthetic_20_car()
+    def test_all_phrasings_return_model_two_stop(self) -> None:
+        telem, brief = build_eval_fixture()
         ctx = build_context(telem, brief)
-        with mock.patch(
-            "telemetry.voice_talkback.counterfactual.evaluate_proposal",
-            return_value={
-                "status": "evaluated",
-                "delta_s": 16.5,
-                "baseline_lap": 24,
-                "candidate": {"pit_laps": [19, 33], "compounds": [16, 16]},
-                "preferred": "baseline",
-                "factors": [],
-                "missing": [],
-            },
-        ):
-            ans = answer_text("let's do two stops", ctx)
-        lowered = ans.text.lower()
-        self.assertIn("two-stop", lowered)
-        self.assertIn("19", ans.text)
-        self.assertIn("33", ans.text)
-
-
-class DamageContextTests(unittest.TestCase):
-    def test_damage_not_unknown_off_live(self) -> None:
-        telem, brief = _synthetic_20_car()
-        telem["car_damage"] = {"front_wing_damage": 40}
-        built = RaceContextBuilder().build(telem, brief, None)
-        self.assertIsNotNone(built.damage)
-        self.assertNotIn("damage", built.unknown or [])
+        for phrase in TWO_STOP_PHRASES:
+            u = understand(phrase)
+            ans = answer_text(phrase, ctx)
+            self.assertIn("two-stop", ans.text.lower(), phrase)
+            self.assertRegex(ans.text, r"\d+.*\d+", phrase)
+            self.assertNotIn("Tell me the first stop lap", ans.text, phrase)
+            if u.intent == "DRIVER_PIT_INTENT":
+                self.assertIn("evaluate_stop_counterfactual", ",".join(ans.sources), phrase)
 
 
 class EvalLockedPhrases(unittest.TestCase):

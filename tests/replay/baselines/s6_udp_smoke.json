@@ -1,38 +1,120 @@
 {
-  "replay_format_version": 1,
-  "scenario_id": "s6_udp_smoke",
-  "fidelity": "reconstructed_udp",
-  "synthetic": true,
-  "code_sha": null,
-  "started_unix_ns": 0,
-  "duration_s": 0.0,
-  "packets_sent": 6,
-  "packets_parsed": 5,
-  "unknown_packet_ids": [
-    99
-  ],
-  "laps_processed": [],
-  "session_transitions": [
+  "assertions": [
     {
-      "kind": "lifecycle",
-      "from": "idle",
-      "to": "live_confirmed",
-      "created": true,
-      "session_count": 1,
-      "session_uid": "424242",
-      "reason": "authoritative_session_packet",
-      "operational_promoted": false
+      "detail": "1 session creation(s)",
+      "name": "no_duplicate_session_creation",
+      "passed": true,
+      "severity": "info"
     },
     {
+      "detail": "no exceptions",
+      "name": "no_unexpected_exceptions",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "ticks inside 5000.0 ms and waits inside 8 polls",
+      "name": "no_blocked_orchestration",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "no system TTS and no dynamic TTS outside the library voice",
+      "name": "voice_consistency",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "0 playbacks, 0 suppressed repeats",
+      "name": "no_duplicate_radio_playback",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "0 lap decisions are unique",
+      "name": "no_duplicate_lap_processing",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "Phase 10 is not promoted, Phase 8 sourced no action, BOX traces to Phase 5",
+      "name": "no_unauthorized_promotion",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "no critical conditions in this scenario",
+      "name": "critical_messages_delivered",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "no talkback in this scenario",
+      "name": "talkback_isolation",
+      "passed": true,
+      "severity": "info"
+    }
+  ],
+  "code_sha": null,
+  "components_bypassed": [
+    "engineer_completed_lap",
+    "postgres",
+    "elevenlabs",
+    "system_tts",
+    "phase8",
+    "phase10"
+  ],
+  "components_exercised": [
+    "socket",
+    "parser",
+    "udp_listener",
+    "telemetry_state",
+    "session_lifecycle"
+  ],
+  "coverage": "synthetic",
+  "coverage_gaps": [
+    "synthetic data: generated or reconstructed, not recorded from the game"
+  ],
+  "duration_s": 0.0,
+  "exceptions": [],
+  "fidelity": "reconstructed_udp",
+  "laps_processed": [],
+  "latency_ms": {
+    "count": 0,
+    "max": null,
+    "mean": null,
+    "min": null,
+    "p50": null,
+    "p95": null
+  },
+  "packets_parsed": 5,
+  "packets_sent": 6,
+  "queue_backlog_max": 0,
+  "radio_events": [],
+  "replay_format_version": 1,
+  "result": "pass",
+  "scenario_id": "s6_udp_smoke",
+  "session_transitions": [
+    {
+      "created": true,
+      "from": "idle",
       "kind": "lifecycle",
-      "from": "live_confirmed",
-      "to": "live_confirmed",
-      "created": false,
-      "duplicate_packet": true,
+      "operational_promoted": false,
+      "reason": "authoritative_session_packet",
       "session_count": 1,
       "session_uid": "424242",
+      "to": "live_confirmed"
+    },
+    {
+      "created": false,
+      "duplicate_packet": true,
+      "from": "live_confirmed",
+      "kind": "lifecycle",
+      "operational_promoted": false,
       "reason": "duplicate_session_packet",
-      "operational_promoted": false
+      "session_count": 1,
+      "session_uid": "424242",
+      "to": "live_confirmed"
     },
     {
       "kind": "lap_progress",
@@ -43,122 +125,40 @@
       "lap": 2
     },
     {
-      "kind": "lifecycle",
-      "from": "live_confirmed",
-      "to": "ended",
       "created": false,
+      "from": "live_confirmed",
+      "kind": "lifecycle",
+      "operational_promoted": false,
+      "reason": "session_ended",
       "session_count": 1,
       "session_uid": "424242",
-      "reason": "session_ended",
-      "operational_promoted": false
+      "to": "ended"
     },
     {
-      "kind": "source",
-      "synthetic": true,
-      "label": "synthetic",
       "fidelity": "reconstructed_udp",
-      "notes": "Datagrams were built at replay time from the production header and packet layouts and sent to 127.0.0.1. They are not a recorded session. Inter-arrival gaps were not reproduced; order was."
+      "kind": "source",
+      "label": "synthetic",
+      "notes": "Datagrams were built at replay time from the production header and packet layouts and sent to 127.0.0.1. They are not a recorded session. Inter-arrival gaps were not reproduced; order was.",
+      "synthetic": true
     },
     {
-      "kind": "skipped",
       "component": "engineer_completed_lap",
+      "kind": "skipped",
       "reason": "The engineer's completed-lap path needs Postgres race_state rows and is not exercised in UDP mode. Sinks stay off, so this replay does not write those rows (contract.require_isolated_db). F1_PG_ENABLED is off."
     },
     {
-      "kind": "voice",
       "dynamic_tts": false,
-      "system_tts": false,
-      "voice_id": null,
+      "kind": "voice",
       "operational_promoted": false,
-      "phase8_action_source": false
+      "phase8_action_source": false,
+      "system_tts": false,
+      "voice_id": null
     }
   ],
-  "radio_events": [],
+  "started_unix_ns": 0,
+  "synthetic": true,
   "talkback": [],
-  "exceptions": [],
-  "latency_ms": {
-    "count": 0,
-    "min": null,
-    "max": null,
-    "mean": null,
-    "p50": null,
-    "p95": null
-  },
-  "queue_backlog_max": 0,
-  "assertions": [
-    {
-      "name": "no_duplicate_session_creation",
-      "passed": true,
-      "detail": "1 session creation(s)",
-      "severity": "info"
-    },
-    {
-      "name": "no_unexpected_exceptions",
-      "passed": true,
-      "detail": "no exceptions",
-      "severity": "info"
-    },
-    {
-      "name": "no_blocked_orchestration",
-      "passed": true,
-      "detail": "ticks inside 5000.0 ms and waits inside 8 polls",
-      "severity": "info"
-    },
-    {
-      "name": "voice_consistency",
-      "passed": true,
-      "detail": "no system TTS and no dynamic TTS outside the library voice",
-      "severity": "info"
-    },
-    {
-      "name": "no_duplicate_radio_playback",
-      "passed": true,
-      "detail": "0 playbacks, 0 suppressed repeats",
-      "severity": "info"
-    },
-    {
-      "name": "no_duplicate_lap_processing",
-      "passed": true,
-      "detail": "0 lap decisions are unique",
-      "severity": "info"
-    },
-    {
-      "name": "no_unauthorized_promotion",
-      "passed": true,
-      "detail": "Phase 10 is not promoted, Phase 8 sourced no action, BOX traces to Phase 5",
-      "severity": "info"
-    },
-    {
-      "name": "critical_messages_delivered",
-      "passed": true,
-      "detail": "no critical conditions in this scenario",
-      "severity": "info"
-    },
-    {
-      "name": "talkback_isolation",
-      "passed": true,
-      "detail": "no talkback in this scenario",
-      "severity": "info"
-    }
-  ],
-  "components_exercised": [
-    "socket",
-    "parser",
-    "udp_listener",
-    "telemetry_state",
-    "session_lifecycle"
-  ],
-  "components_bypassed": [
-    "engineer_completed_lap",
-    "postgres",
-    "elevenlabs",
-    "system_tts",
-    "phase8",
-    "phase10"
-  ],
-  "result": "pass",
-  "coverage": "synthetic",
-  "coverage_gaps": [
-    "synthetic data: generated or reconstructed, not recorded from the game"
+  "unknown_packet_ids": [
+    99
   ]
 }

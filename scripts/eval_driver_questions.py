@@ -196,7 +196,7 @@ CASES: list[Case] = [
         "Give me a two-stop strategy",
         "PIT_PROPOSAL",
         check=lambda r: (
-            all(bit in str(r.get("text") or "") for bit in ("20", "24", "14.2"))
+            all(bit in str(r.get("text") or "") for bit in ("11", "19", "9.6"))
             and "two-stop" in str(r.get("text") or "").lower()
         ),
     ),

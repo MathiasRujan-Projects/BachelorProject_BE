@@ -1797,12 +1797,15 @@ class LiveOrchestrator:
                             self.last_telemetry = tel
                         brief_prev = read_brief(session_uid=self.source.session_uid)
                         if result.new_plan_event:
-                            from telemetry.pit_window_radio import post_pit_window_state
+                            from telemetry.pit_window_radio import reset_window_radio_after_stop
 
                             exit_live = int(result.lap_number) + 1
                             brief_prev = {
                                 **brief_prev,
-                                "window_radio": post_pit_window_state(exit_live),
+                                "window_radio": reset_window_radio_after_stop(
+                                    brief_prev.get("window_radio"),
+                                    live_lap=exit_live,
+                                ),
                             }
                         result.radio = radio_from_completed(
                             result,
