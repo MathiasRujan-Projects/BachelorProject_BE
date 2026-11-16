@@ -10,6 +10,7 @@ from telemetry.battle_radio import update_battle
 from telemetry.lap_builder import find_backend_dir
 from telemetry.pit_window_radio import advance_window_radio
 from telemetry.radio_importance import (
+    _call_is_new,
     confirmed_close_ms,
     copy_radio_memory,
     observed_driver_controls,
@@ -354,7 +355,14 @@ def plan_radio(
                     and prev_topic.get("armed")
                     and str(prev_topic.get("last_line") or "") == str(hit["line"] or "")
                 ):
-                    hit = None
+                    probe = copy_radio_memory(prior_memory)
+                    if not _call_is_new(hit, probe, int(lap)):
+                        hit = None
+                    else:
+                        _, speak_with = select_call([*hits, hit], probe, int(lap))
+                        _, speak_without = select_call(hits, probe, int(lap))
+                        if speak_with and not speak_without:
+                            hit = None
             if hit is not None:
                 hits.append(hit)
         elif window_next:
@@ -389,15 +397,14 @@ def plan_radio(
     if not isinstance(controls, dict):
         controls = observed_driver_controls(None)
     chosen, speak = select_call(hits, memory, int(lap))
+    pit_won = str(chosen.get("code") or "").startswith("pit_window:")
     if speak and radio_muted_for_mode(
         {**previous, "driver_controls": controls},
         chosen,
         live_lap=int(live_lap),
     ):
         speak = False
-    pit_spoke = speak and str(chosen.get("code") or "").startswith("pit_window:")
-    pit_in_hits = any(str(h.get("code") or "").startswith("pit_window:") for h in hits)
-    if window_event and not pit_spoke and pit_in_hits:
+    if window_event and not pit_won:
         # The window line lost to another call. Keep the previous state so it can be said next lap.
         window_radio_out = window_radio
     elif window_tick and not critical:

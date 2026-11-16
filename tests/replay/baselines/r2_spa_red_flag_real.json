@@ -79,7 +79,7 @@
       "severity": "info"
     }
   ],
-  "code_sha": "0c4bf08ea99919889ee0ab3fccfff320a061c45e",
+  "code_sha": "aabbfa9a7888ee99779cce5e8bc38ef1a8d6b250",
   "components_bypassed": [
     "socket",
     "parser",
@@ -105,7 +105,7 @@
     "one poll per lap: sub-lap safety-car status changes are not seen",
     "processed: no socket, parser, listener or database writer"
   ],
-  "duration_s": 0.601813,
+  "duration_s": 0.605415,
   "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [
@@ -182,11 +182,11 @@
   ],
   "latency_ms": {
     "count": 16,
-    "max": 79.736,
-    "mean": 36.993,
-    "min": 0.008,
-    "p50": 37.578,
-    "p95": 65.227
+    "max": 78.149,
+    "mean": 37.192,
+    "min": 0.009,
+    "p50": 36.762,
+    "p95": 67.059
   },
   "packets_parsed": 0,
   "packets_sent": 0,
@@ -588,7 +588,7 @@
       "voice_id": null
     }
   ],
-  "started_unix_ns": 1794867136356803137,
+  "started_unix_ns": 1794868356500984763,
   "synthetic": false,
   "talkback": [],
   "unknown_packet_ids": []

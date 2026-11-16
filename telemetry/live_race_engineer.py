@@ -663,17 +663,12 @@ def publish_radio(
     if not radio:
         return
     lap = int(radio.get("lap") or 0)
-    to_store = radio
-    if kind == "strategy" and not isinstance(radio.get("window_radio"), dict):
+    if kind != "strategy":
         try:
-            to_store = {**read_brief(session_uid=radio.get("session_uid")), **radio}
+            commit_radio(radio)
         except Exception:
-            to_store = radio
-    try:
-        commit_radio(to_store)
-    except Exception:
-        logger.exception("could not write race brief")
-        return
+            logger.exception("could not write race brief")
+            return
     feed = radio if kind != "lap_radio" or allow_speak else {**radio, "speak": False}
     if not feed.get("speak"):
         logger.info("radio quiet lap=%s importance=%s code=%s", lap, feed.get("importance"), feed.get("radio_code"))
@@ -1818,6 +1813,7 @@ class LiveOrchestrator:
                     ) and (not live_startup or not catch_up_speech or lap == newest)
                     lap_feed_mute = False
                     if result.new_plan_event and isinstance(result.radio, dict):
+                        result.radio = {**result.radio, "window_radio": {}}
                         code = str(result.radio.get("radio_code") or "")
                         if code.startswith("pit_window:"):
                             lap_feed_mute = True
@@ -1839,17 +1835,6 @@ class LiveOrchestrator:
                             clock=self.clock,
                             allow_speak=allow_speak,
                         )
-                        try:
-                            from telemetry.pit_window_radio import _window_from_strategy
-
-                            brief_after = read_brief(session_uid=self.source.session_uid)
-                            strat = brief_after.get("strategy")
-                            if _window_from_strategy(strat if isinstance(strat, dict) else None) is None:
-                                wr = brief_after.get("window_radio")
-                                if isinstance(wr, dict) and wr.get("first") is not None:
-                                    commit_radio({**brief_after, "window_radio": {}})
-                        except Exception:
-                            logger.exception("could not clear stale pit window after stop")
                     if lap == 1 and not self.opening_sent:
                         self.opening_sent = True
                         self._opening_lap(result)

@@ -73,7 +73,7 @@
       "severity": "info"
     }
   ],
-  "code_sha": "0c4bf08ea99919889ee0ab3fccfff320a061c45e",
+  "code_sha": "aabbfa9a7888ee99779cce5e8bc38ef1a8d6b250",
   "components_bypassed": [
     "socket",
     "parser",
@@ -99,7 +99,7 @@
     "one poll per lap",
     "processed: no socket, parser, listener or database writer"
   ],
-  "duration_s": 0.047157,
+  "duration_s": 0.042433,
   "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [
@@ -171,11 +171,11 @@
   ],
   "latency_ms": {
     "count": 14,
-    "max": 6.762,
-    "mean": 2.562,
-    "min": 0.004,
-    "p50": 2.127,
-    "p95": 5.578
+    "max": 5.286,
+    "mean": 2.271,
+    "min": 0.003,
+    "p50": 2.039,
+    "p95": 4.779
   },
   "packets_parsed": 0,
   "packets_sent": 0,
@@ -577,7 +577,7 @@
       "voice_id": null
     }
   ],
-  "started_unix_ns": 1794867137059313338,
+  "started_unix_ns": 1794868357205580892,
   "synthetic": false,
   "talkback": [],
   "unknown_packet_ids": []

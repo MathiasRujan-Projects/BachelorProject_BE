@@ -256,12 +256,24 @@ class StartupCatchupSpeechTests(unittest.TestCase):
                                 orch.tick()
         self.assertEqual(spoke, [5])
 
+
+class PublishRadioTests(unittest.TestCase):
     def test_publish_radio_mutes_when_allow_speak_false(self) -> None:
         with mock.patch("telemetry.live_race_engineer.commit_radio") as commit:
             with mock.patch("telemetry.live_race_engineer.publish_live_message") as live:
                 publish_radio({"lap": 4, "speak": True, "radio_line": "test"}, kind="lap_radio", allow_speak=False)
         self.assertTrue(commit.call_args[0][0].get("speak"))
         live.assert_not_called()
+
+    def test_strategy_publish_does_not_clobber_brief(self) -> None:
+        with mock.patch("telemetry.live_race_engineer.commit_radio") as commit:
+            with mock.patch("telemetry.live_race_engineer.publish_live_message"):
+                with mock.patch("telemetry.live_race_engineer.orchestrate", return_value={"planner": "rules", "text": "Stop", "clips": []}):
+                    publish_radio(
+                        {"lap": 9, "speak": True, "radio_line": "Stop confirmed.", "radio_code": "strategy:new_plan"},
+                        kind="strategy",
+                    )
+        commit.assert_not_called()
 
 
 class CopyThatConfirmTests(unittest.TestCase):
