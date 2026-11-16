@@ -108,7 +108,6 @@ from telemetry.strategy_model import (
     corrected_time_ms,
     fit_prior,
     fuel_mid_ahead,
-    wear_level_end,
     models_dir,
     softness,
     write_json,

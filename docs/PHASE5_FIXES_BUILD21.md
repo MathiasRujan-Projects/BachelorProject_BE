@@ -8,8 +8,9 @@ Strategy simulator, pit window, wear/stint modelling, `plan_for_pit`, unannounce
 
 | Metric | Before (audit / Build 2.0) | After (Build 2.1) |
 |--------|---------------------------|-------------------|
-| Plan legality rate (Monza 27) | ~0.55 (illegal C5–C5–C5 allowed) | See `docs/PHASE5_FIXES_BUILD21.json` from `python -m telemetry.phase5_build21_backtest` |
-| NOT_AVAILABLE laps after stop | 1+ (no clean lap in stint) | 0 (provisional `build_state`) |
+| Plan legality rate (Monza 27) | 0.55 (audit; illegal C5–C5–C5 allowed) | **0.963** (`phase5_build21_backtest`) |
+| NOT_AVAILABLE laps (Monza 27) | 2 | **1** (final lap only; lap 20 stop stays available + provisional) |
+| Unannounced stops detected | — | 2 (compound change at laps 20 + 21 path) |
 | Monza 50% compound rule | `COMPOUND_RULE_UNKNOWN` | `standard_50%` + mandatory two compounds |
 | Phantom pit counter stint | Extra 1-lap stint | Ignored unless compound/age change |
 | Pit window vs `box_now_vs_stay_ms` | `delay_cost` only | In-window flip when boxing ≥ margin cheaper |
