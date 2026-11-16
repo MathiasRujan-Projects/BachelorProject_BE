@@ -89,6 +89,38 @@ class P6TickTests(unittest.TestCase):
         self.assertTrue(result.utterances)
         self.assertIn("1.5", result.spoken_text)
 
+    def test_p6_tick_notes_policy_fuel_for_respeak_baseline(self) -> None:
+        dialogue = Dialogue()
+        prev = RaceFacts(
+            session_uid="race-p6",
+            fuel_surplus_laps=Fact(3.0, "live_udp", fresh=True, unit="laps"),
+            live_lap=Fact(10, "observed_udp", fresh=True, unit="laps"),
+        )
+        now = RaceFacts(
+            session_uid="race-p6",
+            fuel_surplus_laps=Fact(1.2, "live_udp", fresh=True, unit="laps"),
+            live_lap=Fact(10, "observed_udp", fresh=True, unit="laps"),
+            decision_fresh=True,
+            action="STAY_OUT",
+        )
+        first = run_p6_tick(prev, now, dialogue, tool_rows=[], shadow=True)
+        self.assertIsNotNone(first)
+        assert first is not None
+        self.assertTrue(first.spoken_text)
+        self.assertIsNotNone(dialogue.spoken_value("fuel", "fuel_surplus_laps"))
+        steady = RaceFacts(
+            session_uid="race-p6",
+            fuel_surplus_laps=Fact(1.1, "live_udp", fresh=True, unit="laps"),
+            live_lap=Fact(11, "observed_udp", fresh=True, unit="laps"),
+            decision_fresh=True,
+            action="STAY_OUT",
+        )
+        again = run_p6_tick(now, steady, dialogue, tool_rows=[], shadow=True)
+        self.assertIsNotNone(again)
+        assert again is not None
+        fuel_lines = [u for u in again.utterances if u.topic == "fuel"]
+        self.assertEqual(fuel_lines, [])
+
     def _model_cliff(self, laps: int = 2) -> ModelFacts:
         return ModelFacts(
             tyre_laps_to_cliff=Fact(laps, "phase5_forecast", True, "laps"),

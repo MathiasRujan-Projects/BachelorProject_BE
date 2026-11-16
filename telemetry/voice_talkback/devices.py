@@ -91,6 +91,9 @@ try:
             ("wYmax", wintypes.UINT),
             ("wZmin", wintypes.UINT),
             ("wZmax", wintypes.UINT),
+            ("wNumButtons", wintypes.UINT),
+            ("wPeriodMin", wintypes.UINT),
+            ("wPeriodMax", wintypes.UINT),
             ("wRmin", wintypes.UINT),
             ("wRmax", wintypes.UINT),
             ("wUmin", wintypes.UINT),
@@ -100,7 +103,7 @@ try:
             ("wCaps", wintypes.UINT),
             ("wMaxAxes", wintypes.UINT),
             ("wNumAxes", wintypes.UINT),
-            ("wNumButtons", wintypes.UINT),
+            ("wMaxButtons", wintypes.UINT),
             ("szRegKey", wintypes.WCHAR * 32),
             ("szOEMVxD", wintypes.WCHAR * 260),
         ]

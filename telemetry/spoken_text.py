@@ -88,6 +88,8 @@ def cap_spoken_text(text: str, max_chars: Optional[int] = None) -> str:
     trimmed = spoken[:limit].rstrip()
     if " " in trimmed:
         trimmed = trimmed.rsplit(" ", 1)[0]
+    if trimmed and trimmed[-1] in ".!?":
+        return trimmed
     return f"{trimmed}."
 
 

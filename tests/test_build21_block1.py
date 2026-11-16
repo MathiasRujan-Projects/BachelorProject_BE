@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib
 import re
+import sys
 import threading
 import unittest
 from unittest import mock
@@ -32,6 +33,17 @@ class TestButtonMaskTypes(unittest.TestCase):
     def setUp(self) -> None:
         if devices_mod._JOYINFOEX is None:
             self.skipTest("ctypes unavailable")
+
+    def test_joycapsw_matches_win32_layout_size(self) -> None:
+        import ctypes
+
+        if devices_mod._JOYCAPSW is None:
+            self.skipTest("ctypes unavailable")
+        expected = 728 if sys.platform == "win32" else 1376
+        self.assertEqual(ctypes.sizeof(devices_mod._JOYCAPSW()), expected)
+        fields = {name for name, _ in devices_mod._JOYCAPSW._fields_}
+        self.assertIn("wPeriodMin", fields)
+        self.assertIn("wMaxButtons", fields)
 
     def test_structure_types_are_module_level(self) -> None:
         joy = devices_mod._JOYINFOEX()
@@ -214,6 +226,12 @@ class TestSpokenText(unittest.TestCase):
         sample = "Margin is 1.5 laps over the distance. Second."
         capped = cap_spoken_text(sample, max_chars=40)
         self.assertEqual(capped, "Margin is 1.5 laps over the distance.")
+
+    def test_cap_word_fallback_no_double_period(self) -> None:
+        sample = "A. " + "extra ".join(["word"] * 12)
+        capped = cap_spoken_text(sample, max_chars=3)
+        self.assertEqual(capped, "A.")
+        self.assertNotRegex(capped, r"\.\.$")
 
     def test_guard_every_phase5_map_key(self) -> None:
         for key, expected in phase5_action_radio_map().items():

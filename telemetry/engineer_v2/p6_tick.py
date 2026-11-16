@@ -8,9 +8,9 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Optional, Sequence
 
-from telemetry.engineer_v2.contract import Dialogue, RaceFacts, Utterance
+from telemetry.engineer_v2.contract import Dialogue, Fact, RaceFacts, Utterance
 from telemetry.engineer_v2.conversation import guard_phase5_text
-from telemetry.engineer_v2.policy import decide
+from telemetry.engineer_v2.policy import decide, note_policy_spoken
 from telemetry.engineer_v2.trace import new_trace_id, utc_now_iso, validate_trace_record
 from telemetry.engineer_v2.model_facts import ModelFacts
 from telemetry.engineer_v2.p6_cliff import cliff_laps_from_forecast_row, normalize_cliff_laps, render_cliff_candidate
@@ -215,6 +215,31 @@ def build_proactive_trace_record(
     }
 
 
+def _note_policy_proactive(
+    dialogue: Dialogue,
+    utterances: Sequence[Utterance],
+    spoken: str,
+    facts: RaceFacts,
+) -> None:
+    """Move policy re-alert baselines when a proactive policy line is spoken."""
+    spoken_norm = " ".join(str(spoken).split())
+    if not spoken_norm:
+        return
+    for utt in utterances:
+        if not utt.text or not utt.facts_used:
+            continue
+        line = " ".join(utt.text.split())
+        if line != spoken_norm and line not in spoken_norm and spoken_norm not in line:
+            continue
+        values: dict[str, Any] = {}
+        for name in utt.facts_used:
+            fact = getattr(facts, name, None)
+            if isinstance(fact, Fact):
+                values[name] = fact.value
+        if values:
+            note_policy_spoken(dialogue, utt, values=values)
+
+
 def run_p6_tick(
     previous: Optional[RaceFacts],
     facts: RaceFacts,
@@ -318,6 +343,8 @@ def run_p6_tick(
         spoken=spoken,
         grounding=grounding,
     )
+    if spoken and spoken_parts and (published or not active_detector):
+        _note_policy_proactive(dialogue, utterances, spoken, facts)
     guards = {
         "phase5_text": phase5_text,
         "phase5_quote": "n/a",

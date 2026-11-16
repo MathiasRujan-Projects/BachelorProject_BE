@@ -66,6 +66,18 @@ class CueTests(unittest.TestCase):
     def test_qualifying_is_silent(self):
         self.assertIsNone(RaceCues().consider(_race(session={"session_type": 8, "total_laps": 0, "safety_car_status": 0})))
 
+    def test_final_lap_zero_remaining_is_not_fuel_short(self):
+        cues = RaceCues()
+        cue = cues.consider(
+            _race(
+                lap={"current_lap_num": 71},
+                fuel={"remaining_laps": 0.0, "in_tank": 30.0},
+            )
+        )
+        self.assertEqual(cue.kind, "final")
+        careful = {row["id"] for row in final_pool(fuel_short=True, damaged=False, close=False)}
+        self.assertNotIn(cue.clip_id, careful)
+
     def test_final_lap_fuel_deficit_selects_careful_clip(self):
         cues = RaceCues()
         cue = cues.consider(
