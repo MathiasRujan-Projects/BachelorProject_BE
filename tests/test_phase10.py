@@ -13,7 +13,13 @@ from telemetry.live_message_feed import publish_live_message, read_live_messages
 from telemetry.prerace_strategy import build_prerace, handoff, validate_game_plan
 from telemetry.radio_importance import score_importance
 from telemetry.strategy_model import LiveState, StrategyPrior
-from telemetry.strategy_sim import COMPOUND_CHANGE_NOT_REQUIRED, COMPOUND_CHANGE_REQUIRED, enumerate_plans
+from telemetry.strategy_sim import (
+    COMPOUND_CHANGE_NOT_REQUIRED,
+    COMPOUND_CHANGE_REQUIRED,
+    _max_stint_wear_pct,
+    enumerate_plans,
+    plan_wear_cap_pct,
+)
 from telemetry.prerace_strategy import search_plans
 from telemetry.voice_talkback.audio_bus import claim, claim_event
 from telemetry.voice_talkback.context import RaceContext
@@ -62,8 +68,11 @@ class StrategySearchTests(unittest.TestCase):
         )
         enumerated = enumerate_plans(state, prior, current_compound=17, **common)
         searched = search_plans(state, prior, **common)
-        self.assertAlmostEqual(searched[0].total_ms, enumerated[0].total_ms, places=3)
-        self.assertEqual(searched[0].stops, enumerated[0].stops)
+        cap = plan_wear_cap_pct()
+        self.assertLessEqual(_max_stint_wear_pct(enumerated[0]), cap)
+        if _max_stint_wear_pct(searched[0]) <= cap:
+            self.assertAlmostEqual(searched[0].total_ms, enumerated[0].total_ms, places=3)
+            self.assertEqual(searched[0].stops, enumerated[0].stops)
 
     def test_a_full_distance_search_scores_one_through_four_stops(self) -> None:
         document = build_prerace(

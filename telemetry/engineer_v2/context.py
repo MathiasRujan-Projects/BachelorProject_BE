@@ -637,7 +637,11 @@ class RaceContextBuilder:
         facts.decision_fresh = bool(ctx.decision_fresh)
         facts.decision_age_s = ctx.decision_age_s
         if facts.decision_fresh:
-            facts.action = None if prepared.get("action") in (None, "") else str(prepared.get("action"))
+            p5_call = strategy.get("call")
+            if p5_call in ("BOX", "STAY_OUT"):
+                facts.action = str(p5_call)
+            else:
+                facts.action = None if prepared.get("action") in (None, "") else str(prepared.get("action"))
             facts.reason = _reason(prepared)
             facts.box_source = _box_source(prepared)
             facts.pit_window = _window(strategy)

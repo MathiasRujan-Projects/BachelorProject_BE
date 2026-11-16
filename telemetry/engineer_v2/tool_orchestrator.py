@@ -145,6 +145,36 @@ def tool_openai_definitions(*, compact: Optional[bool] = None) -> list[dict[str,
                 "required": ["lap"],
                 "additionalProperties": False,
             }
+        elif name == "plan_for_pit":
+            parameters = {
+                "type": "object",
+                "properties": {
+                    "pit_lap": {
+                        "type": "integer",
+                        "description": "Lap number when the car would pit (future lap).",
+                    },
+                    "compound": {
+                        "type": "string",
+                        "description": (
+                            "Optional tyre: C3/C4/C5/C6, soft/medium/hard/intermediate/wet, "
+                            "or numeric compound code."
+                        ),
+                    },
+                },
+                "required": ["pit_lap"],
+                "additionalProperties": False,
+            }
+        elif name == "set_damage_ack":
+            parameters = {
+                "type": "object",
+                "properties": {
+                    "ack": {
+                        "type": "boolean",
+                        "description": "True to acknowledge wing/body damage and suppress repeat damage nag.",
+                    },
+                },
+                "additionalProperties": False,
+            }
         elif name in ("weather_speech_bundle", "v1_bridge_answer"):
             parameters = {
                 "type": "object",

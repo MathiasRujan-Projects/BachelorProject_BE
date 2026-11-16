@@ -516,6 +516,7 @@ def format_inlap_race_engineer_message(
     live_lap: int,
     telemetry: dict[str, Any],
     last_decision: Optional[dict[str, Any]] = None,
+    phase5_action: Optional[str] = None,
 ) -> str:
     """In-lap update from live UDP snapshot. Does not run ML or Decision Engine."""
     last_decision = last_decision or {}
@@ -575,8 +576,12 @@ def format_inlap_race_engineer_message(
     )
     de_action = last_decision.get("action")
     if repairs:
-        rec = "BOX"
-        rec_note = "Observed damage this lap -- box at the end of THIS lap"
+        if phase5_action in ("BOX", "STAY_OUT"):
+            rec = phase5_action.replace("_", " ")
+            rec_note = "Phase 5 optional call (damage repair costed in sim)"
+        else:
+            rec = "BOX"
+            rec_note = "Observed damage this lap -- box at the end of THIS lap"
         rec_detail = "; ".join(repairs)
     elif not _is_missing(de_action):
         rec = str(de_action).replace("_", " ")
