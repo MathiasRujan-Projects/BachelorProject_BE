@@ -312,6 +312,11 @@ def callout(window_decision: Optional[dict[str, Any]], *, box_reason: Optional[s
     if d.get("call") == "BOX":
         if (box_reason or d.get("reason")) == "mandatory":
             return "Box, box. Last lap for the mandatory stop."
+        if d.get("reason") == "box_now_cheaper":
+            ms = d.get("box_now_vs_stay_ms")
+            if ms is not None:
+                return f"Box this lap. Stopping now is cheaper by {abs(float(ms)) / 1000.0:.1f} s."
+            return "Box this lap. Stopping now is cheaper."
         return "Box, box. Pit window closing."
     if d.get("best_is_no_stop"):
         return "No stop needed. Stay out."

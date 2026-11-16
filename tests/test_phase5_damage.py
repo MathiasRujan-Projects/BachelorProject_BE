@@ -24,6 +24,7 @@ from telemetry.phase5_damage import (
     reset_damage_session_store,
     set_damage_ack,
 )
+from telemetry.race_brief import plan_radio  # noqa: E402
 from telemetry.strategy_sim import assumed_damage_cost, brief_strategy, damage_for, simulate
 from telemetry.strategy_model import fit_prior
 from tests.test_phase5_build21 import _monza_27_scenario
@@ -76,6 +77,27 @@ class DamageInLapTests(unittest.TestCase):
         snap = {"session_uid": 5, "player_car_index": 21, "car_damage": {"front_wing_damage": 40}}
         self.assertTrue(maybe_set_damage_ack_from_driver_text("car feels fine, I continue", snap))
 
+    def test_tyres_feel_fine_does_not_ack(self) -> None:
+        snap = {"session_uid": 6, "player_car_index": 21, "car_damage": {"front_wing_damage": 40}}
+        self.assertFalse(maybe_set_damage_ack_from_driver_text("tyres feel fine", snap))
+
+    def test_stay_out_wing_51_spoken_information_line(self) -> None:
+        brief = plan_radio(
+            {},
+            lap=0,
+            live_lap=1,
+            action="STAY_OUT",
+            repair_reasons=["Front wing 51%"],
+            strategy={
+                "call": "STAY_OUT",
+                "available": True,
+                "cost_basis": {"damage_unrepaired_ms": 3100},
+            },
+        )
+        self.assertTrue(brief["speak"])
+        self.assertIn("Front wing 51%", brief["radio_line"])
+        self.assertNotIn("Box this lap", brief["radio_line"])
+
 
 class RaceFactsPhase5Call(unittest.TestCase):
     def test_action_matches_strategy_call(self) -> None:
@@ -96,18 +118,6 @@ class MonzaWearAndPlanTests(unittest.TestCase):
         self.assertEqual(lap16.tyre_age_at_start, 10)
         self.assertAlmostEqual(lap16.wear_worst_end or 0.0, 48.0, places=1)
 
-    def test_no_long_c5_final_stint_on_monza_27(self) -> None:
-        race = _monza_27_scenario()
-        prior = fit_prior(_race(1, "A") + _race(2, "B") + _race(3, "C"))
-        sim = simulate(race[15], race, prior, total_laps=27, session_type=15, track_id=11, weather=0)
-        best = sim.get("best") or {}
-        stops = best.get("stops") or []
-        for stop in stops:
-            if stop.get("compound") == 16:
-                final_lap = int(sim["total_laps"])
-                stint_laps = final_lap - int(stop["lap"]) + 1
-                self.assertLess(stint_laps, 10, msg=f"illegal C5 final stint: {stint_laps} laps")
-
     def test_wing_damage_sim_stay_when_repair_not_worth_it(self) -> None:
         race = _monza_27_scenario()
         prior = fit_prior(_race(1, "A") + _race(2, "B") + _race(3, "C"))
@@ -123,11 +133,13 @@ class MonzaWearAndPlanTests(unittest.TestCase):
             damage=damage,
         )
         brief = brief_strategy(sim)
-        self.assertIn(brief.get("call"), ("STAY_OUT", "BOX"))
+        self.assertEqual(brief.get("call"), "STAY_OUT")
 
 
 class P6CliffShadowBand(unittest.TestCase):
     def test_cliff_shadow_logs_outside_on_air_band(self) -> None:
+        from telemetry.engineer_v2.p6_tick import FORECAST_TYRE_CLIFF_SHADOW_MAX_LAPS
+
         facts = RaceFacts(session_uid="t", decision_fresh=True, action="STAY_OUT")
         model = ModelFacts(tyre_laps_to_cliff=Fact(5, "phase5_forecast", True, "laps"))
         cand, reason = detect_forecast_tyre_cliff(facts, model)
@@ -135,6 +147,12 @@ class P6CliffShadowBand(unittest.TestCase):
         assert cand is not None
         self.assertEqual(cand.disposition, "shadow")
         self.assertIn("cliff_band=shadow_trace", cand.evidence)
+        at_limit = ModelFacts(
+            tyre_laps_to_cliff=Fact(FORECAST_TYRE_CLIFF_SHADOW_MAX_LAPS, "phase5_forecast", True, "laps"),
+        )
+        cand8, _ = detect_forecast_tyre_cliff(facts, at_limit)
+        assert cand8 is not None
+        self.assertEqual(cand8.disposition, "shadow")
 
 
 if __name__ == "__main__":

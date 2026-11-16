@@ -285,13 +285,16 @@ def wear_rows(snapshots: Sequence[LapSnapshot]) -> list[WearRow]:
                 continue
             if not is_usable_for_degradation(s, hist):
                 continue
+            delta = _lap_wear_delta(s)
+            if delta is None:
+                continue
             rows.append(
                 WearRow(
                     session_uid=s.session_uid,
                     softness=soft,
                     track_temperature=None if s.track_temperature is None else float(s.track_temperature),
                     tyre_age=float(s.tyre_age_at_start),
-                    wear_delta_pct=float(s.wear_delta_avg),  # type: ignore[arg-type]
+                    wear_delta_pct=float(delta),
                 )
             )
     return rows
@@ -437,7 +440,7 @@ def build_state(
         temp = None if current.track_temperature is None else float(current.track_temperature)
         age_l = 0.0 if current.tyre_age_at_start is None else float(current.tyre_age_at_start)
         scale = _prior_wear_distance_scale(total_laps, track_id)
-        wear_prior = prior.wear_rate_pct(soft, temp, age_l) / scale
+        wear_prior = prior.wear_rate_pct(soft, temp, age_l) * scale
         last = seen[-1] if seen else current
         anchor_ms = float(corrected_time_ms(last)) if corrected_time_ms(last) is not None else 90_000.0  # type: ignore[arg-type]
         return LiveState(
@@ -480,7 +483,7 @@ def build_state(
 
     wear_obs = _stint_wear_deltas(seen, current)
     scale = _prior_wear_distance_scale(total_laps, track_id)
-    wear_prior = prior.wear_rate_pct(soft, temp, age_l) / scale
+    wear_prior = prior.wear_rate_pct(soft, temp, age_l) * scale
     wear_live = recent_weighted_mean(wear_obs, WEAR_HALF_LIFE_LAPS)
     n_wear = len(wear_obs)
     if wear_live is None or n_wear < MIN_LIVE_WEAR_LAPS:
@@ -490,6 +493,11 @@ def build_state(
             wear_rate = _blend(wear_prior, float(MIN_LIVE_WEAR_LAPS), wear_live, float(n_wear))
     else:
         wear_rate = wear_live
+    wear_end = wear_level_end(current)
+    if wear_end is not None and age_l > 0:
+        implied = wear_end / max(1.0, age_l + 1)
+        if n_wear < MIN_LIVE_WEAR_LAPS or wear_rate < implied * 0.85:
+            wear_rate = max(wear_rate, implied)
 
     fuel_rate, _n = recent_fuel_mean_kg(seen, current.lap_number)
     if fuel_rate is None:

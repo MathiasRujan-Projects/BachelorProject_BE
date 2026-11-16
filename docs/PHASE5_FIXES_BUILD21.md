@@ -8,51 +8,38 @@ Authority remains Phase 5 for optional BOX/STAY; severe damage is costed in `str
 
 ## Before / after (Monza 27-lap 50% synthetic)
 
-| Metric | Before (audit / Build 2.0) | After (Build 2.1) |
-|--------|---------------------------|-------------------|
-| Plan legality (available laps only) | 0.55 (illegal C5 final stints) | **1.0** |
-| NOT_AVAILABLE laps | 2 | **1** (lap 27: race over / no feasible plan — expected) |
-| Call flips | — | 0 |
-| Unannounced stops | — | 2 |
-| Monza 50% compound rule | `COMPOUND_RULE_UNKNOWN` | `standard_50%` |
+Baseline code at `feature/v2-orchestrator` **`7317099`** (same fixture via `telemetry/phase5_monza_fixture.py`, legacy replay loop in worktree).  
+After metrics on this branch (`python -m telemetry.phase5_build21_backtest` → `docs/PHASE5_FIXES_BUILD21.json`).
 
-**Legality metric:** `plan_legality_rate_available` uses `_rule_ok` on the best plan’s stop compounds vs session rule. The old `n_stops >= 0` check wrongly reported **0.963**; laps with `available=false` are excluded from the rate.
+| Metric | Before (`7317099`) | After (this PR) |
+|--------|-------------------|-----------------|
+| Plan legality (available laps, compound rule) | **1.0** (avg-wear fixture) | **1.0** |
+| Wear cliff margin (new stints ≤ cliff − margin) | n/a | **1.0** |
+| NOT_AVAILABLE laps | **2** | **1** (lap 27 — race over) |
+| Unannounced stops | **1** | **2** (real stop + phantom lap 5 rule) |
+| Lap 16 worst-corner rate error | n/a | **0.0** %/lap (48% @ age 10 → 4.36 %/lap) |
+
+We do **not** claim the old 11-lap C5 final at 69% plan is legal; the cliff-margin filter removes those plans.
 
 ## Wear (Monza slice, C3 age 10)
 
-Observed worst-corner wear in the fixture lap 16: **FL 48 / FR 17 / RL 43 / RR 33** (worst **48%**). Simulator uses `wear_worst_end` on `LapSnapshot`. No **10-lap C5** final stint on the 27-lap 50% profile after compound enforcement.
+Fixture lap 16: worst corner **48%** at tyre age 10. Live rate uses implied worst-corner level when deltas lag the level jump.
 
 ## Damage (item f)
 
-- `InLapPulser`: optional call from Phase 5 brief (`strategy.call`), not V1 `repair_box_reasons` forcing BOX.
-- Damage radio: **once per incident**, re-airs only if damage **worsens**; `damage_ack` (conversation / tool `set_damage_ack`) suppresses nag.
-- `get_race_facts.action` follows `strategy.call` when the brief is fresh.
-- Monza replay: wing **51% lap 1** — action tracks Phase 5 (`tests/test_phase5_damage.py`).
+- `damage_information_line` + score-4 radio (not priority-5 BOX) when Phase 5 is `STAY_OUT`.
+- `damage_ack` requires explicit car/wing phrasing; tyre “feels fine” / plain “keep going” do not ack.
 
-## P6 `forecast_tyre_cliff` (item h)
+## P6 `forecast_tyre_cliff`
 
-**Why zero shadow candidates in race:** detector returned `cliff_band_clear` when `tyre_laps_to_cliff > 3` — no row was appended to shadow `candidates[]`.
-
-**Fix:** shadow trace logs candidates up to **8** laps (`FORECAST_TYRE_CLIFF_SHADOW_MAX_LAPS`); on-air speech stays gated to **≤3** laps and E0.
-
-## Real replay fixtures (no DB)
-
-Repo holds **trimmed** `tests/replay/real/*.json` slices (not full 100% races in git).  
-`python -m telemetry.phase5_build21_backtest` replays all of them via `REAL_PROCESSED` → `LapSnapshot` and writes aggregate metrics to `docs/PHASE5_FIXES_BUILD21.json`.
-
-For full processed races use `telemetry/replay/processed.py` + local `export_db` folders (see `tests/replay/real_processed.py`).
-
-## New APIs
-
-- `plan_for_pit`, `build_new_plan_event`, orchestrator `set_damage_ack`
-- `telemetry/phase5_damage.py` — ack store, in-lap action, driver phrase hook
+Shadow trace up to **8** laps (`FORECAST_TYRE_CLIFF_SHADOW_MAX_LAPS`); on-air speech still ≤3 laps.
 
 ## Validation
 
 ```bash
 F1_RADIO_PLANNER=rules F1_PG_ENABLED=0 python -m unittest \
-  tests.test_phase5_build21 tests.test_phase5_damage tests.test_race_distance_rules \
-  tests.test_feature_builder tests.test_pit_window -v
+  tests.test_phase5_build21 tests.test_phase5_damage tests.test_phase5_review_outcomes \
+  tests.test_race_distance_rules tests.test_feature_builder tests.test_pit_window -v
 python -m telemetry.phase5_build21_backtest
 python models/phase8/opponent_foundation_v1/run_safe_regression.py
 ```

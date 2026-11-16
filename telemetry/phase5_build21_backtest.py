@@ -1,19 +1,27 @@
 """Offline Phase 5 Build 2.1 replay metrics (no database)."""
 from __future__ import annotations
 
+import argparse
 import json
+import os
+import subprocess
+import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional, Sequence
 
 from telemetry.race_state import LapSnapshot
 from telemetry.replay.processed import real_processed_fixture_to_source
-from telemetry.strategy_model import fit_prior
+from telemetry.strategy_model import build_state, fit_prior, wear_level_end
 from telemetry.strategy_sim import (
     COMPOUND_CHANGE_REQUIRED,
+    WEAR_CLIFF_PCT,
     _rule_ok,
     brief_strategy,
+    enumerate_plans,
     is_real_tyre_stop,
+    plan_wear_cliff_margin_pct,
     simulate,
 )
 
@@ -43,12 +51,69 @@ def _plan_is_legal(sim: dict[str, Any]) -> bool:
     return _rule_ok(used, codes, compound_rule=rule)
 
 
+def _raw_best_legal(sim: dict[str, Any], *, cur, race, prior, total_laps, track_id) -> bool:
+    """Compound rule on the cheapest plan before wear-cliff margin filtering."""
+    if not sim.get("available"):
+        return True
+    state = build_state(cur, race[: cur.lap_number], prior, total_laps=total_laps, track_id=track_id, allow_provisional=True)
+    if state is None:
+        return _plan_is_legal(sim)
+    compounds = [int(c["compound"]) for c in (sim.get("compounds_considered") or []) if isinstance(c, dict)]
+    used = {int(c) for c in (sim.get("compounds_used") or [])}
+    rule = str(sim.get("compound_rule") or COMPOUND_CHANGE_REQUIRED)
+    min_stint = int(sim.get("min_stint_laps") or 3)
+    import telemetry.strategy_sim as strategy_sim
+
+    noop = strategy_sim._filter_plans_wear_cliff_margin
+    strategy_sim._filter_plans_wear_cliff_margin = lambda plans: plans
+    try:
+        raw_plans = enumerate_plans(
+            state,
+            prior,
+            total_laps=total_laps,
+            current_compound=cur.compound_at_start,
+            used_compounds=used,
+            compounds=compounds or [16, 17, 18, 19, 20],
+            compound_rule=rule,
+            min_stint_laps=min_stint,
+        )
+    finally:
+        strategy_sim._filter_plans_wear_cliff_margin = noop
+    if not raw_plans:
+        return True
+    best = min(raw_plans, key=lambda p: p.total_ms)
+    codes = [code for _, code in best.stops]
+    return _rule_ok(used, codes, compound_rule=rule)
+
+
+def _wear_margin_ok(sim: dict[str, Any]) -> bool:
+    if not sim.get("available"):
+        return True
+    cap = WEAR_CLIFF_PCT - plan_wear_cliff_margin_pct()
+    best = sim.get("best") or {}
+    wears = best.get("stint_wear_end_pct") or []
+    stops = best.get("stops") or []
+    for i, stop in enumerate(stops):
+        if not isinstance(stop, dict):
+            continue
+        idx = i + 1
+        if idx >= len(wears):
+            continue
+        w = wears[idx]
+        if w is not None and float(w) > cap:
+            return False
+    return True
+
+
 def replay_metrics(race: Sequence[LapSnapshot], *, total_laps: int, track_id: int) -> dict[str, Any]:
     prior = fit_prior(race)
     rows: list[LapMetrics] = []
     flips = 0
     prev_call: Optional[str] = None
     not_available = 0
+    wear_margin_hits = 0
+    raw_legal_hits = 0
+    lap16_wear: dict[str, float] = {}
     for i in range(len(race)):
         cur = race[i]
         sim = simulate(
@@ -73,6 +138,21 @@ def replay_metrics(race: Sequence[LapSnapshot], *, total_laps: int, track_id: in
         if stops and isinstance(stops[0], dict):
             raw_lap = stops[0].get("lap")
             target = int(raw_lap) if raw_lap is not None else None
+        if sim.get("available"):
+            if _wear_margin_ok(sim):
+                wear_margin_hits += 1
+            if _raw_best_legal(sim, cur=cur, race=race, prior=prior, total_laps=total_laps, track_id=track_id):
+                raw_legal_hits += 1
+        if cur.lap_number == 16:
+            st = build_state(cur, race[: i + 1], prior, total_laps=total_laps, track_id=track_id)
+            if st is not None:
+                actual = wear_level_end(cur)
+                lap16_wear = {
+                    "predicted_worst_end_pct": st.wear_end_pct,
+                    "wear_rate_pct": st.wear_rate_pct,
+                    "actual_worst_end_pct": actual,
+                    "rate_error_pct": None if actual is None else round(float(st.wear_rate_pct) - actual / 11.0, 3),
+                }
         rows.append(
             LapMetrics(
                 lap=cur.lap_number,
@@ -92,9 +172,13 @@ def replay_metrics(race: Sequence[LapSnapshot], *, total_laps: int, track_id: in
     available_rows = [r for r in rows if r.available]
     legal_rate = sum(1 for r in available_rows if r.legal_plan) / max(1, len(available_rows))
     illegal_available = [r for r in available_rows if not r.legal_plan]
+    n_avail = len(available_rows)
     return {
         "laps": len(rows),
         "plan_legality_rate_available": round(legal_rate, 3),
+        "raw_best_plan_legality_rate_available": round(raw_legal_hits / max(1, n_avail), 3),
+        "wear_cliff_margin_rate_available": round(wear_margin_hits / max(1, n_avail), 3),
+        "lap16_wear_worst_corner": lap16_wear,
         "not_available_laps": not_available,
         "illegal_when_available": [r.lap for r in illegal_available],
         "call_flips": flips,
@@ -131,22 +215,135 @@ def replay_real_fixtures(root: Path) -> dict[str, Any]:
     }
 
 
-def main() -> None:
-    from tests.test_phase5_build21 import _monza_27_scenario
+BASELINE_COMMIT = "7317099"
 
-    monza = _monza_27_scenario()
-    before = {"note": "synthetic baseline from Build 2.0 audit", "plan_legality_rate_available": 0.55, "not_available_laps": 2}
+
+def _legacy_replay_script(fixture_root: Path) -> str:
+    fixture_path = json.dumps(str(fixture_root / "telemetry" / "phase5_monza_fixture.py"))
+    return f"""
+import importlib.util
+import json
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("phase5_monza_fixture", Path({fixture_path}))
+mod = importlib.util.module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(mod)
+race = mod.monza_27_scenario_baseline()
+
+from telemetry.strategy_model import fit_prior
+from telemetry.strategy_sim import COMPOUND_CHANGE_REQUIRED, _rule_ok, brief_strategy, simulate
+try:
+    from telemetry.strategy_sim import is_real_tyre_stop
+except ImportError:
+    def is_real_tyre_stop(prev, cur):
+        return bool(getattr(cur, "pit_this_lap", False)) and (
+            prev.compound_at_start != cur.compound_at_start
+            or (prev.tyre_age_at_start or 0) > (cur.tyre_age_at_start or 0)
+        )
+
+def plan_is_legal(sim):
+    if not sim.get("available"):
+        return True
+    best = sim.get("best") or {{}}
+    rule = str(sim.get("compound_rule") or COMPOUND_CHANGE_REQUIRED)
+    used = {{int(c) for c in (sim.get("compounds_used") or [])}}
+    codes = [int(item["compound"]) for item in (best.get("stops") or []) if isinstance(item, dict)]
+    return _rule_ok(used, codes, compound_rule=rule)
+
+prior = fit_prior(race)
+rows = []
+flips = prev_call = not_available = 0
+for i in range(len(race)):
+    cur = race[i]
+    sim = simulate(cur, race[: i + 1], prior, total_laps=27, session_type=15, track_id=11, weather=0)
+    brief = brief_strategy(sim)
+    call = brief.get("call")
+    if call and prev_call and call != prev_call:
+        flips += 1
+    if not sim.get("available"):
+        not_available += 1
+    prev_call = call
+    rows.append({{
+        "lap": cur.lap_number,
+        "available": bool(sim.get("available")),
+        "legal_plan": plan_is_legal(sim),
+        "call": call,
+    }})
+unannounced = sum(
+    1 for i in range(1, len(race)) if is_real_tyre_stop(race[i - 1], race[i])
+)
+avail = [r for r in rows if r["available"]]
+legal_rate = sum(1 for r in avail if r["legal_plan"]) / max(1, len(avail))
+print(json.dumps({{
+    "laps": len(rows),
+    "plan_legality_rate_available": round(legal_rate, 3),
+    "not_available_laps": not_available,
+    "illegal_when_available": [r["lap"] for r in avail if not r["legal_plan"]],
+    "call_flips": flips,
+    "unannounced_stops": unannounced,
+}}))
+"""
+
+
+def _metrics_in_worktree(wt: Path, fixture_root: Path) -> dict[str, Any]:
+    script = _legacy_replay_script(fixture_root)
+    env = {
+        **os.environ,
+        "F1_RADIO_PLANNER": "rules",
+        "F1_PG_ENABLED": "0",
+        "PYTHONPATH": str(wt),
+    }
+    out = subprocess.check_output(
+        [sys.executable, "-c", script],
+        cwd=wt,
+        env=env,
+        text=True,
+        stderr=subprocess.DEVNULL,
+    )
+    return json.loads(out.strip())
+
+
+def _baseline_via_worktree(commit: str, root: Path) -> dict[str, Any]:
+    wt = Path(tempfile.mkdtemp(prefix="phase5-baseline-", dir=root))
+    subprocess.check_call(
+        ["git", "worktree", "add", "--detach", str(wt), commit],
+        cwd=root,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        return _metrics_in_worktree(wt, root)
+    finally:
+        subprocess.call(["git", "worktree", "remove", "--force", str(wt)], cwd=root)
+
+
+def main() -> None:
+    from telemetry.phase5_monza_fixture import monza_27_scenario
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--metrics-only", action="store_true", help="Print monza metrics JSON only")
+    args = parser.parse_args()
+    monza = monza_27_scenario()
     after = replay_metrics(monza, total_laps=27, track_id=11)
+    if args.metrics_only:
+        print(json.dumps(after))
+        return
     root = Path(__file__).resolve().parents[1]
+    try:
+        before = _baseline_via_worktree(BASELINE_COMMIT, root)
+    except (subprocess.CalledProcessError, OSError, json.JSONDecodeError) as exc:
+        before = {"error": f"baseline at {BASELINE_COMMIT} failed: {exc}"}
     real = replay_real_fixtures(root)
     out = {
-        "before": before,
+        "baseline_commit": BASELINE_COMMIT,
+        "before_monza_synthetic": before,
         "after_monza_synthetic": after,
         "scenario": "monza_27_50pct",
         "real_processed_slices": real,
         "legality_notes": (
-            "plan_legality_rate_available counts only laps where simulate.available; "
-            "lap 27 (race end) is expected not available when no feasible plan remains."
+            "plan_legality_rate_available uses filtered best plan vs compound rule; "
+            "raw_best_plan_legality_rate_available evaluates the cheapest plan before wear-cliff filter. "
+            "lap 27 (race end) may be not available when no feasible plan remains."
         ),
     }
     path = root / "docs" / "PHASE5_FIXES_BUILD21.json"

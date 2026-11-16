@@ -164,6 +164,7 @@ class DecideTests(unittest.TestCase):
         box = decide(curve, 17, 30, _cal(1e9, u_ms=500.0), box_now_vs_stay_ms=-700.0)
         self.assertEqual(box["call"], "BOX")
         self.assertEqual(box["reason"], "box_now_cheaper")
+        self.assertEqual(callout(box), "Box this lap. Stopping now is cheaper by 0.7 s.")
 
     def test_hysteresis_holds_box_while_staying_out_still_costs(self) -> None:
         curve = {15: 50.0, 16: 200.0, 20: 180.0}
@@ -245,7 +246,13 @@ class SimulatorWiringTests(unittest.TestCase):
             self.assertEqual(brief["call"], "STAY_OUT")
             self.assertTrue(brief["callout"].endswith("Stay out."))
         self.assertEqual(brief["box_threshold_source"], "calibrated")
-        self.assertEqual(brief_strategy(below)["callout"], "Box, box. Pit window closing.")
+        below_brief = brief_strategy(below)
+        box_vs_below = below.get("box_now_vs_stay_ms")
+        if box_vs_below is not None and box_vs_below < -DEFAULT_BOX_VS_STAY_MARGIN_MS:
+            self.assertEqual(below_brief["call"], "BOX")
+            self.assertEqual(below_brief["callout"], "Box this lap. Stopping now is cheaper by {:.1f} s.".format(abs(box_vs_below) / 1000.0))
+        else:
+            self.assertEqual(below_brief["callout"], "Box, box. Pit window closing.")
         json.dumps(above)
 
 

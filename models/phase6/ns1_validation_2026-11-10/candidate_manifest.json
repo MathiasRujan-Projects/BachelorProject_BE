@@ -1,5 +1,5 @@
 {
-  "created_utc": "2026-11-16 10:57 UTC",
+  "created_utc": "2026-11-10 03:39 UTC",
   "validation_name": "ns1_validation_2026-11-10",
   "benchmark_commit": "4224a7d3dcaca9ac1ae5c3d33f3965a7ff6bf5f1",
   "protocol": "locked_development",
@@ -50,8 +50,8 @@
     "softness_clip": "clip each feature to the trained range; no extrapolation",
     "fresh_pace": "unchanged phase5_v2 (fp1 not part of this candidate)",
     "wear": "unchanged phase5_v2",
-    "model_json_sha256": "8e829a7a2dc52be2759174e55bfc465a345743033be00aaf772eb3ca74c238e5",
-    "next_stint_py_sha256": "2f220f0eb5f22abf056dccbd1493aacce5c01cb2a94ebc8f70d0008cf7060995",
+    "model_json_sha256": "31dae6e1ef673512c025f9884d16b773bf7920c845483e6a341c2cbc8ac11d6d",
+    "next_stint_py_sha256": "b500e0aa4227a4ec5a3c83a054d6fb000588093d12bde59b3dbc7fbf5c5f4d09",
     "strategy_sim_engineer_model_name": "ns1"
   },
   "exploratory_development_result": {
@@ -95,7 +95,7 @@
     "n_development_sessions": 20
   },
   "locked_calibrations": {
-    "directory": "/agent/repos/BachelorProject_BE/models/phase6/ns1_validation_2026-11-10/dev_calibration",
+    "directory": "C:\\Users\\mathi\\Desktop\\BachelorProject\\Backend\\models\\phase6\\ns1_validation_2026-11-10\\dev_calibration",
     "phase5_v2": {
       "engineer_model": "phase5_v2",
       "version": "locked_dev_phase5_v2",

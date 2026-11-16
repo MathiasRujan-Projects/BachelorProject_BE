@@ -194,8 +194,6 @@ def decide_under_track_status(
         )
         if not sim.get("available"):
             return unavailable(period, str(sim.get("reason") or "no plan"))
-        if sim.get("provisional"):
-            return unavailable(period, "provisional pace model (insufficient clean laps)")
         gap = _gap_ms(sim)
         if gap is None:
             return unavailable(period, "no feasible plan")

@@ -7,11 +7,16 @@ from typing import Any, Mapping, Optional
 
 from telemetry.race_engineer_message import observed_repair_reasons
 
-_ACK_PHRASES = re.compile(
-    r"(car\s+feels?\s+fine|feels?\s+fine|i\s+continue|keep\s+going|no\s+wing\s+problem|damage\s+ok)",
+_ACK_DAMAGE_CONTINUE = re.compile(
+    r"(car\s+feels?\s+fine|feels?\s+fine).{0,40}(continue|without\s+repair|no\s+repair)",
     re.I,
 )
-_ACK_CONTEXT = re.compile(r"(damage|wing|floor|diffuser|sidepod|repair)", re.I)
+_ACK_WING_OK = re.compile(
+    r"(wing\s+(is\s+)?fine|damage\s+(is\s+)?ok|no\s+wing\s+problem|i(?:'ll|\s+will)\s+continue\s+without\s+repairs?)",
+    re.I,
+)
+_CAR_DAMAGE_WORDS = re.compile(r"(damage|wing|floor|diffuser|sidepod|repair)", re.I)
+_TYRE_EXCLUDE = re.compile(r"(tyre|tire)s?\s+feel", re.I)
 
 
 def worst_damage_pct(car_damage: Optional[Mapping[str, Any]]) -> int:
@@ -129,13 +134,38 @@ def clear_damage_ack(session_uid: Any, vehicle_idx: Any) -> None:
     damage_pulse_state(session_uid, vehicle_idx).clear_incident()
 
 
+def damage_information_line(repairs: list[str], strategy: Optional[Mapping[str, Any]]) -> Optional[str]:
+    if not repairs:
+        return None
+    st = strategy if isinstance(strategy, Mapping) else {}
+    call = str(st.get("call") or "STAY_OUT").replace("_", " ").lower()
+    cost_ms: Optional[float] = None
+    basis = st.get("cost_basis") if isinstance(st.get("cost_basis"), Mapping) else {}
+    if isinstance(basis, Mapping) and basis.get("damage_unrepaired_ms") is not None:
+        cost_ms = float(basis["damage_unrepaired_ms"])
+    elif st.get("damage_unrepaired_ms_per_lap") is not None:
+        cost_ms = float(st["damage_unrepaired_ms_per_lap"])
+    dmg = st.get("damage") if isinstance(st.get("damage"), Mapping) else {}
+    if cost_ms is None and isinstance(dmg, Mapping):
+        cost_ms = dmg.get("unrepaired_ms_per_lap")
+        if cost_ms is not None:
+            cost_ms = float(cost_ms)
+    detail = ". ".join(repairs)
+    if cost_ms is not None:
+        return f"{detail}. Phase 5 says {call}. Cost {cost_ms / 1000.0:.1f} s per lap."
+    return f"{detail}. Phase 5 says {call}."
+
+
 def maybe_set_damage_ack_from_driver_text(text: str, snapshot: Optional[Mapping[str, Any]]) -> bool:
-    """Conversation hook: 'car feels fine, I continue' suppresses damage nag."""
+    """Conversation hook: explicit car/wing damage ack only."""
     if not text or not isinstance(snapshot, Mapping):
         return False
-    if not _ACK_PHRASES.search(text):
+    if _TYRE_EXCLUDE.search(text):
         return False
-    if not _ACK_CONTEXT.search(text):
+    explicit = bool(_ACK_DAMAGE_CONTINUE.search(text) or _ACK_WING_OK.search(text))
+    if not explicit:
+        return False
+    if not _CAR_DAMAGE_WORDS.search(text):
         cd = snapshot.get("car_damage")
         if not observed_repair_reasons(cd if isinstance(cd, Mapping) else None):
             return False

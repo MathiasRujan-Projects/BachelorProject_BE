@@ -285,11 +285,14 @@ def next_lap_predictions(session: ToolSession) -> ToolReport:
 
 
 def plan_for_pit_tool(session: ToolSession, args: Mapping[str, Any]) -> ToolReport:
-    import importlib
-
-    sim_mod = importlib.import_module("telemetry.strategy_sim")
-    plan_for_pit = sim_mod.plan_for_pit
-    plan_for_pit_state_from_sim = sim_mod.plan_for_pit_state_from_sim
+    from telemetry.strategy_sim import (
+        live_state_from_sim_snapshot,
+        plan_for_pit,
+        plan_for_pit_state_from_sim,
+        parse_compound_token,
+        sim_snapshot_from_brief,
+    )
+    from telemetry.strategy_model import fit_prior, load_prior
 
     try:
         pit_lap = int(args.get("pit_lap") or args.get("lap"))
@@ -301,61 +304,51 @@ def plan_for_pit_tool(session: ToolSession, args: Mapping[str, Any]) -> ToolRepo
             source="error",
             error="pit_lap is required",
         )
-    compound = args.get("compound")
+    brief = session.brief if isinstance(session.brief, dict) else {}
     try:
-        compound_code = None if compound is None else int(compound)
-    except (TypeError, ValueError):
-        compound_code = None
-    sim = (session.brief or {}).get("strategy_sim")
-    if not isinstance(sim, dict):
-        sim_root = session.brief or {}
-        sim = sim_root.get("sim") if isinstance(sim_root.get("sim"), dict) else None
-    state_blob = (sim or {}).get("state")
-    if not isinstance(sim, dict) or not isinstance(state_blob, dict):
+        prior = load_prior()
+    except Exception:
+        prior = fit_prior([])
+    try:
+        sim = sim_snapshot_from_brief(brief)
+        if sim is None:
+            return _orch_report(
+                session,
+                "plan_for_pit",
+                available=False,
+                source="missing_sim",
+                error="phase 5 strategy snapshot missing from brief",
+            )
+        basis = sim.get("cost_basis") if isinstance(sim.get("cost_basis"), dict) else {}
+        compound_code = parse_compound_token(args.get("compound"), basis)
+        live = live_state_from_sim_snapshot(sim)
+        pstate = plan_for_pit_state_from_sim(sim, live, prior)
+        if pstate is None:
+            return _orch_report(
+                session,
+                "plan_for_pit",
+                available=False,
+                source="insufficient",
+                error="sim not costable",
+            )
+        result = plan_for_pit(pstate, pit_lap, compound=compound_code)
+    except Exception as exc:
         return _orch_report(
             session,
             "plan_for_pit",
             available=False,
-            source="missing_sim",
-            error="phase 5 sim snapshot missing from brief",
+            source="error",
+            error=str(exc),
+            result={"reason": str(exc)},
         )
-    from telemetry.strategy_model import LiveState, load_prior
-
-    try:
-        prior = load_prior()
-        live = LiveState(
-            session_uid=0,
-            lap_number=int(sim.get("lap_number") or 0),
-            softness=None,
-            track_temperature=None,
-            tyre_age_at_start=float(state_blob.get("tyre_age_at_start") or state_blob.get("wear_end_pct") or 0),
-            anchor_ms=float((sim.get("cost_basis") or {}).get("anchor_ms") or 90000),
-            anchor_age=float((sim.get("cost_basis") or {}).get("anchor_age") or 0),
-            anchor_fuel_mid_kg=50.0,
-            slope_ms_per_lap=float(state_blob.get("slope_ms_per_lap") or 0),
-            slope_prior_ms=float(state_blob.get("slope_ms_per_lap") or 0),
-            slope_observed_ms=None,
-            n_slope_laps=int(state_blob.get("n_slope_laps") or 0),
-            wear_end_pct=state_blob.get("wear_end_pct"),
-            wear_rate_pct=float(state_blob.get("wear_rate_pct") or 0),
-            wear_prior_pct=float(state_blob.get("wear_rate_pct") or 0),
-            n_wear_laps=0,
-            fuel_end_kg=state_blob.get("fuel_end_kg"),
-            fuel_rate_kg=None,
-        )
-    except Exception as exc:
-        return _orch_report(session, "plan_for_pit", available=False, source="error", error=str(exc))
-    pstate = plan_for_pit_state_from_sim(sim, live, prior)
-    if pstate is None:
-        return _orch_report(session, "plan_for_pit", available=False, source="insufficient", error="sim not costable")
-    result = plan_for_pit(pstate, pit_lap, compound=compound_code)
+    err = None if result.get("available") else str(result.get("reason") or result.get("explanation"))
     return _orch_report(
         session,
         "plan_for_pit",
         available=bool(result.get("available")),
         source="phase5_sim",
         result=result,
-        error=None if result.get("available") else str(result.get("reason")),
+        error=err,
     )
 
 
