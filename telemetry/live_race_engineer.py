@@ -1981,6 +1981,10 @@ def run_loop(
                 bundle = None
             try:
                 prior, cost = load_strategy_excluding(uid)
+                if prior is not None and hasattr(prior, "train_session_uids"):
+                    from telemetry.strategy_prior_live import publish_live_db_prior
+
+                    publish_live_db_prior(uid, prior)
             except Exception:
                 logger.exception("strategy fit failed; continuing with PHASE 4 box logic")
                 prior, cost = None, None

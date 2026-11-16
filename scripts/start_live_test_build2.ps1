@@ -89,6 +89,7 @@ if (Test-Path -LiteralPath $ElevenLabsEnvFile) {
 } else {
     Write-Host "ElevenLabs env file not found (path only): $ElevenLabsEnvFile (keys may come from -EnvFile)" -ForegroundColor Yellow
 }
+$env:F1_BACKEND_DIR = $Backend
 $missing = Get-MissingRequiredEnv
 if ($missing.Count -gt 0) {
     Write-Host "Missing required environment variables (names only):"

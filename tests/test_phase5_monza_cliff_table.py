@@ -158,7 +158,10 @@ class PlanForPitCompoundTests(unittest.TestCase):
         return ToolSession(snapshot={}, brief=brief, shadow=None)
 
     def test_load_prior_none_uses_no_prior(self) -> None:
-        with mock.patch("telemetry.strategy_model.load_prior", return_value=None):
+        with (
+            mock.patch("telemetry.strategy_prior_live.load_prior", return_value=None),
+            mock.patch("telemetry.strategy_prior_live._manifest_for_session", return_value=None),
+        ):
             report = plan_for_pit_tool(self._session(), {"pit_lap": 18, "compound": "C4"})
         self.assertEqual(report.source, "phase5_sim")
         trace = (report.result or {}).get("trace") or {}

@@ -52,7 +52,7 @@ Frontend: still **FE build-1** tag `7d9bfc69` — no FE repo change for Build 2.
 |---|------|--------|----------|
 | 1 | TTS: skip `optimize_streaming_latency` for `eleven_v3` / `eleven_v4` (HTTP 400 otherwise) | **present** | `telemetry/voice_talkback/synth.py` (~125–130); `tests/test_build21_block1.py` `test_eleven_v4_omits_streaming_latency` |
 | 2 | Cue fix (play cue without v2 disable) | **present** | `telemetry/voice_talkback/service.py` `_play_cue`; `tests/test_build21_block1.py` `TestV2MicCues` |
-| 3 | Launcher `F1_PG_ENABLED=1` default for local DB live runs | **present** | `scripts/start_live_test_build2.ps1`, `scripts/launch_build21.ps1` (~90–93) |
+| 3 | Launcher `F1_PG_ENABLED=1` default for local DB live runs | **present** | `scripts/launch_build21.ps1` / `start_live_test_build2.ps1` — sets `F1_BACKEND_DIR` again after both `Import-DotEnvFile` calls; see `launch_build21.ps1` `F1_PG_ENABLED` block (~109–113) |
 | 4 | Accented “Pérez” matches unaccented stored name | **present** | `telemetry/engineer_v2/tools_race.py` `_fold`; `tests/test_block4_conversation.py` `test_accent_fold_perez` |
 
 ## Automated test results (release prep PR head)
@@ -107,11 +107,12 @@ Launchers set **`F1_BACKEND_DIR`** to the checkout root so `find_backend_dir()` 
 5. **ElevenLabs-Radio:** sibling `..\ElevenLabs-Radio` next to `Backend-build21` (same parent as other clones). Do not print API keys.
 6. **Secrets:** load by path only — never copy `.env` into the repo, never log values:
    - `-EnvFile` → existing `Backend\.env` (OpenAI + core keys)
-   - Optional second file path for radio keys if split (`ElevenLabs-Radio\.env` pattern in Build 1 docs)
-7. Docker Desktop + container **`simracing-db`** when recording laps (`F1_PG_ENABLED=1`; launcher default).
-8. Preflight: `.\scripts\check_live_test_env_build2.ps1 -EnvFile <Backend\.env>` (sets `F1_BACKEND_DIR` to the clone; fails if Phase 5/6/9 artefacts missing under the clone — copy tracked `models/` from a full checkout; `strategy_prior.joblib` is runtime-fitted and gitignored).
-9. Holding acks if missing: `python -m telemetry.phase9_radio_build`
-10. Launch Build 2.1:
+   - **`-ElevenLabsEnvFile`** on `scripts/launch_build21.ps1` (default `..\ElevenLabs-Radio\.env` next to the clone parent) — radio keys by path; names only in logs. Re-assigns **`F1_BACKEND_DIR`** to the clone after both env imports (same in `start_live_test_build2.ps1` on this branch).
+7. **Optional (before first live lap):** read-only copy `models\phase5\strategy_prior.joblib` from the original **Backend** into the clone if you want driver what-if aligned before `live_race_engineer` DB-refits; never copy from clone back to Backend. After the engineer starts, it writes the live DB prior into the clone (`live_prior_manifest.json` + joblib).
+8. Docker Desktop + container **`simracing-db`** when recording laps (`F1_PG_ENABLED=1`; launcher default).
+9. Preflight: `.\scripts\check_live_test_env_build2.ps1 -EnvFile <Backend\.env>` — fails on missing tracked artefacts; **WARNING only** if `strategy_prior.joblib` is absent.
+10. Holding acks if missing: `python -m telemetry.phase9_radio_build`
+11. Launch Build 2.1:
     ```powershell
     powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\launch_build21.ps1 `
       -EnvFile C:\path\to\main\Backend\.env `
