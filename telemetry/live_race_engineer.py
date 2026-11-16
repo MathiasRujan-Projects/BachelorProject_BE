@@ -682,9 +682,9 @@ def publish_radio(
     if not line:
         return
     print(line, flush=True)
-    logger.info("radio speak lap=%s importance=%s", lap, feed.get("importance"))
+    logger.info("radio speak lap=%s importance=%s", lap, radio.get("importance"))
     try:
-        conf = feed.get("confidence")
+        conf = radio.get("confidence")
         plan = orchestrate(feed, kind=kind, clock=clock)
         # When GPT chose the lines, the box shows what is actually said.
         spoken = plan["text"] if plan["planner"] == "gpt" and plan["text"] else line
@@ -698,23 +698,23 @@ def publish_radio(
             logger.exception("phase 9 pit clips were not added")
         publish_live_message(
             lap_number=lap,
-            live_lap=int(feed.get("live_lap") or lap),
+            live_lap=int(radio.get("live_lap") or lap),
             text=spoken,
-            action=feed.get("action"),
+            action=radio.get("action"),
             confidence=float(conf) if isinstance(conf, (int, float)) else None,
-            session_uid=feed.get("session_uid"),
-            vehicle_idx=feed.get("vehicle_idx"),
+            session_uid=radio.get("session_uid"),
+            vehicle_idx=radio.get("vehicle_idx"),
             kind=kind,
-            importance=int(feed.get("importance") or 0),
+            importance=int(radio.get("importance") or 0),
             speak=True,
             lines=[{"who": "engineer", "text": spoken}],
             clips=clips,
             planner=plan["planner"],
             context={
-                "radio_code": feed.get("radio_code"),
-                "gap_ahead_ms": (feed.get("gaps") or {}).get("ahead_ms") if isinstance(feed.get("gaps"), dict) else None,
-                "gap_behind_ms": (feed.get("gaps") or {}).get("behind_ms") if isinstance(feed.get("gaps"), dict) else None,
-                "position": feed.get("position"),
+                "radio_code": radio.get("radio_code"),
+                "gap_ahead_ms": (radio.get("gaps") or {}).get("ahead_ms") if isinstance(radio.get("gaps"), dict) else None,
+                "gap_behind_ms": (radio.get("gaps") or {}).get("behind_ms") if isinstance(radio.get("gaps"), dict) else None,
+                "position": radio.get("position"),
             },
         )
     except Exception:
@@ -826,6 +826,7 @@ def radio_from_completed(
         strategy=result.strategy,
         forecast=result.forecast,
         pitted=bool(state.get("is_pit_lap")),
+        arm_post_stop_after_exit=bool(state.get("pit_stop_exit")),
         position=_position_of(state),
     )
 
@@ -1273,6 +1274,9 @@ class LiveOrchestrator:
             raise AssertionError("history_upto leaked future laps")
 
         state = build_race_state(current, snaps)
+        prev_lap = next((s for s in snaps if s.lap_number == lap_number - 1), None)
+        if prev_lap is not None and is_real_tyre_stop(prev_lap, current):
+            state = {**state, "pit_stop_exit": True}
         features = extract_features(current, snaps)
         sample = MLSample(
             session_uid=current.session_uid,
@@ -1296,7 +1300,6 @@ class LiveOrchestrator:
                 predictions = Predictions()
 
         strategy, fc = self.strategy_for(current, snaps)
-        prev_lap = next((s for s in snaps if s.lap_number == lap_number - 1), None)
         new_plan_event = None
         if prev_lap is not None and is_real_tyre_stop(prev_lap, current):
             stint = current.stint_id
@@ -1799,12 +1802,6 @@ class LiveOrchestrator:
                             if lap_phase is not None:
                                 phase = lap_phase
                         brief_in = read_brief(session_uid=self.source.session_uid)
-                        if result.new_plan_event:
-                            wr = dict(brief_in.get("window_radio") or {})
-                            exit_live = int(result.lap_number) + 1
-                            wr["last_stop_live_lap"] = exit_live
-                            wr["post_stop_gate_until_live"] = exit_live + 1
-                            brief_in = {**brief_in, "window_radio": wr}
                         result.radio = radio_from_completed(
                             result,
                             self.source.gap_for(lap),

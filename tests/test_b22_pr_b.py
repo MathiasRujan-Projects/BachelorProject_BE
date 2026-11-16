@@ -332,17 +332,10 @@ class StartupCatchupSpeechTests(unittest.TestCase):
 
     def test_publish_radio_mutes_when_allow_speak_false(self) -> None:
         with mock.patch("telemetry.live_race_engineer.commit_radio") as commit:
-            with mock.patch(
-                "telemetry.live_race_engineer.orchestrate",
-                return_value={"text": "", "planner": "rules", "clips": []},
-            ):
-                publish_radio(
-                    {"lap": 4, "speak": True, "radio_line": "test", "window_radio": {}},
-                    kind="lap_radio",
-                    allow_speak=False,
-                )
-        committed = commit.call_args[0][0]
-        self.assertTrue(committed.get("speak"))
+            with mock.patch("telemetry.live_race_engineer.publish_live_message") as live:
+                publish_radio({"lap": 4, "speak": True, "radio_line": "test"}, kind="lap_radio", allow_speak=False)
+        self.assertTrue(commit.call_args[0][0].get("speak"))
+        live.assert_not_called()
 
 
 class CopyThatConfirmTests(unittest.TestCase):

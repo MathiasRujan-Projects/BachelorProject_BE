@@ -67,7 +67,7 @@
       "severity": "info"
     }
   ],
-  "code_sha": "a0f3d88a3e1dbef042be8b88306837b729c2a9c4",
+  "code_sha": "9bbe49f0f02d6a0a6db2d1a5ba6236664cc198e1",
   "components_bypassed": [
     "socket",
     "parser",
@@ -92,7 +92,7 @@
     "window laps 17-25 of 62; progress seeded at lap 16, the Phase 5 prior sees only the window",
     "processed: no socket, parser, listener or database writer"
   ],
-  "duration_s": 0.481514,
+  "duration_s": 0.458425,
   "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [
@@ -129,12 +129,12 @@
     {
       "action": "PUSH",
       "lap": 23,
-      "radio_code": "position_lead"
+      "radio_code": "pit_window:staying_out"
     },
     {
       "action": "DEFEND",
       "lap": 24,
-      "radio_code": "defend"
+      "radio_code": "position_lead"
     },
     {
       "action": "DEFEND",
@@ -144,11 +144,11 @@
   ],
   "latency_ms": {
     "count": 9,
-    "max": 79.212,
-    "mean": 52.957,
-    "min": 36.567,
-    "p50": 50.125,
-    "p95": 75.994
+    "max": 70.277,
+    "mean": 50.457,
+    "min": 36.28,
+    "p50": 49.278,
+    "p95": 66.225
   },
   "packets_parsed": 0,
   "packets_sent": 0,
@@ -191,14 +191,14 @@
       "priority": 40
     },
     {
-      "code": "position_lead",
-      "event_id": "evt_b21de9c1eeb97b5659d28ff2",
+      "code": "pit_window:staying_out",
+      "event_id": "evt_269291274c7793dd28b0d2fa",
       "outcome": "queued",
       "priority": 30
     },
     {
-      "code": "defend",
-      "event_id": "evt_504e1335df4279acf21a5dc4",
+      "code": "position_lead",
+      "event_id": "evt_b7a9d9f14b9251933eb7f18c",
       "outcome": "queued",
       "priority": 30
     },
@@ -406,16 +406,16 @@
       "t_session": 2451.91455078125
     },
     {
-      "code": "position_lead",
-      "event_id": "evt_b21de9c1eeb97b5659d28ff2",
+      "code": "pit_window:staying_out",
+      "event_id": "evt_269291274c7793dd28b0d2fa",
       "kind": "radio_timing",
       "lap": 23,
       "outcome": "queued",
       "t_session": 2451.91455078125
     },
     {
-      "code": "defend",
-      "event_id": "evt_504e1335df4279acf21a5dc4",
+      "code": "position_lead",
+      "event_id": "evt_b7a9d9f14b9251933eb7f18c",
       "kind": "radio_timing",
       "lap": 24,
       "outcome": "queued",
@@ -438,7 +438,7 @@
       "voice_id": null
     }
   ],
-  "started_unix_ns": 1794865284296136443,
+  "started_unix_ns": 1794866237455294456,
   "synthetic": false,
   "talkback": [],
   "unknown_packet_ids": []

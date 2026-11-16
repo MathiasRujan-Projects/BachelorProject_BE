@@ -193,9 +193,7 @@ class PhaseTests(unittest.TestCase):
         self.assertIsNone(event)
         event, state = advance_window_radio({"announced": "open", "first": 18, "last": 22, "target": 20}, strategy=_strategy(18, 22, 20), live_lap=19, pitted=True)
         self.assertIsNone(event)
-        self.assertEqual(state.get("last_stop_live_lap"), 19)
-        self.assertNotIn("announced", state)
-        self.assertNotIn("approaching_fp", state)
+        self.assertEqual(state, {})
 
 
 class RadioPriorityTests(unittest.TestCase):

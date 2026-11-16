@@ -1,32 +1,15 @@
-"""Green-flag radio for the competitive pit window.
-
-The window is the simulator's existing near-tie band: every feasible stop lap
-whose predicted cost is within the calibrated uncertainty of the best lap.
-Nothing here refits a model or invents a cost cutoff. The driver chooses the
-stop inside that band. Mandatory stops, damage and race-control calls stay
-urgent and are not announced from here.
-"""
+"""Green-flag radio for the competitive pit window."""
 from __future__ import annotations
 
 from typing import Any, Optional
 
 APPROACH_LEAD_LAPS = 3
 
-# Spoken names for the compounds a race actually nominates. The index matches
-# the recorded fragments. Visual codes are the game's own labels, checked
-# across the stored F1 26 races: 16 soft, 17 medium, 18 hard, 7 inter, 8 wet.
-VISUAL_TYRE = {
-    16: "softs",
-    17: "mediums",
-    18: "hards",
-    7: "inters",
-    8: "wets",
-}
+VISUAL_TYRE = {16: "softs", 17: "mediums", 18: "hards", 7: "inters", 8: "wets"}
 COMPOUND_INDEX = {name: i for i, name in enumerate(("softs", "mediums", "hards", "inters", "wets"))}
 
 
 def tyre_label(visual_compound: Any) -> Optional[str]:
-    """Softs, mediums, hards, inters or wets. None when the game did not label it."""
     try:
         return VISUAL_TYRE.get(int(visual_compound))
     except (TypeError, ValueError):
@@ -34,10 +17,6 @@ def tyre_label(visual_compound: Any) -> Optional[str]:
 
 
 def contiguous_band(laps: list[int], target: Optional[int]) -> Optional[tuple[int, int]]:
-    """Earliest and latest lap of the uninterrupted run that contains the target.
-
-    A hole in the feasible set is not spoken as a lap the driver may use.
-    """
     ordered = sorted({int(lap) for lap in laps})
     if not ordered:
         return None
@@ -149,9 +128,9 @@ def _line(phase: str, window: Optional[dict[str, Any]]) -> str:
     return ""
 
 
-
 def _window_fp(window: dict[str, Any]) -> tuple[int, int, int]:
     return (int(window["first"]), int(window["last"]), int(window["target"]))
+
 
 def _approaching_allowed(live_lap: int, window: dict[str, Any]) -> bool:
     try:
@@ -160,17 +139,31 @@ def _approaching_allowed(live_lap: int, window: dict[str, Any]) -> bool:
         return False
     return first < live_lap + APPROACH_LEAD_LAPS
 
-def mark_stop_for_approach_gate(state: Optional[dict[str, Any]], *, live_lap: int) -> dict[str, Any]:
+
+def clear_post_stop_window_state(state: Optional[dict[str, Any]]) -> dict[str, Any]:
     previous = dict(state) if isinstance(state, dict) else {}
-    previous["last_stop_live_lap"] = int(live_lap)
+    previous.pop("post_stop_next_window", None)
     return previous
 
-def reset_window_radio_after_stop(state: Optional[dict[str, Any]], *, live_lap: int) -> dict[str, Any]:
+
+def arm_post_stop_next_window(state: Optional[dict[str, Any]], *, live_lap: int) -> dict[str, Any]:
     previous = dict(state) if isinstance(state, dict) else {}
+    previous.pop("post_stop_next_window", None)
+    previous.pop("approaching_fp", None)
+    previous["post_stop_next_window"] = {"suppress_target_until_live": int(live_lap) + 2}
+    return previous
+
+
+def reset_window_radio_after_stop(state: Optional[dict[str, Any]], *, live_lap: int) -> dict[str, Any]:
+    previous = clear_post_stop_window_state(state)
     for key in ("post_pit_cooldown_until", "approaching_fp", "announced", "said_stay"):
         previous.pop(key, None)
-    previous["last_stop_live_lap"] = int(live_lap)
-    return previous
+    return arm_post_stop_next_window(previous, live_lap=live_lap)
+
+
+def mark_stop_for_approach_gate(state: Optional[dict[str, Any]], *, live_lap: int) -> dict[str, Any]:
+    return arm_post_stop_next_window(state, live_lap=live_lap)
+
 
 def advance_window_radio(
     state: Optional[dict[str, Any]],
@@ -179,14 +172,9 @@ def advance_window_radio(
     live_lap: int,
     pitted: bool,
 ) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
-    """One announcement for this completed lap, and the state to store.
-
-    A window that moves by a single lap is not announced again. Staying past
-    the target drops that target: the next calculation replaces it.
-    """
     previous = state if isinstance(state, dict) else {}
     if pitted:
-        return None, {"last_stop_live_lap": int(live_lap), "post_stop_gate_until_live": int(live_lap) + 1}
+        return None, {}
     reason = str(strategy.get("call_reason") or "") if isinstance(strategy, dict) else ""
     urgent = bool(
         isinstance(strategy, dict)
@@ -208,6 +196,8 @@ def advance_window_radio(
         return None, previous
     phase = _phase(live_lap, window)
     announced = previous.get("announced")
+    post_stop_scope = previous.get("post_stop_next_window")
+    post_stop_scope = post_stop_scope if isinstance(post_stop_scope, dict) else None
     phase5_box = bool(
         isinstance(strategy, dict)
         and strategy.get("available")
@@ -221,26 +211,29 @@ def advance_window_radio(
         and not previous.get("said_stay")
     )
     event_phase: Optional[str] = None
-    approaching_fp: Optional[tuple[int, int, int]] = None
     if stayed:
         event_phase = "staying_out"
     elif phase == "target" and announced == "target" and _degenerate_one_lap_band(window):
-        # A one-lap band that walks with the live lap is the same urgency spell.
-        # A wider band, a compound change, or a real target move still falls through.
         event_phase = None
     elif announced == phase and _little_shift(previous, window):
         event_phase = None
     elif announced and announced not in ("expired", "staying_out") and announced == phase and not _little_shift(previous, window):
         event_phase = "strategy_update"
-    elif phase == "approaching" and previous.get("last_stop_live_lap") is not None:
-        if _approaching_allowed(live_lap, window) and previous.get("approaching_fp") != _window_fp(window):
+    elif post_stop_scope is not None and phase == "approaching" and announced != phase:
+        if _approaching_allowed(live_lap, window) and post_stop_scope.get("approaching_fp") != _window_fp(window):
             event_phase = "approaching"
-            approaching_fp = _window_fp(window)
+    elif post_stop_scope is not None and phase == "approaching" and announced == phase:
+        event_phase = None
     elif announced != phase:
         event_phase = phase
-    # A strategy update is news about the phase we are already in. Remember that
-    # phase, otherwise the next lap hears the same window a second time.
+    silent_target = False
+    if post_stop_scope is not None and event_phase == "target":
+        if live_lap <= int(post_stop_scope.get("suppress_target_until_live") or 0):
+            silent_target = True
+            event_phase = None
     remembered = phase if event_phase == "strategy_update" else (event_phase or announced)
+    if silent_target and phase == "target":
+        remembered = "target"
     new_state = {
         "first": window["first"],
         "last": window["last"],
@@ -250,20 +243,16 @@ def advance_window_radio(
         "announced": remembered,
         "said_stay": bool(stayed or previous.get("said_stay")),
     }
-    if approaching_fp is not None:
-        new_state["approaching_fp"] = approaching_fp
-    for k in ("last_stop_live_lap", "post_stop_gate_until_live"):
-        if previous.get(k) is not None:
-            new_state[k] = int(previous[k])
-    until = previous.get("post_stop_gate_until_live")
-    if event_phase == "target" and until is not None and live_lap <= int(until):
-        return None, new_state
+    next_scope = dict(post_stop_scope) if post_stop_scope else None
+    if event_phase == "open" and next_scope is not None:
+        if live_lap >= int(next_scope.get("suppress_target_until_live", 0)):
+            next_scope = None
+    elif next_scope is not None and event_phase == "approaching":
+        next_scope["approaching_fp"] = _window_fp(window)
+    if next_scope is not None:
+        new_state["post_stop_next_window"] = next_scope
     if event_phase is None:
         return None, new_state
     if event_phase == "expired":
         return {"phase": "expired", "line": _line("expired", window), "window": None}, {}
-    return {
-        "phase": event_phase,
-        "line": _line(event_phase, window),
-        "window": window,
-    }, new_state
+    return {"phase": event_phase, "line": _line(event_phase, window), "window": window}, new_state
