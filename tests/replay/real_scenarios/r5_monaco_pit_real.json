@@ -47,9 +47,10 @@
       "params": {}
     }
   ],
-  "description": "REAL_PROCESSED Monaco session -4673527392356552328, laps 33-42. Real in-laps 38-39, C4 to C5 change on lap 39 (compound 18 to 17). Progress is seeded at lap 32. Decoded Postgres rows, not raw UDP. Engineer outputs are the observed baseline on 48faca7.",
+  "description": "REAL_PROCESSED Monaco session -4673527392356552328, laps 33-42 only (trimmed slice; not the full race). Observed in-laps 38-39 with actual compound change C3→C4 (codes 18→17). Progress seeded at lap 32. Postgres-decoded rows, not raw UDP.",
   "expected": {
     "box_laps": [
+      35,
       36,
       37
     ],

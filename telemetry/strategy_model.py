@@ -95,6 +95,7 @@ MIN_STINT_LAPS_FOR_SLOPE = 5
 MIN_LIVE_LAPS_FOR_SLOPE = 3
 SLOPE_PRIOR_WEIGHT_LAPS = 8.0
 WEAR_HALF_LIFE_LAPS = 3.0
+MIN_LIVE_WEAR_LAPS = 3
 MIN_PRIOR_STINTS = 4
 MIN_PRIOR_WEAR_LAPS = 20
 WEAR_CLIFF_PCT = 70.0
@@ -176,15 +177,49 @@ def ols_slope(x: Sequence[float], y: Sequence[float]) -> Optional[float]:
     return float(np.sum(xc * (ya - ya.mean())) / den)
 
 
+def _lap_wear_delta(s: LapSnapshot) -> Optional[float]:
+    if s.wear_delta_worst is not None:
+        return float(s.wear_delta_worst)
+    if s.wear_delta_avg is not None:
+        return float(s.wear_delta_avg)
+    return None
+
+
+def wear_level_end(s: LapSnapshot) -> Optional[float]:
+    """Wear % for cliff/stint planning: worst corner when known, else lap average."""
+    if s.wear_worst_end is not None:
+        return float(s.wear_worst_end)
+    if s.wear_avg_end is not None:
+        return float(s.wear_avg_end)
+    return None
+
+
+def _prior_wear_distance_scale(
+    total_laps: Optional[int], track_id: Optional[int], *, full_map: Optional[dict[int, int]] = None
+) -> float:
+    from telemetry.strategy_sim import FULL_RACE_LAPS
+
+    table = full_map or FULL_RACE_LAPS
+    if track_id is None or total_laps is None:
+        return 1.0
+    full = table.get(int(track_id))
+    if not full or int(total_laps) <= 0:
+        return 1.0
+    return max(1.0, float(full) / float(total_laps))
+
+
 def _stint_wear_deltas(history: Sequence[LapSnapshot], current: LapSnapshot) -> list[float]:
     if current.stint_id is None:
         return []
     seen = [s for s in history if s.lap_number <= current.lap_number]
-    return [
-        float(s.wear_delta_avg)  # type: ignore[arg-type]
-        for s in seen
-        if s.stint_id == current.stint_id and is_usable_for_degradation(s, seen)
-    ]
+    out: list[float] = []
+    for s in seen:
+        if s.stint_id != current.stint_id or not is_usable_for_degradation(s, seen):
+            continue
+        delta = _lap_wear_delta(s)
+        if delta is not None:
+            out.append(delta)
+    return out
 
 
 @dataclass
@@ -250,13 +285,16 @@ def wear_rows(snapshots: Sequence[LapSnapshot]) -> list[WearRow]:
                 continue
             if not is_usable_for_degradation(s, hist):
                 continue
+            delta = _lap_wear_delta(s)
+            if delta is None:
+                continue
             rows.append(
                 WearRow(
                     session_uid=s.session_uid,
                     softness=soft,
                     track_temperature=None if s.track_temperature is None else float(s.track_temperature),
                     tyre_age=float(s.tyre_age_at_start),
-                    wear_delta_pct=float(s.wear_delta_avg),  # type: ignore[arg-type]
+                    wear_delta_pct=float(delta),
                 )
             )
     return rows
@@ -380,13 +418,51 @@ class LiveState:
 
 
 def build_state(
-    current: LapSnapshot, history: Sequence[LapSnapshot], prior: StrategyPrior
+    current: LapSnapshot,
+    history: Sequence[LapSnapshot],
+    prior: StrategyPrior,
+    *,
+    total_laps: Optional[int] = None,
+    track_id: Optional[int] = None,
+    allow_provisional: bool = False,
 ) -> Optional[LiveState]:
-    """None when the current stint has no clean lap yet (e.g. right after a stop)."""
+    """None when the current stint has no clean lap yet (e.g. right after a stop).
+
+    With ``allow_provisional``, falls back to packet compound/age and the cross-race
+    prior when the stint has not yet produced a clean lap (immediately after a stop).
+    """
     seen = sorted((s for s in history if s.lap_number <= current.lap_number), key=lambda s: s.lap_number)
     clean = clean_stint_laps(seen, current)
     if not clean:
-        return None
+        if not allow_provisional:
+            return None
+        soft = softness(current.compound_at_start)
+        temp = None if current.track_temperature is None else float(current.track_temperature)
+        age_l = 0.0 if current.tyre_age_at_start is None else float(current.tyre_age_at_start)
+        scale = _prior_wear_distance_scale(total_laps, track_id)
+        wear_prior = prior.wear_rate_pct(soft, temp, age_l) * scale
+        last = seen[-1] if seen else current
+        anchor_ms = float(corrected_time_ms(last)) if corrected_time_ms(last) is not None else 90_000.0  # type: ignore[arg-type]
+        return LiveState(
+            session_uid=current.session_uid,
+            lap_number=current.lap_number,
+            softness=soft,
+            track_temperature=temp,
+            tyre_age_at_start=age_l,
+            anchor_ms=anchor_ms,
+            anchor_age=age_l,
+            anchor_fuel_mid_kg=fuel_mid_kg(last) or 50.0,  # type: ignore[arg-type]
+            slope_ms_per_lap=prior.slope_ms(soft, temp),
+            slope_prior_ms=prior.slope_ms(soft, temp),
+            slope_observed_ms=None,
+            n_slope_laps=0,
+            wear_end_pct=wear_level_end(current),
+            wear_rate_pct=wear_prior,
+            wear_prior_pct=wear_prior,
+            n_wear_laps=0,
+            fuel_end_kg=None if current.fuel_at_end_kg is None else float(current.fuel_at_end_kg),
+            fuel_rate_kg=prior.fuel_rate_kg,
+        )
     anchor_laps = clean[-ANCHOR_LAPS:]
     soft = softness(current.compound_at_start)
     temp = None if current.track_temperature is None else float(current.track_temperature)
@@ -406,9 +482,22 @@ def build_state(
     slope = _blend(slope_prior, SLOPE_PRIOR_WEIGHT_LAPS, slope_obs, float(len(clean) - 2))
 
     wear_obs = _stint_wear_deltas(seen, current)
-    wear_prior = prior.wear_rate_pct(soft, temp, age_l)
+    scale = _prior_wear_distance_scale(total_laps, track_id)
+    wear_prior = prior.wear_rate_pct(soft, temp, age_l) * scale
     wear_live = recent_weighted_mean(wear_obs, WEAR_HALF_LIFE_LAPS)
-    wear_rate = wear_prior if wear_live is None else wear_live
+    n_wear = len(wear_obs)
+    if wear_live is None or n_wear < MIN_LIVE_WEAR_LAPS:
+        if wear_live is None or n_wear == 0:
+            wear_rate = wear_prior
+        else:
+            wear_rate = _blend(wear_prior, float(MIN_LIVE_WEAR_LAPS), wear_live, float(n_wear))
+    else:
+        wear_rate = wear_live
+    wear_end = wear_level_end(current)
+    if wear_end is not None and age_l > 0:
+        implied = wear_end / max(1.0, age_l + 1)
+        if n_wear < MIN_LIVE_WEAR_LAPS or wear_rate < implied * 0.85:
+            wear_rate = max(wear_rate, implied)
 
     fuel_rate, _n = recent_fuel_mean_kg(seen, current.lap_number)
     if fuel_rate is None:
@@ -427,7 +516,7 @@ def build_state(
         slope_prior_ms=slope_prior,
         slope_observed_ms=slope_obs,
         n_slope_laps=len(clean),
-        wear_end_pct=None if current.wear_avg_end is None else float(current.wear_avg_end),
+        wear_end_pct=wear_level_end(current),
         wear_rate_pct=wear_rate,
         wear_prior_pct=wear_prior,
         n_wear_laps=len(wear_obs),

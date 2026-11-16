@@ -375,9 +375,11 @@ class InLapPulseTests(unittest.TestCase):
         def fetch():
             return tel
 
-        pulser = InLapPulser(interval_s=20.0, fetch=fetch, clock=lambda: clock["t"])
-        first = pulser.maybe_emit(emit=False)
-        second = pulser.maybe_emit(emit=False)
+        brief = {"strategy": {"call": "BOX"}, "updated_utc": "fresh"}
+        with mock.patch("telemetry.live_race_engineer.read_brief", return_value=brief):
+            pulser = InLapPulser(interval_s=20.0, fetch=fetch, clock=lambda: clock["t"])
+            first = pulser.maybe_emit(emit=False)
+            second = pulser.maybe_emit(emit=False)
         self.assertIsNotNone(first)
         self.assertEqual(first.decision.get("action"), "BOX")
         self.assertIsNone(second)

@@ -48,6 +48,8 @@ _ORCHESTRATOR_TOOL_NAMES = frozenset(
         "forecast_outlook",
         "next_lap_predictions",
         "evaluate_stop_counterfactual",
+        "plan_for_pit",
+        "set_damage_ack",
         "weather_speech_bundle",
         "v1_bridge_answer",
     }
@@ -197,6 +199,24 @@ def get_phase5_brief(session: ToolSession) -> ToolReport:
     )
 
 
+def set_damage_ack_tool(session: ToolSession, args: Optional[Mapping[str, Any]] = None) -> ToolReport:
+    from telemetry.phase5_damage import set_damage_ack
+
+    params = dict(args or {})
+    ack = params.get("ack", True)
+    if isinstance(ack, str):
+        ack = ack.strip().lower() not in ("0", "false", "no", "off")
+    snapshot = session.snapshot if isinstance(session.snapshot, dict) else {}
+    set_damage_ack(snapshot.get("session_uid"), snapshot.get("player_car_index"), ack=bool(ack))
+    return _orch_report(
+        session,
+        "set_damage_ack",
+        available=True,
+        source="conversation",
+        result={"damage_ack": bool(ack)},
+    )
+
+
 def get_race_facts(session: ToolSession) -> ToolReport:
     builder = RaceContextBuilder()
     race = builder.build(session.snapshot, session.brief, session.shadow)
@@ -265,6 +285,75 @@ def next_lap_predictions(session: ToolSession) -> ToolReport:
         source="phase4_ridge" if pred.get("model_name") else "missing",
         result=result,
         error=None if available else "predictions unavailable or brief stale",
+    )
+
+
+def plan_for_pit_tool(session: ToolSession, args: Mapping[str, Any]) -> ToolReport:
+    from telemetry.strategy_sim import (
+        live_state_from_sim_snapshot,
+        plan_for_pit,
+        plan_for_pit_state_from_sim,
+        parse_compound_token,
+        sim_snapshot_from_brief,
+    )
+    from telemetry.strategy_model import fit_prior, load_prior
+
+    try:
+        pit_lap = int(args.get("pit_lap") or args.get("lap"))
+    except (TypeError, ValueError):
+        return _orch_report(
+            session,
+            "plan_for_pit",
+            available=False,
+            source="error",
+            error="pit_lap is required",
+        )
+    brief = session.brief if isinstance(session.brief, dict) else {}
+    prior = load_prior()
+    prior_source = "joblib"
+    if prior is None:
+        prior = fit_prior([])
+        prior_source = "no_prior"
+    try:
+        sim = sim_snapshot_from_brief(brief)
+        if sim is None:
+            return _orch_report(
+                session,
+                "plan_for_pit",
+                available=False,
+                source="missing_sim",
+                error="phase 5 strategy snapshot missing from brief",
+            )
+        basis = sim.get("cost_basis") if isinstance(sim.get("cost_basis"), dict) else {}
+        compound_code = parse_compound_token(args.get("compound"), basis)
+        live = live_state_from_sim_snapshot(sim)
+        pstate = plan_for_pit_state_from_sim(sim, live, prior, prior_source=prior_source)
+        if pstate is None:
+            return _orch_report(
+                session,
+                "plan_for_pit",
+                available=False,
+                source="insufficient",
+                error="sim not costable",
+            )
+        result = plan_for_pit(pstate, pit_lap, compound=compound_code)
+    except Exception as exc:
+        return _orch_report(
+            session,
+            "plan_for_pit",
+            available=False,
+            source="error",
+            error=str(exc),
+            result={"reason": str(exc)},
+        )
+    err = None if result.get("available") else str(result.get("reason") or result.get("explanation"))
+    return _orch_report(
+        session,
+        "plan_for_pit",
+        available=bool(result.get("available")),
+        source="phase5_sim",
+        result=result,
+        error=err,
     )
 
 
@@ -387,6 +476,8 @@ _ORCH_HANDLERS: dict[str, Callable[..., ToolReport]] = {
     "forecast_outlook": forecast_outlook,
     "next_lap_predictions": next_lap_predictions,
     "evaluate_stop_counterfactual": evaluate_stop_counterfactual,
+    "plan_for_pit": plan_for_pit_tool,
+    "set_damage_ack": set_damage_ack_tool,
     "weather_speech_bundle": weather_speech_bundle,
     "v1_bridge_answer": v1_bridge_answer,
     **tools_race.RACE_TOOL_HANDLERS,

@@ -199,10 +199,11 @@ class RefusalTests(unittest.TestCase):
         d = decide_under_track_status(cur, race, prior, period="red", box_lap=cur.lap_number + 1, total_laps=TOTAL)
         self.assertFalse(d["available"])
 
-    def test_no_clean_lap_means_unavailable(self) -> None:
+    def test_no_clean_lap_uses_provisional_plan_when_simulated(self) -> None:
         race = _race(9, "Z")
         d = decide_under_track_status(race[0], race[:1], _prior(), period="sc", box_lap=2, total_laps=TOTAL)
-        self.assertFalse(d["available"])
+        self.assertTrue(d["available"])
+        self.assertIn(d["action"], ("BOX", "STAY_OUT", "STAND_BY"))
 
     def test_period_for_event(self) -> None:
         self.assertEqual(period_for_event("sc_deployed"), "sc")

@@ -206,14 +206,51 @@ def _name_tokens(name: str) -> list[str]:
     return [part for part in _fold(name).split() if len(part) > 2]
 
 
+def _edit_distance_at_most_one(a: str, b: str) -> bool:
+    if a == b:
+        return True
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if la > lb:
+        a, b = b, a
+        la, lb = lb, la
+    i = j = edits = 0
+    while i < la and j < lb:
+        if a[i] == b[j]:
+            i += 1
+            j += 1
+            continue
+        edits += 1
+        if edits > 1:
+            return False
+        if la == lb:
+            i += 1
+            j += 1
+        else:
+            j += 1
+    return edits + (lb - j) + (la - i) <= 1
+
+
+def _name_token_in_query(name_token: str, query_tokens: list[str]) -> bool:
+    for qt in query_tokens:
+        ratio = difflib.SequenceMatcher(a=name_token, b=qt).ratio()
+        if ratio >= 0.85:
+            return True
+        if len(name_token) >= 5 and len(qt) >= 5 and _edit_distance_at_most_one(name_token, qt):
+            return True
+    return False
+
+
 def _fuzzy_score(query_folded: str, candidate: str) -> float:
     cand = _fold(candidate)
     if not cand:
         return 0.0
     if cand in query_folded:
         return 1.0
+    query_tokens = query_folded.split()
     tokens = _name_tokens(candidate)
-    if tokens and all(any(difflib.SequenceMatcher(a=t, b=qt).ratio() >= 0.72 for qt in query_folded.split()) for t in tokens):
+    if tokens and all(_name_token_in_query(t, query_tokens) for t in tokens):
         return 0.85
     return difflib.SequenceMatcher(a=query_folded, b=cand).ratio()
 
@@ -816,6 +853,7 @@ def tool_get_gap(session: Any, args: Mapping[str, Any]) -> ToolReport:
         result={
             "to": kind,
             "target_name": target.get("name"),
+            "target_race_number": target.get("race_number"),
             "target_position": target.get("position"),
             "gap_ms": interval,
             "gap_s": None if interval is None else round(abs(interval) / 1000.0, 3),

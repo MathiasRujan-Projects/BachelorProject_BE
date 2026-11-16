@@ -66,6 +66,7 @@ _NETWORK_IMPORT_ALLOWLIST = frozenset(
 _STRATEGY_SIM_ALLOWLIST = frozenset(
     {
         "e0_forecast_eval.py",
+        "tools_registry.py",  # plan_for_pit lazy-imports strategy_sim behind a tool handler
     }
 )
 _DECISION_STRATEGY_DB_BANNED = frozenset(

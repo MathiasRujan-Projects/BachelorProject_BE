@@ -27,7 +27,10 @@ from telemetry.strategy_sim import (
     PIT_LOSS_MS,
     Plan,
     StintModel,
+    _max_stint_wear_pct,
     _rule_ok,
+    _select_plans_wear_cliff,
+    _wear_above_cap_penalty_ms,
     compound_label,
     current_stint_cost,
     default_compounds,
@@ -35,6 +38,7 @@ from telemetry.strategy_sim import (
     new_stint_cost,
     new_stint_model,
     resolve_compound_rule,
+    stint_lap_count,
 )
 
 MAX_SEARCH_STOPS = 4
@@ -126,7 +130,7 @@ def search_plans(
                 if end != start:
                     continue
                 for nxt in range(start + 1, total + 1):
-                    stint_laps, wear_end, cliff_n = current_stint_cost(state, nxt - start)
+                    stint_laps, wear_end, cliff_n = current_stint_cost(state, stint_lap_count(start, nxt))
                     if nxt == total:
                         offer([], laps + stint_laps, pit, cliff + cliff_n, [wear_end], list(flags))
                     elif 1 <= max_stops:
@@ -148,7 +152,7 @@ def search_plans(
                 if lower > total:
                     continue
                 for nxt in range(lower, total + 1):
-                    length = nxt - end
+                    length = stint_lap_count(end, nxt)
                     beyond = False
                     if set_life is not None:
                         life = list(set_life.get(code) or [])
@@ -182,19 +186,34 @@ def search_plans(
             flags = list(flags) + ["wear_above_cliff"]
         if dmg.front_wing_pct > 0 and "damage_not_repaired" not in flags:
             flags = list(flags) + ["damage_not_repaired"]
+        cap_penalty = sum(_wear_above_cap_penalty_ms(w) for w in wears)
+        if cap_penalty > 0 and "wear_above_cap" not in flags:
+            flags = list(flags) + ["wear_above_cap"]
         plans.append(
             Plan(
                 stops=list(path),
-                total_ms=total_ms,
+                total_ms=total_ms + cap_penalty,
                 laps_ms=laps + fuel_ms,
                 pit_ms=pit,
                 damage_ms=damage_ms,
                 cliff_ms=cliff_ms,
+                cap_penalty_ms=cap_penalty,
                 stint_wear_end=list(wears),
                 flags=list(flags),
             )
         )
-    plans.sort(key=lambda plan: plan.total_ms)
+    plans = _select_plans_wear_cliff(plans, start)
+    if plans and any("cliff_exceeded" in p.flags for p in plans):
+        box_lap = start + 1
+        plans.sort(
+            key=lambda p: (
+                _max_stint_wear_pct(p),
+                0 if (p.stops and int(p.stops[0][0]) == box_lap) else 1,
+                p.total_ms,
+            )
+        )
+    else:
+        plans.sort(key=lambda p: p.total_ms)
     return plans
 
 
@@ -205,6 +224,8 @@ def describe_stints(
     stops: Sequence[tuple[int, int]],
 ) -> list[dict[str, Any]]:
     """Lap ranges. A stop on lap P is pit entry at the end of P."""
+    from telemetry.strategy_sim import stint_lap_count
+
     bounds = [int(completed_lap)] + [int(lap) for lap, _code in stops] + [int(total_laps)]
     compounds = [start_compound] + [int(code) for _lap, code in stops]
     stints = []
@@ -218,7 +239,7 @@ def describe_stints(
                 "compound_name": compound_label(code),
                 "start_lap": first,
                 "end_lap": last,
-                "laps": last - first + 1,
+                "laps": stint_lap_count(bounds[index], bounds[index + 1]),
                 "pit_after": index < len(stops),
                 "pit_lap": bounds[index + 1] if index < len(stops) else None,
             }

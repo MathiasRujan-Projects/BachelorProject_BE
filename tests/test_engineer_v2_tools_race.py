@@ -3,15 +3,18 @@ from __future__ import annotations
 
 import os
 import unittest
+from unittest import mock
 
 os.environ.setdefault("F1_RADIO_PLANNER", "rules")
 os.environ.setdefault("F1_PG_ENABLED", "0")
 
 from telemetry.engineer_v2.race_prefetch import infer_get_gap_args, prefetch_args_for_tool
+from telemetry.engineer_v2.race_tool_schemas import RACE_TOOL_PARAMETERS
 from telemetry.engineer_v2.tools_race import (
     build_race_field,
     compound_label,
     compute_target_lap_time,
+    evaluate_overtake_strategy,
     evaluate_rejoin_projection,
     pit_loss_s,
     resolve_driver,
@@ -141,24 +144,24 @@ class RaceToolsSyntheticTests(unittest.TestCase):
                 row["last_lap_time_ms"] = 80110
         for row in telem["participants"]:
             if row["vehicle_idx"] == 10:
-                row["name"] = "Ahead Target"
+                row["name"] = "Driver 10"
         field = build_race_field(telem, brief)
         ahead = next(c for c in field.cars if c.get("position") == 10)
         payload = compute_target_lap_time(telem, brief, target=ahead)
         self.assertEqual(payload["status"], "ok")
         self.assertEqual(payload["laps_remaining"], 34)
         self.assertEqual(payload["mode"], "catch")
-        self.assertAlmostEqual(int(payload["required_lap_time_ms"]), 80036, delta=2)
+        self.assertEqual(int(payload["required_lap_time_ms"]), 80036)
+        self.assertEqual(payload["target_race_number"], 20)
         session = ToolSession(snapshot=telem, brief=brief, question="target lap")
         report, _ = invoke_tool("get_target_lap_time", session, {"query": "target lap"})
         self.assertTrue(report.available)
-        self.assertEqual(report.result["target_name"], "Ahead Target")
-        self.assertEqual(report.result.get("race_number") or ahead.get("race_number"), 20)
+        self.assertEqual(report.result["target_name"], "Driver 10")
+        self.assertEqual(report.result["target_race_number"], 20)
         ctx = build_context(telem, brief)
         spoken = race_answers.answer_target_lap(ctx, "target lap")
-        self.assertIn("Ahead Target", spoken.text)
-        self.assertIn("catch", spoken.text.lower())
-        self.assertEqual(ahead.get("race_number"), 20)
+        self.assertIn("Driver 10", spoken.text)
+        self.assertIn("one twenty point zero three six", spoken.text)
 
     def test_prefetch_gap_with_stroll(self) -> None:
         telem, brief = _synthetic_20_car(player_pos=12)
@@ -173,6 +176,7 @@ class RaceToolsSyntheticTests(unittest.TestCase):
         self.assertEqual(report.result.get("target_name"), "Lance Stroll")
         self.assertEqual(report.result.get("target_position"), 8)
         self.assertEqual(report.result.get("gap_ms"), 10000)
+        self.assertEqual(report.result.get("target_race_number"), 18)
         ctx = build_context(telem, brief)
         spoken = race_answers.answer_gap_target(ctx, session.question)
         self.assertIn("10 seconds", spoken.text)
@@ -264,18 +268,25 @@ class RaceToolsSyntheticTests(unittest.TestCase):
         for row in telem["participants"]:
             if row["vehicle_idx"] in (1, 2):
                 row["team_id"] = 2
+            if row["vehicle_idx"] == 15:
+                row["name"] = "Alex Albon"
         field = build_race_field(telem, brief)
         _, kind, trace = resolve_driver("where is red bull", field)
         self.assertEqual(kind, "team_ambiguous")
         self.assertEqual(trace.get("team_id"), 2)
-        _, kind2, _ = resolve_driver("gap with carbon fibre", field)
-        self.assertNotIn(kind2, ("team", "team_ambiguous"))
+        car2, kind2, _ = resolve_driver("gap with carbon fibre", field)
+        self.assertIsNone(car2)
+        self.assertEqual(kind2, "missing")
+        ctx = build_context(telem, brief)
+        spoken = race_answers.answer_gap_target(ctx, "gap with carbon fibre")
+        self.assertIn("can't find", spoken.text.lower())
 
     def test_active_stroll_over_retired_duplicate(self) -> None:
         telem, brief = _synthetic_20_car(player_pos=12)
         for row in telem["participants"]:
             if row["vehicle_idx"] == 8:
                 row["name"] = "Lance Stroll"
+                row["race_number"] = 18
             if row["vehicle_idx"] == 19:
                 row["name"] = "Lance Stroll"
         for row in telem["cars_progress"]:
@@ -287,6 +298,7 @@ class RaceToolsSyntheticTests(unittest.TestCase):
         car, kind, trace = resolve_driver("gap with Lance Stroll", field)
         self.assertEqual(kind, "name")
         self.assertEqual(car.get("vehicle_idx"), 8)
+        self.assertEqual(car.get("race_number"), 18)
         self.assertTrue(trace.get("active_tiebreak"))
 
     def test_overtake_speech_uses_pace_not_tyres(self) -> None:
@@ -296,9 +308,20 @@ class RaceToolsSyntheticTests(unittest.TestCase):
                 row["last_lap_time_ms"] = 82000
             if row["position"] == 6:
                 row["last_lap_time_ms"] = 80120
+        for row in telem["participants"]:
+            if row["vehicle_idx"] == 5:
+                row["name"] = "Driver 5"
         for row in telem["cars_compounds"]:
             if row["index"] in (4, 5):
                 row["tyres_age_laps"] = 4
+        field = build_race_field(telem, brief)
+        ahead = next(c for c in field.cars if c.get("position") == 5)
+        self.assertEqual(ahead.get("name"), "Driver 5")
+        self.assertEqual(ahead.get("last_lap_time_ms"), 82000)
+        payload = evaluate_overtake_strategy(telem, brief)
+        row5 = next(r for r in payload["cars_ahead"] if r.get("position") == 5)
+        self.assertEqual(row5["recent_lap_time_ms"], 82000)
+        self.assertEqual(row5["pace_delta_vs_player_ms"], 1880)
         ctx = build_context(telem, brief)
         ans = answer_text("Should I pass the cars ahead or wait until they pit?", ctx)
         self.assertIn("slower on recent pace", ans.text)
@@ -306,10 +329,26 @@ class RaceToolsSyntheticTests(unittest.TestCase):
 
     def test_hold_target_lap_speech(self) -> None:
         telem, brief = _synthetic_20_car(player_pos=10)
+        brief["live_lap"] = 20
+        brief["total_laps"] = 53
+        for row in telem["cars_progress"]:
+            if row["position"] == 11:
+                row["last_lap_time_ms"] = 80110
+        for row in telem["participants"]:
+            if row["vehicle_idx"] == 11:
+                row["name"] = "Driver 11"
+        field = build_race_field(telem, brief)
+        behind = next(c for c in field.cars if c.get("position") == 11)
+        payload = compute_target_lap_time(telem, brief, target=behind)
+        self.assertEqual(payload["mode"], "hold")
+        self.assertEqual(payload["target_race_number"], 21)
+        self.assertEqual(int(payload["required_lap_time_ms"]), 80183)
         ctx = build_context(telem, brief)
         ans = race_answers.answer_target_lap(ctx, "target lap car behind")
+        self.assertIn("Driver 11", ans.text)
         self.assertIn("behind at the flag", ans.text)
         self.assertIn("slowest lap", ans.text.lower())
+        self.assertIn("one twenty point one eight three", ans.text)
 
     def test_compound_label_map(self) -> None:
         self.assertEqual(compound_label(16), "C5")
@@ -322,6 +361,52 @@ class RaceToolsSyntheticTests(unittest.TestCase):
         from telemetry.voice_talkback.understand import understand
 
         self.assertEqual(understand("gap to Verstappen").intent, "GAP_TARGET")
+        telem, brief = _synthetic_20_car(player_pos=12)
+        session = ToolSession(snapshot=telem, brief=brief, question="gap to Verstappen")
+        report, _ = invoke_tool("get_gap", session, {"to": "driver", "query": session.question})
+        self.assertTrue(report.available)
+        self.assertEqual(report.result["target_name"], "Max Verstappen")
+        self.assertEqual(report.result["target_race_number"], 1)
+        self.assertEqual(report.result["gap_ms"], 27500)
+        ctx = build_context(telem, brief)
+        spoken = race_answers.answer_gap_target(ctx, "gap to Verstappen")
+        self.assertIn("Max Verstappen", spoken.text)
+        self.assertIn("27.5 seconds", spoken.text)
+
+    def test_evaluate_rejoin_schema_required_empty(self) -> None:
+        self.assertEqual(RACE_TOOL_PARAMETERS["evaluate_rejoin"]["required"], [])
+
+    def test_invoke_plan_for_pit_and_get_gap_named(self) -> None:
+        from telemetry.strategy_model import fit_prior
+        from telemetry.strategy_sim import simulate
+        from tests.test_phase5_build21 import _monza_27_scenario
+        from tests.test_strategy_model import _race
+
+        race = _monza_27_scenario()
+        prior = fit_prior(_race(1, "A") + _race(2, "B") + _race(3, "C"))
+        sim = simulate(race[9], race[:10], prior, total_laps=27, session_type=15, track_id=11, weather=0)
+        live_brief = {"lap": 10, "strategy": dict(sim), "forecast": {"available": True, "state": sim.get("state") or {}}}
+        with mock.patch("telemetry.strategy_model.load_prior", return_value=None):
+            report, _ = invoke_tool(
+                "plan_for_pit",
+                ToolSession(snapshot={}, brief=live_brief),
+                {"pit_lap": 18, "compound": "soft"},
+            )
+        self.assertEqual(report.name, "plan_for_pit")
+        result = report.result or {}
+        self.assertIn("requested_compound", result)
+        self.assertIn("legal", result)
+        self.assertIn("explanation", result)
+        telem, brief = _synthetic_20_car(player_pos=12)
+        for row in telem["participants"]:
+            if row.get("race_number") == 18:
+                row["name"] = "Lance Stroll"
+        gap_rep, _ = invoke_tool(
+            "get_gap",
+            ToolSession(snapshot=telem, brief=brief, question="gap with Lance Stroll"),
+            {"to": "driver", "query": "gap with Lance Stroll"},
+        )
+        self.assertEqual(gap_rep.result.get("target_name"), "Lance Stroll")
 
 
 class MonzaRegressionTests(unittest.TestCase):

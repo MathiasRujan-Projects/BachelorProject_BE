@@ -231,6 +231,9 @@ class DraftAndGuardTests(unittest.TestCase):
         session = _undercut_session()
         session.brief["action"] = "BOX"
         session.brief["radio_action"] = "BOX"
+        strategy = dict(session.brief.get("strategy") or {})
+        strategy["call"] = "BOX"
+        session.brief["strategy"] = strategy
         rows = _tool_rows(session)
         facts = _race_facts(session)
         verdict = undercut_speakable(rows)

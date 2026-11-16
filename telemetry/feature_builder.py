@@ -36,9 +36,10 @@ Stint
 New stint (stint_id starts at 1, lap_in_stint starts at 1) iff:
 
     lap_number = 1
+    OR compound_at_start changes
     OR tyre_age_at_start < previous tyre_age_at_start
-    OR MAX(num_pit_stops) this lap > MAX(num_pit_stops) previous lap
 
+Pit-stop counter increments without compound or age change do **not** open a stint.
 ``is_outlap`` is not used to open a stint. Dual in+out flags are left as in
 ``lap``.
 
@@ -164,21 +165,24 @@ def is_new_stint(
     prev_tyre_age: Optional[int],
     pit_stops: Optional[int],
     prev_pit_stops: Optional[int],
+    compound: Optional[int] = None,
+    prev_compound: Optional[int] = None,
     has_previous: bool,
 ) -> bool:
-    """Primary stint rule. ``is_outlap`` is intentionally not an input."""
+    """Primary stint rule. ``is_outlap`` is intentionally not an input.
+
+    Pit-stop counters alone do not open a stint (phantom counter ticks). A new
+  stint opens on lap 1, compound change, or tyre-age reset after a stop.
+    """
+    del pit_stops, prev_pit_stops  # counters are not stint boundaries
     if not has_previous or lap_number == 1:
+        return True
+    if compound is not None and prev_compound is not None and int(compound) != int(prev_compound):
         return True
     if (
         tyre_age is not None
         and prev_tyre_age is not None
         and tyre_age < prev_tyre_age
-    ):
-        return True
-    if (
-        pit_stops is not None
-        and prev_pit_stops is not None
-        and pit_stops > prev_pit_stops
     ):
         return True
     return False
@@ -224,6 +228,7 @@ class PaceLap:
     is_inlap: bool
     tyre_age_at_start: Optional[int]
     pit_stops_end: Optional[int]
+    compound_at_start: Optional[int] = None
     stint_id: int = 0
     lap_in_stint: int = 0
     delta_previous_lap_ms: Optional[int] = None
@@ -246,6 +251,8 @@ def assign_stints(laps: Sequence[PaceLap]) -> None:
             prev_tyre_age=None if prev is None else prev.tyre_age_at_start,
             pit_stops=lap.pit_stops_end,
             prev_pit_stops=None if prev is None else prev.pit_stops_end,
+            compound=lap.compound_at_start,
+            prev_compound=None if prev is None else prev.compound_at_start,
             has_previous=prev is not None,
         )
         if new:
@@ -750,7 +757,10 @@ class FeatureRow:
     steering_smoothness_rms: Optional[float] = None
     tyre_wear_avg_start: Optional[float] = None
     tyre_wear_avg_end: Optional[float] = None
+    tyre_wear_worst_start: Optional[float] = None
+    tyre_wear_worst_end: Optional[float] = None
     tyre_wear_delta_avg: Optional[float] = None
+    tyre_wear_delta_worst: Optional[float] = None
     tyre_wear_delta_fl: Optional[float] = None
     tyre_wear_delta_fr: Optional[float] = None
     tyre_wear_delta_rl: Optional[float] = None
@@ -835,9 +845,16 @@ def _row_from_sql(row: Sequence[Any]) -> FeatureRow:
         had_safety_car=_b(row[80]),
         max_sector_flag=_i(row[81]),
     )
+    fl_s, fr_s, rl_s, rr_s = _f(row[21]), _f(row[22]), _f(row[23]), _f(row[24])
+    fl_e, fr_e, rl_e, rr_e = _f(row[25]), _f(row[26]), _f(row[27]), _f(row[28])
+    corner_st = [v for v in (fl_s, fr_s, rl_s, rr_s) if v is not None]
+    corner_en = [v for v in (fl_e, fr_e, rl_e, rr_e) if v is not None]
+    rec.tyre_wear_worst_start = max(corner_st) if corner_st else None
+    rec.tyre_wear_worst_end = max(corner_en) if corner_en else None
     rec.tyre_wear_delta_avg = wear_delta(rec.tyre_wear_avg_start, rec.tyre_wear_avg_end)
-    rec.tyre_wear_delta_fl = wear_delta(_f(row[21]), _f(row[25]))
-    rec.tyre_wear_delta_fr = wear_delta(_f(row[22]), _f(row[26]))
+    rec.tyre_wear_delta_worst = wear_delta(rec.tyre_wear_worst_start, rec.tyre_wear_worst_end)
+    rec.tyre_wear_delta_fl = wear_delta(fl_s, fl_e)
+    rec.tyre_wear_delta_fr = wear_delta(fr_s, fr_e)
     rec.tyre_wear_delta_rl = wear_delta(_f(row[23]), _f(row[27]))
     rec.tyre_wear_delta_rr = wear_delta(_f(row[24]), _f(row[28]))
     rec.fuel_consumed_kg = fuel_consumed_kg(_f(row[31]), rec.fuel_at_end_kg)

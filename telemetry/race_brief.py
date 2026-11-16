@@ -208,7 +208,12 @@ def plan_radio(
     # Safety BOX (cliff / Phase 5 unavailable) must still speak "Box, box".
     radio_action = action
     strategy_usable = isinstance(strategy, dict) and bool(strategy.get("available"))
-    if action == "BOX" and strategy_usable and not urgent_stop and not repairs:
+    cheaper_now = (
+        strategy_usable
+        and str(strategy.get("call_reason") or "") == "box_now_cheaper"
+        and strategy.get("call") == "BOX"
+    )
+    if action == "BOX" and strategy_usable and not urgent_stop and not repairs and not cheaper_now:
         radio_action = "STAY_OUT"
     end_position = _position(position)
     prev_position = _position(previous.get("position"))
@@ -237,6 +242,18 @@ def plan_radio(
     )
     ahead_closed = confirmed_close_ms(history, "ahead_ms")
     behind_gained = confirmed_close_ms(history, "behind_ms")
+    from telemetry.phase5_damage import damage_information_line
+
+    phase5_call = str(strategy.get("call") or action or "").upper() if isinstance(strategy, dict) else (action or "")
+    brief_action = (action or "").upper()
+    damage_line = (
+        damage_information_line(repairs, strategy)
+        if repairs
+        and phase5_call == "STAY_OUT"
+        and brief_action != "BOX"
+        and isinstance(strategy, dict)
+        else None
+    )
     scored = score_importance(
         action=radio_action,
         delta_previous_ms=delta_previous_ms,
@@ -247,7 +264,8 @@ def plan_radio(
         gap_ahead_closed_ms=ahead_closed,
         gap_behind_ms=gap_behind_ms,
         gap_behind_gained_ms=behind_gained,
-        repair_reasons=repairs,
+        repair_reasons=() if damage_line else repairs,
+        damage_info_line=damage_line,
         position=end_position,
         lead_since=lead_since,
         lap=int(lap),

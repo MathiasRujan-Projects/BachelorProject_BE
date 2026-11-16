@@ -334,6 +334,7 @@ def score_importance(
     gap_behind_ms: Optional[float] = None,
     gap_behind_gained_ms: Optional[float] = None,
     repair_reasons: Sequence[str] = (),
+    damage_info_line: Optional[str] = None,
     position: Optional[int] = None,
     lead_since: Optional[int] = None,
     lap: Optional[int] = None,
@@ -346,7 +347,15 @@ def score_importance(
     hits: list[dict[str, Any]] = []
     repairs = [str(r) for r in repair_reasons if r]
 
-    if repairs:
+    if damage_info_line:
+        hits.append(
+            {
+                "score": 4,
+                "code": "damage:info",
+                "line": damage_info_line,
+            }
+        )
+    elif repairs:
         hits.append(
             {
                 "score": 5,
