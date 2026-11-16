@@ -638,23 +638,31 @@ def _plan_exceeds_wear_cap(plan: Plan) -> bool:
     return _max_stint_wear_pct(plan) > plan_wear_cap_pct()
 
 
+def _plan_exceeds_wear_cliff(plan: Plan) -> bool:
+    return _max_stint_wear_pct(plan) > WEAR_CLIFF_PCT
+
+
 def _select_plans_wear_cliff(plans: list[Plan], lap_number: int) -> list[Plan]:
-    """Drop plans over the wear cap when any legal plan fits; else least-bad + cliff_exceeded."""
-    within = [p for p in plans if not _plan_exceeds_wear_cap(p)]
-    if within:
-        return within
+    """Hard-filter only plans above the observed cliff (70%).
+
+    Plans between the planning cap and the cliff stay legal and pay cap surcharges
+    in ``total_ms``. If every plan is over the cliff, keep the least-bad set.
+    """
+    under_cliff = [p for p in plans if not _plan_exceeds_wear_cliff(p)]
+    if under_cliff:
+        return under_cliff
     if not plans:
         return []
     box_lap = int(lap_number) + 1
 
     def order_key(p: Plan) -> tuple[float, int, float]:
-        over = _max_stint_wear_pct(p) - plan_wear_cap_pct()
+        over = _max_stint_wear_pct(p) - WEAR_CLIFF_PCT
         box_pref = 0 if (p.stops and int(p.stops[0][0]) == box_lap) else 1
         return (max(0.0, over), box_pref, p.total_ms)
 
     ordered = sorted(plans, key=order_key)
     for p in ordered:
-        if _plan_exceeds_wear_cap(p) and "cliff_exceeded" not in p.flags:
+        if _plan_exceeds_wear_cliff(p) and "cliff_exceeded" not in p.flags:
             p.flags.append("cliff_exceeded")
     return ordered
 

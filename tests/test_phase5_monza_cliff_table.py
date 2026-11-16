@@ -55,7 +55,7 @@ class MonzaWearCapPlans(unittest.TestCase):
             best = sim.get("best") or {}
             flags = list(best.get("flags") or [])
             mx = _max_wear(best)
-            ok = mx <= cap or "cliff_exceeded" in flags
+            ok = mx <= cap or "cliff_exceeded" in flags or "wear_above_cap" in flags
             rows.append(
                 {
                     "lap": race[idx].lap_number,
@@ -108,7 +108,7 @@ class MonzaWearCapPlans(unittest.TestCase):
                 self.assertEqual(sum(counts), int(sim["total_laps"]) - int(sim["lap_number"]))
                 if wears:
                     final_wear = float(wears[-1])
-                    if "cliff_exceeded" not in flags:
+                    if "cliff_exceeded" not in flags and "wear_above_cap" not in flags:
                         self.assertLessEqual(final_wear, cap + 1e-6, msg=f"prior={_label} lap={sim['lap_number']}")
                 if "cliff_exceeded" in flags:
                     continue

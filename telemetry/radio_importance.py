@@ -341,6 +341,7 @@ def score_importance(
     pitted: bool = False,
     fuel_margin_laps: Optional[float] = None,
     battle: Optional[dict[str, Any]] = None,
+    phase5_call: Optional[str] = None,
 ) -> dict[str, Any]:
     """Highest firing rule. Score 0 means nothing worth noting."""
     act = (action or "").upper()
@@ -422,6 +423,7 @@ def score_importance(
             }
         )
     pace_holding = pace_delta_ms is not None and pace_delta_ms <= 120
+    p5_box = str(phase5_call or "").upper() == "BOX"
     if (
         wear_delta is not None
         and tyre_age is not None
@@ -430,6 +432,7 @@ def score_importance(
         and pace_holding
         and act in ("STAY_OUT", "MANAGE_TYRES", "MANAGE TYRES")
         and act != "BOX"
+        and not p5_box
         and not repairs
     ):
         hits.append(

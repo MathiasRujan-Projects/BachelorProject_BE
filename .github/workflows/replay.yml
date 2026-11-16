@@ -10,6 +10,8 @@ on:
       - cursor/w3-*
       - cursor/v2-**
       - cursor/p6-**
+      - cursor/s2-**
+      - cursor/*-4681
   pull_request:
     branches:
       - feature/race-engineer-baseline
@@ -17,6 +19,8 @@ on:
       - cursor/w3-*
       - cursor/v2-**
       - cursor/p6-**
+      - cursor/s2-**
+      - cursor/*-4681
   workflow_dispatch:
 
 permissions:
@@ -37,3 +41,19 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Safe regression, including fast replay tests
         run: python models/phase8/opponent_foundation_v1/run_safe_regression.py
+
+  slow-replay-s2:
+    runs-on: ubuntu-latest
+    env:
+      F1_RADIO_PLANNER: rules
+      F1_PG_ENABLED: "0"
+      F1_REPLAY_SLOW: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Slow replay harness (s2 full race)
+        run: python -m unittest tests.test_replay_harness.SlowHarnessTests.test_s2_full_race_passes -v

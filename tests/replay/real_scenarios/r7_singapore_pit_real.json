@@ -49,7 +49,10 @@
   ],
   "description": "REAL_PROCESSED Singapore session -4194572955582415123, laps 17-25. Real in-laps 20-21 (no compound change stored on lap 22). Progress is seeded at lap 16. Decoded Postgres rows, not raw UDP. Engineer outputs are the observed baseline on 48faca7.",
   "expected": {
-    "box_laps": [],
+    "box_laps": [
+      17,
+      18
+    ],
     "coverage_gaps": [
       "window laps 17-25 of 62; progress seeded at lap 16, the Phase 5 prior sees only the window"
     ],
