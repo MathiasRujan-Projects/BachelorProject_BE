@@ -139,6 +139,8 @@ class RaceContext:
     bound_session_uid: Optional[str] = None
     bound_track_id: Optional[int] = None
     bound_prior_session_uids: tuple[str, ...] = ()
+    telemetry_snapshot: dict[str, Any] = field(default_factory=dict, repr=False)
+    brief_snapshot: dict[str, Any] = field(default_factory=dict, repr=False)
 
 
 def _live_lap(telemetry: Mapping[str, Any]) -> Optional[int]:
@@ -534,4 +536,6 @@ def build_context(
         bound_session_uid=uid_key(binding.get("session_uid")) if bound else None,
         bound_track_id=_int(binding.get("track_id")) if bound else None,
         bound_prior_session_uids=tuple(str(item) for item in prior_raw if item not in (None, "")),
+        telemetry_snapshot=dict(tel),
+        brief_snapshot=dict(brief_map),
     )

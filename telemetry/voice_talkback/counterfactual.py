@@ -171,6 +171,41 @@ def evaluate_proposal(ctx: RaceContext, lap: int, *, compound: Optional[str] = N
         result["missing"].append("replacement compound")
         result["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
         return result
+    current_code = _int(basis.get("current_compound"))
+    explicit_same = (
+        compound is not None
+        and cand_code is not None
+        and (cand_code == base_code or (current_code is not None and cand_code == current_code))
+    )
+    if (
+        not two_stop
+        and lap == baseline
+        and cand_code == base_code
+        and (
+            compound is None
+            or str(compound).strip().lower() in ("", "same", "current")
+            or explicit_same
+        )
+    ):
+        result.update(
+            status="evaluated",
+            preferred="tie",
+            delta_s=0.0,
+            delta_laps=0,
+            baseline={
+                "pit_laps": [baseline],
+                "compounds": [base_code],
+                "predicted_remaining_time_s": None,
+            },
+            candidate={
+                "pit_laps": [lap],
+                "compounds": [cand_code],
+                "predicted_remaining_time_s": None,
+            },
+            reasons=["identical to the published one-stop plan"],
+        )
+        result["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
+        return result
     base_stops = _stops_for(ctx, basis, baseline, base_code, False)
     cand_stops = _stops_for(ctx, basis, lap, cand_code, two_stop)
     if not base_stops or not cand_stops:

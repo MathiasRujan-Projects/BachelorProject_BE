@@ -9,6 +9,12 @@ import re
 from typing import Optional
 
 INTENTS = (
+    "GAP_LEADER",
+    "GAP_TARGET",
+    "DRIVER_LOOKUP",
+    "GAP_TREND",
+    "TARGET_LAP_TIME",
+    "OVERTAKE_STRATEGY",
     "REPEAT_LAST_MESSAGE",
     "UNDERCUT_OPPORTUNITY",
     "OVERCUT_OPPORTUNITY",
@@ -135,6 +141,36 @@ PHRASES: dict[str, tuple[str, ...]] = {
         "red flag",
         "yellow flag",
         "vsc",
+    ),
+    "GAP_LEADER": (
+        "gap to the leader",
+        "gap with the leader",
+        "how far from the leader",
+        "distance to the leader",
+        "distacco dal leader",
+        "distanza dal leader",
+    ),
+    "DRIVER_LOOKUP": (
+        "where is",
+        "dove e",
+        "dov e",
+    ),
+    "GAP_TREND": (
+        "am i gaining",
+        "are we gaining",
+        "how much time have i gained",
+        "closing on",
+        "dropping back",
+    ),
+    "TARGET_LAP_TIME": (
+        "target lap",
+        "lap time do i need",
+        "lap time to catch",
+    ),
+    "OVERTAKE_STRATEGY": (
+        "pass the cars ahead",
+        "wait until they pit",
+        "overtake or wait",
     ),
     "GAP_AHEAD": (
         "how close is the car ahead",

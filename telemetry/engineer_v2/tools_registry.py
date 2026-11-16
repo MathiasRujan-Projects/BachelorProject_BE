@@ -6,6 +6,7 @@ Enabled only when callers use this registry behind ``F1_ENGINEER_V2_TOOLS=1``.
 """
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import time
@@ -19,6 +20,7 @@ from telemetry.lap_builder import find_backend_dir
 from telemetry.voice_talkback.context import build_context
 from telemetry.voice_talkback.v2.contract import ToolReport
 from telemetry.voice_talkback.v2 import tools as v2_tools
+from telemetry.engineer_v2 import tools_race
 
 _V2_TOOL_NAMES = frozenset(
     name
@@ -53,7 +55,9 @@ _ORCHESTRATOR_TOOL_NAMES = frozenset(
     }
 )
 
-ALL_TOOL_NAMES = frozenset(_V2_TOOL_NAMES | _ORCHESTRATOR_TOOL_NAMES)
+_RACE_TOOL_NAMES = tools_race.RACE_TOOL_NAMES
+
+ALL_TOOL_NAMES = frozenset(_V2_TOOL_NAMES | _ORCHESTRATOR_TOOL_NAMES | _RACE_TOOL_NAMES)
 
 
 def tools_v2_enabled() -> bool:
@@ -476,6 +480,7 @@ _ORCH_HANDLERS: dict[str, Callable[..., ToolReport]] = {
     "set_damage_ack": set_damage_ack_tool,
     "weather_speech_bundle": weather_speech_bundle,
     "v1_bridge_answer": v1_bridge_answer,
+    **tools_race.RACE_TOOL_HANDLERS,
 }
 
 
@@ -488,7 +493,11 @@ def invoke_tool(name: str, session: ToolSession, args: Optional[Mapping[str, Any
         report = _V2_HANDLERS[name](ctx)
     elif name in _ORCH_HANDLERS:
         handler = _ORCH_HANDLERS[name]
-        if name in ("evaluate_stop_counterfactual", "plan_for_pit", "weather_speech_bundle", "v1_bridge_answer"):
+        try:
+            arity = len(inspect.signature(handler).parameters)
+        except (TypeError, ValueError):
+            arity = 1
+        if arity >= 2:
             report = handler(session, params)
         else:
             report = handler(session)

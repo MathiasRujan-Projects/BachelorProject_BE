@@ -363,7 +363,8 @@ class QueryTests(unittest.TestCase):
             },
         }
         text = answer_text("Where would we rejoin?", _ctx(shadow=shadow, shadow_state="ok")).text
-        self.assertIn("Estimated pit exit is P9", text)
+        self.assertIn("Estimated rejoin", text)
+        self.assertIn("live gaps", text)
         self.assertIn("not verified", text)
         self.assertNotIn("you will rejoin", text.lower())
 

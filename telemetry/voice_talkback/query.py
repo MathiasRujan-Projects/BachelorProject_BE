@@ -65,6 +65,8 @@ def gap_words(ms: int) -> str:
     seconds = ms / 1000.0
     if seconds < 10:
         return f"{seconds:.1f} seconds"
+    if abs(seconds - round(seconds)) >= 0.05:
+        return f"{seconds:.1f} seconds"
     return f"{int(round(seconds))} seconds"
 
 
@@ -357,23 +359,9 @@ def _undercut(ctx: RaceContext, over: bool) -> Answer:
 
 
 def _rejoin(ctx: RaceContext) -> Answer:
-    blocked = _shadow_blocked(ctx, "PIT_REJOIN")
-    if blocked is not None and ctx.shadow_rejoin is None:
-        return blocked
-    if ctx.finished:
-        return _finished("PIT_REJOIN")
-    rejoin = ctx.shadow_rejoin or {}
-    if ctx.shadow_state in ("missing", "other_session", "stale"):
-        return Answer("Not enough data for a rejoin estimate.", "PIT_REJOIN", ["phase8_3"], "unavailable", experimental=True)
-    position = rejoin.get("predicted_rejoin_position")
-    if rejoin.get("status") != "ok" or position is None:
-        return Answer("Not enough data for a rejoin estimate.", "PIT_REJOIN", ["phase8_3"], "unavailable", experimental=True)
-    fallback = rejoin.get("evidence_quality") == "measured_gaps_fallback_pit_loss" or rejoin.get("pit_loss_reliability") in (None, "fallback")
-    if fallback:
-        text = f"Estimated pit exit is P{int(position)}. Pit loss is a fallback, so that place is not verified."
-    else:
-        text = f"Estimated pit exit is P{int(position)}. Shadow estimate, not a verified result."
-    return Answer(text, "PIT_REJOIN", ["phase8_3"], "experimental", experimental=True)
+    from telemetry.voice_talkback import race_answers
+
+    return race_answers.answer_rejoin_traffic(ctx, "PIT_REJOIN")
 
 
 def _laps(ctx: RaceContext) -> Answer:
@@ -935,10 +923,10 @@ def _lap_time_ahead(ctx: RaceContext) -> Answer:
             "unavailable",
         )
     return Answer(
-        f"I don't have the car ahead's lap time. {gap.text}",
+        "I don't have the car ahead's lap time.",
         "LAP_TIME_AHEAD",
-        gap.sources,
-        "informational",
+        ["missing"],
+        "unavailable",
     )
 
 
@@ -1080,6 +1068,32 @@ def answer(
         return _tyre_life(ctx)
     if intent == "FUEL_STATUS":
         return _fuel(ctx)
+    if intent == "GAP_LEADER":
+        from telemetry.voice_talkback import race_answers
+
+        return race_answers.answer_gap_leader(ctx, intent)
+    if intent == "GAP_TARGET":
+        from telemetry.voice_talkback import race_answers
+
+        return race_answers.answer_gap_target(ctx, question, intent)
+    if intent == "DRIVER_LOOKUP":
+        from telemetry.voice_talkback import race_answers
+
+        if re.search(r"\b(wing|pit stop)\b", question, re.I):
+            return race_answers.answer_pit_damage_question(ctx, question, intent)
+        return race_answers.answer_driver_lookup(ctx, question, intent)
+    if intent == "GAP_TREND":
+        from telemetry.voice_talkback import race_answers
+
+        return race_answers.answer_gap_trend(ctx, question, intent)
+    if intent == "TARGET_LAP_TIME":
+        from telemetry.voice_talkback import race_answers
+
+        return race_answers.answer_target_lap(ctx, question, intent)
+    if intent == "OVERTAKE_STRATEGY":
+        from telemetry.voice_talkback import race_answers
+
+        return race_answers.answer_overtake_wait(ctx, intent)
     if intent == "GAP_AHEAD":
         return _gap(ctx, ctx.gap_ahead, "GAP_AHEAD", "ahead")
     if intent == "GAP_BEHIND":
