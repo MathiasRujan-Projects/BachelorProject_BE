@@ -21,6 +21,7 @@ from telemetry.strategy_sim import (
     brief_strategy,
     enumerate_plans,
     is_real_tyre_stop,
+    plan_wear_cap_pct,
     plan_wear_cliff_margin_pct,
     simulate,
 )
@@ -51,7 +52,16 @@ def _plan_is_legal(sim: dict[str, Any]) -> bool:
     return _rule_ok(used, codes, compound_rule=rule)
 
 
-def _raw_best_legal(sim: dict[str, Any], *, cur, race, prior, total_laps, track_id) -> bool:
+def _raw_best_legal(
+    sim: dict[str, Any],
+    *,
+    cur,
+    race,
+    prior,
+    total_laps,
+    track_id,
+    compound_rule: str = COMPOUND_CHANGE_REQUIRED,
+) -> bool:
     """Compound rule on the cheapest plan before wear-cliff margin filtering."""
     if not sim.get("available"):
         return True
@@ -60,12 +70,16 @@ def _raw_best_legal(sim: dict[str, Any], *, cur, race, prior, total_laps, track_
         return _plan_is_legal(sim)
     compounds = [int(c["compound"]) for c in (sim.get("compounds_considered") or []) if isinstance(c, dict)]
     used = {int(c) for c in (sim.get("compounds_used") or [])}
-    rule = str(sim.get("compound_rule") or COMPOUND_CHANGE_REQUIRED)
+    rule = compound_rule
     min_stint = int(sim.get("min_stint_laps") or 3)
     import telemetry.strategy_sim as strategy_sim
 
-    noop = strategy_sim._filter_plans_wear_cliff_margin
-    strategy_sim._filter_plans_wear_cliff_margin = lambda plans: plans
+    noop = strategy_sim._select_plans_wear_cliff
+
+    def _noop(plans, lap_number=0):  # noqa: ARG001
+        return plans
+
+    strategy_sim._select_plans_wear_cliff = _noop
     try:
         raw_plans = enumerate_plans(
             state,
@@ -78,7 +92,7 @@ def _raw_best_legal(sim: dict[str, Any], *, cur, race, prior, total_laps, track_
             min_stint_laps=min_stint,
         )
     finally:
-        strategy_sim._filter_plans_wear_cliff_margin = noop
+        strategy_sim._select_plans_wear_cliff = noop
     if not raw_plans:
         return True
     best = min(raw_plans, key=lambda p: p.total_ms)
@@ -89,20 +103,12 @@ def _raw_best_legal(sim: dict[str, Any], *, cur, race, prior, total_laps, track_
 def _wear_margin_ok(sim: dict[str, Any]) -> bool:
     if not sim.get("available"):
         return True
-    cap = WEAR_CLIFF_PCT - plan_wear_cliff_margin_pct()
     best = sim.get("best") or {}
-    wears = best.get("stint_wear_end_pct") or []
-    stops = best.get("stops") or []
-    for i, stop in enumerate(stops):
-        if not isinstance(stop, dict):
-            continue
-        idx = i + 1
-        if idx >= len(wears):
-            continue
-        w = wears[idx]
-        if w is not None and float(w) > cap:
-            return False
-    return True
+    if "cliff_exceeded" in (best.get("flags") or []):
+        return True
+    cap = plan_wear_cap_pct()
+    wears = [float(w) for w in (best.get("stint_wear_end_pct") or []) if w is not None]
+    return not wears or max(wears) <= cap
 
 
 def replay_metrics(race: Sequence[LapSnapshot], *, total_laps: int, track_id: int) -> dict[str, Any]:
@@ -114,6 +120,7 @@ def replay_metrics(race: Sequence[LapSnapshot], *, total_laps: int, track_id: in
     wear_margin_hits = 0
     raw_legal_hits = 0
     lap16_wear: dict[str, float] = {}
+    lap15_predict_16: dict[str, float] = {}
     for i in range(len(race)):
         cur = race[i]
         sim = simulate(
@@ -141,17 +148,36 @@ def replay_metrics(race: Sequence[LapSnapshot], *, total_laps: int, track_id: in
         if sim.get("available"):
             if _wear_margin_ok(sim):
                 wear_margin_hits += 1
-            if _raw_best_legal(sim, cur=cur, race=race, prior=prior, total_laps=total_laps, track_id=track_id):
+            if _raw_best_legal(
+                sim,
+                cur=cur,
+                race=race,
+                prior=prior,
+                total_laps=total_laps,
+                track_id=track_id,
+                compound_rule=COMPOUND_CHANGE_REQUIRED,
+            ):
                 raw_legal_hits += 1
+        if cur.lap_number == 15 and i + 1 < len(race):
+            st15 = build_state(cur, race[: i + 1], prior, total_laps=total_laps, track_id=track_id)
+            nxt = race[i + 1]
+            if st15 is not None and st15.wear_end_pct is not None:
+                pred = float(st15.wear_end_pct) + float(st15.wear_rate_pct)
+                actual = wear_level_end(nxt)
+                lap15_predict_16 = {
+                    "predicted_worst_end_pct": round(pred, 3),
+                    "actual_worst_end_pct": actual,
+                    "error_pct": None if actual is None else round(pred - float(actual), 3),
+                    "note": "One-lap-ahead from lap-15 state; fixture injects worst-corner jump at lap 16.",
+                }
         if cur.lap_number == 16:
             st = build_state(cur, race[: i + 1], prior, total_laps=total_laps, track_id=track_id)
             if st is not None:
                 actual = wear_level_end(cur)
                 lap16_wear = {
-                    "predicted_worst_end_pct": st.wear_end_pct,
                     "wear_rate_pct": st.wear_rate_pct,
                     "actual_worst_end_pct": actual,
-                    "rate_error_pct": None if actual is None else round(float(st.wear_rate_pct) - actual / 11.0, 3),
+                    "implied_rate_from_level": None if actual is None else round(float(actual) / 11.0, 3),
                 }
         rows.append(
             LapMetrics(
@@ -178,6 +204,7 @@ def replay_metrics(race: Sequence[LapSnapshot], *, total_laps: int, track_id: in
         "plan_legality_rate_available": round(legal_rate, 3),
         "raw_best_plan_legality_rate_available": round(raw_legal_hits / max(1, n_avail), 3),
         "wear_cliff_margin_rate_available": round(wear_margin_hits / max(1, n_avail), 3),
+        "lap15_to_16_wear_prediction": lap15_predict_16,
         "lap16_wear_worst_corner": lap16_wear,
         "not_available_laps": not_available,
         "illegal_when_available": [r.lap for r in illegal_available],

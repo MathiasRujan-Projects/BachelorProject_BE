@@ -58,7 +58,7 @@ class ProcessedHarnessTests(unittest.TestCase):
         self.assertEqual(_fails(report), [])
         self.assertEqual(
             [lap.lap for lap in report.laps_processed if lap.action == "BOX"],
-            [22, 23, 24, 25, 26, 27],
+            [23, 25, 26, 27],
         )
         by_lap = {
             row["lap"]: row

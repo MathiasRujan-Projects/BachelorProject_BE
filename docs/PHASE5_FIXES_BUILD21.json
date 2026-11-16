@@ -13,11 +13,16 @@
     "plan_legality_rate_available": 1.0,
     "raw_best_plan_legality_rate_available": 1.0,
     "wear_cliff_margin_rate_available": 1.0,
+    "lap15_to_16_wear_prediction": {
+      "predicted_worst_end_pct": 20.2,
+      "actual_worst_end_pct": 48.0,
+      "error_pct": -27.8,
+      "note": "One-lap-ahead from lap-15 state; fixture injects worst-corner jump at lap 16."
+    },
     "lap16_wear_worst_corner": {
-      "predicted_worst_end_pct": 48.0,
       "wear_rate_pct": 4.363636363636363,
       "actual_worst_end_pct": 48.0,
-      "rate_error_pct": 0.0
+      "implied_rate_from_level": 4.364
     },
     "not_available_laps": 1,
     "illegal_when_available": [],
@@ -29,50 +34,50 @@
         "available": true,
         "provisional": false,
         "legal_plan": true,
-        "n_stops": 1,
+        "n_stops": 2,
         "call": "STAY_OUT",
         "reason": null,
-        "pit_target_lap": 20
+        "pit_target_lap": 5
       },
       {
         "lap": 2,
         "available": true,
         "provisional": false,
         "legal_plan": true,
-        "n_stops": 1,
+        "n_stops": 2,
         "call": "STAY_OUT",
         "reason": null,
-        "pit_target_lap": 22
+        "pit_target_lap": 7
       },
       {
         "lap": 3,
         "available": true,
         "provisional": false,
         "legal_plan": true,
-        "n_stops": 1,
+        "n_stops": 2,
         "call": "STAY_OUT",
         "reason": null,
-        "pit_target_lap": 19
+        "pit_target_lap": 7
       },
       {
         "lap": 4,
         "available": true,
         "provisional": false,
         "legal_plan": true,
-        "n_stops": 1,
+        "n_stops": 2,
         "call": "STAY_OUT",
         "reason": null,
-        "pit_target_lap": 17
+        "pit_target_lap": 7
       },
       {
         "lap": 5,
         "available": true,
         "provisional": false,
         "legal_plan": true,
-        "n_stops": 1,
+        "n_stops": 2,
         "call": "STAY_OUT",
         "reason": null,
-        "pit_target_lap": 15
+        "pit_target_lap": 8
       },
       {
         "lap": 6,
@@ -82,7 +87,7 @@
         "n_stops": 1,
         "call": "STAY_OUT",
         "reason": null,
-        "pit_target_lap": 16
+        "pit_target_lap": 14
       },
       {
         "lap": 7,
@@ -92,47 +97,47 @@
         "n_stops": 1,
         "call": "STAY_OUT",
         "reason": null,
-        "pit_target_lap": 19
+        "pit_target_lap": 16
       },
       {
         "lap": 8,
         "available": true,
         "provisional": false,
         "legal_plan": true,
-        "n_stops": 0,
+        "n_stops": 1,
         "call": "STAY_OUT",
         "reason": null,
-        "pit_target_lap": null
+        "pit_target_lap": 14
       },
       {
         "lap": 9,
         "available": true,
         "provisional": false,
         "legal_plan": true,
-        "n_stops": 0,
+        "n_stops": 1,
         "call": "STAY_OUT",
         "reason": null,
-        "pit_target_lap": null
+        "pit_target_lap": 14
       },
       {
         "lap": 10,
         "available": true,
         "provisional": false,
         "legal_plan": true,
-        "n_stops": 0,
+        "n_stops": 1,
         "call": "STAY_OUT",
         "reason": null,
-        "pit_target_lap": null
+        "pit_target_lap": 14
       },
       {
         "lap": 11,
         "available": true,
         "provisional": false,
         "legal_plan": true,
-        "n_stops": 0,
+        "n_stops": 1,
         "call": "STAY_OUT",
         "reason": null,
-        "pit_target_lap": null
+        "pit_target_lap": 14
       },
       {
         "lap": 12,
@@ -179,10 +184,10 @@
         "available": true,
         "provisional": false,
         "legal_plan": true,
-        "n_stops": 0,
+        "n_stops": 1,
         "call": "STAY_OUT",
         "reason": null,
-        "pit_target_lap": null
+        "pit_target_lap": 18
       },
       {
         "lap": 17,
@@ -209,10 +214,10 @@
         "available": true,
         "provisional": false,
         "legal_plan": true,
-        "n_stops": 0,
+        "n_stops": 1,
         "call": "STAY_OUT",
         "reason": null,
-        "pit_target_lap": null
+        "pit_target_lap": 20
       },
       {
         "lap": 20,
@@ -313,11 +318,16 @@
           "plan_legality_rate_available": 1.0,
           "raw_best_plan_legality_rate_available": 1.0,
           "wear_cliff_margin_rate_available": 1.0,
+          "lap15_to_16_wear_prediction": {
+            "predicted_worst_end_pct": 21.51,
+            "actual_worst_end_pct": 19.34575,
+            "error_pct": 2.165,
+            "note": "One-lap-ahead from lap-15 state; fixture injects worst-corner jump at lap 16."
+          },
           "lap16_wear_worst_corner": {
-            "predicted_worst_end_pct": 19.34575,
             "wear_rate_pct": 3.6941618138479444,
             "actual_worst_end_pct": 19.34575,
-            "rate_error_pct": 1.935
+            "implied_rate_from_level": 1.759
           },
           "not_available_laps": 1,
           "illegal_when_available": [],
@@ -332,7 +342,7 @@
               "n_stops": 2,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 14
+              "pit_target_lap": 12
             },
             {
               "lap": 2,
@@ -342,7 +352,7 @@
               "n_stops": 2,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 16
+              "pit_target_lap": 14
             },
             {
               "lap": 3,
@@ -352,7 +362,7 @@
               "n_stops": 2,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 14
+              "pit_target_lap": 13
             },
             {
               "lap": 4,
@@ -532,7 +542,7 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 25
+              "pit_target_lap": 26
             },
             {
               "lap": 23,
@@ -542,7 +552,7 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 25
+              "pit_target_lap": 26
             },
             {
               "lap": 24,
@@ -550,9 +560,9 @@
               "provisional": false,
               "legal_plan": true,
               "n_stops": 1,
-              "call": "BOX",
+              "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 25
+              "pit_target_lap": 26
             },
             {
               "lap": 25,
@@ -572,27 +582,27 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 29
+              "pit_target_lap": 30
             },
             {
               "lap": 27,
               "available": true,
               "provisional": true,
               "legal_plan": true,
-              "n_stops": 0,
+              "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": null
+              "pit_target_lap": 30
             },
             {
               "lap": 28,
               "available": true,
               "provisional": false,
               "legal_plan": true,
-              "n_stops": 0,
+              "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": null
+              "pit_target_lap": 30
             },
             {
               "lap": 29,
@@ -689,6 +699,7 @@
           "plan_legality_rate_available": 1.0,
           "raw_best_plan_legality_rate_available": 1.0,
           "wear_cliff_margin_rate_available": 1.0,
+          "lap15_to_16_wear_prediction": {},
           "lap16_wear_worst_corner": {},
           "not_available_laps": 0,
           "illegal_when_available": [],
@@ -820,6 +831,7 @@
           "plan_legality_rate_available": 1.0,
           "raw_best_plan_legality_rate_available": 1.0,
           "wear_cliff_margin_rate_available": 1.0,
+          "lap15_to_16_wear_prediction": {},
           "lap16_wear_worst_corner": {},
           "not_available_laps": 0,
           "illegal_when_available": [],
@@ -941,6 +953,7 @@
           "plan_legality_rate_available": 1.0,
           "raw_best_plan_legality_rate_available": 1.0,
           "wear_cliff_margin_rate_available": 1.0,
+          "lap15_to_16_wear_prediction": {},
           "lap16_wear_worst_corner": {},
           "not_available_laps": 0,
           "illegal_when_available": [],
@@ -1102,6 +1115,7 @@
           "plan_legality_rate_available": 1.0,
           "raw_best_plan_legality_rate_available": 1.0,
           "wear_cliff_margin_rate_available": 1.0,
+          "lap15_to_16_wear_prediction": {},
           "lap16_wear_worst_corner": {},
           "not_available_laps": 0,
           "illegal_when_available": [],
@@ -1253,6 +1267,7 @@
           "plan_legality_rate_available": 1.0,
           "raw_best_plan_legality_rate_available": 1.0,
           "wear_cliff_margin_rate_available": 1.0,
+          "lap15_to_16_wear_prediction": {},
           "lap16_wear_worst_corner": {},
           "not_available_laps": 0,
           "illegal_when_available": [],
@@ -1267,7 +1282,7 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 18
+              "pit_target_lap": 22
             },
             {
               "lap": 18,
@@ -1277,7 +1292,7 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 19
+              "pit_target_lap": 22
             },
             {
               "lap": 19,
@@ -1364,11 +1379,16 @@
           "plan_legality_rate_available": 1.0,
           "raw_best_plan_legality_rate_available": 1.0,
           "wear_cliff_margin_rate_available": 1.0,
+          "lap15_to_16_wear_prediction": {
+            "predicted_worst_end_pct": 6.327,
+            "actual_worst_end_pct": 5.79725,
+            "error_pct": 0.53,
+            "note": "One-lap-ahead from lap-15 state; fixture injects worst-corner jump at lap 16."
+          },
           "lap16_wear_worst_corner": {
-            "predicted_worst_end_pct": 5.79725,
             "wear_rate_pct": 2.247485733461537,
             "actual_worst_end_pct": 5.79725,
-            "rate_error_pct": 1.72
+            "implied_rate_from_level": 0.527
           },
           "not_available_laps": 0,
           "illegal_when_available": [],
@@ -1400,60 +1420,60 @@
               "available": true,
               "provisional": false,
               "legal_plan": true,
-              "n_stops": 1,
+              "n_stops": 2,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 26
+              "pit_target_lap": 10
             },
             {
               "lap": 4,
               "available": true,
               "provisional": false,
               "legal_plan": true,
-              "n_stops": 1,
+              "n_stops": 2,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 26
+              "pit_target_lap": 12
             },
             {
               "lap": 5,
               "available": true,
               "provisional": false,
               "legal_plan": true,
-              "n_stops": 1,
+              "n_stops": 2,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 25
+              "pit_target_lap": 12
             },
             {
               "lap": 6,
               "available": true,
               "provisional": false,
               "legal_plan": true,
-              "n_stops": 1,
+              "n_stops": 2,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 26
+              "pit_target_lap": 10
             },
             {
               "lap": 7,
               "available": true,
               "provisional": false,
               "legal_plan": true,
-              "n_stops": 1,
+              "n_stops": 2,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 25
+              "pit_target_lap": 11
             },
             {
               "lap": 8,
               "available": true,
               "provisional": false,
               "legal_plan": true,
-              "n_stops": 1,
+              "n_stops": 2,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 25
+              "pit_target_lap": 12
             },
             {
               "lap": 9,
@@ -1540,6 +1560,7 @@
           "plan_legality_rate_available": 1.0,
           "raw_best_plan_legality_rate_available": 1.0,
           "wear_cliff_margin_rate_available": 1.0,
+          "lap15_to_16_wear_prediction": {},
           "lap16_wear_worst_corner": {},
           "not_available_laps": 0,
           "illegal_when_available": [],
@@ -1721,6 +1742,7 @@
           "plan_legality_rate_available": 1.0,
           "raw_best_plan_legality_rate_available": 1.0,
           "wear_cliff_margin_rate_available": 1.0,
+          "lap15_to_16_wear_prediction": {},
           "lap16_wear_worst_corner": {},
           "not_available_laps": 0,
           "illegal_when_available": [],
@@ -1732,20 +1754,20 @@
               "available": true,
               "provisional": false,
               "legal_plan": true,
-              "n_stops": 1,
+              "n_stops": 2,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 31
+              "pit_target_lap": 13
             },
             {
               "lap": 2,
               "available": true,
               "provisional": false,
               "legal_plan": true,
-              "n_stops": 1,
+              "n_stops": 2,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 32
+              "pit_target_lap": 15
             },
             {
               "lap": 3,
@@ -1755,7 +1777,7 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 31
+              "pit_target_lap": 27
             },
             {
               "lap": 4,
@@ -1765,7 +1787,7 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 50
+              "pit_target_lap": 27
             },
             {
               "lap": 5,
@@ -1775,7 +1797,7 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 50
+              "pit_target_lap": 28
             },
             {
               "lap": 6,
@@ -1785,7 +1807,7 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 50
+              "pit_target_lap": 29
             },
             {
               "lap": 7,
@@ -1795,7 +1817,7 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 50
+              "pit_target_lap": 29
             },
             {
               "lap": 8,
@@ -1805,7 +1827,7 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 33
+              "pit_target_lap": 29
             },
             {
               "lap": 9,
@@ -1815,37 +1837,37 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 32
+              "pit_target_lap": 28
             },
             {
               "lap": 10,
               "available": true,
               "provisional": false,
               "legal_plan": true,
-              "n_stops": 1,
+              "n_stops": 2,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 30
+              "pit_target_lap": 11
             },
             {
               "lap": 11,
               "available": true,
               "provisional": false,
               "legal_plan": true,
-              "n_stops": 1,
+              "n_stops": 2,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 30
+              "pit_target_lap": 12
             },
             {
               "lap": 12,
               "available": true,
               "provisional": false,
               "legal_plan": true,
-              "n_stops": 1,
+              "n_stops": 2,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 30
+              "pit_target_lap": 13
             }
           ]
         }
@@ -1862,6 +1884,7 @@
           "plan_legality_rate_available": 1.0,
           "raw_best_plan_legality_rate_available": 1.0,
           "wear_cliff_margin_rate_available": 1.0,
+          "lap15_to_16_wear_prediction": {},
           "lap16_wear_worst_corner": {},
           "not_available_laps": 0,
           "illegal_when_available": [],
@@ -1873,10 +1896,10 @@
               "available": true,
               "provisional": false,
               "legal_plan": true,
-              "n_stops": 1,
+              "n_stops": 2,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 30
+              "pit_target_lap": 18
             },
             {
               "lap": 18,
@@ -1886,7 +1909,7 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 30
+              "pit_target_lap": 28
             },
             {
               "lap": 19,
@@ -1896,7 +1919,7 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 27
+              "pit_target_lap": 29
             },
             {
               "lap": 20,
@@ -1906,7 +1929,7 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 27
+              "pit_target_lap": 29
             },
             {
               "lap": 21,
@@ -1916,7 +1939,7 @@
               "n_stops": 1,
               "call": "STAY_OUT",
               "reason": null,
-              "pit_target_lap": 25
+              "pit_target_lap": 27
             },
             {
               "lap": 22,
@@ -1973,6 +1996,7 @@
           "plan_legality_rate_available": 1.0,
           "raw_best_plan_legality_rate_available": 1.0,
           "wear_cliff_margin_rate_available": 1.0,
+          "lap15_to_16_wear_prediction": {},
           "lap16_wear_worst_corner": {},
           "not_available_laps": 0,
           "illegal_when_available": [],

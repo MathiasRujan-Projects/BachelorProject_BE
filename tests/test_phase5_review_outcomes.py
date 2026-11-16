@@ -31,9 +31,8 @@ from telemetry.engineer_v2.contract import RaceFacts  # noqa: E402
 from telemetry.engineer_v2.model_facts import Fact, ModelFacts  # noqa: E402
 from telemetry.strategy_model import LiveState, fit_prior  # noqa: E402
 from telemetry.strategy_sim import (  # noqa: E402
-    WEAR_CLIFF_PCT,
+    plan_wear_cap_pct,
     new_stint_model,
-    plan_wear_cliff_margin_pct,
     simulate,
 )
 from tests.test_phase5_build21 import _monza_27_scenario  # noqa: E402
@@ -124,7 +123,7 @@ class MonzaC5CliffPlanTests(unittest.TestCase):
     def test_laps_1_20_no_c5_stint_over_cliff_margin(self) -> None:
         race = _monza_27_scenario()
         prior = fit_prior(_race(1, "A") + _race(2, "B") + _race(3, "C"))
-        cap = WEAR_CLIFF_PCT - plan_wear_cliff_margin_pct()
+        cap = plan_wear_cap_pct()
         for i in range(min(20, len(race))):
             sim = simulate(
                 race[i],
@@ -138,6 +137,8 @@ class MonzaC5CliffPlanTests(unittest.TestCase):
             if not sim.get("available"):
                 continue
             best = sim.get("best") or {}
+            if "cliff_exceeded" in (best.get("flags") or []):
+                continue
             wears = best.get("stint_wear_end_pct") or []
             for j, stop in enumerate(best.get("stops") or []):
                 if int(stop.get("compound") or 0) != 16:
@@ -172,14 +173,14 @@ class PlanForPitToolTests(unittest.TestCase):
 
     def test_plan_for_pit_without_prior_file(self) -> None:
         session = ToolSession(snapshot={}, brief=self._live_brief(), shadow=None)
-        with mock.patch("telemetry.strategy_model.load_prior", side_effect=FileNotFoundError()):
+        with mock.patch("telemetry.strategy_model.load_prior", return_value=None):
             report = plan_for_pit_tool(session, {"pit_lap": 18, "compound": "C4"})
         self.assertEqual(report.name, "plan_for_pit")
         self.assertTrue(report.available)
 
     def test_illegal_c5_names_explanation(self) -> None:
         session = ToolSession(snapshot={}, brief=self._live_brief(), shadow=None)
-        with mock.patch("telemetry.strategy_model.load_prior", side_effect=FileNotFoundError()):
+        with mock.patch("telemetry.strategy_model.load_prior", return_value=None):
             report = plan_for_pit_tool(session, {"pit_lap": 17, "compound": "C5"})
         result = report.result or {}
         if not result.get("available"):

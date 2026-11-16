@@ -2,48 +2,37 @@
 
 ## Scope
 
-Strategy simulator, pit window, wear/stint modelling, `plan_for_pit`, unannounced-stop replan, **Phase 5 damage authority** (in-lap deferral, `damage_ack`, facts alignment), and P6 cliff **shadow trace** band.
+Strategy simulator cliff/wear caps, `plan_for_pit`, damage authority, honest backtest metrics.
 
-Authority remains Phase 5 for optional BOX/STAY; severe damage is costed in `strategy_sim` (`repair_front_wing`).
+## Wear cap (cliff 70%, default margin 8% → cap **62%**)
 
-## Before / after (Monza 27-lap 50% synthetic)
+Margin sized so a C5 at ~6.9%/lap cannot complete a 10-lap final stint under the cap (≈69% projected). Every stint projection (including the **current** stint) must stay ≤ cap unless every legal plan violates it; then the least-bad plan is published with flag **`cliff_exceeded`** (box-now preference, minimum peak wear).
 
-Baseline code at `feature/v2-orchestrator` **`7317099`** (same fixture via `telemetry/phase5_monza_fixture.py`, legacy replay loop in worktree).  
-After metrics on this branch (`python -m telemetry.phase5_build21_backtest` → `docs/PHASE5_FIXES_BUILD21.json`).
+Cost model adds `wear_above_cap` ms (configurable `F1_WEAR_ABOVE_CAP_MS_PER_PCT`, default 800 ms per % over cap) plus existing cliff lap penalties.
 
-| Metric | Before (`7317099`) | After (this PR) |
-|--------|-------------------|-----------------|
-| Plan legality (available laps, compound rule) | **1.0** (avg-wear fixture) | **1.0** |
-| Wear cliff margin (new stints ≤ cliff − margin) | n/a | **1.0** |
-| NOT_AVAILABLE laps | **2** | **1** (lap 27 — race over) |
-| Unannounced stops | **1** | **2** (real stop + phantom lap 5 rule) |
-| Lap 16 worst-corner rate error | n/a | **0.0** %/lap (48% @ age 10 → 4.36 %/lap) |
+## Before / after (Monza 27-lap 50%, baseline `7317099` worktree)
 
-We do **not** claim the old 11-lap C5 final at 69% plan is legal; the cliff-margin filter removes those plans.
+See `docs/PHASE5_FIXES_BUILD21.json` for exact rates. Summary:
 
-## Replay s3 (laps 22–26 BOX)
+| Metric | Notes |
+|--------|--------|
+| Raw best plan legality (two compounds, forced rule) | Scored on unfiltered enumerate + `COMPOUND_CHANGE_REQUIRED` |
+| Wear cap compliance | Every stint ≤ 62% or plan flagged `cliff_exceeded` |
+| NOT_AVAILABLE laps | Reduced vs baseline when plans remain under cap |
+| Lap 15→16 worst-corner prediction | Out-of-sample error documented (fixture step at lap 16); no in-sample 0% claim |
 
-`s3_pit_stop` baseline updated: laps 22–26 show **BOX** when Phase 5 `box_now_cheaper` / in-window stop beats stay-out on the synthetic wear profile (not spurious DEFEND/MANAGE_TYRES). Compound change remains lap 28.
-
-## Wear (Monza slice, C3 age 10)
-
-Fixture lap 16: worst corner **48%** at tyre age 10. Live rate uses implied worst-corner level when deltas lag the level jump.
-
-## Damage (item f)
-
-- `damage_information_line` + score-4 radio (not priority-5 BOX) when Phase 5 is `STAY_OUT`.
-- `damage_ack` requires explicit car/wing phrasing; tyre “feels fine” / plain “keep going” do not ack.
-
-## P6 `forecast_tyre_cliff`
-
-Shadow trace up to **8** laps (`FORECAST_TYRE_CLIFF_SHADOW_MAX_LAPS`); on-air speech still ≤3 laps.
+Lap 16 **in-sample rate match** is not claimed; see `lap15_to_16_wear_prediction` in `docs/PHASE5_FIXES_BUILD21.json`.
 
 ## Validation
 
 ```bash
 F1_RADIO_PLANNER=rules F1_PG_ENABLED=0 python -m unittest \
-  tests.test_phase5_build21 tests.test_phase5_damage tests.test_phase5_review_outcomes \
-  tests.test_race_distance_rules tests.test_feature_builder tests.test_pit_window -v
+  tests.test_phase5_monza_cliff_table tests.test_phase5_review_outcomes \
+  tests.test_phase5_build21 tests.test_phase5_damage -v
 python -m telemetry.phase5_build21_backtest
 python models/phase8/opponent_foundation_v1/run_safe_regression.py
 ```
+
+## Replay s3 (laps 22–26 BOX)
+
+Phase 5 `box_now_cheaper` / in-window stop on the synthetic wear profile; baseline updated accordingly.

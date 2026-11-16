@@ -305,10 +305,11 @@ def plan_for_pit_tool(session: ToolSession, args: Mapping[str, Any]) -> ToolRepo
             error="pit_lap is required",
         )
     brief = session.brief if isinstance(session.brief, dict) else {}
-    try:
-        prior = load_prior()
-    except Exception:
+    prior = load_prior()
+    prior_source = "joblib"
+    if prior is None:
         prior = fit_prior([])
+        prior_source = "no_prior"
     try:
         sim = sim_snapshot_from_brief(brief)
         if sim is None:
@@ -322,7 +323,7 @@ def plan_for_pit_tool(session: ToolSession, args: Mapping[str, Any]) -> ToolRepo
         basis = sim.get("cost_basis") if isinstance(sim.get("cost_basis"), dict) else {}
         compound_code = parse_compound_token(args.get("compound"), basis)
         live = live_state_from_sim_snapshot(sim)
-        pstate = plan_for_pit_state_from_sim(sim, live, prior)
+        pstate = plan_for_pit_state_from_sim(sim, live, prior, prior_source=prior_source)
         if pstate is None:
             return _orch_report(
                 session,

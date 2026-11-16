@@ -61,13 +61,21 @@ def bucket(k: int) -> int:
     return idx
 
 
+def _plan_timing_cost(p: Any) -> float:
+    fn = getattr(p, "timing_total_ms", None)
+    if callable(fn):
+        return float(fn())
+    return float(p.total_ms) - float(getattr(p, "cap_penalty_ms", 0.0) or 0.0)
+
+
 def cost_curve(plans: Sequence[Any]) -> dict[Any, float]:
     """Best plan cost per first-stop lap (and NO_STOP). ``plans`` are strategy_sim.Plan objects."""
     curve: dict[Any, float] = {}
     for p in plans:
         key = p.stops[0][0] if p.stops else NO_STOP
-        if key not in curve or p.total_ms < curve[key]:
-            curve[key] = p.total_ms
+        cost = _plan_timing_cost(p)
+        if key not in curve or cost < curve[key]:
+            curve[key] = cost
     return curve
 
 

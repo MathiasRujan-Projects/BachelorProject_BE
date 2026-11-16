@@ -55,11 +55,9 @@
       "params": {}
     }
   ],
-  "description": "REAL_PROCESSED Austria session 2700679692537707, all stored laps 1-36 (lap 18 is not in the database, lap 17 and 36 have no official time). RDFL at session_time 1198.2 s on lap 17, LGOT restart at 1920.3 s on lap 19. Decoded Postgres rows, not raw UDP and not a live session. box_laps, decided_laps and critical_codes are the observed baseline on 48faca7 (2026-11-14); the real driver's in-laps were 11, 12, 17, 25 and 26.",
+  "description": "REAL_PROCESSED Austria session 2700679692537707, all stored laps 1-36 (lap 18 is not in the database, lap 17 and 36 have no official time). RDFL at session_time 1198.2 s on lap 17, LGOT restart at 1920.3 s on lap 19. Decoded Postgres rows, not raw UDP and not a live session. Build 2.1 wear-cap plan economics no longer promote BOX on lap 24 (previously phase5-only on 48faca7). Real driver in-laps were 11, 12, 17, 25 and 26.",
   "expected": {
-    "box_laps": [
-      24
-    ],
+    "box_laps": [],
     "coverage_gaps": [
       "lap 18 is not stored; laps 17 and 36 have no official time",
       "one poll per lap: sub-lap safety-car status changes are not seen"
@@ -105,9 +103,7 @@
       35
     ],
     "red_flag": {
-      "box_after": [
-        24
-      ],
+      "box_after": [],
       "interrupted_lap": 17,
       "resume_lap": 19
     },
