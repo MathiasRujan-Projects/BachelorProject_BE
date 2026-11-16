@@ -27,7 +27,9 @@ The `.env` is loaded by path (`-EnvFile`) from the main Backend checkout — nev
 ## Env variable names (values stay in the existing .env)
 **Required:** `OPENAI_API_KEY` (or `OPEN_AI_API_KEY`), `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL_ID` (expects `eleven_v4`).
 
-**Optional:** `F1_ENGINEER_V2_MODEL`, `F1_TALKBACK_TTS_MODEL`, `F1_ENGINEER_V2_V1_BRIDGE_TIMEOUT_S`, `F1_ENGINEER_V2_LLM_TIMEOUT_S`, `F1_TALKBACK_SYNTH_CAP_S`, `F1_ENGINEER_V2_TALK_TIMEOUT_S`, `F1_ENGINEER_V2_P6_LANGUAGE`, `F1_ENGINEER_V2_TTS_USD_PER_CHAR`.
+**Optional:** `F1_ENGINEER_V2_MODEL`, `F1_TALKBACK_TTS_MODEL`, `F1_ENGINEER_V2_V1_BRIDGE_TIMEOUT_S`, `F1_ENGINEER_V2_LLM_TIMEOUT_S`, `F1_TALKBACK_SYNTH_CAP_S`, `F1_ENGINEER_V2_TALK_TIMEOUT_S`, `F1_ENGINEER_V2_TTS_USD_PER_CHAR`.
+
+**Language (exam default English):** Answers, P6 proactive lines, and engineer speech default to **English**. Set `F1_ANSWER_ITALIAN=1` only if you need Italian radio replies. `TALKBACK_LANGUAGE` affects **speech-to-text recognition only** (Whisper locale), not answer or P6 output — use `it-IT` there only when the driver speaks Italian, not to switch engineer language.
 
 **Set by Build 2 launcher (names only):** see flag table in PR / below.
 

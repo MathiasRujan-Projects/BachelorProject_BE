@@ -98,8 +98,22 @@ CASES: list[Case] = [
     Case("target lap", "TARGET_LAP_TIME", "get_target_lap_time", "catch"),
     Case("gap to the leader", "GAP_LEADER", "get_gap", "leader"),
     Case("gap ahead", "GAP_AHEAD", fragment="ahead"),
-    Case("gap with Lance Stroll", "GAP_TARGET", "get_gap", car="Stroll"),
-    Case("gap to P8", "GAP_TARGET", "get_gap", car="P8"),
+    Case(
+        "gap with Lance Stroll",
+        "GAP_TARGET",
+        "get_gap",
+        check=lambda r: "stroll" in str(r.get("text", "")).lower()
+        and "behind" in str(r.get("text", "")).lower()
+        and "15" in str(r.get("text", "")),
+    ),
+    Case(
+        "gap to P8",
+        "GAP_TARGET",
+        "get_gap",
+        check=lambda r: "P8" in str(r.get("text", ""))
+        and "ahead" in str(r.get("text", "")).lower()
+        and "10" in str(r.get("text", "")),
+    ),
     Case("gap to car 11", "GAP_TARGET", "get_gap", car="11"),
     Case("am I gaining", "GAP_TREND", "get_gap_trend", "Closing"),
     Case("car ahead last lap", "LAP_TIME_AHEAD", fragment="lap"),
@@ -130,7 +144,14 @@ CASES: list[Case] = [
     Case("metto le medie", "DRIVER_PIT_INTENT", "plan_for_pit", "Stop lap"),
     Case("which tyre now", "TYRE_CHOICE_NOW", "plan_for_pit", "Best"),
     Case("voglio le dure", "DRIVER_PIT_INTENT", "plan_for_pit", "Stop lap"),
-    Case("distacco con Stroll", "GAP_TARGET", "get_gap", car="Stroll"),
+    Case(
+        "distacco con Stroll",
+        "GAP_TARGET",
+        "get_gap",
+        check=lambda r: "stroll" in str(r.get("text", "")).lower()
+        and "behind" in str(r.get("text", "")).lower()
+        and "15" in str(r.get("text", "")),
+    ),
     Case("car slides on exit", "DRIVER_FEEDBACK", fragment="Logged"),
     Case("pit?", "SHOULD_BOX"),
     Case("fuel?", "FUEL_STATUS"),

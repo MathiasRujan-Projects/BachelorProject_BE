@@ -236,7 +236,7 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
         alt_delta_ms = result.get("best_alternative_delta_ms")
         d_s = float(alt_delta_ms) / 1000.0 if alt_delta_ms is not None else delta_s
         reason = str(result.get("explanation") or "not legal here").split(" Best alternative")[0].strip()
-        reason = re.sub(r"\s+", " ", reason)
+        reason = re.sub(r"\s+", " ", reason).rstrip(".")
         label = _compound_label(compound) or str(compound)
         if italian:
             parts.append(f"{label} non va: {reason}. Meglio {alt}, {d_s:+.1f} s.")

@@ -97,6 +97,10 @@ $env:F1_ENGINEER_V2_LLM = "openai"
 $env:F1_ENGINEER_V2_TOOLS = "1"
 $env:F1_ENGINEER_V2_TRACE = "1"
 $env:F1_TALKBACK_ACK_S = "1.5"
+# English answers by default (exam). TALKBACK_LANGUAGE in .env is STT-only; do not use it for engineer language.
+if (-not (Test-EnvValuePresent "F1_ANSWER_ITALIAN")) {
+    $env:F1_ANSWER_ITALIAN = "0"
+}
 $env:F1_LIVE_DIAG = "1"
 $env:F1_ENGINEER_V2_P6_LIVE = "1"
 $env:F1_ENGINEER_V2_P6_ON_AIR = "sim_alternative_loss"

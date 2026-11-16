@@ -24,6 +24,18 @@ class DriverIntentNitTests(unittest.TestCase):
         }
         self.assertEqual(_alt_wear_pct(result, refused=True), 55.0)
 
+    def test_refusal_reason_no_double_period(self) -> None:
+        brief = PlanForPitToolTests()._live_brief()
+        telem, _ = _synthetic_20_car()
+        ctx = build_context(telem, brief)
+        q = "I want soft tyres on lap 24"
+        u = understand(q)
+        with mock.patch("telemetry.strategy_model.load_prior", return_value=None):
+            ans = answer_driver_intent(ctx, q, u)
+        if "don't work" in ans.text.lower():
+            self.assertNotIn("..", ans.text)
+            self.assertRegex(ans.text, r"don't work here: [^.]+\. Best is")
+
     def test_pit_on_lap_20_sentence_pacing(self) -> None:
         brief = PlanForPitToolTests()._live_brief()
         telem, _ = _synthetic_20_car()

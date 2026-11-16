@@ -43,7 +43,7 @@ class P6CliffTests(unittest.TestCase):
 
     def test_build_render_context_cliff_it_variant(self) -> None:
         facts = RaceFacts(session_uid="t", decision_fresh=True, action="STAY_OUT")
-        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_LANGUAGE": "it"}):
+        with mock.patch.dict(os.environ, {"F1_ANSWER_ITALIAN": "1"}):
             ctx = build_proactive_render_context(
                 detector_id="forecast_tyre_cliff",
                 evidence=("tyre_laps_to_cliff=2",),
@@ -90,7 +90,7 @@ class P6CliffTests(unittest.TestCase):
         rows = self._forecast_rows(laps)
         env = {
             "F1_ENGINEER_V2_P6_SHADOW": "1",
-            "F1_ENGINEER_V2_P6_LANGUAGE": "it",
+            "F1_ANSWER_ITALIAN": "1",
         }
         with mock.patch.dict(os.environ, env, clear=False):
             with mock.patch(
@@ -121,7 +121,7 @@ class P6CliffTests(unittest.TestCase):
 
     def test_cliff_singular_giro_when_one_lap_it(self) -> None:
         rows = self._forecast_rows(1)
-        env = {"F1_ENGINEER_V2_P6_SHADOW": "1", "F1_ENGINEER_V2_P6_LANGUAGE": "it"}
+        env = {"F1_ENGINEER_V2_P6_SHADOW": "1", "F1_ANSWER_ITALIAN": "1"}
         with mock.patch.dict(os.environ, env, clear=False):
             with mock.patch(
                 "telemetry.engineer_v2.p6_tick.forecast_beats_naive_from_e0",
