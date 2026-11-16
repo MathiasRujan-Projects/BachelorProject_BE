@@ -265,6 +265,21 @@ def start_pool(total_laps: Optional[int]) -> list[dict[str, Any]]:
     return rows
 
 
+def fuel_margin_is_short(remaining: Optional[float]) -> bool:
+    """Deficit or margin under 1.5 laps. Exactly 0 / missing is unknown (not short)."""
+    if remaining is None:
+        return False
+    try:
+        laps = float(remaining)
+    except (TypeError, ValueError):
+        return False
+    if laps == 0:
+        return False
+    if laps < 0:
+        return True
+    return laps < 1.5
+
+
 def final_pool(*, fuel_short: bool, damaged: bool, close: bool, push: bool = False) -> list[dict[str, Any]]:
     if damaged or fuel_short:
         triggers = {"final_careful"}
@@ -349,10 +364,16 @@ class RaceCues:
 
     def _final(self, telemetry: Mapping[str, Any], uid: int, lap: int) -> Optional[Cue]:
         fuel = telemetry.get("fuel") if isinstance(telemetry.get("fuel"), dict) else {}
-        try:
-            remaining = float(fuel.get("remaining_laps"))
-        except (TypeError, ValueError):
+        raw = fuel.get("fuel_surplus_laps", fuel.get("remaining_laps"))
+        remaining: Optional[float]
+        if raw is None:
             remaining = None
+        else:
+            try:
+                remaining = float(raw)
+            except (TypeError, ValueError):
+                remaining = None
+        fuel_short = fuel_margin_is_short(remaining)
         damage = telemetry.get("car_damage") if isinstance(telemetry.get("car_damage"), dict) else {}
         try:
             wing = int(damage.get("front_wing_damage") or 0)
@@ -362,10 +383,10 @@ class RaceCues:
         chosen = _pick(
             uid,
             final_pool(
-                fuel_short=remaining is not None and 0 < remaining < 1.5,
+                fuel_short=fuel_short,
                 damaged=wing >= 30,
                 close=gap is not None and gap < 1500,
-                push=gap is not None and 1500 <= gap <= 4000 and not (remaining is not None and 0 < remaining < 1.5) and wing < 30,
+                push=gap is not None and 1500 <= gap <= 4000 and not fuel_short and wing < 30,
             ),
             self.last_clip,
         )

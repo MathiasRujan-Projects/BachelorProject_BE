@@ -79,7 +79,10 @@ def decide(
         if item is None:
             continue
         if _already_spoken(dialogue, item):
-            continue
+            if item.topic == _TOPIC_FUEL and _fuel_surplus_respeak_allowed(dialogue, facts):
+                pass
+            else:
+                continue
         out.append(item)
     return out
 
@@ -138,6 +141,25 @@ def _already_spoken(dialogue: Dialogue, utterance: Utterance) -> bool:
     for name in utterance.facts_used:
         if dialogue.spoken_value(topic, name) is not None:
             return True
+    return False
+
+
+def _fuel_surplus_respeak_allowed(dialogue: Dialogue, facts: RaceFacts) -> bool:
+    """Re-alert fuel once if surplus worsens by >= 0.5 lap or turns negative."""
+    spoken_raw = dialogue.spoken_value(_TOPIC_FUEL, "fuel_surplus_laps")
+    if spoken_raw is None:
+        return True
+    try:
+        spoken = float(spoken_raw)
+    except (TypeError, ValueError):
+        return True
+    nf = _fact_float(facts.fuel_surplus_laps)
+    if nf is None:
+        return False
+    if nf < 0 and spoken >= 0:
+        return True
+    if spoken - nf >= 0.5:
+        return True
     return False
 
 
@@ -372,20 +394,23 @@ def _wear_slope(prev: RaceFacts, facts: RaceFacts, dialogue: Dialogue) -> Option
 
 
 def _fuel_threshold(prev: RaceFacts, facts: RaceFacts, dialogue: Dialogue) -> Optional[Utterance]:
-    pf = _fact_float(prev.fuel_laps)
-    nf = _fact_float(facts.fuel_laps)
-    if nf is None or nf > FUEL_LOW_LAPS:
+    pf = _fact_float(prev.fuel_surplus_laps)
+    nf = _fact_float(facts.fuel_surplus_laps)
+    if nf is None or nf == 0 or nf > FUEL_LOW_LAPS:
         return None
-    if pf is not None and pf <= FUEL_LOW_LAPS:
+    if pf is not None and pf <= FUEL_LOW_LAPS and nf >= pf:
         return None
-    text = f"Fuel is tight, about {nf:.1f} laps left."
+    if nf < 0:
+        text = f"Fuel is tight, short by {abs(nf):.1f} laps on the distance."
+    else:
+        text = f"Fuel is tight, only plus {nf:.1f} laps over the distance."
     return _make_utterance(
         text,
         topic=_TOPIC_FUEL,
         facts=facts,
         priority=PRIORITY_COMMENTARY,
         audio=AUDIO_DYNAMIC,
-        facts_used=("fuel_laps",),
+        facts_used=("fuel_surplus_laps",),
     )
 
 

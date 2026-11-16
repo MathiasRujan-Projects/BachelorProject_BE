@@ -105,6 +105,10 @@ def main(argv: list[str] | None = None) -> int:
     port = int(os.getenv("TALKBACK_CONTROL_PORT", "8765") or "8765")
     service.interpreter = build_interpreter()
     service.publish_turns = True
+    if player is None:
+        from telemetry.voice_talkback.arbiter import WindowsPlayer
+
+        service.cue_player = WindowsPlayer()
     if not service.start(control_port=port):
         logging.getLogger("telemetry.voice_talkback").error(
             "talkback did not start; control port %s is already in use", port

@@ -4,6 +4,7 @@
 # Usage:
 #   .\scripts\start_live_test_build2.ps1 -EnvFile C:\path\to\main\Backend\.env
 #   .\scripts\start_live_test_build2.ps1 -EnvFile C:\path\to\main\Backend\.env -FrontendDir C:\path\to\BachelorProject_FE_build1
+#   .\scripts\start_live_test_build2.ps1 -EnvFile ... -NoRecording
 
 [CmdletBinding()]
 param(
@@ -11,7 +12,9 @@ param(
     [string] $EnvFile,
 
     [Parameter(Mandatory = $false)]
-    [string] $FrontendDir
+    [string] $FrontendDir,
+
+    [switch] $NoRecording
 )
 
 $ErrorActionPreference = "Stop"
@@ -84,7 +87,11 @@ if ($missing.Count -gt 0) {
 
 # Safe live-test defaults (Build 2)
 $env:F1_RADIO_PLANNER = "rules"
-$env:F1_PG_ENABLED = "0"
+if ($NoRecording) {
+    $env:F1_PG_ENABLED = "0"
+} elseif (-not (Test-EnvValuePresent "F1_PG_ENABLED")) {
+    $env:F1_PG_ENABLED = "1"
+}
 $env:F1_ENGINEER_V2_LIVE = "1"
 $env:F1_ENGINEER_V2_LLM = "openai"
 $env:F1_ENGINEER_V2_TOOLS = "1"
@@ -108,6 +115,8 @@ $logRoot = Join-Path $Backend "logs\live_test_$stamp"
 New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
 
 $global:LiveTestChildren = New-Object System.Collections.ArrayList
+$global:TalkbackRestartCount = 0
+$MaxTalkbackRestarts = 5
 
 function Start-LoggedChild {
     param(
@@ -126,6 +135,12 @@ function Start-LoggedChild {
         Process = $proc
     })
     return $proc
+}
+
+function Start-TalkbackChild {
+    return Start-LoggedChild -Name "talkback" -FilePath $Python `
+        -ArgumentList "-m telemetry.voice_talkback" `
+        -WorkingDirectory $Backend
 }
 
 function Stop-LiveTestChildren {
@@ -156,6 +171,30 @@ function Wait-ApiHealth {
     return $false
 }
 
+function Restart-TalkbackIfNeeded {
+    param([int] $ExitCode)
+    if ($global:TalkbackRestartCount -ge $MaxTalkbackRestarts) {
+        Write-Host "Talkback exited (code $ExitCode). Max restarts ($MaxTalkbackRestarts) reached; leaving API/engineer up." -ForegroundColor Red
+        return
+    }
+    $global:TalkbackRestartCount++
+    $backoff = [Math]::Min(30, 2 * $global:TalkbackRestartCount)
+    Write-Host "Talkback exited (code $ExitCode). Restart $global:TalkbackRestartCount/$MaxTalkbackRestarts in ${backoff}s (API/engineer stay up)." -ForegroundColor Yellow
+    $waited = 0
+    while ($waited -lt $backoff) {
+        foreach ($entry in @($global:LiveTestChildren)) {
+            if ($entry.Name -eq "api" -and $null -ne $entry.Process -and $entry.Process.HasExited) {
+                Write-Host "API exited during talkback restart wait." -ForegroundColor Red
+                Stop-LiveTestChildren
+                exit $entry.Process.ExitCode
+            }
+        }
+        Start-Sleep -Seconds 1
+        $waited += 1
+    }
+    $null = Start-TalkbackChild
+}
+
 trap {
     Stop-LiveTestChildren
     break
@@ -166,6 +205,9 @@ try {
     Write-Host "Backend: $Backend"
     Write-Host "Logs: $logRoot"
     Write-Host "Env file (names loaded from): $EnvFile"
+    if ((Test-EnvValuePresent "F1_PG_ENABLED") -and $env:F1_PG_ENABLED -eq "1") {
+        Write-Host "F1_PG_ENABLED=1 (local recording). Ensure Docker Desktop is up with container simracing-db." -ForegroundColor Yellow
+    }
 
     $null = Start-LoggedChild -Name "api" -FilePath $Python `
         -ArgumentList "-m uvicorn main:app --host 127.0.0.1 --port 8000 --log-level debug" `
@@ -184,9 +226,7 @@ try {
 
     Start-Sleep -Seconds 2
 
-    $null = Start-LoggedChild -Name "talkback" -FilePath $Python `
-        -ArgumentList "-m telemetry.voice_talkback" `
-        -WorkingDirectory $Backend
+    $null = Start-TalkbackChild
 
     if ($FrontendDir -and $FrontendDir.Trim().Length -gt 0) {
         $feRoot = (Resolve-Path -LiteralPath $FrontendDir.Trim()).Path
@@ -210,9 +250,24 @@ try {
         foreach ($entry in @($global:LiveTestChildren)) {
             $p = $entry.Process
             if ($null -ne $p -and $p.HasExited) {
-                Write-Host "$($entry.Name) exited with code $($p.ExitCode)." -ForegroundColor Red
-                Stop-LiveTestChildren
-                exit $p.ExitCode
+                $name = $entry.Name
+                $code = $p.ExitCode
+                if ($name -eq "api") {
+                    Write-Host "$name exited with code $code." -ForegroundColor Red
+                    Stop-LiveTestChildren
+                    exit $code
+                }
+                if ($name -eq "talkback") {
+                    $global:LiveTestChildren = [System.Collections.ArrayList]@(
+                        $global:LiveTestChildren | Where-Object { $_.Name -ne "talkback" }
+                    )
+                    Restart-TalkbackIfNeeded -ExitCode $code
+                    continue
+                }
+                Write-Host "$name exited with code $code (not stopping stack)." -ForegroundColor Yellow
+                $global:LiveTestChildren = [System.Collections.ArrayList]@(
+                    $global:LiveTestChildren | Where-Object { $_.Process -ne $p }
+                )
             }
         }
     }

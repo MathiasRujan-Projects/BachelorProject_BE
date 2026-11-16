@@ -24,7 +24,7 @@ def _facts(**model_kwargs) -> _ReplyFacts:
         action="STAY_OUT",
         reason="early_stint",
         tyre_wear=Fact({"avg": 42.0}, "observed_udp", True, "pct"),
-        fuel_laps=Fact(8.5, "observed_udp", True, "laps"),
+        fuel_surplus_laps=Fact(8.5, "observed_udp", True, "laps"),
     )
     model = ModelFacts(**model_kwargs)
     return _ReplyFacts(ComposedRaceFacts(race=race, model=model))
@@ -48,6 +48,7 @@ class ModelSpeechTests(unittest.TestCase):
         self.assertNotRegex(extend.text.lower(), r"\b(box|stay out)\b")
         fuel = layer.reply("How's my fuel?", facts, Dialogue())
         self.assertIn("eight point five", fuel.text.lower())
+        self.assertIn("over the distance", fuel.text.lower())
         self.assertIn("two point four", fuel.text.lower())
         self.assertIn("fuel margin", fuel.text.lower())
         self.assertNotIn("not available", fuel.text.lower())
@@ -65,6 +66,7 @@ class ModelSpeechTests(unittest.TestCase):
         fuel = ConversationLayer().reply("How's my fuel?", missing, Dialogue())
         self.assertNotIn("not available", fuel.text.lower())
         self.assertIn("eight point five", fuel.text.lower())
+        self.assertIn("over the distance", fuel.text.lower())
         self.assertNotRegex(fuel.text, r"2\.4")
         margin = ConversationLayer().reply("What's the fuel margin?", missing, Dialogue())
         self.assertIn("not available", margin.text.lower())

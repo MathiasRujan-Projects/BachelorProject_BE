@@ -39,6 +39,108 @@ XINPUT_BUTTONS = (
     (0x8000, "Y"),
 )
 
+_JOYINFOEX: Any = None
+_JOYCAPSW: Any = None
+_XINPUT_GAMEPAD: Any = None
+_XINPUT_STATE: Any = None
+_WINMM: Any = None
+_XINPUT: Any = None
+_JOYINFOEX_SIZE: int = 0
+_JOYCAPS_SIZE: int = 0
+
+try:
+    import ctypes
+    from ctypes import wintypes
+
+    class JOYINFOEX(ctypes.Structure):  # noqa: N801
+        _fields_ = [
+            ("dwSize", wintypes.DWORD),
+            ("dwFlags", wintypes.DWORD),
+            ("dwXpos", wintypes.DWORD),
+            ("dwYpos", wintypes.DWORD),
+            ("dwZpos", wintypes.DWORD),
+            ("dwRpos", wintypes.DWORD),
+            ("dwUpos", wintypes.DWORD),
+            ("dwVpos", wintypes.DWORD),
+            ("dwButtons", wintypes.DWORD),
+            ("dwButtonNumber", wintypes.DWORD),
+            ("dwPOV", wintypes.DWORD),
+            ("dwReserved1", wintypes.DWORD),
+            ("dwReserved2", wintypes.DWORD),
+        ]
+
+    class XINPUT_GAMEPAD(ctypes.Structure):  # noqa: N801
+        _fields_ = [
+            ("wButtons", wintypes.WORD),
+            ("bLeftTrigger", ctypes.c_ubyte),
+            ("bRightTrigger", ctypes.c_ubyte),
+            ("sThumbLX", ctypes.c_short),
+            ("sThumbLY", ctypes.c_short),
+            ("sThumbRX", ctypes.c_short),
+            ("sThumbRY", ctypes.c_short),
+        ]
+
+    class JOYCAPSW(ctypes.Structure):  # noqa: N801
+        _fields_ = [
+            ("wMid", wintypes.WORD),
+            ("wPid", wintypes.WORD),
+            ("szPname", wintypes.WCHAR * 32),
+            ("wXmin", wintypes.UINT),
+            ("wXmax", wintypes.UINT),
+            ("wYmin", wintypes.UINT),
+            ("wYmax", wintypes.UINT),
+            ("wZmin", wintypes.UINT),
+            ("wZmax", wintypes.UINT),
+            ("wNumButtons", wintypes.UINT),
+            ("wPeriodMin", wintypes.UINT),
+            ("wPeriodMax", wintypes.UINT),
+            ("wRmin", wintypes.UINT),
+            ("wRmax", wintypes.UINT),
+            ("wUmin", wintypes.UINT),
+            ("wUmax", wintypes.UINT),
+            ("wVmin", wintypes.UINT),
+            ("wVmax", wintypes.UINT),
+            ("wCaps", wintypes.UINT),
+            ("wMaxAxes", wintypes.UINT),
+            ("wNumAxes", wintypes.UINT),
+            ("wMaxButtons", wintypes.UINT),
+            ("szRegKey", wintypes.WCHAR * 32),
+            ("szOEMVxD", wintypes.WCHAR * 260),
+        ]
+
+    class XINPUT_STATE(ctypes.Structure):  # noqa: N801
+        _fields_ = [("dwPacketNumber", wintypes.DWORD), ("Gamepad", XINPUT_GAMEPAD)]
+
+    _JOYINFOEX = JOYINFOEX
+    _JOYCAPSW = JOYCAPSW
+    _XINPUT_GAMEPAD = XINPUT_GAMEPAD
+    _XINPUT_STATE = XINPUT_STATE
+    _JOYINFOEX_SIZE = int(ctypes.sizeof(JOYINFOEX))
+    _JOYCAPS_SIZE = int(ctypes.sizeof(JOYCAPSW))
+except ImportError:
+    ctypes = None  # type: ignore[assignment]
+
+if sys.platform == "win32" and ctypes is not None:
+    try:
+        _WINMM = ctypes.windll.winmm
+    except OSError:
+        _WINMM = None
+    try:
+        _XINPUT = ctypes.windll.xinput1_4
+    except OSError:
+        try:
+            _XINPUT = ctypes.windll.xinput1_3
+        except OSError:
+            _XINPUT = None
+    if _XINPUT is not None:
+        _XINPUT.XInputGetState.argtypes = [ctypes.c_uint, ctypes.POINTER(XINPUT_STATE)]
+        _XINPUT.XInputGetState.restype = ctypes.c_uint
+    if _WINMM is not None:
+        _WINMM.joyGetPosEx.argtypes = [ctypes.c_uint, ctypes.POINTER(JOYINFOEX)]
+        _WINMM.joyGetPosEx.restype = ctypes.c_uint
+        _WINMM.joyGetDevCapsW.argtypes = [ctypes.c_uint, ctypes.POINTER(JOYCAPSW), ctypes.c_uint]
+        _WINMM.joyGetDevCapsW.restype = ctypes.c_uint
+
 
 def _empty() -> dict[str, Any]:
     return {"microphones": [], "joysticks": [], "xinput": [], "error": []}
@@ -77,73 +179,23 @@ def list_microphones() -> list[dict[str, Any]]:
 
 
 def list_joysticks() -> list[dict[str, Any]]:
-    if sys.platform != "win32":
+    found: list[dict[str, Any]] = []
+    if _JOYINFOEX is None or _JOYCAPSW is None or _WINMM is None or ctypes is None:
         return []
-    try:
-        import ctypes
-        from ctypes import wintypes
-    except ImportError:
-        return []
-    winmm = ctypes.windll.winmm
-
-    class JOYCAPSW(ctypes.Structure):
-        _fields_ = [
-            ("wMid", wintypes.WORD),
-            ("wPid", wintypes.WORD),
-            ("szPname", wintypes.WCHAR * 32),
-            ("wXmin", wintypes.UINT),
-            ("wXmax", wintypes.UINT),
-            ("wYmin", wintypes.UINT),
-            ("wYmax", wintypes.UINT),
-            ("wZmin", wintypes.UINT),
-            ("wZmax", wintypes.UINT),
-            ("wNumButtons", wintypes.UINT),
-            ("wPeriodMin", wintypes.UINT),
-            ("wPeriodMax", wintypes.UINT),
-            ("wRmin", wintypes.UINT),
-            ("wRmax", wintypes.UINT),
-            ("wUmin", wintypes.UINT),
-            ("wUmax", wintypes.UINT),
-            ("wVmin", wintypes.UINT),
-            ("wVmax", wintypes.UINT),
-            ("wCaps", wintypes.UINT),
-            ("wMaxAxes", wintypes.UINT),
-            ("wNumAxes", wintypes.UINT),
-            ("wMaxButtons", wintypes.UINT),
-            ("szRegKey", wintypes.WCHAR * 32),
-            ("szOEMVxD", wintypes.WCHAR * 260),
-        ]
-
-    class JOYINFOEX(ctypes.Structure):
-        _fields_ = [
-            ("dwSize", wintypes.DWORD),
-            ("dwFlags", wintypes.DWORD),
-            ("dwXpos", wintypes.DWORD),
-            ("dwYpos", wintypes.DWORD),
-            ("dwZpos", wintypes.DWORD),
-            ("dwRpos", wintypes.DWORD),
-            ("dwUpos", wintypes.DWORD),
-            ("dwVpos", wintypes.DWORD),
-            ("dwButtons", wintypes.DWORD),
-            ("dwButtonNumber", wintypes.DWORD),
-            ("dwPOV", wintypes.DWORD),
-            ("dwReserved1", wintypes.DWORD),
-            ("dwReserved2", wintypes.DWORD),
-        ]
-
-    found = []
+    caps = _JOYCAPSW()
+    joy_info = _JOYINFOEX()
+    joy_info.dwSize = _JOYINFOEX_SIZE
+    joy_info.dwFlags = JOY_RETURNBUTTONS
     for index in range(16):
-        caps = JOYCAPSW()
-        code = int(winmm.joyGetDevCapsW(index, ctypes.byref(caps), ctypes.sizeof(caps)))
+        code = int(_WINMM.joyGetDevCapsW(index, ctypes.byref(caps), _JOYCAPS_SIZE))
         if code != 0:
             continue
-        info = JOYINFOEX()
-        info.dwSize = ctypes.sizeof(JOYINFOEX)
-        info.dwFlags = JOY_RETURNBUTTONS
-        state = int(winmm.joyGetPosEx(index, ctypes.byref(info)))
+        joy_info.dwSize = _JOYINFOEX_SIZE
+        joy_info.dwFlags = JOY_RETURNBUTTONS
+        state = int(_WINMM.joyGetPosEx(index, ctypes.byref(joy_info)))
         if state == JOYERR_UNPLUGGED:
             continue
-        buttons = [] if state != 0 else _pressed(int(info.dwButtons), int(caps.wNumButtons) or 32)
+        buttons = [] if state != 0 else _pressed(int(joy_info.dwButtons), int(caps.wNumButtons) or 32)
         vendor = int(caps.wMid)
         product = int(caps.wPid)
         raw_name = str(caps.szPname).strip()
@@ -157,7 +209,7 @@ def list_joysticks() -> list[dict[str, Any]]:
                 "product_id": product,
                 "buttons": int(caps.wNumButtons),
                 "down": buttons,
-                "mask": 0 if state != 0 else int(info.dwButtons),
+                "mask": 0 if state != 0 else int(joy_info.dwButtons),
                 "read_error": None if state == 0 else state,
             }
         )
@@ -167,37 +219,14 @@ def list_joysticks() -> list[dict[str, Any]]:
 def list_xinput() -> list[dict[str, Any]]:
     if sys.platform != "win32":
         return []
-    try:
-        import ctypes
-        from ctypes import wintypes
-    except ImportError:
+    if _XINPUT_STATE is None or _XINPUT is None:
         return []
-    try:
-        xinput = ctypes.windll.xinput1_4
-    except OSError:
-        try:
-            xinput = ctypes.windll.xinput1_3
-        except OSError:
-            return []
-
-    class XINPUT_GAMEPAD(ctypes.Structure):
-        _fields_ = [
-            ("wButtons", wintypes.WORD),
-            ("bLeftTrigger", ctypes.c_ubyte),
-            ("bRightTrigger", ctypes.c_ubyte),
-            ("sThumbLX", ctypes.c_short),
-            ("sThumbLY", ctypes.c_short),
-            ("sThumbRX", ctypes.c_short),
-            ("sThumbRY", ctypes.c_short),
-        ]
-
-    class XINPUT_STATE(ctypes.Structure):
-        _fields_ = [("dwPacketNumber", wintypes.DWORD), ("Gamepad", XINPUT_GAMEPAD)]
+    import ctypes
 
     found = []
     for index in range(4):
-        state = XINPUT_STATE()
-        code = int(xinput.XInputGetState(index, ctypes.byref(state)))
+        state = _XINPUT_STATE()
+        code = int(_XINPUT.XInputGetState(index, ctypes.byref(state)))
         if code != 0:
             continue
         mask = int(state.Gamepad.wButtons)
@@ -302,59 +331,30 @@ def listen_for_button(api: str, index: int, seconds: float = 15.0) -> Optional[i
     return None
 
 
-def read_button_mask(api: str, index: int) -> Optional[int]:
-    if sys.platform != "win32":
-        return None
-    import ctypes
-    from ctypes import wintypes
-
+def read_button_mask(api: str, index: int, *, joy_info: Any = None, xinput_state: Any = None) -> Optional[int]:
     if api == "xinput":
+        if _XINPUT is None or _XINPUT_STATE is None:
+            return None
+        import ctypes
+
+        state = xinput_state if xinput_state is not None else _XINPUT_STATE()
         try:
-            xinput = ctypes.windll.xinput1_4
+            if int(_XINPUT.XInputGetState(int(index), ctypes.byref(state))) != 0:
+                return None
         except OSError:
             return None
-
-        class XINPUT_GAMEPAD(ctypes.Structure):
-            _fields_ = [
-                ("wButtons", wintypes.WORD),
-                ("bLeftTrigger", ctypes.c_ubyte),
-                ("bRightTrigger", ctypes.c_ubyte),
-                ("sThumbLX", ctypes.c_short),
-                ("sThumbLY", ctypes.c_short),
-                ("sThumbRX", ctypes.c_short),
-                ("sThumbRY", ctypes.c_short),
-            ]
-
-        class XINPUT_STATE(ctypes.Structure):
-            _fields_ = [("dwPacketNumber", wintypes.DWORD), ("Gamepad", XINPUT_GAMEPAD)]
-
-        state = XINPUT_STATE()
-        if int(xinput.XInputGetState(int(index), ctypes.byref(state))) != 0:
-            return None
         return int(state.Gamepad.wButtons)
-    winmm = ctypes.windll.winmm
+    if _WINMM is None or _JOYINFOEX is None:
+        return None
+    import ctypes
 
-    class JOYINFOEX(ctypes.Structure):
-        _fields_ = [
-            ("dwSize", wintypes.DWORD),
-            ("dwFlags", wintypes.DWORD),
-            ("dwXpos", wintypes.DWORD),
-            ("dwYpos", wintypes.DWORD),
-            ("dwZpos", wintypes.DWORD),
-            ("dwRpos", wintypes.DWORD),
-            ("dwUpos", wintypes.DWORD),
-            ("dwVpos", wintypes.DWORD),
-            ("dwButtons", wintypes.DWORD),
-            ("dwButtonNumber", wintypes.DWORD),
-            ("dwPOV", wintypes.DWORD),
-            ("dwReserved1", wintypes.DWORD),
-            ("dwReserved2", wintypes.DWORD),
-        ]
-
-    info = JOYINFOEX()
-    info.dwSize = ctypes.sizeof(JOYINFOEX)
+    info = joy_info if joy_info is not None else _JOYINFOEX()
+    info.dwSize = _JOYINFOEX_SIZE
     info.dwFlags = JOY_RETURNBUTTONS
-    code = int(winmm.joyGetPosEx(int(index), ctypes.byref(info)))
+    try:
+        code = int(_WINMM.joyGetPosEx(int(index), ctypes.byref(info)))
+    except OSError:
+        return None
     if code == JOYERR_UNPLUGGED:
         return None
     if code != 0:
@@ -368,6 +368,8 @@ class WindowsPoller:
     def __init__(self, api: str = "winmm", index: Optional[int] = None) -> None:
         self.api = api
         self.index = index
+        self._joy_info = _JOYINFOEX() if _JOYINFOEX is not None else None
+        self._xinput_state = _XINPUT_STATE() if _XINPUT_STATE is not None else None
 
     def key_down(self, vk: int) -> bool:
         if sys.platform != "win32":
@@ -379,4 +381,9 @@ class WindowsPoller:
     def wheel_buttons(self) -> Optional[int]:
         if self.index is None:
             return 0
-        return read_button_mask(self.api, self.index)
+        return read_button_mask(
+            self.api,
+            self.index,
+            joy_info=self._joy_info,
+            xinput_state=self._xinput_state,
+        )

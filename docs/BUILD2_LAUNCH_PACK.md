@@ -13,11 +13,12 @@ Recorded on CI/agent VM at PR head (see PR body for exact counts). Baseline at `
 2. Reuse **Frontend build-1**: `BachelorProject_FE_build1` at tag `build-1` (no FE clone change).
 3. **ElevenLabs-Radio**: sibling `..\ElevenLabs-Radio` of `Backend-build2` (same parent folder as Build 1 / main Backend). Do **not** clone fresh.
 4. Backend venv: `python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt`
-5. Holding-line clips: run `scripts/check_live_test_env_build2.ps1` — if only `PHASE9_ACK_001/002` missing, `python -m telemetry.phase9_radio_build` (~$0.002 ElevenLabs).
-6. Preflight: `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check_live_test_env_build2.ps1 -EnvFile <path to main Backend .env>`
-7. Launch: `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start_live_test_build2.ps1 -EnvFile <path to main Backend .env> -FrontendDir <path to BachelorProject_FE_build1>`
-8. Browser: http://localhost:5173/simulated_final/ — click once (audio unlock). PTT: Right Ctrl / wheel on Profile page.
-9. Health: http://127.0.0.1:8000/api/race-engineer/health → `engineer_v2_live` true, key/voice booleans true, `udp_listening` true.
+5. **Docker Desktop** running with PostgreSQL container **`simracing-db`** (local lap recording when `F1_PG_ENABLED=1`). Skip with `-NoRecording` on the launcher or `F1_PG_ENABLED=0` in the shell.
+6. Holding-line clips: run `scripts/check_live_test_env_build2.ps1` — if only `PHASE9_ACK_001/002` missing, `python -m telemetry.phase9_radio_build` (~$0.002 ElevenLabs).
+7. Preflight: `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check_live_test_env_build2.ps1 -EnvFile <path to main Backend .env>`
+8. Launch: `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start_live_test_build2.ps1 -EnvFile <path to main Backend .env> -FrontendDir <path to BachelorProject_FE_build1>`
+9. Browser: http://localhost:5173/simulated_final/ — click once (audio unlock). PTT: Right Ctrl / wheel on Profile page.
+10. Health: http://127.0.0.1:8000/api/race-engineer/health → `engineer_v2_live` true, key/voice booleans true, `udp_listening` true.
 
 **Untouched folders:** original `Backend` (uncommitted work), `Backend-build1`, `Frontend-build1`.
 
@@ -55,7 +56,7 @@ python scripts/trace_latency_summary.py
 | Flag | Build 2 | Why |
 |------|---------|-----|
 | `F1_RADIO_PLANNER` | `rules` | Safe live test; no GPT radio planner / DB |
-| `F1_PG_ENABLED` | `0` | No production DB |
+| `F1_PG_ENABLED` | `1` (launcher default) | Local lap recording via Docker `simracing-db`; set `0` or use `-NoRecording` to disable |
 | `F1_ENGINEER_V2_LIVE` | `1` | V2 live path (required) |
 | `F1_ENGINEER_V2_LLM` | `openai` | Tool orchestrator + phrasing (`tests/test_engineer_v2_llm_openai.py`, live smoke) |
 | `F1_ENGINEER_V2_TOOLS` | `1` | **Tool-calling orchestrator** — `tests/test_engineer_v2_tool_orchestrator.py`, multipart, latency tests |

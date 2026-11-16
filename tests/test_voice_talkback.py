@@ -263,6 +263,13 @@ class QueryTests(unittest.TestCase):
     def test_fuel(self):
         on_target = answer_text("How's my fuel?", _ctx())
         self.assertEqual(on_target.text, "Fuel forecast is on target.")
+        surplus = _ctx(
+            telemetry=_telemetry(fuel={"fuel_surplus_laps": 2.4, "in_tank": 38.0}),
+            brief=_brief(forecast={"available": False}),
+        )
+        spoken = answer_text("How's my fuel?", surplus)
+        self.assertIn("over the distance", spoken.text.lower())
+        self.assertNotRegex(spoken.text.lower(), r"fuel for \d")
         short = _ctx(brief=_brief(forecast={"available": True, "fuel_margin_laps": -1.5}))
         self.assertIn("short", answer_text("Do I need to save fuel?", short).text)
         empty = _ctx(brief=_brief(forecast={"available": False}))

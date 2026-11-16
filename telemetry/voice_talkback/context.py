@@ -111,7 +111,7 @@ class RaceContext:
     wear_delta: Optional[float] = None
     tyre_life: Optional[int] = None
     tyre_life_source: str = "missing"
-    fuel_laps: Optional[float] = None
+    fuel_surplus_laps: Optional[float] = None
     fuel_margin: Optional[float] = None
     fuel_source: str = "missing"
     damage: dict[str, Any] = field(default_factory=dict)
@@ -422,9 +422,11 @@ def build_context(
     session = tel.get("session") if isinstance(tel.get("session"), dict) else {}
     total = _int(session.get("total_laps")) or _int(strategy.get("total_laps")) or _int(brief_map.get("total_laps"))
     fuel = tel.get("fuel") if isinstance(tel.get("fuel"), dict) else {}
-    fuel_laps = _num(fuel.get("remaining_laps"))
+    fuel_surplus_laps = _num(fuel.get("fuel_surplus_laps"))
+    if fuel_surplus_laps is None:
+        fuel_surplus_laps = _num(fuel.get("remaining_laps"))
     fuel_source = "missing"
-    if fuel_laps is not None and fuel_laps > 0:
+    if fuel_surplus_laps is not None and fuel_surplus_laps != 0:
         fuel_source = "live_udp"
     elif fresh and forecast.get("available") and forecast.get("fuel_margin_laps") is not None:
         fuel_source = "phase5_forecast"
@@ -505,7 +507,7 @@ def build_context(
         wear_delta=_num(tyres.get("wear_delta_avg")),
         tyre_life=life,
         tyre_life_source=life_source,
-        fuel_laps=fuel_laps if fuel_source == "live_udp" else None,
+        fuel_surplus_laps=fuel_surplus_laps if fuel_source == "live_udp" else None,
         fuel_margin=_num(forecast.get("fuel_margin_laps")) if fresh and forecast.get("available") else None,
         fuel_source=fuel_source,
         damage=damage,
