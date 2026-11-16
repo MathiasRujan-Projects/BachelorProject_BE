@@ -177,8 +177,19 @@ CASES: list[Case] = [
     Case(
         "Box, pit, undercut overcut tyres compound",
         "TRANSCRIPT_GATE",
-        check=lambda r: r["text"] is not None,
+        check=lambda r: r["text"] == "",
     ),
+    Case("where is Verstappen", "DRIVER_LOOKUP", fragment="Verstappen", car="Verstappen"),
+    Case(
+        "Time difference between my last lap and the car behind's last lap?",
+        "RIVAL_LAP_DELTA",
+        check=lambda r: r["intent"] == "RIVAL_LAP_DELTA"
+        and ("last lap" in str(r.get("text") or "").lower()),
+    ),
+    Case("Fastest lap of the race until now?", "FASTEST_LAP", fragment="lap"),
+    Case("Is he training?", "CURRENT_WEATHER"),
+    Case("Can we undercut Verstappen?", "UNDERCUT_OPPORTUNITY"),
+    Case("Give me a two-stop strategy", "PIT_PROPOSAL", check=lambda r: "stop" in str(r.get("text") or "").lower()),
 ]
 
 

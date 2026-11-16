@@ -62,6 +62,8 @@ def understand(
 def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     raw = " ".join(str(text or "").strip().split())
     folded = raw.lower()
+    if re.search(r"\b(weather|rain|raining|wet|training|is it)\b", folded):
+        folded = re.sub(r"\btraining\b", "raining", folded)
     if not folded:
         return Understanding("UNKNOWN_INTENT")
     if previous is not None and previous.intent == "PIT_PROPOSAL" and re.search(
@@ -113,6 +115,10 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     counted = _stop_count(folded)
     if counted is not None and re.search(r"\b(switch|can we|could we)\b", folded):
         return Understanding("STOP_COMPARE", stops=counted, two_stop=counted == 2)
+    if re.search(r"\btime difference\b", folded) and re.search(r"\blast lap\b", folded) and _BEHIND.search(
+        folded
+    ):
+        return Understanding("RIVAL_LAP_DELTA")
     if re.search(
         r"\b(my last lap|my previous lap|what was my last|how was my last lap|previous lap time|giro precedente|tempo giro precedente)\b",
         folded,
@@ -200,6 +206,15 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         r"\bpit window\b", folded
     ):
         return Understanding("TARGET_LAP_TIME")
+    if re.fullmatch(r"[a-z]+", folded.strip(" ?.!")) and folded.strip(" ?.!") in (
+        "hamilton",
+        "verstappen",
+        "leclerc",
+        "norris",
+        "sainz",
+        "stroll",
+    ):
+        return Understanding("DRIVER_LOOKUP")
     if re.search(r"\b(where is|dove)\b", folded) and not re.search(r"\bpit window\b", folded):
         return Understanding("DRIVER_LOOKUP")
     if re.search(r"\b(wing|ala)\b", folded) and re.search(r"\b(change|changed|damage|broken)\b", folded):
@@ -251,10 +266,25 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("CURRENT_STRATEGY")
     if re.search(r"\b(why).*(stay out|staying out)\b", folded):
         return Understanding("SHOULD_BOX")
+    if re.search(r"\bfastest lap\b", folded) and re.search(r"\b(race|session|until now|so far)\b", folded):
+        return Understanding("FASTEST_LAP")
+    if re.search(r"\b(two[- ]stop|give me a two[- ]stop)\b", folded) and re.search(
+        r"\bstrateg", folded
+    ):
+        return Understanding("PIT_PROPOSAL", two_stop=two_stop or True, lap=lap)
+    if re.search(r"\b(undercut|overcut)\b", folded) and re.search(
+        r"\b(hamilton|verstappen|leclerc|sainz|norris|stroll|russell|piastri|alonso)\b",
+        folded,
+    ):
+        return Understanding(
+            "OVERCUT_OPPORTUNITY" if "overcut" in folded else "UNDERCUT_OPPORTUNITY"
+        )
     if re.search(r"\b(undercut)\b", folded):
         return Understanding("UNDERCUT_OPPORTUNITY")
     if re.search(r"\b(overcut)\b", folded):
         return Understanding("OVERCUT_OPPORTUNITY")
+    if re.search(r"\b(is it raining|is he raining|is it training)\b", folded):
+        return Understanding("CURRENT_WEATHER")
     intent = classify(raw)
     return Understanding(intent, lap=lap, compound=compound)
 

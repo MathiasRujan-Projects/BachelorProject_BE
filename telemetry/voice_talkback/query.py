@@ -1164,6 +1164,13 @@ def answer(
 
         u = understood or understand_rules(question)
         return answer_player_lap_history(ctx, question, u)
+    if intent == "RIVAL_LAP_DELTA":
+        from telemetry.voice_talkback.player_lap_speech import answer_rival_lap_delta
+
+        from telemetry.voice_talkback.understand import understand as understand_rules
+
+        u = understood or understand_rules(question)
+        return answer_rival_lap_delta(ctx, question, u)
     if intent == "TRANSCRIPT_GATE":
         return Answer("", intent, ["gate"], "informational")
     if intent == "DAMAGE_ACK":

@@ -1,0 +1,213 @@
+"""Speak tool rows when the LLM path times out or fails grounding (Build 2.1 PR A)."""
+from __future__ import annotations
+
+import re
+from typing import Any, Mapping, Optional, Sequence
+
+from telemetry.engineer_v2.conversation import _finish, guard_phase5_text, speak_seconds
+from telemetry.engineer_v2.contract import RaceFacts
+from telemetry.engineer_v2.tools_race import build_race_field, compound_label, resolve_driver
+from telemetry.voice_talkback.query import speak_lap_time
+
+_FALLBACK_SKIP_INTENTS = frozenset({"FULL_UPDATE"})
+
+
+def _row(rows: Sequence[Mapping[str, Any]], name: str) -> Mapping[str, Any]:
+    for row in rows:
+        if str(row.get("name") or "") == name:
+            return row
+    return {}
+
+
+def _result(row: Mapping[str, Any]) -> dict[str, Any]:
+    block = row.get("result")
+    return dict(block) if isinstance(block, dict) else {}
+
+
+def _speak_driver_row(row: Mapping[str, Any]) -> Optional[str]:
+    if not row.get("available"):
+        return None
+    res = _result(row)
+    driver = res.get("driver") if isinstance(res.get("driver"), dict) else {}
+    name = str(driver.get("name") or "").strip()
+    pos = driver.get("position")
+    if not name:
+        return None
+    bits = [f"{name} is P{pos}." if pos else f"{name} is in the session."]
+    compound = driver.get("compound")
+    if compound:
+        bits.append(f"On {compound}.")
+    last_ms = driver.get("last_lap_time_ms")
+    if isinstance(last_ms, int):
+        bits.append(f"Last lap {speak_lap_time(last_ms)}.")
+    return _finish(" ".join(bits))
+
+
+def _speak_counterfactual(row: Mapping[str, Any]) -> Optional[str]:
+    if not row.get("available"):
+        return None
+    res = _result(row)
+    delta = res.get("delta_s")
+    stops = res.get("stops") or res.get("candidate_stops") or []
+    if not isinstance(delta, (int, float)):
+        return None
+    stop_bits: list[str] = []
+    if isinstance(stops, list):
+        for stop in stops:
+            if isinstance(stop, dict):
+                lap = stop.get("lap")
+                comp = stop.get("compound_name") or stop.get("compound")
+                if lap is not None:
+                    bit = f"lap {lap}"
+                    if comp:
+                        bit += f" {comp}"
+                    stop_bits.append(bit)
+            elif isinstance(stop, (list, tuple)) and stop:
+                stop_bits.append(f"lap {stop[0]}")
+    plan = ", ".join(stop_bits) if stop_bits else "a revised stop plan"
+    direction = "slower" if float(delta) > 0 else "faster"
+    return _finish(
+        f"Two-stop on {plan} is about {speak_seconds(abs(float(delta)))} {direction} than the current plan."
+    )
+
+
+def _speak_player_lap(row: Mapping[str, Any], question: str) -> Optional[str]:
+    if not row.get("available"):
+        return None
+    res = _result(row)
+    laps = res.get("laps") or []
+    if not laps:
+        return None
+    folded = question.lower()
+    if re.search(r"\b(behind|car behind)\b", folded) and re.search(r"\b(difference|delta|gap)\b", folded):
+        return None
+    last = laps[-1]
+    ms = last.get("lap_time_ms")
+    if not isinstance(ms, int):
+        return None
+    return _finish(f"Your last lap was {speak_lap_time(ms)}.")
+
+
+def compose_tool_fallback(
+    question: str,
+    intent: str,
+    tool_rows: Sequence[Mapping[str, Any]],
+    *,
+    snapshot: Mapping[str, Any],
+    brief: Mapping[str, Any],
+) -> Optional[str]:
+    if intent in _FALLBACK_SKIP_INTENTS:
+        return None
+    for name, speaker in (
+        ("get_driver", _speak_driver_row),
+        ("evaluate_stop_counterfactual", _speak_counterfactual),
+    ):
+        row = _row(tool_rows, name)
+        if row:
+            spoken = speaker(row)
+            if spoken:
+                return spoken
+    if re.search(r"\b(undercut|overcut)\b", question, re.I):
+        row = _row(tool_rows, "evaluate_overtake_strategy") or _row(tool_rows, "v1_bridge_answer")
+        if row.get("available"):
+            res = _result(row)
+            text = res.get("text") or res.get("spoken")
+            if isinstance(text, str) and text.strip():
+                return _finish(text.strip())
+    row = _row(tool_rows, "get_player_lap_history")
+    if row:
+        spoken = _speak_player_lap(row, question)
+        if spoken:
+            return spoken
+    field = build_race_field(snapshot, brief)
+    if re.search(r"\b(hamilton|verstappen|leclerc|sainz|norris|stroll)\b", question, re.I):
+        car, kind, _ = resolve_driver(question, field)
+        if car and kind == "unique" and not car.get("player"):
+            name = car.get("name") or "That driver"
+            pos = car.get("position")
+            comp = compound_label(car.get("compound_actual"))
+            lap_ms = car.get("last_lap_time_ms")
+            bits = [f"{name} is P{pos}." if pos else f"{name} is in the session."]
+            if comp:
+                bits.append(f"On {comp}.")
+            if isinstance(lap_ms, int):
+                bits.append(f"Last lap {speak_lap_time(lap_ms)}.")
+            return _finish(" ".join(bits))
+    return None
+
+
+def fallback_utterance_for_turn(
+    question: str,
+    intent: str,
+    tool_rows: Sequence[Mapping[str, Any]],
+    facts: RaceFacts,
+    dialogue: Any,
+    snapshot: Mapping[str, Any],
+    brief: Mapping[str, Any],
+    shadow: Optional[Mapping[str, Any]],
+    reason: str,
+    *,
+    conversation_fallback: Any,
+) -> str:
+    from telemetry.engineer_v2.multipart_compose import compose_multipart_answer
+    from telemetry.engineer_v2.request_slots import answer_language, extract_request_slots
+    from telemetry.engineer_v2.tool_orchestrator import (
+        _enrich_tool_rows_for_grounding,
+        tool_results_grounded,
+    )
+
+    slots = extract_request_slots(question)
+    if slots and tool_rows:
+        multipart = compose_multipart_answer(slots, tool_rows, language=answer_language(question))
+        if multipart:
+            ground = _enrich_tool_rows_for_grounding(tool_rows)
+            facts_map = facts.public() if hasattr(facts, "public") else {}
+            if tool_results_grounded(multipart, ground, facts=facts_map):
+                return guard_phase5_text(multipart, facts)
+
+    composed = compose_tool_fallback(question, intent, tool_rows, snapshot=snapshot, brief=brief)
+    if composed and tool_rows:
+        ground = _enrich_tool_rows_for_grounding(tool_rows)
+        facts_map = facts.public() if hasattr(facts, "public") else {}
+        if tool_results_grounded(composed, ground, facts=facts_map):
+            return guard_phase5_text(composed, facts)
+
+    try:
+        from telemetry.voice_talkback.context import build_context
+        from telemetry.voice_talkback.fast_path import try_rules_fast_answer
+
+        if len(slots) <= 1:
+            ctx = build_context(snapshot, brief, shadow)
+            fast = try_rules_fast_answer(question, ctx, facts=facts)
+            if fast is not None and fast.text and intent not in _FALLBACK_SKIP_INTENTS:
+                return guard_phase5_text(fast.text.strip(), facts)
+    except Exception:
+        pass
+
+    if intent == "FULL_UPDATE" and reason in ("grounding", "timeout", "phase5_text"):
+        from telemetry.engineer_v2.conversation import _render
+        from telemetry.engineer_v2.llm import UNKNOWN
+
+        draft = _render(UNKNOWN, question, facts, dialogue, snapshot)
+        return guard_phase5_text(scrub_engineer_internals(draft.text), facts)
+
+    text = conversation_fallback(question, facts, dialogue, snapshot, intent, reason)
+    return scrub_engineer_internals(guard_phase5_text(text, facts))
+
+
+_INTERNAL_SPEECH = re.compile(
+    r"\b(milliseconds?|ridge\b|highest score|the sim\b|not current strategy)\b",
+    re.I,
+)
+
+
+def scrub_engineer_internals(text: str) -> str:
+    cleaned = _INTERNAL_SPEECH.sub("", str(text or ""))
+    return " ".join(cleaned.split())
+
+
+__all__ = [
+    "compose_tool_fallback",
+    "fallback_utterance_for_turn",
+    "scrub_engineer_internals",
+]

@@ -40,6 +40,8 @@ _V2_INTENTS = (
     "WEATHER",
     "FULL_UPDATE",
     "REPEAT",
+    "RIVAL_INFO",
+    "OTHER_DRIVER",
 )
 
 # USD per 1M tokens — verify against https://openai.com/api/pricing before billing.

@@ -1210,7 +1210,7 @@ class TalkbackService:
         if key in (None, "0"):
             return
         if self._session is not None and not same_uid(self._session, key):
-            logger.info("session changed; dropping talkback for the previous race")
+            logger.info("session changed; resetting dialogue for the new race")
             self.gate.bump()
             self._dialogue = None
             try:
@@ -1222,9 +1222,10 @@ class TalkbackService:
             if self.player is not None and not self._speakers_blocked(default_bus=True):
                 self.player.stop()
             self.last_spoken = None
-            with self._cv:
-                self.dropped += len(self._queue)
-                self._queue.clear()
+            if not getattr(self, "_talkback_in_flight", False):
+                with self._cv:
+                    self.dropped += len(self._queue)
+                    self._queue.clear()
         self._session = key
 
     def _live_context(self):

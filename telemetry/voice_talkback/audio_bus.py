@@ -250,7 +250,8 @@ def claim_event(
             if blocked:
                 log_delivery("duplicate", ident, reason="duplicate_event", prior_state=current.get("state"), owner=current.get("owner"))
                 return {"granted": False, "reason": "duplicate_event", "state": current.get("state"), "owner": current.get("owner")}
-        other = logicals.get(logical) if logical else None
+        skip_logical = not logical or str(logical).startswith("turn:")
+        other = None if skip_logical else logicals.get(logical)
         if other and other != ident and not repeat:
             previous = events.get(other) if isinstance(events.get(other), dict) else {}
             if _replay_blocked(previous, now):

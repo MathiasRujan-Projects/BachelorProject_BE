@@ -61,27 +61,58 @@ def _compact_tool_descriptions() -> bool:
     }
 
 
+def _ms_derivatives(value: Any) -> dict[str, Any]:
+    try:
+        ms = int(value)
+    except (TypeError, ValueError):
+        return {}
+    if ms < 40000 or ms > 180000:
+        return {}
+    seconds = round(ms / 1000.0, 3)
+    minute = ms // 60000
+    rem = ms % 60000
+    sec_whole = rem // 1000
+    milli = rem % 1000
+    lap_clock = f"{minute}:{sec_whole:02d}.{milli:03d}" if minute else f"{sec_whole}.{milli:03d}"
+    return {
+        "ms": ms,
+        "s": seconds,
+        "lap_time_s": seconds,
+        "lap_clock": lap_clock,
+    }
+
+
+def _enrich_mapping_ms(container: dict[str, Any]) -> None:
+    for key, value in list(container.items()):
+        if isinstance(value, dict):
+            _enrich_mapping_ms(value)
+            continue
+        if isinstance(value, list):
+            for item in value:
+                if isinstance(item, dict):
+                    _enrich_mapping_ms(item)
+            continue
+        if not str(key).endswith("_ms"):
+            continue
+        extra = _ms_derivatives(value)
+        if not extra:
+            continue
+        base = str(key)[:-3]
+        container[f"{base}_s"] = extra["s"]
+        container[f"{base}_lap_clock"] = extra["lap_clock"]
+
+
 def _enrich_tool_rows_for_grounding(tool_rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Add derived second-scale gap fields so speak_seconds lines ground against ms tools."""
+    """Add derived second-scale and lap-clock fields so grounded speech matches tool facts."""
     out: list[dict[str, Any]] = []
     for row in tool_rows:
         copy = dict(row)
-        result = copy.get("result")
-        if isinstance(result, dict):
-            enriched = dict(result)
-            ahead_ms = enriched.get("gap_ahead_ms")
-            behind_ms = enriched.get("gap_behind_ms")
-            try:
-                if ahead_ms is not None:
-                    enriched["gap_ahead_s"] = float(ahead_ms) / 1000.0
-            except (TypeError, ValueError):
-                pass
-            try:
-                if behind_ms is not None:
-                    enriched["gap_behind_s"] = float(behind_ms) / 1000.0
-            except (TypeError, ValueError):
-                pass
-            copy["result"] = enriched
+        for part_key in ("result", "basis"):
+            part = copy.get(part_key)
+            if isinstance(part, dict):
+                enriched = dict(part)
+                _enrich_mapping_ms(enriched)
+                copy[part_key] = enriched
         out.append(copy)
     return out
 
@@ -406,6 +437,7 @@ def _minimal_trace(
     fallback_reason: Optional[str],
     orchestration_ms: float,
     timings: Optional[OrchestratorTimings] = None,
+    rejected_draft: Optional[str] = None,
 ) -> dict[str, Any]:
     facts_map = _facts_mapping(facts)
     lap_value = facts_map.get("live_lap")
@@ -442,6 +474,7 @@ def _minimal_trace(
             "phase5_quote": "n/a",
             "grounding": "passed" if not fallback_reason else "rejected",
             "reason": fallback_reason,
+            "rejected_draft": rejected_draft,
         },
         "llm_calls": llm_calls,
         "candidates": [],
@@ -634,10 +667,11 @@ def run_tool_turn(
     )
     if gate_line is not None:
         orchestration_ms = (time.perf_counter() - started) * 1000.0
+        silent = not str(gate_line).strip()
         trace = _minimal_trace(
             question=question,
             intent="TRANSCRIPT_GATE",
-            spoken=gate_line,
+            spoken=gate_line if not silent else "",
             tool_rows=[],
             llm_calls=[],
             facts=facts,
@@ -651,16 +685,19 @@ def run_tool_turn(
             except (OSError, ValueError):
                 pass
         return OrchestratorTurnResult(
-            text=gate_line,
+            text="" if silent else gate_line,
             tool_rows=[],
             llm_calls=[],
-            fallback_reason=None,
+            fallback_reason="silent_gate" if silent else None,
             intent="TRANSCRIPT_GATE",
             orchestration_ms=orchestration_ms,
             timings=OrchestratorTimings(),
             trace_record=trace,
         )
+    multipart_slots = extract_request_slots(question)
     allow_rules_fast = rules_fast_on and isinstance(controller, (EmptyToolController, OpenAiToolController))
+    if len(multipart_slots) > 1:
+        allow_rules_fast = False
     fast = try_rules_fast_answer(question, ctx, facts=facts) if allow_rules_fast else None
     fast_fallback: Optional[str] = None
     if fast is not None and fast.details.get("phase5_guard"):
@@ -809,8 +846,10 @@ def run_tool_turn(
                 elif not spoken.strip():
                     fallback = fallback or "grounding"
     ground_rows = _enrich_tool_rows_for_grounding(tool_rows)
+    rejected_draft: Optional[str] = None
     if not fallback and spoken:
         if not tool_results_grounded(spoken, ground_rows, facts=facts_map):
+            rejected_draft = spoken
             fallback = "grounding"
             spoken = ""
         else:
@@ -822,7 +861,20 @@ def run_tool_turn(
                 spoken = guarded
     if not spoken or fallback:
         reason = fallback or "no_speech"
-        spoken = _fallback_utterance(question, facts, dialogue, snapshot, intent, reason)
+        from telemetry.engineer_v2.tool_fallback import fallback_utterance_for_turn
+
+        spoken = fallback_utterance_for_turn(
+            question,
+            intent,
+            tool_rows,
+            facts,
+            dialogue,
+            snapshot,
+            brief,
+            shadow,
+            reason,
+            conversation_fallback=_fallback_utterance,
+        )
         if not fallback:
             fallback = reason
 
@@ -839,6 +891,7 @@ def run_tool_turn(
         fallback_reason=fallback,
         orchestration_ms=orchestration_ms,
         timings=timings,
+        rejected_draft=rejected_draft,
     )
     if write_trace:
         try:

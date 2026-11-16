@@ -218,6 +218,8 @@ def set_damage_ack_tool(session: ToolSession, args: Optional[Mapping[str, Any]] 
 
 
 def get_race_facts(session: ToolSession) -> ToolReport:
+    import re
+
     builder = RaceContextBuilder()
     race = builder.build(session.snapshot, session.brief, session.shadow)
     composed = merge_beside_race_facts(
@@ -226,13 +228,18 @@ def get_race_facts(session: ToolSession) -> ToolReport:
         telemetry=session.snapshot,
         shadow=session.shadow,
     )
+    q = str(session.question or "")
+    damage_turn = bool(re.search(r"\b(broke|broken|damage|wing|front wing|rear wing)\b", q, re.I))
+    live_ok = race.lifecycle_phase == "live_confirmed"
+    available = live_ok or damage_turn or bool(getattr(composed, "damage_reported", False))
+    err = None if available else "not live_confirmed"
     return _orch_report(
         session,
         "get_race_facts",
-        available=race.lifecycle_phase == "live_confirmed",
+        available=available,
         source="engineer_v2",
         result=composed.public(),
-        error=None if race.lifecycle_phase == "live_confirmed" else "not live_confirmed",
+        error=err,
     )
 
 

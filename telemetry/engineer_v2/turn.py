@@ -27,6 +27,7 @@ from telemetry.engineer_v2.contract import (
     Dialogue,
     RaceFacts,
     Utterance,
+    make_driver_turn_logical_key,
     make_logical_key,
 )
 from telemetry.engineer_v2.conversation import ConversationLayer
@@ -106,6 +107,16 @@ LLM_TIMEOUT_DEFAULT_S = 5.0
 TURN_BUDGET_S = 12.0
 CAPTURE_MAX_S = 8.0
 MIN_RECORD_S = 0.25
+
+
+def _ptt_min_record_s() -> float:
+    raw = (os.getenv("F1_PTT_MIN_S") or "").strip()
+    if not raw:
+        return MIN_RECORD_S
+    try:
+        return max(0.25, float(raw))
+    except ValueError:
+        return 0.35
 SILENCE_RMS = 250.0
 SAMPLE_RATE = 16000
 SAY_AGAIN = "Say again."
@@ -311,7 +322,7 @@ class LiveTurn:
         player: Any = None,
         stt_cap_s: float = STT_CAP_S,
         llm_cap_s: Optional[float] = None,
-        min_record_s: float = MIN_RECORD_S,
+        min_record_s: Optional[float] = None,
         silence_rms: float = SILENCE_RMS,
         sample_rate: int = SAMPLE_RATE,
         max_record_s: float = CAPTURE_MAX_S,
@@ -336,7 +347,7 @@ class LiveTurn:
         self.log_path = log_path
         self.stt_cap_s = float(stt_cap_s)
         self.llm_cap_s = live_llm_cap_s() if llm_cap_s is None else float(llm_cap_s)
-        self.min_record_s = float(min_record_s)
+        self.min_record_s = float(min_record_s if min_record_s is not None else _ptt_min_record_s())
         self.silence_rms = float(silence_rms)
         self.sample_rate = int(sample_rate)
         self.max_record_s = float(max_record_s)
@@ -505,7 +516,23 @@ class LiveTurn:
         self._hold.arm(event_id, ended, facts, question)
         try:
             llm, early_fallback, provider = self._resolve_llm()
-            utterance, llm_ms, fallback = self._reply(question, facts, snapshot, llm, provider)
+            utterance, llm_ms, fallback = self._reply(
+                question, facts, snapshot, llm, provider, turn_event_id=event_id
+            )
+            if not utterance.text.strip() and utterance.topic in ("TRANSCRIPT_GATE", "transcript_gate"):
+                self._hold.mark_ready(event_id)
+                return self._finish(
+                    text="",
+                    question=question,
+                    playback="skipped",
+                    reason="transcript_gate",
+                    fallback=fallback,
+                    started=started,
+                    stt_ms=stt_ms,
+                    llm_ms=llm_ms,
+                    facts=facts,
+                    provider=provider,
+                )
             if self.answer_synth is not None:
                 self.answer_synth(utterance.text)
                 self._hold.mark_ready(event_id)
@@ -556,6 +583,8 @@ class LiveTurn:
         snapshot: dict[str, Any],
         llm: Any,
         provider: Any,
+        *,
+        turn_event_id: Optional[str] = None,
     ) -> tuple[Utterance, Optional[float], Optional[str]]:
         self._llm_calls += 1
         from telemetry.engineer_v2.tools_registry import tools_v2_enabled
@@ -593,24 +622,22 @@ class LiveTurn:
             self._last_driver_trace = result.trace_record
             text = " ".join(str(result.text or "").split()) or SAY_AGAIN
             topic = result.intent or "conversation"
+            turn_key = make_driver_turn_logical_key(turn_event_id or "")
             utterance = Utterance(
                 text=text,
                 priority=PRIORITY_CONVERSATION,
                 audio=AUDIO_DYNAMIC,
                 facts_used=tuple(row.get("name", "") for row in result.tool_rows if row.get("available")),
                 topic=topic,
-                logical_key=make_logical_key(
-                    session_uid=getattr(facts, "session_uid", None),
-                    topic=topic,
-                    text=text,
-                    action="",
-                ),
+                logical_key=turn_key,
             )
             return utterance, result.orchestration_ms, result.fallback_reason
         if isinstance(llm, FakeLlm):
             started = time.perf_counter()
             try:
-                utterance = self._via_memory(question, facts, snapshot, llm)
+                utterance = self._via_memory(
+                    question, facts, snapshot, llm, turn_event_id=turn_event_id
+                )
             except Exception:
                 logger.warning("memory reply failed; using the conversation draft")
                 utterance = ConversationLayer(llm=FakeLlm()).reply(question, facts, self.dialogue, snapshot)
@@ -635,6 +662,7 @@ class LiveTurn:
                     gated,
                     memory=fork,
                     commit=False,
+                    turn_event_id=turn_event_id,
                 )
                 holder["memory"] = fork
             except _AbandonedTurn:
@@ -708,6 +736,7 @@ class LiveTurn:
         *,
         memory: Optional[ConversationMemory] = None,
         commit: bool = True,
+        turn_event_id: Optional[str] = None,
     ) -> Utterance:
         if memory is None:
             memory = self._memory_for(llm)
@@ -726,18 +755,14 @@ class LiveTurn:
         text = " ".join(str(record.spoken or "").split()) or SAY_AGAIN
         names = tuple(str(name) for name, _value in (record.facts_quoted or ()))
         topic = str(record.route or "conversation")
+        turn_key = make_driver_turn_logical_key(turn_event_id or "")
         return Utterance(
             text=text,
             priority=PRIORITY_CONVERSATION,
             audio=AUDIO_DYNAMIC,
             facts_used=names,
             topic=topic,
-            logical_key=make_logical_key(
-                session_uid=getattr(facts, "session_uid", None),
-                topic=topic,
-                text=text,
-                action="",
-            ),
+            logical_key=turn_key,
         )
 
     def _resolve_llm(self) -> tuple[Any, Optional[str], Any]:
