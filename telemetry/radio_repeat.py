@@ -192,6 +192,14 @@ def call_is_new(hit, memory, lap, *, mode_gap: int, modes):
             except (TypeError, ValueError):
                 pass
         return True
+    if code == "box":
+        token = str(hit.get("token") or "")
+        if token.startswith("mandatory"):
+            return lap is not None and int(lap) > int(prev.get("lap"))
+        if token.startswith("box_now_cheaper"):
+            if not hit.get("pit_imminent"):
+                return False
+            return token != str(prev.get("token") or "")
     if int(hit.get("score") or 0) >= 5:
         return lap is not None and int(lap) > int(prev.get("lap"))
     if code in ("behind_close", "ahead_close", "window"):

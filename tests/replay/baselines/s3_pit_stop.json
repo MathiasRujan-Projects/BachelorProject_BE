@@ -133,17 +133,17 @@
     {
       "lap": 25,
       "action": "BOX",
-      "radio_code": "box"
+      "radio_code": "tyres_limit"
     },
     {
       "lap": 26,
       "action": "BOX",
-      "radio_code": "box"
+      "radio_code": "tyres_limit"
     },
     {
       "lap": 27,
       "action": "BOX",
-      "radio_code": "box"
+      "radio_code": "tyres_limit"
     },
     {
       "lap": 28,
@@ -738,26 +738,26 @@
     },
     {
       "kind": "radio_timing",
-      "code": "box",
+      "code": "tyres_limit",
       "lap": 25,
       "t_session": null,
-      "event_id": "evt_c65f0eec5614783f361ddf0a",
+      "event_id": "evt_6f3cf5d5c53af315a86ad732",
       "outcome": "queued"
     },
     {
       "kind": "radio_timing",
-      "code": "box",
+      "code": "tyres_limit",
       "lap": 26,
       "t_session": null,
-      "event_id": "evt_3fee9b3282026fd1cbf7edd5",
+      "event_id": "evt_853bf6226ec5ae04121f4aa3",
       "outcome": "queued"
     },
     {
       "kind": "radio_timing",
-      "code": "box",
+      "code": "tyres_limit",
       "lap": 27,
       "t_session": null,
-      "event_id": "evt_6a445fe33ca669645a34cb7e",
+      "event_id": "evt_569dcf5af3dcd91ad7c021c1",
       "outcome": "queued"
     },
     {
@@ -889,20 +889,20 @@
       "outcome": "queued"
     },
     {
-      "event_id": "evt_c65f0eec5614783f361ddf0a",
-      "code": "box",
+      "event_id": "evt_6f3cf5d5c53af315a86ad732",
+      "code": "tyres_limit",
       "priority": 40,
       "outcome": "queued"
     },
     {
-      "event_id": "evt_3fee9b3282026fd1cbf7edd5",
-      "code": "box",
+      "event_id": "evt_853bf6226ec5ae04121f4aa3",
+      "code": "tyres_limit",
       "priority": 40,
       "outcome": "queued"
     },
     {
-      "event_id": "evt_6a445fe33ca669645a34cb7e",
-      "code": "box",
+      "event_id": "evt_569dcf5af3dcd91ad7c021c1",
+      "code": "tyres_limit",
       "priority": 40,
       "outcome": "queued"
     },
@@ -1006,7 +1006,7 @@
     {
       "name": "repeated_box_without_pit",
       "passed": true,
-      "detail": "no BOX streak longer than 3 without a pit. Feed messages with code box: 4.",
+      "detail": "no BOX streak longer than 3 without a pit. Feed messages with code box: 1.",
       "severity": "info"
     }
   ],

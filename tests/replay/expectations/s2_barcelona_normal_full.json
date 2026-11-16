@@ -1,4 +1,4 @@
 {
-  "note": "Scenario A pits once (lap 28 in-lap). Phase 5 then holds an optional second stop as BOX on laps 43-60 because the file never pits again: delay cost stays positive and the target moves forward one lap at a time. Laps 46-48 are below the box threshold but remain BOX under the previous-call hold. That is one decision per lap, not a duplicated lap. The feed gets one code-box message, on mandatory lap 27; non-mandatory BOX is not spoken as box. repeated_box_without_pit warns above 3 consecutive laps. No compare path is an intentional improvement.",
+  "note": "Scenario A pits once (lap 28 in-lap). Phase 5 mandatory BOX lap 23, box_now_cheaper 25-27, then holds BOX 41-62 with no second pit in the file. Plan mandatory_stop does not spam box radio on box_now_cheaper. Feed queues box on mandatory call_reason only (23, 62). repeated_box_without_pit warns on 41-62. No compare path is an intentional improvement.",
   "paths": []
 }

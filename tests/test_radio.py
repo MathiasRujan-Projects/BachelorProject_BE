@@ -210,6 +210,24 @@ class ImportanceTests(unittest.TestCase):
         self.assertEqual(brief["radio_code"], "box")
         self.assertIn("Box, box", brief["radio_line"])
 
+    def test_box_now_cheaper_mandatory_flag_does_not_speak_box(self) -> None:
+        strategy = {
+            "available": True,
+            "box_this_lap": True,
+            "call": "BOX",
+            "call_reason": "box_now_cheaper",
+            "mandatory_stop": True,
+        }
+        brief = plan_radio(
+            {},
+            lap=41,
+            live_lap=42,
+            action="BOX",
+            strategy=strategy,
+            forecast={"available": True, "fuel_margin_laps": 4.0},
+        )
+        self.assertNotEqual(brief["radio_code"], "box")
+
     def test_optional_window_box_is_not_spoken_as_box_this_lap(self) -> None:
         strategy = {
             "available": True,

@@ -55,11 +55,16 @@
       }
     }
   ],
-  "description": "Synthetic Catalunya scenario A, all 66 laps (phase6 v2). One pit at lap 28. Phase 5 holds BOX on laps 43-60 with no later pit entry; that streak warns above 3 consecutive laps. One feed message has code box, on lap 27. Not a live session and not a UDP recording.",
+  "description": "Synthetic Catalunya scenario A, all 66 laps (phase6 v2). One pit at lap 28. Phase 5 calls BOX lap 23 (mandatory window), laps 25-27 (box_now_cheaper), then holds BOX laps 41-62 with no later pit entry; that streak warns above 3 consecutive laps. Feed queues code box on mandatory laps 23 and 62 only; box_now_cheaper is not spoken as box. Not a live session and not a UDP recording.",
   "expected": {
-    "box_hold_note": "Scenario A pits once, the lap-28 in-lap. Phase 5 then holds an optional second stop as BOX on laps 43-60: the file has no later pit, delay cost stays positive, and the target slides forward one lap at a time. Laps 46-48 are under the box threshold but stay BOX because the previous call was BOX and the delay is still positive. Each lap is decided once. The feed receives one message with code box, on the mandatory lap-27 stop; a non-mandatory BOX is not spoken as box.",
+    "box_hold_note": "Scenario A pits once, the lap-28 in-lap. Phase 5 opens with mandatory BOX lap 23, box_now_cheaper on 25-27, then STAY_OUT lap 28 in-lap. After the stop, box_now_cheaper holds BOX laps 41-62: the file never pits again, box-now stays cheaper than stay, and mandatory_stop on the plan does not turn those into repeated box radio. Each lap is decided once. Feed queues box on call_reason mandatory (23 and 62).",
     "box_laps": [
+      23,
+      25,
+      26,
       27,
+      41,
+      42,
       43,
       44,
       45,
@@ -77,7 +82,9 @@
       57,
       58,
       59,
-      60
+      60,
+      61,
+      62
     ],
     "data_origin": "synthetic",
     "decided_laps": [

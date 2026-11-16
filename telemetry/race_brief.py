@@ -196,11 +196,14 @@ def plan_radio(
         gap_behind_ms,
     )
     repairs = list(repair_reasons or [])
+    call_reason = (
+        str(strategy.get("call_reason") or "") if isinstance(strategy, dict) else ""
+    )
     urgent_stop = bool(
         isinstance(strategy, dict)
         and (
-            strategy.get("mandatory_stop")
-            or strategy.get("call_reason") in ("mandatory", "only_option")
+            call_reason in ("mandatory", "only_option")
+            or (strategy.get("mandatory_stop") and call_reason == "window_closing")
         )
     )
     # A green-flag window is the driver's choice. The threshold must not turn it
@@ -208,12 +211,7 @@ def plan_radio(
     # Safety BOX (cliff / Phase 5 unavailable) must still speak "Box, box".
     radio_action = action
     strategy_usable = isinstance(strategy, dict) and bool(strategy.get("available"))
-    cheaper_now = (
-        strategy_usable
-        and str(strategy.get("call_reason") or "") == "box_now_cheaper"
-        and strategy.get("call") == "BOX"
-    )
-    if action == "BOX" and strategy_usable and not urgent_stop and not repairs and not cheaper_now:
+    if action == "BOX" and strategy_usable and not urgent_stop and not repairs:
         radio_action = "STAY_OUT"
     end_position = _position(position)
     prev_position = _position(previous.get("position"))

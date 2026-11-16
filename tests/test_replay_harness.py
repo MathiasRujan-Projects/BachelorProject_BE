@@ -162,9 +162,15 @@ class SlowHarnessTests(unittest.TestCase):
         warning = next(item for item in report.assertions if item.name == "repeated_box_without_pit")
         self.assertTrue(warning.passed)
         self.assertEqual(warning.severity, "warn")
-        self.assertIn("43-60", warning.detail)
-        box_feed = [event for event in report.radio_events if event.code == "box" and event.outcome == "queued"]
-        self.assertEqual(len(box_feed), 1)
+        self.assertIn("41-62", warning.detail)
+        box_queued_laps = sorted(
+            int(row["lap"])
+            for row in report.session_transitions
+            if row.get("kind") == "radio_timing"
+            and row.get("code") == "box"
+            and row.get("outcome") == "queued"
+        )
+        self.assertEqual(box_queued_laps, [23, 62])
         _matches_baseline(self, report)
 
 
