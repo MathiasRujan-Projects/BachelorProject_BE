@@ -426,7 +426,7 @@ def build_context(
     if fuel_surplus_laps is None:
         fuel_surplus_laps = _num(fuel.get("remaining_laps"))
     fuel_source = "missing"
-    if fuel_surplus_laps is not None and fuel_surplus_laps > 0:
+    if fuel_surplus_laps is not None and fuel_surplus_laps != 0:
         fuel_source = "live_udp"
     elif fresh and forecast.get("available") and forecast.get("fuel_margin_laps") is not None:
         fuel_source = "phase5_forecast"

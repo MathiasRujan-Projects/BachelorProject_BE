@@ -374,11 +374,14 @@ def _wear_slope(prev: RaceFacts, facts: RaceFacts, dialogue: Dialogue) -> Option
 def _fuel_threshold(prev: RaceFacts, facts: RaceFacts, dialogue: Dialogue) -> Optional[Utterance]:
     pf = _fact_float(prev.fuel_surplus_laps)
     nf = _fact_float(facts.fuel_surplus_laps)
-    if nf is None or nf > FUEL_LOW_LAPS:
+    if nf is None or nf == 0 or nf > FUEL_LOW_LAPS:
         return None
-    if pf is not None and pf <= FUEL_LOW_LAPS:
+    if pf is not None and pf <= FUEL_LOW_LAPS and nf >= pf:
         return None
-    text = f"Fuel is tight, about {nf:.1f} laps left."
+    if nf < 0:
+        text = f"Fuel is tight, short by {abs(nf):.1f} laps on the distance."
+    else:
+        text = f"Fuel is tight, only plus {nf:.1f} laps over the distance."
     return _make_utterance(
         text,
         topic=_TOPIC_FUEL,

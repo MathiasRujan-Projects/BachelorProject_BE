@@ -21,9 +21,6 @@ _PHASE5_ACTION_RADIO: dict[str, str] = {
 }
 
 _ENUM_LINE = re.compile(r"^[A-Z][A-Z_][A-Z0-9_ ]*\.?$")
-_TOKEN = re.compile(r"\b([A-Z][A-Z0-9_]{1,})(?:\s+[A-Z][A-Z0-9_]+)*\b")
-
-
 def max_spoken_chars() -> int:
     raw = (os.getenv("F1_TTS_MAX_CHARS") or "220").strip()
     try:
@@ -78,6 +75,16 @@ def cap_spoken_text(text: str, max_chars: Optional[int] = None) -> str:
     limit = max_chars if max_chars is not None else max_spoken_chars()
     if len(spoken) <= limit:
         return spoken
+    ends = [m.end() for m in re.finditer(r"[^.!?]*[.!?]", spoken)]
+    best = ""
+    for end in ends:
+        chunk = spoken[:end].strip()
+        if len(chunk) <= limit:
+            best = chunk
+        else:
+            break
+    if best:
+        return best
     trimmed = spoken[:limit].rstrip()
     if " " in trimmed:
         trimmed = trimmed.rsplit(" ", 1)[0]
@@ -92,11 +99,16 @@ def looks_like_raw_enum(text: str) -> bool:
     return bool(_ENUM_LINE.match(" ".join(str(text or "").split())))
 
 
+def phase5_action_radio_map() -> dict[str, str]:
+    return dict(_PHASE5_ACTION_RADIO)
+
+
 __all__ = [
     "cap_spoken_text",
     "looks_like_raw_enum",
     "max_spoken_chars",
     "naturalize_spoken_text",
+    "phase5_action_radio_map",
     "prepare_for_tts",
     "speak_phase5_action",
 ]

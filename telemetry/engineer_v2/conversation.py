@@ -501,7 +501,7 @@ def tyre_stamp_fresh(telemetry: Optional[Mapping[str, Any]]) -> Optional[bool]:
 
 def _untouched_zero_fuel(number: float, telemetry: Optional[Mapping[str, Any]]) -> bool:
     """A zero fuel struct that was never filled is not an empty tank."""
-    if number > 0:
+    if number < 0 or number > 0:
         return False
     if not isinstance(telemetry, Mapping):
         return True

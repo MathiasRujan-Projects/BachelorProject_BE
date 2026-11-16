@@ -168,13 +168,18 @@ def _fuel(ctx: RaceContext) -> Answer:
     if ctx.fuel_source == "phase5_forecast" and ctx.fuel_margin is not None and ctx.fuel_margin >= 0:
         return Answer("Fuel forecast is on target.", "FUEL_STATUS", ["phase5_forecast"], "informational")
     if ctx.fuel_source == "live_udp" and ctx.fuel_surplus_laps is not None:
+        surplus = float(ctx.fuel_surplus_laps)
+        if surplus < 0:
+            shown = int(abs(surplus)) if surplus == int(surplus) else round(abs(surplus), 1)
+            return Answer(
+                f"Fuel is short by {shown} laps on the distance.",
+                "FUEL_STATUS",
+                ["live_udp"],
+                "informational",
+            )
         if ctx.fuel_margin is not None and ctx.fuel_margin >= 0:
             return Answer("Fuel is on target.", "FUEL_STATUS", ["live_udp", "phase5_forecast"], "informational")
-        shown = (
-            int(ctx.fuel_surplus_laps)
-            if float(ctx.fuel_surplus_laps).is_integer()
-            else round(ctx.fuel_surplus_laps, 1)
-        )
+        shown = int(surplus) if surplus == int(surplus) else round(surplus, 1)
         return Answer(f"Plus {shown} laps over the distance.", "FUEL_STATUS", ["live_udp"], "informational")
     return Answer("No reliable fuel figure.", "FUEL_STATUS", ["missing"], "unavailable")
 

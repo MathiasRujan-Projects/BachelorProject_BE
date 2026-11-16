@@ -203,13 +203,19 @@ def _phrase_slot(slot: str, tool_rows: Sequence[Mapping[str, Any]], *, language:
         return f"Car behind on {label}."
 
     if slot == "fuel_margin":
-        laps = _num(telemetry.get("fuel_surplus_laps"))
+        laps = _num(telemetry.get("fuel_margin"))
+        if laps is None:
+            laps = _num(telemetry.get("fuel_surplus_laps"))
         if laps is None:
             return unavailable[slot]
-        spoken = speak_quantity(laps)
+        spoken = speak_quantity(abs(laps))
+        if laps < 0:
+            if language == "it":
+                return f"Carburante: manca {spoken} giri sulla distanza."
+            return f"Fuel short by {spoken} laps on the distance."
         if language == "it":
-            return f"Benzina per {spoken} giri."
-        return f"Fuel is {spoken} laps."
+            return f"Carburante: più {spoken} giri sulla distanza."
+        return f"Plus {spoken} laps over the distance."
 
     if slot == "pit_window":
         pit = _result(_row_by_name(tool_rows, "pit_window"))

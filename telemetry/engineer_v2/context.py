@@ -282,7 +282,7 @@ def _fuel(telemetry: Mapping[str, Any]) -> Optional[Fact]:
         return None
     laps = _num(raw)
     # 0 is not an empty tank. Restricted multiplayer fuel is also 0.
-    if laps is None or laps <= 0:
+    if laps is None or laps == 0:
         return None
     return _fact(round(laps, 3), "live_udp", "laps")
 

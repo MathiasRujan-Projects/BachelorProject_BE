@@ -180,7 +180,18 @@ function Restart-TalkbackIfNeeded {
     $global:TalkbackRestartCount++
     $backoff = [Math]::Min(30, 2 * $global:TalkbackRestartCount)
     Write-Host "Talkback exited (code $ExitCode). Restart $global:TalkbackRestartCount/$MaxTalkbackRestarts in ${backoff}s (API/engineer stay up)." -ForegroundColor Yellow
-    Start-Sleep -Seconds $backoff
+    $waited = 0
+    while ($waited -lt $backoff) {
+        foreach ($entry in @($global:LiveTestChildren)) {
+            if ($entry.Name -eq "api" -and $null -ne $entry.Process -and $entry.Process.HasExited) {
+                Write-Host "API exited during talkback restart wait." -ForegroundColor Red
+                Stop-LiveTestChildren
+                exit $entry.Process.ExitCode
+            }
+        }
+        Start-Sleep -Seconds 1
+        $waited += 1
+    }
     $null = Start-TalkbackChild
 }
 

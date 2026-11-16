@@ -43,7 +43,7 @@ def _minimal_driver_record() -> dict:
         "predicted_outcomes": [],
         "phase5_action": {"action": "STAY_OUT", "decision_fresh": True, "target_lap": 22},
         "evidence": ["live_udp:fuel_surplus_laps"],
-        "spoken_text": "Fuel is tight, about 1.2 laps left.",
+        "spoken_text": "Fuel is tight, only plus 1.2 laps over the distance.",
         "guards": {"phase5_text": "allowed", "phase5_quote": "n/a", "grounding": "passed", "reason": None},
         "llm_calls": [],
         "candidates": [],

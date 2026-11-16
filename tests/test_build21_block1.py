@@ -1,34 +1,57 @@
 """Build 2.1 Block 1: ctypes stability, TTS URL, speech boundary, V2 cues."""
 from __future__ import annotations
 
+import importlib
 import re
+import threading
 import unittest
 from unittest import mock
 
+from telemetry.engineer_v2.contract import Fact, RaceFacts
+from telemetry.engineer_v2.conversation import ConversationLayer
+from telemetry.engineer_v2.contract import Dialogue
+from telemetry.engineer_v2.multipart_compose import compose_multipart_answer
+from telemetry.engineer_v2.policy import decide
 from telemetry.spoken_text import (
     cap_spoken_text,
     looks_like_raw_enum,
     naturalize_spoken_text,
+    phase5_action_radio_map,
     prepare_for_tts,
 )
-import importlib
+from telemetry.voice_talkback.config import TalkbackConfig
+from telemetry.voice_talkback.context import build_context
+from telemetry.voice_talkback.query import answer_text
+from telemetry.voice_talkback.service import TalkbackService
+from telemetry.voice_talkback.synth import RadioSynthesizer, _tts_url
 
 devices_mod = importlib.import_module("telemetry.voice_talkback.devices")
-from telemetry.voice_talkback.synth import _tts_url
 
 
 class TestButtonMaskTypes(unittest.TestCase):
-    def test_joyinfoex_class_is_singleton(self) -> None:
+    def setUp(self) -> None:
         if devices_mod._JOYINFOEX is None:
-            self.skipTest("Windows joystick ctypes not loaded")
+            self.skipTest("ctypes unavailable")
+
+    def test_joyinfoex_and_cap_classes_are_singletons(self) -> None:
         self.assertIs(devices_mod._JOYINFOEX, devices_mod._JOYINFOEX)
-        poller = devices_mod.WindowsPoller("winmm", 0)
-        self.assertIs(type(poller._joy_info), devices_mod._JOYINFOEX)
+        self.assertIs(devices_mod._JOYCAPSW, devices_mod._JOYCAPSW)
+        before = {devices_mod._JOYINFOEX, devices_mod._JOYCAPSW}
+
+        class FakeWinmm:
+            def joyGetDevCapsW(self, _index, _caps, _size):
+                return 1
+
+            def joyGetPosEx(self, _index, ref):
+                raise OSError("device gone")
+
+        with mock.patch.object(devices_mod, "_WINMM", FakeWinmm()):
+            devices_mod.read_button_mask("winmm", 0)
+            devices_mod.list_joysticks()
+        after = {devices_mod._JOYINFOEX, devices_mod._JOYCAPSW}
+        self.assertEqual(before, after)
 
     def test_read_button_mask_oserror_returns_none(self) -> None:
-        if devices_mod._WINMM is None or devices_mod._JOYINFOEX is None:
-            self.skipTest("Windows winmm not loaded")
-
         class BrokenWinmm:
             def joyGetPosEx(self, *_args, **_kwargs):
                 raise OSError("poll failed")
@@ -37,8 +60,6 @@ class TestButtonMaskTypes(unittest.TestCase):
             self.assertIsNone(devices_mod.read_button_mask("winmm", 0))
 
     def test_poll_uses_preallocated_struct(self) -> None:
-        if devices_mod._WINMM is None or devices_mod._JOYINFOEX is None:
-            self.skipTest("Windows winmm not loaded")
         poller = devices_mod.WindowsPoller("winmm", 0)
         seen: list[int] = []
 
@@ -52,6 +73,22 @@ class TestButtonMaskTypes(unittest.TestCase):
             devices_mod.read_button_mask("winmm", 0, joy_info=poller._joy_info)
         self.assertEqual(seen, [info_id])
 
+    def test_list_joysticks_reuses_caps_buffer(self) -> None:
+        caps_ids: list[int] = []
+
+        class FakeWinmm:
+            def joyGetDevCapsW(self, index, caps, _size):
+                caps_ids.append(id(caps._obj))
+                return 1 if index == 0 else 1
+
+            def joyGetPosEx(self, *_args, **_kwargs):
+                return 1
+
+        with mock.patch.object(devices_mod, "_WINMM", FakeWinmm()):
+            devices_mod.list_joysticks()
+        self.assertGreaterEqual(len(caps_ids), 1)
+        self.assertEqual(len(set(caps_ids)), 1)
+
 
 class TestTtsUrlLatency(unittest.TestCase):
     def test_eleven_v4_omits_streaming_latency(self) -> None:
@@ -60,13 +97,27 @@ class TestTtsUrlLatency(unittest.TestCase):
         url = _tts_url("voice-id", 3)
         self.assertIn("optimize_streaming_latency=3", url)
 
-    def test_v4_model_skips_latency_param(self) -> None:
-        model = "eleven_v4"
-        latency = None if str(model).startswith(("eleven_v3", "eleven_v4")) else 3
-        url = _tts_url("voice-id", latency)
-        self.assertNotIn("optimize_streaming_latency", url)
-        legacy = _tts_url("voice-id", 2)
-        self.assertIn("optimize_streaming_latency=2", legacy)
+    def test_v4_model_skips_latency_in_synth(self) -> None:
+        synth = RadioSynthesizer(model="eleven_v4", optimize_streaming_latency=3)
+        cache = __import__("tempfile").mkdtemp()
+        with (
+            mock.patch("telemetry.voice_talkback.synth._api_key", return_value="key"),
+            mock.patch("telemetry.voice_talkback.synth._voice_id", return_value="vid"),
+            mock.patch("telemetry.voice_talkback.synth._cache_dir", return_value=__import__("pathlib").Path(cache)),
+            mock.patch(
+                "telemetry.radio_delivery.voice_decision",
+                return_value={"allow_tts": True, "voice_id": "vid"},
+            ),
+            mock.patch("telemetry.radio_delivery.log_delivery"),
+            mock.patch("telemetry.voice_talkback.stt.pcm_to_wav", return_value=b"RIFF"),
+            mock.patch("urllib.request.urlopen") as urlopen,
+        ):
+            urlopen.return_value.__enter__.return_value.read.return_value = b"\x00" * 8
+            result = synth._tts("Hello.", "calm")
+        self.assertEqual(result, b"RIFF")
+        urlopen.assert_called_once()
+        req = urlopen.call_args[0][0]
+        self.assertNotIn("optimize_streaming_latency", req.full_url)
 
 
 class TestSpokenText(unittest.TestCase):
@@ -75,27 +126,67 @@ class TestSpokenText(unittest.TestCase):
         self.assertEqual(naturalize_spoken_text("NOT_AVAILABLE."), "Copy, checking that.")
         self.assertFalse(looks_like_raw_enum("Manage the tyres."))
 
-    def test_cap_truncates_long_lines(self) -> None:
-        long = "First sentence is here. " + ("word " * 200)
-        capped = cap_spoken_text(long, max_chars=80)
-        self.assertLessEqual(len(capped), 80)
+    def test_cap_keeps_full_sentences_within_limit(self) -> None:
+        sample = "First sentence is here. Second sentence keeps going with extra words past the cut."
+        self.assertEqual(cap_spoken_text(sample, max_chars=60), "First sentence is here.")
 
-    def test_guard_no_raw_enum_pattern(self) -> None:
-        for sample in ("MANAGE TYRES.", "NOT AVAILABLE.", "BOX."):
+    def test_guard_every_phase5_map_key(self) -> None:
+        for key, expected in phase5_action_radio_map().items():
+            if " " in key:
+                sample = f"{key}."
+            else:
+                sample = f"{key}."
             out = prepare_for_tts(sample)
+            self.assertEqual(out, expected)
             self.assertFalse(re.match(r"^[A-Z_ ]+\.?$", out), msg=out)
+
+
+class TestFuelSurplusSpeech(unittest.TestCase):
+    def test_negative_udp_surplus_spoken(self) -> None:
+        tel = {
+            "session_uid": 1,
+            "session_time": 1.0,
+            "cars_progress_session_time": 1.0,
+            "lap": {"current_lap_num": 10},
+            "fuel": {"fuel_surplus_laps": -1.2, "in_tank": 20.0},
+            "session": {"total_laps": 30},
+        }
+        ctx = build_context(tel, {"live_lap": 10})
+        spoken = answer_text("How's my fuel?", ctx)
+        self.assertIn("short by", spoken.text.lower())
+        self.assertIn("distance", spoken.text.lower())
+
+    def test_proactive_low_surplus_wording(self) -> None:
+        prev = RaceFacts(fuel_surplus_laps=Fact(3.0, "live_udp", True, "laps"))
+        now = RaceFacts(fuel_surplus_laps=Fact(1.2, "live_udp", True, "laps"))
+        utterance = next(u for u in decide(prev, now, Dialogue(), ptt_down=False) if u.topic == "fuel")
+        self.assertIn("only plus", utterance.text.lower())
+        self.assertIn("over the distance", utterance.text.lower())
+
+    def test_multipart_prefers_phase5_margin(self) -> None:
+        rows = [
+            {
+                "name": "relevant_telemetry",
+                "available": True,
+                "result": {"fuel_surplus_laps": 5.0, "fuel_margin": -1.5},
+            }
+        ]
+        text = compose_multipart_answer(("fuel_margin",), rows, language="en")
+        self.assertIn("short by", text.lower())
+
+    def test_conversation_deficit_surplus(self) -> None:
+        facts = RaceFacts(fuel_surplus_laps=Fact(-1.5, "live_udp", True, "laps"))
+        spoken = ConversationLayer().reply("How's my fuel?", facts, Dialogue())
+        self.assertIn("short by", spoken.text.lower())
 
 
 class TestV2MicCues(unittest.TestCase):
     def test_play_cue_uses_cue_player_without_v2_disable(self) -> None:
-        from telemetry.voice_talkback.config import TalkbackConfig
-        from telemetry.voice_talkback.service import TalkbackService
-
-        played: list[bytes] = []
+        played: list[tuple[bytes, object]] = []
 
         class FakePlayer:
-            def play(self, wav: bytes) -> str:
-                played.append(wav)
+            def play(self, wav: bytes, max_s=None) -> str:
+                played.append((wav, max_s))
                 return "played"
 
         class FakeFeedback:
@@ -105,15 +196,27 @@ class TestV2MicCues(unittest.TestCase):
             def status(self):
                 return {}
 
-        svc = TalkbackService(
-            TalkbackConfig(),
-            player=None,
-            feedback=FakeFeedback(),
-        )
+        svc = TalkbackService(TalkbackConfig(), player=None, feedback=FakeFeedback())
         svc.cue_player = FakePlayer()
-        with mock.patch.object(svc, "_v2_live", return_value=True):
+        threads: list[threading.Thread] = []
+        orig = threading.Thread
+
+        def track(target=None, name=None, daemon=None, args=(), kwargs=None):
+            kwargs = kwargs or {}
+            thread = orig(target=target, name=name, daemon=daemon, args=args, kwargs=kwargs)
+            threads.append(thread)
+            return thread
+
+        with mock.patch.object(svc, "_v2_live", return_value=True), mock.patch(
+            "telemetry.voice_talkback.service.threading.Thread", side_effect=track
+        ):
             state = svc._play_cue("open", force=True)
         self.assertEqual(state, "played")
+        for thread in threads:
+            thread.join(timeout=2.0)
+        self.assertEqual(len(played), 1)
+        self.assertEqual(played[0][0], b"wav")
+        self.assertIsNone(played[0][1])
 
 
 if __name__ == "__main__":
