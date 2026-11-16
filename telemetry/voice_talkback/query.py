@@ -224,7 +224,11 @@ def _gap(ctx: RaceContext, fact, intent: str, label: str) -> Answer:
         return Answer(text, intent, [fact.source or "missing"], "unavailable")
     words = gap_words(fact.ms)
     plan = [{"template": "GAP_AHEAD" if label == "ahead" else "GAP_BEHIND", "values": {"gap": gap_seconds(fact.ms)}}]
-    return Answer(f"Gap {label}, {words}.", intent, ["live_udp"], "informational", plan)
+    if label == "ahead":
+        text = f"Car ahead is {words}."
+    else:
+        text = f"Car behind is {words}."
+    return Answer(text, intent, ["live_udp"], "informational", plan)
 
 
 def _car(ctx: RaceContext, fact, intent: str, side: str) -> Answer:

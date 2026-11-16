@@ -77,6 +77,7 @@ python scripts/trace_latency_summary.py
 | `F1_P6_LIVE_EVAL` | `0` | Offline eval only (`run_p6_live_api_eval.py`) |
 | `F1_TALKBACK_TTS_FIRST_SENTENCE` | `0` | Optional latency exp.; not live-validated (`tests/test_engineer_v2_orchestrator_latency.py` only) |
 | `F1_HTTP_REUSE` | `0` | OpenAI keep-alive; enabled only in P6 live eval harness, not live-validated |
+| `F1_ANSWER_ITALIAN` | `0` (launcher default) | English engineer answers on air; Italian STT/input still understood when `1` |
 | `F1_ENGINEER_V2_TOOL_SCHEMA_COMPACT` | default `1` | On by default in code; no reason to disable for live |
 | `F1_ENGINEER_V2_V1_BRIDGE_TIMEOUT_S` | default `2.0` | V1 fallback cap (Build 1) |
 
