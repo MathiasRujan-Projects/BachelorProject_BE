@@ -491,6 +491,12 @@ class LiveTurn:
         speech_ended: Optional[float] = None,
         client_timing: Optional[dict[str, Any]] = None,
     ) -> TurnResult:
+        try:
+            from telemetry.phase5_damage import maybe_set_damage_ack_from_driver_text
+
+            maybe_set_damage_ack_from_driver_text(question, snapshot)
+        except Exception:
+            logger.debug("damage_ack hook skipped", exc_info=True)
         event_id = "evt_" + uuid.uuid4().hex[:24]
         request_start_ms = time.time() * 1000.0
         ended = time.perf_counter() if speech_ended is None else speech_ended

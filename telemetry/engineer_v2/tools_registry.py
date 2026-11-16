@@ -47,6 +47,7 @@ _ORCHESTRATOR_TOOL_NAMES = frozenset(
         "next_lap_predictions",
         "evaluate_stop_counterfactual",
         "plan_for_pit",
+        "set_damage_ack",
         "weather_speech_bundle",
         "v1_bridge_answer",
     }
@@ -191,6 +192,24 @@ def get_phase5_brief(session: ToolSession) -> ToolReport:
         available=bool(brief),
         source="phase5" if brief.get("action") is not None else "missing",
         result={"brief": brief},
+    )
+
+
+def set_damage_ack_tool(session: ToolSession, args: Optional[Mapping[str, Any]] = None) -> ToolReport:
+    from telemetry.phase5_damage import set_damage_ack
+
+    params = dict(args or {})
+    ack = params.get("ack", True)
+    if isinstance(ack, str):
+        ack = ack.strip().lower() not in ("0", "false", "no", "off")
+    snapshot = session.snapshot if isinstance(session.snapshot, dict) else {}
+    set_damage_ack(snapshot.get("session_uid"), snapshot.get("player_car_index"), ack=bool(ack))
+    return _orch_report(
+        session,
+        "set_damage_ack",
+        available=True,
+        source="conversation",
+        result={"damage_ack": bool(ack)},
     )
 
 
@@ -456,6 +475,7 @@ _ORCH_HANDLERS: dict[str, Callable[..., ToolReport]] = {
     "next_lap_predictions": next_lap_predictions,
     "evaluate_stop_counterfactual": evaluate_stop_counterfactual,
     "plan_for_pit": plan_for_pit_tool,
+    "set_damage_ack": set_damage_ack_tool,
     "weather_speech_bundle": weather_speech_bundle,
     "v1_bridge_answer": v1_bridge_answer,
 }

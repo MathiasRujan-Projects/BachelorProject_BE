@@ -26,6 +26,8 @@ DEFAULT_TICK_S = 1.0
 _MAX_ERROR_BACKOFF_S = 30.0
 _STOP_JOIN_TIMEOUT_S = 5.0
 FORECAST_TYRE_CLIFF_MAX_LAPS = 3
+# Shadow trace may log near-cliff forecasts even when on-air speech stays gated to <= MAX.
+FORECAST_TYRE_CLIFF_SHADOW_MAX_LAPS = 8
 
 
 def p6_shadow_enabled() -> bool:
@@ -101,7 +103,7 @@ def detect_forecast_tyre_cliff(
     laps = normalize_cliff_laps(cliff_fact.value)
     if laps is None:
         return None, "forecast_invalid"
-    if laps > FORECAST_TYRE_CLIFF_MAX_LAPS:
+    if laps > FORECAST_TYRE_CLIFF_SHADOW_MAX_LAPS:
         return None, "cliff_band_clear"
     rows = tuple(tool_rows or ())
     if rows:
@@ -111,11 +113,15 @@ def detect_forecast_tyre_cliff(
         if row_laps != laps:
             return None, "forecast_tool_mismatch"
     e0_ok = forecast_beats_naive_from_e0()
-    disposition = "kept" if e0_ok else "shadow"
+    # On-air only inside the tight band when E0 passes; wider band still records shadow.
+    on_air_band = laps <= FORECAST_TYRE_CLIFF_MAX_LAPS
+    disposition = "kept" if (e0_ok and on_air_band) else "shadow"
     text = render_cliff_candidate(laps)
+    band_tag = "on_air" if on_air_band else "shadow_trace"
     evidence = (
         f"tyre_laps_to_cliff={laps}",
         f"e0_gate={'passed' if e0_ok else 'blocked'}",
+        f"cliff_band={band_tag}",
         "source=phase5_forecast",
     )
     return (
@@ -463,6 +469,7 @@ __all__ = [
     "build_proactive_trace_record",
     "collect_p6_candidates",
     "FORECAST_TYRE_CLIFF_MAX_LAPS",
+    "FORECAST_TYRE_CLIFF_SHADOW_MAX_LAPS",
     "detect_forecast_tyre_cliff",
     "detect_sim_alternative_loss",
     "p6_shadow_enabled",

@@ -81,7 +81,12 @@ def _monza_27_scenario() -> list[LapSnapshot]:
     # Lap 5: phantom pit-stop counter would not split the stint (feature_builder rule).
     for lap in range(6, 20):
         age = lap - 6
-        corners = (48, 17, 43, 33) if lap == 19 else (8 + age, 7 + age, 7 + age, 8 + age)
+        if lap == 16:
+            corners = (48, 17, 43, 33)
+        elif lap == 19:
+            corners = (48, 17, 43, 33)
+        else:
+            corners = (8 + age, 7 + age, 7 + age, 8 + age)
         laps.append(
             _corner_wear_lap(
                 90,
@@ -213,6 +218,14 @@ class MonzaReplaySlice(unittest.TestCase):
         race = _monza_27_scenario()
         lap19 = race[18]
         self.assertAlmostEqual(wear_level_end(lap19) or 0.0, 48.0, places=1)
+
+    def test_available_laps_are_legal_plans(self) -> None:
+        from telemetry.phase5_build21_backtest import replay_metrics
+
+        race = _monza_27_scenario()
+        metrics = replay_metrics(race, total_laps=27, track_id=11)
+        self.assertEqual(metrics["plan_legality_rate_available"], 1.0)
+        self.assertEqual(metrics["not_available_laps"], 1)
 
 
 if __name__ == "__main__":

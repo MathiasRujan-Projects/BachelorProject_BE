@@ -1,13 +1,14 @@
 {
   "before": {
     "note": "synthetic baseline from Build 2.0 audit",
-    "plan_legality_rate": 0.55,
+    "plan_legality_rate_available": 0.55,
     "not_available_laps": 2
   },
-  "after": {
+  "after_monza_synthetic": {
     "laps": 27,
-    "plan_legality_rate": 0.963,
+    "plan_legality_rate_available": 1.0,
     "not_available_laps": 1,
+    "illegal_when_available": [],
     "call_flips": 0,
     "unannounced_stops": 2,
     "per_lap": [
@@ -18,7 +19,8 @@
         "legal_plan": true,
         "n_stops": 1,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": 10
       },
       {
         "lap": 2,
@@ -27,7 +29,8 @@
         "legal_plan": true,
         "n_stops": 1,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": 9
       },
       {
         "lap": 3,
@@ -36,7 +39,8 @@
         "legal_plan": true,
         "n_stops": 1,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": 14
       },
       {
         "lap": 4,
@@ -45,7 +49,8 @@
         "legal_plan": true,
         "n_stops": 1,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": 14
       },
       {
         "lap": 5,
@@ -54,7 +59,8 @@
         "legal_plan": true,
         "n_stops": 1,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": 14
       },
       {
         "lap": 6,
@@ -63,7 +69,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 7,
@@ -72,7 +79,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 8,
@@ -81,7 +89,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 9,
@@ -90,7 +99,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 10,
@@ -99,7 +109,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 11,
@@ -108,7 +119,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 12,
@@ -117,7 +129,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 13,
@@ -126,7 +139,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 14,
@@ -135,7 +149,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 15,
@@ -144,7 +159,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 16,
@@ -153,7 +169,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 17,
@@ -162,7 +179,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 18,
@@ -171,7 +189,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 19,
@@ -180,7 +199,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 20,
@@ -189,7 +209,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 21,
@@ -198,7 +219,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 22,
@@ -207,7 +229,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 23,
@@ -216,7 +239,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 24,
@@ -225,7 +249,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 25,
@@ -234,7 +259,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 26,
@@ -243,7 +269,8 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": "STAY_OUT",
-        "reason": null
+        "reason": null,
+        "pit_target_lap": null
       },
       {
         "lap": 27,
@@ -252,9 +279,1875 @@
         "legal_plan": true,
         "n_stops": 0,
         "call": null,
-        "reason": "no feasible plan (race over or no compound candidates)"
+        "reason": "no feasible plan (race over or no compound candidates)",
+        "pit_target_lap": null
       }
     ]
   },
-  "scenario": "monza_27_50pct"
+  "scenario": "monza_27_50pct",
+  "real_processed_slices": {
+    "fixture_kind": "tests/replay/real/*.json (trimmed REAL_PROCESSED slices; not full 100% races in git)",
+    "fixture_count": 11,
+    "fixtures": [
+      {
+        "fixture": "austria_2700679692537707_l1-36.json",
+        "track": "Austria",
+        "lap_range": [
+          1,
+          36
+        ],
+        "metrics": {
+          "laps": 35,
+          "plan_legality_rate_available": 1.0,
+          "not_available_laps": 1,
+          "illegal_when_available": [],
+          "call_flips": 4,
+          "unannounced_stops": 3,
+          "per_lap": [
+            {
+              "lap": 1,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 11
+            },
+            {
+              "lap": 2,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 11
+            },
+            {
+              "lap": 3,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 11
+            },
+            {
+              "lap": 4,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 12
+            },
+            {
+              "lap": 5,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 12
+            },
+            {
+              "lap": 6,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 12
+            },
+            {
+              "lap": 7,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 11
+            },
+            {
+              "lap": 8,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 11
+            },
+            {
+              "lap": 9,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 11
+            },
+            {
+              "lap": 10,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 11
+            },
+            {
+              "lap": 11,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 12
+            },
+            {
+              "lap": 12,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 13
+            },
+            {
+              "lap": 13,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 23
+            },
+            {
+              "lap": 14,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 23
+            },
+            {
+              "lap": 15,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 23
+            },
+            {
+              "lap": 16,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 23
+            },
+            {
+              "lap": 17,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 23
+            },
+            {
+              "lap": 19,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 23
+            },
+            {
+              "lap": 20,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 23
+            },
+            {
+              "lap": 21,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 23
+            },
+            {
+              "lap": 22,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 25
+            },
+            {
+              "lap": 23,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 25
+            },
+            {
+              "lap": 24,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 25
+            },
+            {
+              "lap": 25,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 26
+            },
+            {
+              "lap": 26,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 27
+            },
+            {
+              "lap": 27,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 28,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 29,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 30,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 31,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 32,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 33,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 34,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 35,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 36,
+              "available": false,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": null,
+              "reason": "no feasible plan (race over or no compound candidates)",
+              "pit_target_lap": null
+            }
+          ]
+        }
+      },
+      {
+        "fixture": "madrid_-401192628050706849_l36-46.json",
+        "track": "Madrid",
+        "lap_range": [
+          36,
+          46
+        ],
+        "metrics": {
+          "laps": 11,
+          "plan_legality_rate_available": 1.0,
+          "not_available_laps": 0,
+          "illegal_when_available": [],
+          "call_flips": 0,
+          "unannounced_stops": 0,
+          "per_lap": [
+            {
+              "lap": 36,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 54
+            },
+            {
+              "lap": 37,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 54
+            },
+            {
+              "lap": 38,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 54
+            },
+            {
+              "lap": 39,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 54
+            },
+            {
+              "lap": 40,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 54
+            },
+            {
+              "lap": 41,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 54
+            },
+            {
+              "lap": 42,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 54
+            },
+            {
+              "lap": 43,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 54
+            },
+            {
+              "lap": 44,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 54
+            },
+            {
+              "lap": 45,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 54
+            },
+            {
+              "lap": 46,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 54
+            }
+          ]
+        }
+      },
+      {
+        "fixture": "monaco_-4673527392356552328_l33-42.json",
+        "track": "Monaco",
+        "lap_range": [
+          33,
+          42
+        ],
+        "metrics": {
+          "laps": 10,
+          "plan_legality_rate_available": 1.0,
+          "not_available_laps": 0,
+          "illegal_when_available": [],
+          "call_flips": 1,
+          "unannounced_stops": 1,
+          "per_lap": [
+            {
+              "lap": 33,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 34
+            },
+            {
+              "lap": 34,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 35
+            },
+            {
+              "lap": 35,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 36
+            },
+            {
+              "lap": 36,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 37
+            },
+            {
+              "lap": 37,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 38
+            },
+            {
+              "lap": 38,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 39
+            },
+            {
+              "lap": 39,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 51
+            },
+            {
+              "lap": 40,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 51
+            },
+            {
+              "lap": 41,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 51
+            },
+            {
+              "lap": 42,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 51
+            }
+          ]
+        }
+      },
+      {
+        "fixture": "monaco_-4673527392356552328_l53-66.json",
+        "track": "monaco",
+        "lap_range": [
+          53,
+          66
+        ],
+        "metrics": {
+          "laps": 14,
+          "plan_legality_rate_available": 1.0,
+          "not_available_laps": 0,
+          "illegal_when_available": [],
+          "call_flips": 0,
+          "unannounced_stops": 1,
+          "per_lap": [
+            {
+              "lap": 53,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 75
+            },
+            {
+              "lap": 54,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 75
+            },
+            {
+              "lap": 55,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 75
+            },
+            {
+              "lap": 56,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 75
+            },
+            {
+              "lap": 57,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 75
+            },
+            {
+              "lap": 58,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 75
+            },
+            {
+              "lap": 59,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 75
+            },
+            {
+              "lap": 60,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 75
+            },
+            {
+              "lap": 61,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 75
+            },
+            {
+              "lap": 62,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 75
+            },
+            {
+              "lap": 63,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 75
+            },
+            {
+              "lap": 64,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 75
+            },
+            {
+              "lap": 65,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 66,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            }
+          ]
+        }
+      },
+      {
+        "fixture": "monza_6911927446674222524_l40-52.json",
+        "track": "Monza",
+        "lap_range": [
+          40,
+          52
+        ],
+        "metrics": {
+          "laps": 13,
+          "plan_legality_rate_available": 1.0,
+          "not_available_laps": 0,
+          "illegal_when_available": [],
+          "call_flips": 2,
+          "unannounced_stops": 1,
+          "per_lap": [
+            {
+              "lap": 40,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 41
+            },
+            {
+              "lap": 41,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 42
+            },
+            {
+              "lap": 42,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 43
+            },
+            {
+              "lap": 43,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 44
+            },
+            {
+              "lap": 44,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 45
+            },
+            {
+              "lap": 45,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 46,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 47,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 48,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 49,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 50,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 51,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 52,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            }
+          ]
+        }
+      },
+      {
+        "fixture": "singapore_-4194572955582415123_l17-25.json",
+        "track": "Singapore",
+        "lap_range": [
+          17,
+          25
+        ],
+        "metrics": {
+          "laps": 9,
+          "plan_legality_rate_available": 1.0,
+          "not_available_laps": 0,
+          "illegal_when_available": [],
+          "call_flips": 0,
+          "unannounced_stops": 1,
+          "per_lap": [
+            {
+              "lap": 17,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 18
+            },
+            {
+              "lap": 18,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 19
+            },
+            {
+              "lap": 19,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 21
+            },
+            {
+              "lap": 20,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 21
+            },
+            {
+              "lap": 21,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 22
+            },
+            {
+              "lap": 22,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 23
+            },
+            {
+              "lap": 23,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 24
+            },
+            {
+              "lap": 24,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 25
+            },
+            {
+              "lap": 25,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 30
+            }
+          ]
+        }
+      },
+      {
+        "fixture": "spa_1188892817753959727_l1-16.json",
+        "track": "Spa",
+        "lap_range": [
+          1,
+          16
+        ],
+        "metrics": {
+          "laps": 15,
+          "plan_legality_rate_available": 1.0,
+          "not_available_laps": 0,
+          "illegal_when_available": [],
+          "call_flips": 0,
+          "unannounced_stops": 1,
+          "per_lap": [
+            {
+              "lap": 1,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 13
+            },
+            {
+              "lap": 2,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 13
+            },
+            {
+              "lap": 3,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 19
+            },
+            {
+              "lap": 4,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 19
+            },
+            {
+              "lap": 5,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 20
+            },
+            {
+              "lap": 6,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 19
+            },
+            {
+              "lap": 7,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 19
+            },
+            {
+              "lap": 8,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 20
+            },
+            {
+              "lap": 9,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 20
+            },
+            {
+              "lap": 10,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 13
+            },
+            {
+              "lap": 11,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 13
+            },
+            {
+              "lap": 12,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 13
+            },
+            {
+              "lap": 14,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 15
+            },
+            {
+              "lap": 15,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 16
+            },
+            {
+              "lap": 16,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 2,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 17
+            }
+          ]
+        }
+      },
+      {
+        "fixture": "spa_1188892817753959727_l24-39.json",
+        "track": "spa",
+        "lap_range": [
+          24,
+          39
+        ],
+        "metrics": {
+          "laps": 16,
+          "plan_legality_rate_available": 1.0,
+          "not_available_laps": 0,
+          "illegal_when_available": [],
+          "call_flips": 4,
+          "unannounced_stops": 0,
+          "per_lap": [
+            {
+              "lap": 24,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 25
+            },
+            {
+              "lap": 25,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 26
+            },
+            {
+              "lap": 26,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 27
+            },
+            {
+              "lap": 27,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 41
+            },
+            {
+              "lap": 28,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 29
+            },
+            {
+              "lap": 29,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 30
+            },
+            {
+              "lap": 30,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 31
+            },
+            {
+              "lap": 31,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 32
+            },
+            {
+              "lap": 32,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 33
+            },
+            {
+              "lap": 33,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 34
+            },
+            {
+              "lap": 34,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 35
+            },
+            {
+              "lap": 35,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 36
+            },
+            {
+              "lap": 36,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 37
+            },
+            {
+              "lap": 37,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 38
+            },
+            {
+              "lap": 38,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 39
+            },
+            {
+              "lap": 39,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 40
+            }
+          ]
+        }
+      },
+      {
+        "fixture": "suzuka_2370231410238204587_l1-12.json",
+        "track": "suzuka",
+        "lap_range": [
+          1,
+          12
+        ],
+        "metrics": {
+          "laps": 12,
+          "plan_legality_rate_available": 1.0,
+          "not_available_laps": 0,
+          "illegal_when_available": [],
+          "call_flips": 0,
+          "unannounced_stops": 0,
+          "per_lap": [
+            {
+              "lap": 1,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 22
+            },
+            {
+              "lap": 2,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 22
+            },
+            {
+              "lap": 3,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 31
+            },
+            {
+              "lap": 4,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 50
+            },
+            {
+              "lap": 5,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 50
+            },
+            {
+              "lap": 6,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 50
+            },
+            {
+              "lap": 7,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 50
+            },
+            {
+              "lap": 8,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 33
+            },
+            {
+              "lap": 9,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 32
+            },
+            {
+              "lap": 10,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 21
+            },
+            {
+              "lap": 11,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 21
+            },
+            {
+              "lap": 12,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 22
+            }
+          ]
+        }
+      },
+      {
+        "fixture": "suzuka_2370231410238204587_l17-25.json",
+        "track": "Suzuka",
+        "lap_range": [
+          17,
+          25
+        ],
+        "metrics": {
+          "laps": 9,
+          "plan_legality_rate_available": 1.0,
+          "not_available_laps": 0,
+          "illegal_when_available": [],
+          "call_flips": 0,
+          "unannounced_stops": 1,
+          "per_lap": [
+            {
+              "lap": 17,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 18
+            },
+            {
+              "lap": 18,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 19
+            },
+            {
+              "lap": 19,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 24
+            },
+            {
+              "lap": 20,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 24
+            },
+            {
+              "lap": 21,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 22
+            },
+            {
+              "lap": 22,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 23,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 24,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 25,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            }
+          ]
+        }
+      },
+      {
+        "fixture": "suzuka_2370231410238204587_l24-45.json",
+        "track": "suzuka",
+        "lap_range": [
+          24,
+          45
+        ],
+        "metrics": {
+          "laps": 22,
+          "plan_legality_rate_available": 1.0,
+          "not_available_laps": 0,
+          "illegal_when_available": [],
+          "call_flips": 2,
+          "unannounced_stops": 1,
+          "per_lap": [
+            {
+              "lap": 24,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 35
+            },
+            {
+              "lap": 25,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 35
+            },
+            {
+              "lap": 26,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 35
+            },
+            {
+              "lap": 27,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 35
+            },
+            {
+              "lap": 28,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 35
+            },
+            {
+              "lap": 29,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 35
+            },
+            {
+              "lap": 30,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 35
+            },
+            {
+              "lap": 31,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 35
+            },
+            {
+              "lap": 32,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 35
+            },
+            {
+              "lap": 33,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 35
+            },
+            {
+              "lap": 34,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 35
+            },
+            {
+              "lap": 35,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 36
+            },
+            {
+              "lap": 36,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 37
+            },
+            {
+              "lap": 37,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 38
+            },
+            {
+              "lap": 38,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 39
+            },
+            {
+              "lap": 39,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 40
+            },
+            {
+              "lap": 40,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "BOX",
+              "reason": null,
+              "pit_target_lap": 41
+            },
+            {
+              "lap": 41,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 1,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": 42
+            },
+            {
+              "lap": 42,
+              "available": true,
+              "provisional": true,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 43,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 44,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            },
+            {
+              "lap": 45,
+              "available": true,
+              "provisional": false,
+              "legal_plan": true,
+              "n_stops": 0,
+              "call": "STAY_OUT",
+              "reason": null,
+              "pit_target_lap": null
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "legality_notes": "plan_legality_rate_available counts only laps where simulate.available; lap 27 (race end) is expected not available when no feasible plan remains."
 }

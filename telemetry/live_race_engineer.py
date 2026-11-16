@@ -959,6 +959,7 @@ class InLapPulser:
     pit_loss_s: Optional[float] = None
     _last_emit_at: Optional[float] = None
     _cues: Any = None
+    _damage: Any = field(default=None, repr=False)
 
     def maybe_emit(self, *, emit: bool = True) -> Optional[ProcessResult]:
         now = self.clock()
@@ -990,11 +991,18 @@ class InLapPulser:
             live_lap=live_lap,
             pit_loss_s=self.pit_loss_s,
         )
-        if repairs:
-            action = "BOX"
-        else:
-            raw = (self.last_decision or {}).get("action")
-            action = str(raw) if raw else None
+        from telemetry.phase5_damage import (
+            damage_pulse_state,
+            inlap_decision_action,
+            worst_damage_pct,
+        )
+
+        if self._damage is None:
+            self._damage = damage_pulse_state(uid, telemetry.get("player_car_index"))
+        brief = read_brief()
+        action = inlap_decision_action(brief=brief, last_decision=self.last_decision, repairs=repairs)
+        worst = worst_damage_pct(cd)
+        air_damage = self._damage.should_air_damage_radio(repairs, worst)
         shown = telemetry
         if self.pit_loss_s is not None and telemetry.get("pit_loss_s") is None:
             shown = dict(telemetry)
@@ -1003,6 +1011,7 @@ class InLapPulser:
             live_lap=live_lap,
             telemetry=shown,
             last_decision=self.last_decision,
+            phase5_action=action,
         )
         result = ProcessResult(
             lap_number=live_lap,
@@ -1016,9 +1025,17 @@ class InLapPulser:
         except Exception:
             logger.exception("in-lap radio score failed")
         if emit:
-            publish_radio(result.radio, kind="damage", clock=self.clock)
+            if air_damage:
+                publish_radio(result.radio, kind="damage", clock=self.clock)
             _publish_race_cue(self, telemetry)
         return result
+
+    def set_damage_ack(self, ack: bool = True) -> None:
+        from telemetry.phase5_damage import damage_pulse_state
+
+        if self._damage is None:
+            self._damage = damage_pulse_state(None, None)
+        self._damage.set_damage_ack(ack)
 
     def clear_carried_box(self) -> None:
         """A green-lap BOX must not be repeated after a red flag."""
