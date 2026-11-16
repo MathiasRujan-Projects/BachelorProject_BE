@@ -41,6 +41,15 @@ RACE_TOOL_PARAMETERS: dict[str, dict[str, Any]] = {
         "required": ["query"],
         "additionalProperties": False,
     },
+    "get_player_lap_history": {
+        "type": "object",
+        "properties": {
+            "mode": {"type": "string", "enum": ["last", "compare_last_three", "best"]},
+            "count": {"type": "integer"},
+        },
+        "required": [],
+        "additionalProperties": False,
+    },
     "evaluate_rejoin": {
         "type": "object",
         "properties": {

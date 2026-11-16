@@ -614,6 +614,84 @@ def run_tool_turn(
     """At most two model rounds; each round may request parallel tool calls."""
     started = time.perf_counter()
     dialogue = dialogue or Dialogue()
+    import os
+
+    from telemetry.voice_talkback.context import build_context
+    from telemetry.voice_talkback.conversation_gate import evaluate_transcript_gate
+    from telemetry.voice_talkback.fast_path import try_rules_fast_answer
+
+    ctx = build_context(snapshot, brief, shadow)
+    rules_fast_on = (os.getenv("F1_ENGINEER_V2_RULES_FAST") or "1").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    gate_line = evaluate_transcript_gate(
+        question,
+        session_uid=getattr(facts, "session_uid", None),
+        live_lap=getattr(ctx, "live_lap", None),
+    )
+    if gate_line:
+        orchestration_ms = (time.perf_counter() - started) * 1000.0
+        trace = _minimal_trace(
+            question=question,
+            intent="TRANSCRIPT_GATE",
+            spoken=gate_line,
+            tool_rows=[],
+            llm_calls=[],
+            facts=facts,
+            fallback_reason=None,
+            orchestration_ms=orchestration_ms,
+            timings=OrchestratorTimings(),
+        )
+        if write_trace:
+            try:
+                append_trace_record(trace)
+            except (OSError, ValueError):
+                pass
+        return OrchestratorTurnResult(
+            text=gate_line,
+            tool_rows=[],
+            llm_calls=[],
+            fallback_reason=None,
+            intent="TRANSCRIPT_GATE",
+            orchestration_ms=orchestration_ms,
+            timings=OrchestratorTimings(),
+            trace_record=trace,
+        )
+    allow_rules_fast = rules_fast_on and isinstance(controller, (EmptyToolController, OpenAiToolController))
+    fast = try_rules_fast_answer(question, ctx) if allow_rules_fast else None
+    if fast is not None and fast.text:
+        orchestration_ms = (time.perf_counter() - started) * 1000.0
+        intent = fast.intent or "rules_fast"
+        trace = _minimal_trace(
+            question=question,
+            intent=intent,
+            spoken=fast.text,
+            tool_rows=[{"name": "rules_fast_path", "available": True, "source": "rules"}],
+            llm_calls=[],
+            facts=facts,
+            fallback_reason=None,
+            orchestration_ms=orchestration_ms,
+            timings=OrchestratorTimings(),
+        )
+        trace["fast_path"] = True
+        if write_trace:
+            try:
+                append_trace_record(trace)
+            except (OSError, ValueError):
+                pass
+        return OrchestratorTurnResult(
+            text=fast.text,
+            tool_rows=trace.get("tools_called") or [],
+            llm_calls=[],
+            fallback_reason=None,
+            intent=intent,
+            orchestration_ms=orchestration_ms,
+            timings=OrchestratorTimings(),
+            trace_record=trace,
+        )
     try:
         intent = controller.classify_intent(question, dialogue)
     except Exception:

@@ -18,7 +18,9 @@ _PIT = re.compile(r"\b(pit|pitting|box|boxing|stop|stopping)\b", re.I)
 _AHEAD = re.compile(r"\b(ahead|in front|car ahead|davanti|quello davanti|macchina davanti)\b", re.I)
 _BEHIND = re.compile(r"\b(behind|car behind|dietro|quello dietro|macchina dietro)\b", re.I)
 _DISTACCO = re.compile(r"\b(gap|distacco|distanza)\b", re.I)
-_COPY = re.compile(r"\b(do you copy|you hear me|can you hear me|radio check|copy that)\b", re.I)
+_COPY = re.compile(
+    r"\b(do you copy|you hear me|can you hear me|radio check|copy that|mi senti)\b", re.I
+)
 _NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
 
 
@@ -108,8 +110,32 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     counted = _stop_count(folded)
     if counted is not None and re.search(r"\b(switch|can we|could we)\b", folded):
         return Understanding("STOP_COMPARE", stops=counted, two_stop=counted == 2)
+    if re.search(
+        r"\b(my last lap|my previous lap|what was my last|how was my last lap|previous lap time|giro precedente|tempo giro precedente)\b",
+        folded,
+    ):
+        return Understanding("PLAYER_LAP_HISTORY")
+    if re.search(r"\bcompare\b", folded) and re.search(r"\b(last lap|my lap)\b", folded):
+        return Understanding("PLAYER_LAP_HISTORY")
+    if re.search(r"\b(my best lap|fastest lap)\b", folded) and re.search(r"\b(my|our)\b", folded):
+        return Understanding("PLAYER_LAP_HISTORY")
     if re.search(r"\b(my last lap|my previous lap|what was my last|how was my last lap)\b", folded):
         return Understanding("PLAYER_PACE")
+    if re.search(
+        r"\b(i want to pit|i'm coming in|box next lap|pit next lap|voglio fermarmi|prossimo giro|che gomma metto)\b",
+        folded,
+    ) and (_PIT.search(folded) or re.search(r"\b(box|stop|ferm|gomma|metto)\b", folded)):
+        return Understanding(
+            "DRIVER_PIT_INTENT",
+            lap=lap,
+            compound=_compound(folded),
+            pit_now=bool(re.search(r"\b(now|coming in)\b", folded)),
+        )
+    if re.search(
+        r"\b(which tyre|what tyre|che gomma|gomma metto|metto le)\b",
+        folded,
+    ) and re.search(r"\b(now|pit|box|stop|ferm)\b", folded):
+        return Understanding("TYRE_CHOICE_NOW", compound=_compound(folded))
     if re.search(r"\b(full race update|race update|give me an update)\b", folded):
         return Understanding("FULL_UPDATE")
     if re.search(r"\bhow many stops\b", folded) or (
@@ -144,7 +170,9 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         and (_BEHIND.search(folded) or _AHEAD.search(folded))
     ):
         return Understanding("GAP_TREND")
-    if re.search(r"\b(target lap|tempo obiettivo)\b", folded):
+    if re.search(r"\b(target lap|tempo obiettivo)\b", folded) and not re.search(
+        r"\bpit window\b", folded
+    ):
         return Understanding("TARGET_LAP_TIME")
     if re.search(r"\b(where is|dove)\b", folded) and not re.search(r"\bpit window\b", folded):
         return Understanding("DRIVER_LOOKUP")

@@ -640,7 +640,7 @@ def _proposal(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
 
 
 def _radio_check() -> Answer:
-    return Answer("Copy. I'm here.", "RADIO_CHECK", ["talkback"], "informational")
+    return Answer("Loud and clear.", "RADIO_CHECK", ["talkback"], "informational")
 
 
 def speak_lap_time(ms: int) -> str:
@@ -1086,6 +1086,24 @@ def answer(
         from telemetry.voice_talkback import race_answers
 
         return race_answers.answer_gap_trend(ctx, question, intent)
+    if intent == "DRIVER_PIT_INTENT" or intent == "TYRE_CHOICE_NOW":
+        from telemetry.voice_talkback.driver_intent import answer_driver_intent
+
+        from telemetry.voice_talkback.understand import understand as understand_rules
+
+        u = understood or understand_rules(question)
+        return answer_driver_intent(ctx, question, u)
+    if intent == "PLAYER_LAP_HISTORY":
+        from telemetry.voice_talkback.player_lap_speech import answer_player_lap_history
+
+        from telemetry.voice_talkback.understand import understand as understand_rules
+
+        u = understood or understand_rules(question)
+        return answer_player_lap_history(ctx, question, u)
+    if intent == "TRANSCRIPT_GATE":
+        from telemetry.voice_talkback.conversation_gate import gate_playful_line
+
+        return Answer(gate_playful_line(), intent, ["gate"], "informational")
     if intent == "TARGET_LAP_TIME":
         from telemetry.voice_talkback import race_answers
 

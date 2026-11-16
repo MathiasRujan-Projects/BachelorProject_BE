@@ -259,7 +259,20 @@ async def api_race_engineer_test_lap(payload: dict[str, Any] = Body(...)) -> dic
 @app.get("/api/race-engineer/messages")
 async def api_race_engineer_messages() -> dict[str, Any]:
     """Latest Live Race Engineer messages (file feed; no DB)."""
-    return read_live_messages()
+    feed = read_live_messages()
+    messages = feed.get("messages") if isinstance(feed.get("messages"), list) else []
+    visible = []
+    for row in messages:
+        if not isinstance(row, dict):
+            continue
+        if str(row.get("kind") or "") == "talkback_ack":
+            continue
+        code = str((row.get("context") or {}).get("radio_code") or row.get("radio_code") or "")
+        if code.startswith("PHASE9_ACK"):
+            continue
+        visible.append(row)
+    feed = {**feed, "messages": visible}
+    return feed
 
 
 @app.get("/api/race-engineer/brief")

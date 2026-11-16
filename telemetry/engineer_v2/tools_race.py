@@ -198,7 +198,12 @@ def build_race_field(snapshot: Mapping[str, Any], brief: Optional[Mapping[str, A
 
 
 def _fold(text: str) -> str:
-    raw = re.sub(r"[^a-z0-9 #]+", " ", str(text or "").lower())
+    import unicodedata
+
+    lowered = str(text or "").lower()
+    decomposed = unicodedata.normalize("NFD", lowered)
+    stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+    raw = re.sub(r"[^a-z0-9 #]+", " ", stripped)
     return " ".join(raw.split())
 
 
