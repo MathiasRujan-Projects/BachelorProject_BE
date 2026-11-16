@@ -820,7 +820,7 @@ def _full_update(ctx: RaceContext) -> Answer:
     elif ctx.tyre_age is not None:
         parts.append(f"Tyres are {int(ctx.tyre_age)} laps old.")
     if ctx.gap_ahead.source == GAP_OBSERVED and ctx.gap_ahead.ms:
-        parts.append(f"Gap ahead {gap_words(ctx.gap_ahead.ms)}.")
+        parts.append(f"Car ahead is {gap_words(ctx.gap_ahead.ms)}.")
     if not parts:
         return Answer("I don't have a live race picture yet.", "FULL_UPDATE", ["missing"], "unavailable")
     text = prepare_for_tts(" ".join(parts[:5]))

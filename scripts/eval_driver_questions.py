@@ -162,9 +162,12 @@ CASES: list[Case] = [
         "distacco con Stroll",
         "GAP_TARGET",
         "get_gap",
-        check=lambda r: "stroll" in str(r.get("text", "")).lower()
-        and "behind" in str(r.get("text", "")).lower()
-        and "15" in str(r.get("text", "")),
+        check=lambda r: _gap_target_check(
+            r,
+            text_ok=lambda t: "stroll" in t.lower()
+            and "behind" in t.lower()
+            and "15" in t,
+        ),
     ),
     Case("car slides on exit", "DRIVER_FEEDBACK", fragment="Logged"),
     Case("pit?", "SHOULD_BOX"),

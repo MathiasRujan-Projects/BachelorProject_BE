@@ -11,6 +11,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Backend = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$env:F1_BACKEND_DIR = $Backend
 
 function Get-EnvNamesAndPresence {
     param([string] $Path)
@@ -166,6 +167,12 @@ if ($udpBusy) {
     Write-Host "  WARN: something may already be bound to UDP 20777 (stop other backend instances or the game duplicate)." -ForegroundColor Yellow
 } else {
     Write-Host "  PASS: no listener seen on UDP 20777" -ForegroundColor Green
+}
+
+Write-Host "`n[backend model artefacts]"
+& $Python (Join-Path $Backend "scripts\check_backend_layout.py")
+if ($LASTEXITCODE -ne 0) {
+    $exitCode = 1
 }
 
 if ($exitCode -eq 0) {

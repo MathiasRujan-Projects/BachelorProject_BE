@@ -31,7 +31,7 @@ From `docs/PHASE5_FIXES_BUILD21.json` (Monza 27-lap synthetic, baseline `7317099
 | `call_flips` | 0 | 0 |
 | `unannounced_stops` | 1 | 2 (fixture scenario) |
 
-Lap 15→16 worst-corner wear: predicted 20.2%, actual 48.0% (error −27.8%) — documented; no in-sample 0% claim. Replay **s3** BOX laps under wear-cap economics: **23 and 25–27** (`tests/replay/baselines/s3_pit_stop.json`).
+Lap 15→16 worst-corner wear: predicted 20.2%, actual 48.0% (error −27.8%) — documented; no in-sample 0% claim. Replay **s3** (Catalunya synthetic, laps 1–30): Phase 5 **BOX on laps 21–27**; **box** radio on laps **21, 23, 25, 26, 27** (`radio_code: box` in `tests/replay/baselines/s3_pit_stop.json`; laps 22/24 are BOX with other radio codes).
 
 ## Merged pull requests (#76–#81)
 
@@ -72,9 +72,21 @@ F1_RADIO_PLANNER=rules F1_PG_ENABLED=0 F1_REPLAY_SLOW=1 \
 
 **Slow s2:** full-race replay harness with Phase 5 BOX baseline (PR #79).
 
-### Why 42 tests are skipped
+### Safe regression skips vs excluded tests
 
-Skipped cases are intentional, not failures: PostgreSQL / production-DB write tests (`test_prepare_skip_db_*`), optional radio-grow and orchestrator experiments, replay tiers requiring `F1_REPLAY_SLOW` or missing harness artifacts, and clip fixtures not present in CI. The safe regression runner aggregates unittest skips across the repo; **0 failed / 0 errors** is the release gate.
+- **6 tests excluded by name** in `run_safe_regression.py` (`EXCLUDE_NAMES`) — DB-mutating or corpus prepare tests never collected (not counted in the 42).
+- **42 skipped** in the full suite — optional replay tiers (`F1_REPLAY_SLOW`), radio-grow experiments, missing `ElevenLabs-Radio` assembly in CI, etc. **0 failed / 0 errors** is the release gate.
+
+### Isolated clone paths (`F1_BACKEND_DIR`)
+
+Launchers set **`F1_BACKEND_DIR`** to the checkout root so `find_backend_dir()` never walks up to a sibling `Backend` that has `.env`. Live JSON (`race_brief.json`, `live_progress.json`, `live_messages.json`), logs, traces, and Phase 5/6 model reads all stay under the clone. Keys still load by path from `Backend\.env` and `..\ElevenLabs-Radio\.env` (`-ElevenLabsEnvFile`); values are never printed.
+
+| Path | Git |
+|------|-----|
+| `models/phase4/race_brief.json`, `live_progress.json`, `live_messages.json` | **gitignored** (runtime) |
+| `logs/voice_talkback/`, `logs/engineer_v2/`, `logs/live_validation/` | **gitignored** |
+| `models/phase5/config.json`, `damage_cost.json`, `models/phase6/pit_window/active.json`, Phase 9 pack metadata | **tracked** (must exist in clone) |
+| `models/phase5/strategy_prior.joblib` | **gitignored** (fitted live / training) |
 
 ## Known limitations
 
@@ -97,7 +109,7 @@ Skipped cases are intentional, not failures: PostgreSQL / production-DB write te
    - `-EnvFile` → existing `Backend\.env` (OpenAI + core keys)
    - Optional second file path for radio keys if split (`ElevenLabs-Radio\.env` pattern in Build 1 docs)
 7. Docker Desktop + container **`simracing-db`** when recording laps (`F1_PG_ENABLED=1`; launcher default).
-8. Preflight: `.\scripts\check_live_test_env_build2.ps1 -EnvFile <Backend\.env>`
+8. Preflight: `.\scripts\check_live_test_env_build2.ps1 -EnvFile <Backend\.env>` (sets `F1_BACKEND_DIR` to the clone; fails if Phase 5/6/9 artefacts missing under the clone — copy tracked `models/` from a full checkout; `strategy_prior.joblib` is runtime-fitted and gitignored).
 9. Holding acks if missing: `python -m telemetry.phase9_radio_build`
 10. Launch Build 2.1:
     ```powershell

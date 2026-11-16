@@ -36,7 +36,9 @@ MAX_GAP_S = 3.0
 SC_MARGIN_S = 130.0
 MIN_PAIRS = 100
 
-BACKEND_DIR = Path(__file__).resolve().parent.parent
+from telemetry.lap_builder import find_backend_dir
+
+BACKEND_DIR = find_backend_dir()
 MODEL_DIR = BACKEND_DIR / "models" / "red_flag"
 MODEL_FILE = "overtake.json"
 

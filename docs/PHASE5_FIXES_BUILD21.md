@@ -35,4 +35,4 @@ python models/phase8/opponent_foundation_v1/run_safe_regression.py
 
 ## Replay s3 (Catalunya synthetic, 66-lap source, scenario through lap 30)
 
-With wear-cap economics, processed BOX laps are **23 and 25–27** (`tests/replay/baselines/s3_pit_stop.json`); laps 22 and 24 stay on strategy when box-now is inside the calibrated margin.
+With wear-cap economics, processed Phase 5 **BOX on laps 21–27**; **box** radio on **21, 23, 25, 26, 27** (`tests/replay/baselines/s3_pit_stop.json`). Laps 22 and 24 are still BOX decisions but use other radio codes (`pit_window:target`, `position_lead`).
