@@ -79,7 +79,7 @@
       "severity": "warn"
     }
   ],
-  "code_sha": "9bbe49f0f02d6a0a6db2d1a5ba6236664cc198e1",
+  "code_sha": "0c4bf08ea99919889ee0ab3fccfff320a061c45e",
   "components_bypassed": [
     "socket",
     "parser",
@@ -104,7 +104,7 @@
     "synthetic data: generated or reconstructed, not recorded from the game",
     "processed: no socket, parser, listener or database writer"
   ],
-  "duration_s": 2.93134,
+  "duration_s": 3.199066,
   "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [
@@ -251,7 +251,7 @@
     {
       "action": "NOT_AVAILABLE",
       "lap": 29,
-      "radio_code": "quiet"
+      "radio_code": "pit_window:staying_out"
     },
     {
       "action": "PUSH",
@@ -261,11 +261,11 @@
   ],
   "latency_ms": {
     "count": 30,
-    "max": 180.375,
-    "mean": 96.369,
-    "min": 47.676,
-    "p50": 91.261,
-    "p95": 164.805
+    "max": 188.04,
+    "mean": 105.247,
+    "min": 49.848,
+    "p50": 101.035,
+    "p95": 168.504
   },
   "packets_parsed": 0,
   "packets_sent": 0,
@@ -1087,7 +1087,7 @@
       "voice_id": null
     }
   ],
-  "started_unix_ns": 1794866241719441987,
+  "started_unix_ns": 1794867142453517392,
   "synthetic": true,
   "talkback": [],
   "unknown_packet_ids": []

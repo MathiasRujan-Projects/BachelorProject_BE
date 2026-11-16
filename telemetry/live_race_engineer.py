@@ -826,7 +826,6 @@ def radio_from_completed(
         strategy=result.strategy,
         forecast=result.forecast,
         pitted=bool(state.get("is_pit_lap")),
-        arm_post_stop_after_exit=bool(state.get("pit_stop_exit")),
         position=_position_of(state),
     )
 
@@ -1274,9 +1273,6 @@ class LiveOrchestrator:
             raise AssertionError("history_upto leaked future laps")
 
         state = build_race_state(current, snaps)
-        prev_lap = next((s for s in snaps if s.lap_number == lap_number - 1), None)
-        if prev_lap is not None and is_real_tyre_stop(prev_lap, current):
-            state = {**state, "pit_stop_exit": True}
         features = extract_features(current, snaps)
         sample = MLSample(
             session_uid=current.session_uid,
@@ -1300,6 +1296,7 @@ class LiveOrchestrator:
                 predictions = Predictions()
 
         strategy, fc = self.strategy_for(current, snaps)
+        prev_lap = next((s for s in snaps if s.lap_number == lap_number - 1), None)
         new_plan_event = None
         if prev_lap is not None and is_real_tyre_stop(prev_lap, current):
             stint = current.stint_id
@@ -1822,11 +1819,7 @@ class LiveOrchestrator:
                     lap_feed_mute = False
                     if result.new_plan_event and isinstance(result.radio, dict):
                         code = str(result.radio.get("radio_code") or "")
-                        if code in (
-                            "pit_window:strategy_update",
-                            "pit_window:target",
-                            "pit_window:approaching",
-                        ):
+                        if code.startswith("pit_window:"):
                             lap_feed_mute = True
                     publish_radio(
                         result.radio,
@@ -1846,6 +1839,17 @@ class LiveOrchestrator:
                             clock=self.clock,
                             allow_speak=allow_speak,
                         )
+                        try:
+                            from telemetry.pit_window_radio import _window_from_strategy
+
+                            brief_after = read_brief(session_uid=self.source.session_uid)
+                            strat = brief_after.get("strategy")
+                            if _window_from_strategy(strat if isinstance(strat, dict) else None) is None:
+                                wr = brief_after.get("window_radio")
+                                if isinstance(wr, dict) and wr.get("first") is not None:
+                                    commit_radio({**brief_after, "window_radio": {}})
+                        except Exception:
+                            logger.exception("could not clear stale pit window after stop")
                     if lap == 1 and not self.opening_sent:
                         self.opening_sent = True
                         self._opening_lap(result)

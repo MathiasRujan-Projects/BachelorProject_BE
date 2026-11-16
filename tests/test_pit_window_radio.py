@@ -10,10 +10,8 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from telemetry.pit_window_radio import (  # noqa: E402
-    APPROACH_LEAD_LAPS,
     advance_window_radio,
     contiguous_band,
-    reset_window_radio_after_stop,
 )
 from telemetry.race_brief import plan_radio  # noqa: E402
 from telemetry.radio_clips import window_clips  # noqa: E402

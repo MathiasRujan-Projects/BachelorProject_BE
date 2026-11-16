@@ -17,12 +17,7 @@ from telemetry.engineer_v2.tool_orchestrator import _enrich_tool_rows_for_ground
 from telemetry.live_race_engineer import LiveOrchestrator, lifecycle_phase_from_telemetry, publish_radio
 from telemetry.new_plan_radio_publish import maybe_publish_new_plan_radio
 from telemetry.pit_window import callout
-from telemetry.pit_window_radio import (
-    APPROACH_LEAD_LAPS,
-    advance_window_radio,
-    reset_window_radio_after_stop,
-    _line,
-)
+from telemetry.pit_window_radio import _line
 from telemetry.radio_repeat import call_is_new
 from telemetry.radio_talk_controls import parse_talk_control, radio_muted_for_mode
 from telemetry.race_brief import empty_brief, plan_radio
@@ -156,20 +151,6 @@ class TwoStopLapUnderstandTests(unittest.TestCase):
         self.assertTrue(spoken_values_grounded("Gap ahead is five seconds.", payload2))
 
 
-def _post_stop_strategy() -> dict:
-    return {
-        "available": True,
-        "call": "STAY_OUT",
-        "target_lap": 33,
-        "recommended_tyre": "mediums",
-        "pit_window": {
-            "first_lap": 30,
-            "last_lap": 35,
-            "laps": list(range(30, 36)),
-        },
-    }
-
-
 class PitExitTests(unittest.TestCase):
     def test_tyre_stop_detection(self) -> None:
         prev = LapSnapshot(1, 21, 19, compound_at_start=18, tyre_age_at_start=13)
@@ -200,61 +181,6 @@ class PitExitTests(unittest.TestCase):
         )
         self.assertEqual(len(published), 1)
         self.assertIn("Stop confirmed", published[0]["radio_line"])
-
-    def test_post_stop_window_approaching_only_when_near(self) -> None:
-        strategy = _post_stop_strategy()
-        state = reset_window_radio_after_stop({}, live_lap=21)
-        first = int(strategy["pit_window"]["first_lap"])
-        lines: dict[int, str | None] = {}
-        for live in range(21, 31):
-            event, state = advance_window_radio(
-                state,
-                strategy=strategy,
-                live_lap=live,
-                pitted=False,
-            )
-            lines[live] = None if event is None else str(event.get("line") or "")
-            if event is not None:
-                phase = str(event.get("phase") or "")
-                if phase == "approaching":
-                    self.assertGreater(live, first - APPROACH_LEAD_LAPS)
-        self.assertNotIn("Pit window approaching", lines.get(22) or "")
-        self.assertIsNone(lines.get(22))
-        near_live = first - APPROACH_LEAD_LAPS + 1
-        self.assertIn("Pit window approaching", lines.get(near_live) or "")
-        self.assertIsNone(lines.get(near_live + 1))
-        self.assertIn("Pit window open", lines.get(first) or "")
-
-    def test_radio_from_completed_after_stop_not_approaching_early(self) -> None:
-        telem, brief = _synthetic_20_car()
-        strategy = {**dict(brief.get("strategy") or {}), **_post_stop_strategy()}
-        prev = empty_brief()
-        prev["window_radio"] = reset_window_radio_after_stop({}, live_lap=21)
-        from telemetry.live_race_engineer import radio_from_completed
-
-        result = type(
-            "R",
-            (),
-            {
-                "lap_number": 21,
-                "state": {"is_pit_lap": False},
-                "decision": {"action": "STAY_OUT"},
-                "strategy": strategy,
-                "forecast": {},
-                "new_plan_event": None,
-            },
-        )()
-        radio = radio_from_completed(
-            result,
-            type("G", (), {"avg_delta_to_front_ms": 1000, "avg_delta_to_leader_ms": 1000})(),
-            None,
-            prev,
-            session_uid=telem["session_uid"],
-            vehicle_idx=telem["player_car_index"],
-            telemetry=telem,
-        )
-        line = str(radio.get("radio_line") or "")
-        self.assertNotIn("Pit window approaching", line)
 
 
 class PitCalloutTests(unittest.TestCase):
