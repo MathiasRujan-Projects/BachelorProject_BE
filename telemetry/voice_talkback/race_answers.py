@@ -285,7 +285,16 @@ def answer_pit_damage_question(ctx: Any, question: str, intent: str = "DRIVER_LO
         if stops is not None:
             return Answer(f"{name} has made {int(stops)} pit stop(s).", intent, ["live_udp"], "informational")
         return Answer(f"No pit stop count for {name}.", intent, ["missing"], "unavailable")
-    if "pit stop" in folded and "how long" in folded:
+    if re.search(r"\bhow long\b", folded) and re.search(r"\b(stop|pit)\b", folded):
+        pit_ms = car.get("pit_lane_time_ms") or car.get("pit_stop_timer_ms")
+        if pit_ms is not None:
+            seconds = float(pit_ms) / 1000.0
+            return Answer(
+                f"{name}'s pit stop was about {seconds:.1f} seconds.",
+                intent,
+                ["live_udp"],
+                "informational",
+            )
         return Answer(f"Pit lane time for {name} is not visible in this telemetry.", intent, ["live_udp"], "unavailable")
     if stops is not None:
         return Answer(f"{name} has made {int(stops)} pit stop(s).", intent, ["live_udp"], "informational")

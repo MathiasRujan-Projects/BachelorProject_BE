@@ -22,7 +22,7 @@ _PIT = re.compile(r"\bpit window\b|\b(window)\b.*\bpit\b", re.I)
 
 _ITALIAN = re.compile(
     r"\b(distanza|distacco|davanti|dietro|gomm\w*|mescol\w*|usura|benzin|pioggia|"
-    r"voglio|vorrei|medie|morbide|dure|fermarmi|prossimo|giro|entro|rientro|box|"
+    r"voglio|vorrei|medie|morbide|dure|fermarmi|prossimo|giro|entro|rientro|"
     r"mi senti|senti|copi)\b",
     re.I,
 )

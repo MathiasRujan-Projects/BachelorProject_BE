@@ -82,8 +82,7 @@ def _default_check(row: dict[str, Any], c: Case) -> bool:
     if c.tool:
         raw_sources = [s.strip() for s in str(row.get("tool_called") or "").split(",") if s.strip()]
         in_sources = _sources_match(raw_sources, c.tool)
-        invoked = bool(row.get("tool_invoke_ok"))
-        if not in_sources and not invoked and not _HONEST_UNAVAILABLE.search(text):
+        if not in_sources and not _HONEST_UNAVAILABLE.search(text):
             return False
     return True
 
@@ -106,11 +105,11 @@ CASES: list[Case] = [
     Case("car ahead last lap", "LAP_TIME_AHEAD", fragment="lap"),
     Case("where is Verstappen", "DRIVER_LOOKUP", fragment="Verstappen"),
     Case("did Verstappen change wing", "DRIVER_LOOKUP", fragment="Verstappen"),
-    Case("how long was Verstappen's stop", "DRIVER_LOOKUP", car="Verstappen"),
+    Case("how long was Verstappen's stop", "DRIVER_LOOKUP", fragment="seconds", car="Verstappen"),
     Case("what's our position", "CURRENT_POSITION", fragment="P"),
     Case("what strategy", "CURRENT_STRATEGY", fragment="plan"),
     Case("full plan", "CURRENT_STRATEGY", fragment="plan"),
-    Case("which lap are we pitting", "PIT_WINDOW", fragment="window"),
+    Case("which lap are we pitting", "PIT_WINDOW", fragment="24"),
     Case("pit again or not", "CURRENT_STRATEGY", fragment="stop"),
     Case("tell me about the stop", "CURRENT_STRATEGY", fragment="plan"),
     Case("If I pit now which position will I end up", "PIT_REJOIN", "evaluate_rejoin", "rejoin"),
@@ -227,6 +226,9 @@ def build_eval_fixture() -> tuple[dict, dict]:
     )
     telem["session"] = sess
     telem["weather_session_time"] = telem.get("session_time", 100.0)
+    for row in telem.get("cars_progress") or []:
+        if row.get("vehicle_idx") == 1:
+            row["pit_lane_time_ms"] = 22340
     for row in telem["participants"]:
         if row.get("vehicle_idx") == 18:
             row["name"] = "Lance Stroll"
@@ -243,7 +245,11 @@ def build_eval_fixture() -> tuple[dict, dict]:
         {**row, "tyre_compound_actual": 18 if row.get("index") == idx else row.get("tyre_compound_actual", 17)}
         for row in telem["cars_compounds"]
     ]
-    brief["strategy"].update(sim)
+    pit_window = brief["strategy"]["pit_window"]
+    brief["strategy"].update({k: v for k, v in sim.items() if k not in ("pit_window", "plan", "stops")})
+    brief["strategy"]["pit_window"] = pit_window
+    if not isinstance(brief["strategy"].get("stops"), list) or not brief["strategy"]["stops"]:
+        brief["strategy"]["stops"] = stops or [{"lap": 24, "compound_name": "C4"}]
     brief["strategy"]["available"] = True
     brief["strategy"]["plan"] = plan_spoken
     return telem, brief

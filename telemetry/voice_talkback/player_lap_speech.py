@@ -57,7 +57,7 @@ def answer_player_lap_history(ctx: Any, question: str, understood: Understanding
             prev_ms = int(laps[-offset].get("lap_time_ms") or 0)
             delta = last_ms - prev_ms
             compare_bits.append(
-                f"{abs(delta) / 1000:.1f}s {'faster' if delta < 0 else 'slower'} than the {label}"
+                f"{abs(delta) / 1000:.1f}s {'faster' if delta < 0 else 'slower'} than {label}"
             )
         text = f"Last lap {speak_lap_time(last_ms)}, " + ", ".join(compare_bits)
         return Answer(

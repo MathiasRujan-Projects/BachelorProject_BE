@@ -95,10 +95,10 @@ def _rest_plan_phrase(result: Mapping[str, Any], *, italian: bool) -> str:
         alt = result.get("best_alternative_plan")
         plan = alt if isinstance(alt, dict) else None
     if not plan:
-        return "poi fino alla fine" if italian else "then to the end"
+        return "Poi fino alla fine" if italian else "Then to the end"
     stops = plan.get("stops") or []
     if len(stops) <= 1:
-        return "poi fino alla fine" if italian else "then to the end"
+        return "Poi fino alla fine" if italian else "Then to the end"
     tail = stops[1:]
     bits = []
     for stop in tail:
@@ -111,8 +111,30 @@ def _rest_plan_phrase(result: Mapping[str, Any], *, italian: bool) -> str:
         else:
             bits.append(f"then {cname} lap {lap}")
     if not bits:
-        return "poi fino alla fine" if italian else "then to the end"
+        return "Poi fino alla fine" if italian else "Then to the end"
     return ", ".join(bits)
+
+
+def _max_stint_wear_pct(plan: Optional[Mapping[str, Any]]) -> Optional[float]:
+    if not isinstance(plan, dict):
+        return None
+    wears = plan.get("stint_wear_end_pct")
+    if wears is None:
+        wears = plan.get("stint_wear_end") or []
+    nums = [float(w) for w in wears if w is not None]
+    return max(nums) if nums else None
+
+
+def _spoken_sentences(parts: list[str]) -> str:
+    out: list[str] = []
+    for raw in parts:
+        text = " ".join(str(raw or "").split())
+        if not text:
+            continue
+        if text[-1] not in ".!?":
+            text += "."
+        out.append(text)
+    return " ".join(out)
 
 
 def _human_failure(result: Mapping[str, Any], *, italian: bool) -> str:
@@ -140,23 +162,18 @@ def _compound_label(spoken: Optional[str]) -> Optional[str]:
     return text[:1].upper() + text[1:]
 
 
-def _alt_wear_pct(result: Mapping[str, Any]) -> Optional[float]:
+def _alt_wear_pct(result: Mapping[str, Any], *, refused: bool = False) -> Optional[float]:
+    if refused:
+        alt_wear = _max_stint_wear_pct(result.get("best_alternative_plan"))
+        if alt_wear is not None:
+            return alt_wear
     wear = result.get("wear_projection_end_pct")
     if wear is not None:
         return float(wear)
-    alt = result.get("best_alternative_plan")
-    if isinstance(alt, dict):
-        wears = alt.get("stint_wear_end") or []
-        nums = [float(w) for w in wears if w is not None]
-        if nums:
-            return max(nums)
-    plan = result.get("plan")
-    if isinstance(plan, dict):
-        wears = plan.get("stint_wear_end") or []
-        nums = [float(w) for w in wears if w is not None]
-        if nums:
-            return max(nums)
-    return None
+    alt_wear = _max_stint_wear_pct(result.get("best_alternative_plan"))
+    if alt_wear is not None:
+        return alt_wear
+    return _max_stint_wear_pct(result.get("plan") if isinstance(result.get("plan"), dict) else None)
 
 
 def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> Answer:
@@ -206,7 +223,8 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
     delta_s = result.get("delta_vs_baseline_s")
     if delta_s is None and result.get("delta_vs_baseline_ms") is not None:
         delta_s = float(result["delta_vs_baseline_ms"]) / 1000.0
-    wear = _alt_wear_pct(result)
+    refused_compound = bool(compound and legal is False)
+    wear = _alt_wear_pct(result, refused=refused_compound)
     rest = _rest_plan_phrase(result, italian=italian)
     parts: list[str] = []
     if italian:
@@ -247,7 +265,7 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
         else:
             parts.append(f"Projected stint end wear {float(wear):.0f}%.")
     spoken_plan = plan_text(result.get("plan")) if isinstance(result.get("plan"), dict) else None
-    text = clamp_spoken(" ".join(parts))
+    text = clamp_spoken(_spoken_sentences(parts))
     return Answer(
         text,
         intent,

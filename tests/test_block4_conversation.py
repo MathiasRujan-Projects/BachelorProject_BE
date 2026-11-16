@@ -111,6 +111,17 @@ class Block4ConversationTests(unittest.TestCase):
         self.assertEqual(ans.intent, "DRIVER_PIT_INTENT")
         self.assertIn("plan_for_pit", ans.sources)
 
+    def test_box_in_english_not_italian_gate(self) -> None:
+        from telemetry.engineer_v2.request_slots import detect_radio_language
+
+        self.assertEqual(detect_radio_language("box next lap which tyre"), "en")
+        telem, brief = _synthetic_20_car()
+        ctx = build_context(telem, brief)
+        with mock.patch("telemetry.strategy_model.load_prior", return_value=None):
+            ans = answer_text("box next lap which tyre", ctx)
+        self.assertNotIn("Fermata", ans.text)
+        self.assertEqual(detect_radio_language("voglio le dure"), "it")
+
     def test_pit_window_not_target_lap_time(self) -> None:
         self.assertEqual(understand("pit window").intent, "PIT_WINDOW")
         self.assertEqual(understand("target lap").intent, "TARGET_LAP_TIME")

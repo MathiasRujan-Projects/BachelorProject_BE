@@ -264,9 +264,40 @@ def _window(ctx: RaceContext) -> Answer:
     window = (ctx.strategy or {}).get("pit_window") if isinstance((ctx.strategy or {}).get("pit_window"), dict) else {}
     first = window.get("first_lap")
     last = window.get("last_lap")
+    nested = window.get("window") if isinstance(window.get("window"), dict) else None
+    if first is None and nested is not None:
+        first = nested.get("first_lap") or nested.get("target_lap")
+        if last is None:
+            last = nested.get("last_lap")
     try:
         first_i = int(first)
     except (TypeError, ValueError):
+        stops = (ctx.strategy or {}).get("stops")
+        if isinstance(stops, list) and stops:
+            try:
+                first_i = int(stops[0].get("lap"))
+            except (TypeError, ValueError, AttributeError):
+                return Answer("No current pit window.", "PIT_WINDOW", ["phase5"], "unavailable")
+            plan = [{"template": "PIT_WINDOW_OPENS", "values": {"lap": first_i}}]
+            return Answer(
+                f"Plan stops on lap {first_i}.",
+                "PIT_WINDOW",
+                ["phase5"],
+                "operational",
+                plan,
+            )
+        plan_text = str((ctx.strategy or {}).get("plan") or "")
+        match = re.search(r"\blap\s+(\d+)\b", plan_text, re.I)
+        if match:
+            first_i = int(match.group(1))
+            plan = [{"template": "PIT_WINDOW_OPENS", "values": {"lap": first_i}}]
+            return Answer(
+                f"Plan stops on lap {first_i}.",
+                "PIT_WINDOW",
+                ["phase5"],
+                "operational",
+                plan,
+            )
         return Answer("No current pit window.", "PIT_WINDOW", ["phase5"], "unavailable")
     plan = [{"template": "PIT_WINDOW_OPENS", "values": {"lap": first_i}}]
     if last is not None and int(last) != first_i:
@@ -1106,7 +1137,9 @@ def answer(
     if intent == "DRIVER_LOOKUP":
         from telemetry.voice_talkback import race_answers
 
-        if re.search(r"\b(wing|pit stop)\b", question, re.I):
+        if re.search(r"\bwing\b", question, re.I) or (
+            re.search(r"\bhow long\b", question, re.I) and re.search(r"\b(stop|pit)\b", question, re.I)
+        ):
             return race_answers.answer_pit_damage_question(ctx, question, intent)
         return race_answers.answer_driver_lookup(ctx, question, intent)
     if intent == "GAP_TREND":
