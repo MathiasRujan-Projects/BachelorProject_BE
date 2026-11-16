@@ -662,7 +662,11 @@ def _proposal(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
     return Answer(text, "PIT_PROPOSAL", ["strategy_sim", "counterfactual"], "informational", details={"counterfactual": facts})
 
 
-def _radio_check() -> Answer:
+def _radio_check(question: str = "") -> Answer:
+    from telemetry.engineer_v2.request_slots import detect_radio_language
+
+    if detect_radio_language(question) == "it":
+        return Answer("Chiaro e forte.", "RADIO_CHECK", ["talkback"], "informational")
     return Answer("Loud and clear.", "RADIO_CHECK", ["talkback"], "informational")
 
 
@@ -1208,7 +1212,7 @@ def answer(
     if intent == "PIT_PROPOSAL":
         return _proposal(ctx, understood)
     if intent == "RADIO_CHECK":
-        return _radio_check()
+        return _radio_check(question)
     if intent == "LAP_TIME_AHEAD":
         return _lap_time_ahead(ctx)
     if intent == "OPPONENT_LAP":

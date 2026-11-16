@@ -92,7 +92,7 @@ CASES: list[Case] = [
     Case("radio check", "RADIO_CHECK", fragment="Loud and clear"),
     Case("can you hear me", "RADIO_CHECK", fragment="Loud and clear"),
     Case("do you copy", "RADIO_CHECK", fragment="Loud and clear"),
-    Case("mi senti", "RADIO_CHECK", fragment="Loud and clear"),
+    Case("mi senti", "RADIO_CHECK", fragment="Chiaro"),
     Case("previous lap time", "PLAYER_LAP_HISTORY", "get_player_lap_history", "last lap"),
     Case("compare last lap to the two before", "PLAYER_LAP_HISTORY", "get_player_lap_history", "lap before"),
     Case("what's my best lap", "PLAYER_LAP_HISTORY", fragment="best"),
