@@ -21,6 +21,8 @@ def infer_gap_trend_target(question: str) -> Optional[str]:
         return "behind"
     if re.search(r"\bguadagn", q) and re.search(r"\bdavanti\b", q):
         return "ahead"
+    if re.search(r"\b(am i gaining|are we gaining|closing on)\b", q):
+        return "ahead"
     return None
 
 

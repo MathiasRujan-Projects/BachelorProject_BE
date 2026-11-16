@@ -13,6 +13,7 @@ from unittest import mock
 os.environ.setdefault("F1_RADIO_PLANNER", "rules")
 os.environ.setdefault("F1_PG_ENABLED", "0")
 os.environ["F1_ENGINEER_V2_TRACE"] = "0"
+os.environ["F1_ENGINEER_V2_RULES_FAST"] = "0"
 
 from telemetry.engineer_v2.context import frame_inputs, load_mock_session
 from telemetry.engineer_v2.contract import RaceFacts
@@ -171,8 +172,24 @@ class ToolOrchestratorTests(unittest.TestCase):
         return result
 
     def test_phase5_guard_on_success_falls_back(self) -> None:
-        for line in ("Come in now.", "Pit this lap.", "Rientra.", "Box this lap."):
-            result = self._stay_out_turn(line)
+        from telemetry.voice_talkback.conversation_gate import reset_gate_state
+
+        for idx, line in enumerate(("Come in now.", "Pit this lap.", "Rientra.", "Box this lap.")):
+            reset_gate_state()
+            facts, snapshot = _live_facts_and_snapshot()
+            frame = next(f for f in load_mock_session()["frames"] if f.get("id") == "green_p6_gap_2_5")
+            _, brief, shadow = frame_inputs(frame)
+            script = ToolScriptLlm(rounds=[ToolRound(content=line)])
+            result = run_tool_turn(
+                f"pit? {idx}",
+                facts,
+                snapshot,
+                brief=brief,
+                shadow=shadow,
+                deadline_s=5.0,
+                controller=script,
+                write_trace=False,
+            )
             self.assertEqual(result.fallback_reason, "phase5_text", msg=line)
             needle = line.rstrip(".").lower()
             self.assertNotIn(needle, result.text.lower())

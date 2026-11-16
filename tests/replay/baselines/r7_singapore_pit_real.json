@@ -43,12 +43,12 @@
     {
       "lap": 23,
       "action": "PUSH",
-      "radio_code": "pit_window:target"
+      "radio_code": "position_lead"
     },
     {
       "lap": 24,
       "action": "DEFEND",
-      "radio_code": "pit_window:staying_out"
+      "radio_code": "defend"
     },
     {
       "lap": 25,
@@ -251,26 +251,18 @@
     },
     {
       "kind": "radio_timing",
-      "code": "strategy:new_plan",
-      "lap": 22,
-      "t_session": 2451.91455078125,
-      "event_id": "evt_f5ec08df8256ff6ea708accd",
-      "outcome": "queued"
-    },
-    {
-      "kind": "radio_timing",
-      "code": "pit_window:target",
+      "code": "position_lead",
       "lap": 23,
       "t_session": 2451.91455078125,
-      "event_id": "evt_2e463c887ad3ba00be03e945",
+      "event_id": "evt_b21de9c1eeb97b5659d28ff2",
       "outcome": "queued"
     },
     {
       "kind": "radio_timing",
-      "code": "pit_window:staying_out",
+      "code": "defend",
       "lap": 24,
       "t_session": 2451.91455078125,
-      "event_id": "evt_698b1abf71280b67614add86",
+      "event_id": "evt_504e1335df4279acf21a5dc4",
       "outcome": "queued"
     },
     {
@@ -328,20 +320,14 @@
       "outcome": "queued"
     },
     {
-      "event_id": "evt_f5ec08df8256ff6ea708accd",
-      "code": "strategy:new_plan",
-      "priority": 40,
-      "outcome": "queued"
-    },
-    {
-      "event_id": "evt_2e463c887ad3ba00be03e945",
-      "code": "pit_window:target",
+      "event_id": "evt_b21de9c1eeb97b5659d28ff2",
+      "code": "position_lead",
       "priority": 30,
       "outcome": "queued"
     },
     {
-      "event_id": "evt_698b1abf71280b67614add86",
-      "code": "pit_window:staying_out",
+      "event_id": "evt_504e1335df4279acf21a5dc4",
+      "code": "defend",
       "priority": 30,
       "outcome": "queued"
     },
@@ -373,7 +359,7 @@
     {
       "name": "no_duplicate_radio_playback",
       "passed": true,
-      "detail": "10 playbacks, 0 suppressed repeats",
+      "detail": "9 playbacks, 0 suppressed repeats",
       "severity": "info"
     },
     {

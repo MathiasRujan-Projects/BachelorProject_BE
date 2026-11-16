@@ -10,6 +10,7 @@ from unittest import mock
 os.environ.setdefault("F1_RADIO_PLANNER", "rules")
 os.environ.setdefault("F1_PG_ENABLED", "0")
 os.environ["F1_ENGINEER_V2_TRACE"] = "0"
+os.environ["F1_ENGINEER_V2_RULES_FAST"] = "0"
 
 from telemetry.engineer_v2.context import frame_inputs, load_mock_session  # noqa: E402
 from telemetry.engineer_v2.llm import GAP_AHEAD  # noqa: E402

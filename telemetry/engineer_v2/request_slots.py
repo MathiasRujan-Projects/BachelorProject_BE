@@ -1,6 +1,7 @@
 """Deterministic extraction of requested answer slots from driver questions."""
 from __future__ import annotations
 
+import os
 import re
 from typing import Sequence
 
@@ -13,18 +14,35 @@ _TYRE_WEAR = re.compile(
 )
 _COMPOUND = re.compile(
     r"\bcompound\b|\bmescol\w*\b|\bgomm\w*\b|"
-    r"\b(soft|medium|hard|inter|wet|morbid|medi|dur)\w*\b|\bc[0-6]\b",
+    r"\b(soft|medium|hard|inter|wet|morbid|morbide|medi|medie|dure|dur)\w*\b|\bc[0-6]\b",
     re.I,
 )
 _OPPONENT = re.compile(r"\b(opponent|car ahead|ahead car|davanti|dietro|his|their)\b", re.I)
 _FUEL = re.compile(r"\bfuel\b|\bbenzin", re.I)
 _PIT = re.compile(r"\bpit window\b|\b(window)\b.*\bpit\b", re.I)
 
-_ITALIAN = re.compile(r"\b(distanza|distacco|davanti|dietro|gomm|mescol\w*|usura|benzin|pioggia)\b", re.I)
+_ITALIAN = re.compile(
+    r"\b(distanza|distacco|davanti|dietro|gomm\w*|mescol\w*|usura|benzin|pioggia|"
+    r"voglio|vorrei|medie|morbide|dure|fermarmi|prossimo|giro|entro|rientro|"
+    r"mi senti|senti|copi)\b",
+    re.I,
+)
 
 
 def detect_radio_language(question: str) -> str:
     if _ITALIAN.search(question or ""):
+        return "it"
+    return "en"
+
+
+def answer_italian_enabled() -> bool:
+    """Spoken answers in Italian only when explicitly opted in (exam default is English)."""
+    return (os.getenv("F1_ANSWER_ITALIAN") or "0").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def answer_language(question: str) -> str:
+    """Locale for spoken/written answers; understanding may still use ``detect_radio_language``."""
+    if answer_italian_enabled() and detect_radio_language(question) == "it":
         return "it"
     return "en"
 

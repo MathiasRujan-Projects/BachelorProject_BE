@@ -1791,16 +1791,14 @@ class LiveOrchestrator:
                         logger.exception("radio score failed for lap %s", lap)
                     publish_radio(result.radio, kind="lap_radio", clock=self.clock)
                     if result.new_plan_event:
-                        line = new_plan_radio_line(result.new_plan_event)
-                        publish_radio(
-                            {
-                                "lap": lap,
-                                "speak": True,
-                                "radio_line": line,
-                                "importance": 85,
-                                "radio_code": "strategy:new_plan",
-                            },
-                            kind="strategy",
+                        from telemetry.new_plan_radio_publish import maybe_publish_new_plan_radio
+
+                        maybe_publish_new_plan_radio(
+                            lap=lap,
+                            event=result.new_plan_event,
+                            v1_radio=result.radio,
+                            session_uid=self.source.session_uid,
+                            publish=publish_radio,
                             clock=self.clock,
                         )
                     if lap == 1 and not self.opening_sent:

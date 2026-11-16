@@ -20,7 +20,7 @@ from telemetry.lap_builder import find_backend_dir
 from telemetry.voice_talkback.context import build_context
 from telemetry.voice_talkback.v2.contract import ToolReport
 from telemetry.voice_talkback.v2 import tools as v2_tools
-from telemetry.engineer_v2 import tools_race
+from telemetry.engineer_v2 import tools_player_laps, tools_race
 
 _V2_TOOL_NAMES = frozenset(
     name
@@ -55,7 +55,7 @@ _ORCHESTRATOR_TOOL_NAMES = frozenset(
     }
 )
 
-_RACE_TOOL_NAMES = tools_race.RACE_TOOL_NAMES
+_RACE_TOOL_NAMES = tools_race.RACE_TOOL_NAMES | tools_player_laps.PLAYER_LAP_TOOL_NAMES
 
 ALL_TOOL_NAMES = frozenset(_V2_TOOL_NAMES | _ORCHESTRATOR_TOOL_NAMES | _RACE_TOOL_NAMES)
 
@@ -481,6 +481,7 @@ _ORCH_HANDLERS: dict[str, Callable[..., ToolReport]] = {
     "weather_speech_bundle": weather_speech_bundle,
     "v1_bridge_answer": v1_bridge_answer,
     **tools_race.RACE_TOOL_HANDLERS,
+    **tools_player_laps.RACE_TOOL_HANDLERS,
 }
 
 

@@ -43,7 +43,7 @@
     {
       "lap": 23,
       "action": "PUSH",
-      "radio_code": "pit_window:target"
+      "radio_code": "pit_window:staying_out"
     },
     {
       "lap": 24,
@@ -251,18 +251,10 @@
     },
     {
       "kind": "radio_timing",
-      "code": "strategy:new_plan",
-      "lap": 22,
-      "t_session": 2433.20654296875,
-      "event_id": "evt_f5ec08df8256ff6ea708accd",
-      "outcome": "queued"
-    },
-    {
-      "kind": "radio_timing",
-      "code": "pit_window:target",
+      "code": "pit_window:staying_out",
       "lap": 23,
       "t_session": 2433.20654296875,
-      "event_id": "evt_2e463c887ad3ba00be03e945",
+      "event_id": "evt_269291274c7793dd28b0d2fa",
       "outcome": "queued"
     },
     {
@@ -320,14 +312,8 @@
       "outcome": "queued"
     },
     {
-      "event_id": "evt_f5ec08df8256ff6ea708accd",
-      "code": "strategy:new_plan",
-      "priority": 40,
-      "outcome": "queued"
-    },
-    {
-      "event_id": "evt_2e463c887ad3ba00be03e945",
-      "code": "pit_window:target",
+      "event_id": "evt_269291274c7793dd28b0d2fa",
+      "code": "pit_window:staying_out",
       "priority": 30,
       "outcome": "queued"
     },
@@ -359,7 +345,7 @@
     {
       "name": "no_duplicate_radio_playback",
       "passed": true,
-      "detail": "9 playbacks, 0 suppressed repeats",
+      "detail": "8 playbacks, 0 suppressed repeats",
       "severity": "info"
     },
     {

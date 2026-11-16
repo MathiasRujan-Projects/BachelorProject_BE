@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional, Protocol, Sequence
 
 from telemetry.engineer_v2.multipart_compose import compose_multipart_answer, uncovered_slots
-from telemetry.engineer_v2.request_slots import detect_radio_language, extract_request_slots
+from telemetry.engineer_v2.request_slots import answer_language, extract_request_slots
 from telemetry.engineer_v2.tool_prefetch import prefetch_tool_names
 
 from telemetry.engineer_v2.conversation import (
@@ -614,6 +614,92 @@ def run_tool_turn(
     """At most two model rounds; each round may request parallel tool calls."""
     started = time.perf_counter()
     dialogue = dialogue or Dialogue()
+    import os
+
+    from telemetry.voice_talkback.context import build_context
+    from telemetry.voice_talkback.conversation_gate import evaluate_transcript_gate
+    from telemetry.voice_talkback.fast_path import try_rules_fast_answer
+
+    ctx = build_context(snapshot, brief, shadow)
+    rules_fast_on = (os.getenv("F1_ENGINEER_V2_RULES_FAST") or "1").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    gate_line = evaluate_transcript_gate(
+        question,
+        session_uid=getattr(facts, "session_uid", None),
+        live_lap=getattr(ctx, "live_lap", None),
+    )
+    if gate_line is not None:
+        orchestration_ms = (time.perf_counter() - started) * 1000.0
+        trace = _minimal_trace(
+            question=question,
+            intent="TRANSCRIPT_GATE",
+            spoken=gate_line,
+            tool_rows=[],
+            llm_calls=[],
+            facts=facts,
+            fallback_reason=None,
+            orchestration_ms=orchestration_ms,
+            timings=OrchestratorTimings(),
+        )
+        if write_trace:
+            try:
+                append_trace_record(trace)
+            except (OSError, ValueError):
+                pass
+        return OrchestratorTurnResult(
+            text=gate_line,
+            tool_rows=[],
+            llm_calls=[],
+            fallback_reason=None,
+            intent="TRANSCRIPT_GATE",
+            orchestration_ms=orchestration_ms,
+            timings=OrchestratorTimings(),
+            trace_record=trace,
+        )
+    allow_rules_fast = rules_fast_on and isinstance(controller, (EmptyToolController, OpenAiToolController))
+    fast = try_rules_fast_answer(question, ctx, facts=facts) if allow_rules_fast else None
+    fast_fallback: Optional[str] = None
+    if fast is not None and fast.details.get("phase5_guard"):
+        fast_fallback = str(fast.details["phase5_guard"])
+    if fast is not None and fast.text:
+        orchestration_ms = (time.perf_counter() - started) * 1000.0
+        intent = fast.intent or "rules_fast"
+        driver_trace = fast.details.get("driver_intent_trace")
+        trace = _minimal_trace(
+            question=question,
+            intent=intent,
+            spoken=fast.text,
+            tool_rows=[],
+            llm_calls=[],
+            facts=facts,
+            fallback_reason=fast_fallback,
+            orchestration_ms=orchestration_ms,
+            timings=OrchestratorTimings(),
+        )
+        trace["fast_path"] = True
+        if not trace.get("evidence"):
+            trace["evidence"] = ["rules:fast_path"]
+        if isinstance(driver_trace, dict):
+            trace["driver_intent"] = driver_trace
+        if write_trace:
+            try:
+                append_trace_record(trace)
+            except (OSError, ValueError):
+                pass
+        return OrchestratorTurnResult(
+            text=fast.text,
+            tool_rows=trace.get("tools_called") or [],
+            llm_calls=[],
+            fallback_reason=fast_fallback,
+            intent=intent,
+            orchestration_ms=orchestration_ms,
+            timings=OrchestratorTimings(),
+            trace_record=trace,
+        )
     try:
         intent = controller.classify_intent(question, dialogue)
     except Exception:
@@ -706,7 +792,7 @@ def run_tool_turn(
     timings.llm_round_ms = tuple(llm_rounds)
     facts_map = _facts_mapping(facts)
     requested_slots = extract_request_slots(question)
-    language = detect_radio_language(question)
+    language = answer_language(question)
     if requested_slots and fallback not in ("timeout", "controller_error"):
         missing = uncovered_slots(spoken, requested_slots) if spoken else list(requested_slots)
         if missing or not spoken.strip():

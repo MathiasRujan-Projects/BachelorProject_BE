@@ -200,7 +200,7 @@ class MissingDataTests(unittest.TestCase):
         self.assertEqual(spoken.details["lifecycle"]["reason"], "missing_snapshot")
         self.assertFalse(spoken.details["lifecycle"]["operational_promoted"])
         radio = answer_text("Do you copy?", RaceContext())
-        self.assertEqual(radio.text, "Copy. I'm here.")
+        self.assertEqual(radio.text, "Loud and clear.")
 
     def test_pre_race_provisional_quotes_no_pit_call(self) -> None:
         ctx = RaceContext(
