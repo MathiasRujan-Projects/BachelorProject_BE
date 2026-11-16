@@ -303,3 +303,76 @@ def answer_pit_damage_question(ctx: Any, question: str, intent: str = "DRIVER_LO
     if stops is not None:
         return Answer(f"{name} has made {int(stops)} pit stop(s).", intent, ["live_udp"], "informational")
     return Answer(f"No pit data for {name}.", intent, ["missing"], "unavailable")
+
+
+def _surname(question: str) -> str:
+    folded = question.lower()
+    for token in (
+        "verstappen",
+        "hamilton",
+        "leclerc",
+        "sainz",
+        "norris",
+        "stroll",
+        "russell",
+        "piastri",
+        "alonso",
+    ):
+        if token in folded:
+            return token.title()
+    return "that rival"
+
+
+def answer_undercut_named(ctx: Any, question: str, *, over: bool = False) -> Answer:
+    intent = "OVERCUT_OPPORTUNITY" if over else "UNDERCUT_OPPORTUNITY"
+    field = build_race_field(_telemetry(ctx), _brief(ctx))
+    car, kind, _ = resolve_driver(question, field)
+    surname = _surname(question)
+    if car is None or kind in ("missing", "ambiguous", "team_ambiguous"):
+        return Answer(
+            f"Not enough data on {surname} yet.",
+            intent,
+            ["live_udp", "get_driver"],
+            "unavailable",
+        )
+    name = str(car.get("name") or surname)
+    player = next((row for row in field.cars if row.get("player")), None)
+    opp_ms = car.get("last_lap_time_ms")
+    player_ms = player.get("last_lap_time_ms") if player else None
+    if not isinstance(opp_ms, int) or not isinstance(player_ms, int):
+        return Answer(
+            f"Not enough data on {name} yet.",
+            intent,
+            ["live_udp", "get_driver"],
+            "unavailable",
+        )
+    delta_s = round((player_ms - opp_ms) / 1000.0, 1)
+    brief = _brief(ctx)
+    pit_s, _, _ = tools_race.pit_loss_s(brief)
+    mode = "Overcut" if over else "Undercut"
+    if abs(delta_s) < 0.05:
+        pace_bit = f"Your pace matches {name} on the last lap."
+    elif delta_s < 0:
+        pace_bit = f"You are about {abs(delta_s):.1f} seconds a lap faster than {name}."
+    else:
+        pace_bit = f"You are about {delta_s:.1f} seconds a lap slower than {name}."
+    text = (
+        f"{pace_bit} Pit loss is about {pit_s:.1f} seconds. "
+        f"A {mode.lower()} on {name} needs green-flag laps; not a pit call."
+    )
+    return Answer(text, intent, ["live_udp", "get_driver", "phase5"], "informational", details={"delta_s": delta_s})
+
+
+def answer_race_fastest_lap(ctx: Any, intent: str = "FASTEST_LAP") -> Answer:
+    rows = tools_race.race_session_best_laps(_telemetry(ctx), _brief(ctx))
+    if not rows:
+        return Answer("I don't have session-best laps yet.", intent, ["missing"], "unavailable")
+    best = min(rows, key=lambda row: int(row["best_lap_time_ms"]))
+    who = "You" if best.get("player") else (best.get("name") or "A car")
+    return Answer(
+        f"Fastest lap so far is {who}, {speak_lap_time(int(best['best_lap_time_ms']))}.",
+        intent,
+        ["live_udp", "get_standings"],
+        "informational",
+        details={"best_lap_time_ms": best["best_lap_time_ms"], "driver": who},
+    )

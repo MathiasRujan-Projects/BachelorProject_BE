@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Any, Optional, Sequence
+from typing import Any, Mapping, Optional, Sequence
 
 from telemetry.engineer_v2.llm import _NUMBER, _has_number
 
@@ -806,6 +806,65 @@ def _empty_consume_is_benign(tokens: list[str], start: int) -> bool:
     return False
 
 
+def _parse_cardinal_tenths(tokens: list[str], start: int) -> tuple[Optional[float], int]:
+    if start + 1 >= len(tokens):
+        return None, 0
+    unit = _norm(tokens[start + 1])
+    if unit not in ("tenth", "tenths"):
+        return None, 0
+    if _DIGIT.match(tokens[start]):
+        try:
+            value = int(tokens[start]) / 10.0
+        except ValueError:
+            return None, 0
+        end = start + 2
+        if end < len(tokens) and _norm(tokens[end]) in _TIME_UNIT:
+            end += 1
+        return value, end - start
+    head = _norm(tokens[start])
+    if head in _ONES_EN:
+        value = _ONES_EN[head] / 10.0
+        end = start + 2
+        if end < len(tokens) and _norm(tokens[end]) in _TIME_UNIT:
+            end += 1
+        return value, end - start
+    return None, 0
+
+
+def _collect_spoken_phrases(allowed: Any) -> list[str]:
+    phrases: list[str] = []
+
+    def walk(obj: Any) -> None:
+        if isinstance(obj, Mapping):
+            for key, value in obj.items():
+                if str(key).startswith("spoken_") and isinstance(value, str) and value.strip():
+                    phrases.append(value.strip())
+                walk(value)
+        elif isinstance(obj, (list, tuple)):
+            for item in obj:
+                walk(item)
+
+    walk(allowed)
+    out: list[str] = []
+    seen: set[str] = set()
+    for phrase in phrases:
+        key = phrase.lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(phrase)
+    return sorted(out, key=len, reverse=True)
+
+
+def _strip_spoken_phrases(text: str, phrases: Sequence[str]) -> str:
+    lowered = str(text or "")
+    work = lowered
+    for phrase in phrases:
+        idx = work.lower().find(phrase.lower())
+        if idx >= 0:
+            work = work[:idx] + " " + work[idx + len(phrase) :]
+    return " ".join(work.split())
+
+
 def _consume_numeric_span(tokens: list[str], start: int) -> tuple[list[float], int]:
     """Left-to-right: parse one numeric phrase and return values plus exclusive end index."""
     token_count = len(tokens)
@@ -813,6 +872,9 @@ def _consume_numeric_span(tokens: list[str], start: int) -> tuple[list[float], i
         return [], start
     if tokens[start] == ",":
         return [], start + 1
+    tenths, t_step = _parse_cardinal_tenths(tokens, start)
+    if tenths is not None and t_step > 0:
+        return [tenths], _span_end(start, t_step, token_count)
     if _DIGIT.match(tokens[start]):
         span_end = _contiguous_numeric_span_end(tokens, start)
         dec, step = _parse_digit_decimal_tokens(tokens, start, span_end)
@@ -1246,9 +1308,11 @@ def spoken_numeric_unparsed(text: str) -> bool:
 
 
 def spoken_values_grounded(text: str, allowed: Any) -> bool:
-    if spoken_numeric_unparsed(text):
+    phrases = _collect_spoken_phrases(allowed)
+    residual = _strip_spoken_phrases(text, phrases) if phrases else text
+    if spoken_numeric_unparsed(residual):
         return False
-    for value in spoken_numeric_values(text):
+    for value in spoken_numeric_values(residual):
         if not _has_number(allowed, value):
             return False
     return True

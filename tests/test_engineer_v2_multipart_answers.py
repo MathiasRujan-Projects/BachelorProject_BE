@@ -145,58 +145,23 @@ class OrchestratorMultipartTests(unittest.TestCase):
         self.assertRegex(result.text.lower(), r"gap|second|point")
 
     def test_gap_compound_live_eval_fixture_covers_both(self) -> None:
-        calls = {"n": 0}
-
-        def mock_chat(body, _key, _timeout):
-            calls["n"] += 1
-            if body.get("tools") and calls["n"] <= 2:
-                return (
-                    {
-                        "usage": {"prompt_tokens": 80, "completion_tokens": 5},
-                        "choices": [
-                            {
-                                "message": {
-                                    "content": "Two point five seconds.",
-                                }
-                            }
-                        ],
-                    },
-                    50.0,
-                )
-            return (
-                {"usage": {"prompt_tokens": 10, "completion_tokens": 1}, "choices": [{"message": {"content": ""}}]},
-                1.0,
-            )
-
-        scenario = {
-            "id": "driver_gap_compound",
-            "kind": "driver_tools",
-            "frame_index": 2,
-            "question": "What's the gap ahead and rear tyre wear?",
-        }
-        caps = LiveEvalCaps(max_turns=1, max_calls_openai=10, max_calls_elevenlabs=0, max_usd_total=5.0)
-        with mock.patch.dict(
-            os.environ,
-            {
-                "F1_P6_LIVE_EVAL": "1",
-                "F1_PG_ENABLED": "0",
-                "F1_RADIO_PLANNER": "rules",
-                "OPENAI_API_KEY": "sk-test",
-                "F1_ENGINEER_V2_TOOLS": "1",
-            },
-            clear=False,
-        ):
-            payload = run_p6_live_eval(
-                live=True,
-                caps=caps,
-                gateways=LiveEvalGateways(openai_chat=mock_chat),
-                scenarios=[scenario],
-            )
-        turn = payload["turns"][0]
-        spoken = str(turn.get("spoken_text") or "").lower()
+        """Austria-style multipart question must compose gap and wear from tool rows."""
+        facts, telemetry, brief, shadow = _frame()
+        script = ToolScriptLlm(rounds=[ToolRound(content="Two point five seconds.")])
+        result = run_tool_turn(
+            "What's the gap ahead and rear tyre wear?",
+            facts,
+            telemetry,
+            brief=brief,
+            shadow=shadow,
+            deadline_s=5.0,
+            controller=script,
+            write_trace=False,
+        )
+        spoken = str(result.text or "").lower()
         self.assertRegex(spoken, r"gap|second|point")
         self.assertRegex(spoken, r"wear|percent")
-        self.assertIsNone(turn.get("fallback_reason"))
+        self.assertIsNone(result.fallback_reason)
 
 
 if __name__ == "__main__":

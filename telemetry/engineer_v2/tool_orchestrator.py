@@ -28,7 +28,7 @@ from telemetry.engineer_v2.llm import (
     _claims_supported,
     phrasing_grounded,
 )
-from telemetry.engineer_v2.speech_numbers import spoken_values_grounded
+from telemetry.engineer_v2.speech_numbers import spoken_numeric_values, spoken_values_grounded
 from telemetry.engineer_v2.tools_registry import (
     ALL_TOOL_NAMES,
     ToolSession,
@@ -62,28 +62,10 @@ def _compact_tool_descriptions() -> bool:
 
 
 def _enrich_tool_rows_for_grounding(tool_rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Add derived second-scale gap fields so speak_seconds lines ground against ms tools."""
-    out: list[dict[str, Any]] = []
-    for row in tool_rows:
-        copy = dict(row)
-        result = copy.get("result")
-        if isinstance(result, dict):
-            enriched = dict(result)
-            ahead_ms = enriched.get("gap_ahead_ms")
-            behind_ms = enriched.get("gap_behind_ms")
-            try:
-                if ahead_ms is not None:
-                    enriched["gap_ahead_s"] = float(ahead_ms) / 1000.0
-            except (TypeError, ValueError):
-                pass
-            try:
-                if behind_ms is not None:
-                    enriched["gap_behind_s"] = float(behind_ms) / 1000.0
-            except (TypeError, ValueError):
-                pass
-            copy["result"] = enriched
-        out.append(copy)
-    return out
+    """Add derived second-scale, lap-clock, and spoken phrase fields for grounding."""
+    from telemetry.engineer_v2.grounding_enrich import enrich_tool_row_for_grounding
+
+    return [enrich_tool_row_for_grounding(row) for row in tool_rows]
 
 
 def _flatten_tool_payloads(tool_rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -104,6 +86,18 @@ def _flatten_tool_payloads(tool_rows: Sequence[Mapping[str, Any]]) -> dict[str, 
     return out
 
 
+def _counterfactual_row_requires_numbers(tool_rows: Sequence[Mapping[str, Any]]) -> bool:
+    for row in tool_rows:
+        if str(row.get("name") or "") != "evaluate_stop_counterfactual" or not row.get("available"):
+            continue
+        block = row.get("result")
+        if not isinstance(block, dict):
+            continue
+        if isinstance(block.get("delta_s"), (int, float)):
+            return True
+    return False
+
+
 def tool_results_grounded(
     spoken: str,
     tool_rows: Sequence[Mapping[str, Any]],
@@ -113,6 +107,8 @@ def tool_results_grounded(
     """Every spoken number must appear in a tool basis/result for this turn."""
     text = " ".join(str(spoken or "").split())
     if not text:
+        return False
+    if _counterfactual_row_requires_numbers(tool_rows) and not spoken_numeric_values(text):
         return False
     allowed = _flatten_tool_payloads(tool_rows)
     try:
@@ -406,6 +402,7 @@ def _minimal_trace(
     fallback_reason: Optional[str],
     orchestration_ms: float,
     timings: Optional[OrchestratorTimings] = None,
+    rejected_draft: Optional[str] = None,
 ) -> dict[str, Any]:
     facts_map = _facts_mapping(facts)
     lap_value = facts_map.get("live_lap")
@@ -442,6 +439,7 @@ def _minimal_trace(
             "phase5_quote": "n/a",
             "grounding": "passed" if not fallback_reason else "rejected",
             "reason": fallback_reason,
+            "rejected_draft": rejected_draft,
         },
         "llm_calls": llm_calls,
         "candidates": [],
@@ -634,10 +632,11 @@ def run_tool_turn(
     )
     if gate_line is not None:
         orchestration_ms = (time.perf_counter() - started) * 1000.0
+        silent = not str(gate_line).strip()
         trace = _minimal_trace(
             question=question,
             intent="TRANSCRIPT_GATE",
-            spoken=gate_line,
+            spoken=gate_line if not silent else "",
             tool_rows=[],
             llm_calls=[],
             facts=facts,
@@ -651,21 +650,27 @@ def run_tool_turn(
             except (OSError, ValueError):
                 pass
         return OrchestratorTurnResult(
-            text=gate_line,
+            text="" if silent else gate_line,
             tool_rows=[],
             llm_calls=[],
-            fallback_reason=None,
+            fallback_reason="silent_gate" if silent else None,
             intent="TRANSCRIPT_GATE",
             orchestration_ms=orchestration_ms,
             timings=OrchestratorTimings(),
             trace_record=trace,
         )
+    multipart_slots = extract_request_slots(question)
     allow_rules_fast = rules_fast_on and isinstance(controller, (EmptyToolController, OpenAiToolController))
+    if len(multipart_slots) > 1:
+        allow_rules_fast = False
     fast = try_rules_fast_answer(question, ctx, facts=facts) if allow_rules_fast else None
     fast_fallback: Optional[str] = None
     if fast is not None and fast.details.get("phase5_guard"):
         fast_fallback = str(fast.details["phase5_guard"])
     if fast is not None and fast.text:
+        from telemetry.engineer_v2.tool_fallback import polish_driver_speech
+
+        fast.text = polish_driver_speech(fast.text, facts)
         orchestration_ms = (time.perf_counter() - started) * 1000.0
         intent = fast.intent or "rules_fast"
         driver_trace = fast.details.get("driver_intent_trace")
@@ -809,20 +814,48 @@ def run_tool_turn(
                 elif not spoken.strip():
                     fallback = fallback or "grounding"
     ground_rows = _enrich_tool_rows_for_grounding(tool_rows)
+    rejected_draft: Optional[str] = None
     if not fallback and spoken:
         if not tool_results_grounded(spoken, ground_rows, facts=facts_map):
+            rejected_draft = spoken
             fallback = "grounding"
             spoken = ""
         else:
-            guarded = guard_phase5_text(spoken, facts)
-            if guarded != spoken:
+            from telemetry.engineer_v2.tool_fallback import polish_driver_speech, scrub_engineer_internals
+
+            raw = scrub_engineer_internals(spoken)
+            guarded = guard_phase5_text(raw, facts)
+            if guarded != raw or not guarded.strip():
+                rejected_draft = spoken
                 fallback = "phase5_text"
                 spoken = ""
             else:
-                spoken = guarded
+                spoken = polish_driver_speech(spoken, facts)
+    if tool_rows and (not spoken or fallback in ("timeout", "grounding", "empty_round")):
+        from telemetry.engineer_v2.tool_fallback import compose_tool_fallback, polish_driver_speech
+
+        composed = compose_tool_fallback(
+            question, intent, tool_rows, snapshot=snapshot, brief=brief
+        )
+        if composed and tool_results_grounded(composed, ground_rows, facts=facts_map):
+            spoken = polish_driver_speech(composed, facts)
+            fallback = None if fallback == "timeout" else fallback
     if not spoken or fallback:
         reason = fallback or "no_speech"
-        spoken = _fallback_utterance(question, facts, dialogue, snapshot, intent, reason)
+        from telemetry.engineer_v2.tool_fallback import fallback_utterance_for_turn
+
+        spoken = fallback_utterance_for_turn(
+            question,
+            intent,
+            tool_rows,
+            facts,
+            dialogue,
+            snapshot,
+            brief,
+            shadow,
+            reason,
+            conversation_fallback=_fallback_utterance,
+        )
         if not fallback:
             fallback = reason
 
@@ -839,6 +872,7 @@ def run_tool_turn(
         fallback_reason=fallback,
         orchestration_ms=orchestration_ms,
         timings=timings,
+        rejected_draft=rejected_draft,
     )
     if write_trace:
         try:

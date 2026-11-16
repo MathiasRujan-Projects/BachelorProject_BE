@@ -47,7 +47,12 @@ def infer_get_driver_args(question: str) -> Optional[dict[str, Any]]:
     q = _fold(question)
     if re.search(r"\b(where is|dove)\b", q):
         return {"query": question}
-    if re.search(r"\b(verstappen|leclerc|stroll|pitted|pit stop|changed.*wing|his wing)\b", q):
+    if re.search(
+        r"\b(hamilton|verstappen|leclerc|sainz|norris|stroll|russell|piastri|alonso|pitted|pit stop|changed.*wing|his wing)\b",
+        q,
+    ):
+        return {"query": question}
+    if re.search(r"\b(undercut|overcut)\b", q):
         return {"query": question}
     if re.search(r"\bhas\s+\w+\s+pitted\b", q):
         return {"query": question}

@@ -379,8 +379,13 @@ def _traffic_high(ctx: RaceContext) -> bool:
     return any(kind in _HIGH_TRAFFIC for kind in kinds)
 
 
-def _undercut(ctx: RaceContext, over: bool) -> Answer:
+def _undercut(ctx: RaceContext, over: bool, question: str = "") -> Answer:
     intent = "OVERCUT_OPPORTUNITY" if over else "UNDERCUT_OPPORTUNITY"
+    folded = str(question or "").lower()
+    if re.search(r"\b(verstappen|hamilton|leclerc|sainz|norris|stroll|russell|piastri|alonso)\b", folded):
+        from telemetry.voice_talkback import race_answers
+
+        return race_answers.answer_undercut_named(ctx, question, over=over)
     blocked = _shadow_blocked(ctx, intent)
     if blocked is not None:
         if over and blocked.text.startswith("Not enough data for a reliable undercut"):
@@ -951,17 +956,9 @@ def _tyre_rival(ctx: RaceContext, question: str) -> Answer:
 
 
 def _fastest(ctx: RaceContext) -> Answer:
-    rows = [car for car in _cars(ctx) if isinstance(car.get("last_lap_time_ms"), int)]
-    if not rows:
-        return Answer("I don't have completed lap times for the field.", "FASTEST_LAP", ["missing"], "unavailable")
-    best = min(rows, key=lambda car: int(car["last_lap_time_ms"]))
-    who = "You" if best.get("player") else (best.get("name") or "A car")
-    return Answer(
-        f"I don't have session-best laps. The quickest last lap I can see is {who}, {speak_lap_time(int(best['last_lap_time_ms']))}.",
-        "FASTEST_LAP",
-        ["live_udp"],
-        "informational",
-    )
+    from telemetry.voice_talkback import race_answers
+
+    return race_answers.answer_race_fastest_lap(ctx, "FASTEST_LAP")
 
 
 def _lap_time_ahead(ctx: RaceContext) -> Answer:
@@ -1164,6 +1161,13 @@ def answer(
 
         u = understood or understand_rules(question)
         return answer_player_lap_history(ctx, question, u)
+    if intent == "RIVAL_LAP_DELTA":
+        from telemetry.voice_talkback.player_lap_speech import answer_rival_lap_delta
+
+        from telemetry.voice_talkback.understand import understand as understand_rules
+
+        u = understood or understand_rules(question)
+        return answer_rival_lap_delta(ctx, question, u)
     if intent == "TRANSCRIPT_GATE":
         return Answer("", intent, ["gate"], "informational")
     if intent == "DAMAGE_ACK":
@@ -1211,9 +1215,9 @@ def answer(
     if intent == "CURRENT_STRATEGY":
         return _current_strategy(ctx)
     if intent == "UNDERCUT_OPPORTUNITY":
-        return _undercut(ctx, False)
+        return _undercut(ctx, False, question)
     if intent == "OVERCUT_OPPORTUNITY":
-        return _undercut(ctx, True)
+        return _undercut(ctx, True, question)
     if intent == "PIT_REJOIN":
         return _rejoin(ctx)
     if intent == "RACE_LAPS_REMAINING":

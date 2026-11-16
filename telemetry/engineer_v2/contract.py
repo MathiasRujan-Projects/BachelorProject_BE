@@ -11,6 +11,7 @@ chooses BOX or STAY_OUT, and nothing here talks to a network or a database.
 from __future__ import annotations
 
 import hashlib
+import uuid
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -367,3 +368,15 @@ def make_logical_key(
         ]
     )
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:24]
+
+
+def make_driver_turn_logical_key(event_id: str) -> str:
+    """One key per driver turn so identical answers to different questions are not deduped."""
+    ident = str(event_id or "").strip()
+    if not ident:
+        ident = uuid.uuid4().hex[:24]
+    return "turn:" + hashlib.sha256(ident.encode("utf-8")).hexdigest()[:24]
+
+
+def is_driver_turn_logical(logical_key: str) -> bool:
+    return str(logical_key or "").startswith("turn:")

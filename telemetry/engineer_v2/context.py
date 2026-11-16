@@ -565,11 +565,16 @@ class RaceContextBuilder:
         if facts.track_name is None:
             missing.add("track_name")
 
+        facts.damage = _damage(telemetry)
+        if facts.damage is not None:
+            missing.discard("damage")
         live = phase == "live_confirmed"
         if not live:
             missing.update(LIVE_FACT_NAMES)
             missing.update(DECISION_FACT_NAMES)
             missing.add("decision_age_s")
+            if facts.damage is None:
+                missing.add("damage")
             facts.intro_allowed_facts = _intro_allowed(facts)
             facts.unknown = _ordered_unknown(missing, trends=False)
             return facts

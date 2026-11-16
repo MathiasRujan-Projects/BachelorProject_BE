@@ -264,7 +264,7 @@ def _decision_fresh(
         return False, age
     live = _live_lap(telemetry)
     brief_live = _int(brief.get("live_lap"))
-    if live is not None and brief_live is not None and live > brief_live:
+    if live is not None and brief_live is not None and live > brief_live + 1:
         return False, age
     return True, age
 

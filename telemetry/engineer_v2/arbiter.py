@@ -10,6 +10,7 @@ from telemetry.engineer_v2.contract import (
     PRIORITY_CONVERSATION,
     PRIORITY_CRITICAL,
     Utterance,
+    is_driver_turn_logical,
     make_logical_key,
 )
 from telemetry.radio_delivery import library_voice_id
@@ -78,7 +79,7 @@ class RadioArbiter:
         duration_s: float = 3.0,
     ) -> ArbiterDecision:
         logical = self._logical(utterance)
-        if logical in self._logical_seen:
+        if logical in self._logical_seen and not is_driver_turn_logical(logical):
             self._log("denied", reason="duplicate_logical", logical=logical)
             return ArbiterDecision(granted=False, reason="duplicate_logical")
 

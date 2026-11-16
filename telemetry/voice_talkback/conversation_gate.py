@@ -97,7 +97,7 @@ def evaluate_transcript_gate(
     if not raw or real_word_count(raw) < 2:
         return _rate_limited_playful(key)
     if is_whisper_prompt_leak(raw):
-        return _rate_limited_playful(key)
+        return ""
     norm = _fold(raw)
     lap_key = str(live_lap or "lap")
     counts = _question_counts.setdefault(key, {})

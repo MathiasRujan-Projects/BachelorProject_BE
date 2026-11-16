@@ -43,6 +43,10 @@ RULES_FAST_INTENTS = frozenset(
         "RAIN_BEFORE_PIT",
         "FULL_UPDATE",
         "OVERTAKE_STRATEGY",
+        "RIVAL_LAP_DELTA",
+        "FASTEST_LAP",
+        "OPPONENT_LAP",
+        "CURRENT_WEATHER",
     }
 )
 
@@ -95,6 +99,10 @@ def try_rules_fast_answer(
         from telemetry.voice_talkback.player_lap_speech import answer_player_lap_history
 
         spoken = answer_player_lap_history(ctx, question, understood)
+    elif understood.intent == "RIVAL_LAP_DELTA":
+        from telemetry.voice_talkback.player_lap_speech import answer_rival_lap_delta
+
+        spoken = answer_rival_lap_delta(ctx, question, understood)
     else:
         spoken = answer_text(question, ctx, previous)
     spoken.text = clamp_spoken(spoken.text)

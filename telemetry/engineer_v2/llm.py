@@ -37,6 +37,8 @@ RACE_CONTROL = "RACE_CONTROL"
 WEATHER = "WEATHER"
 FULL_UPDATE = "FULL_UPDATE"
 REPEAT = "REPEAT"
+RIVAL_INFO = "RIVAL_INFO"
+OTHER_DRIVER = "OTHER_DRIVER"
 
 _CARDINALS = (
     "zero",
@@ -177,7 +179,17 @@ def _rules(text: str) -> str:
         return LAPS_REMAINING
     if re.search(r"\b(safety car|virtual safety car|red flag|yellow flag|race control|vsc)\b", question):
         return RACE_CONTROL
-    if re.search(r"\b(weather|forecast|rain|temperature)\b", question):
+    if re.search(r"\b(hamilton|verstappen|leclerc|sainz|norris|stroll|russell|piastri|alonso)\b", question):
+        if re.search(r"\b(undercut|overcut|gap|pace|faster|slower|where is)\b", question):
+            return RIVAL_INFO
+        return OTHER_DRIVER
+    if re.search(r"\bp\s*(\d{1,2})\b", question) and re.search(
+        r"\b(gap|who|where|position|lap)\b", question
+    ):
+        return RIVAL_INFO
+    if re.search(r"\b(car ahead|car behind|ahead car|behind car)\b", question):
+        return RIVAL_INFO
+    if re.search(r"\b(weather|forecast|rain|temperature|raining|training)\b", question):
         return WEATHER
     if re.search(
         r"\b(meteo|previsione|previsioni|pioggia|piove|temperatura|che tempo fa|com e il tempo|com il tempo)\b",
