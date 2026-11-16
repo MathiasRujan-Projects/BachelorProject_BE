@@ -378,6 +378,23 @@ def _talk_control(ctx: RaceContext, question: str) -> Answer:
 
 
 def _pit_plan_confirm(ctx: RaceContext) -> Answer:
+    from telemetry.voice_talkback.driver_intent import latest_driver_intent
+
+    row = latest_driver_intent(getattr(ctx, "session_uid", None))
+    if isinstance(row, dict):
+        pit_lap = row.get("pit_lap")
+        pf = row.get("plan_for_pit") if isinstance(row.get("plan_for_pit"), dict) else {}
+        compound = (
+            pf.get("requested_compound_name")
+            or pf.get("recommended_compound_name")
+            or row.get("compound")
+        )
+        if pit_lap is not None:
+            if compound:
+                text = f"Copy. Stop lap {int(pit_lap)}, {compound}."
+            else:
+                text = f"Copy. Stop lap {int(pit_lap)}."
+            return Answer(text, "PIT_PLAN_CONFIRM", ["driver_intent"], "informational")
     return Answer("Copy. Plan noted.", "PIT_PLAN_CONFIRM", ["driver_intent"], "informational")
 
 
@@ -738,13 +755,23 @@ def _proposal(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
         lap = int(completed) + 1 if completed is not None else ctx.live_lap
     if understood.extend_laps and ctx.live_lap is not None:
         lap = ctx.live_lap + int(understood.extend_laps)
-    if lap is None and understood.two_stop:
-        return Answer(
-            "Tell me the first stop lap for a two-stop. The current plan stays as it is.",
-            "PIT_PROPOSAL",
-            ["missing"],
-            "unavailable",
-        )
+    if understood.two_stop and lap is None:
+        from telemetry.voice_talkback.counterfactual import baseline_lap
+
+        baseline = baseline_lap(ctx)
+        live = ctx.live_lap
+        if live is None and ctx.completed_lap is not None:
+            live = int(ctx.completed_lap) + 1
+        if live is not None:
+            lap = max(int(live), 1)
+        else:
+            window = (ctx.strategy or {}).get("pit_window") if isinstance((ctx.strategy or {}).get("pit_window"), dict) else {}
+            try:
+                lap = int(window["first_lap"])
+            except (KeyError, TypeError, ValueError):
+                lap = baseline
+        if lap is None and ctx.live_lap is not None:
+            lap = int(ctx.live_lap) + 5
     if lap is None:
         return Answer(
             "Tell me the lap number to compare. The current plan stays as it is.",

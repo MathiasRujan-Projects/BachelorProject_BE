@@ -196,6 +196,38 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
         shadow=getattr(ctx, "shadow_rejoin", None),
         question=question,
     )
+    if understood.two_stop:
+        from telemetry.voice_talkback.counterfactual import baseline_lap, speak_proposal
+
+        if understood.lap is not None:
+            pit_lap = int(understood.lap)
+        else:
+            baseline = baseline_lap(ctx)
+            pit_lap = int(baseline) if baseline is not None else pit_lap
+        text, facts = speak_proposal(
+            session.race_context(),
+            int(pit_lap),
+            compound=compound,
+            two_stop=True,
+        )
+        trace_record = record_driver_intent(
+            session_uid,
+            {
+                "pit_lap": pit_lap,
+                "compound": compound,
+                "two_stop": True,
+                "counterfactual": facts,
+                "question": question,
+                "language": "it" if italian else "en",
+            },
+        )
+        return Answer(
+            clamp_spoken(text),
+            intent,
+            ["evaluate_stop_counterfactual", "counterfactual"],
+            "informational",
+            details={"counterfactual": facts, "driver_intent_trace": trace_record, "two_stop": True},
+        )
     args: dict[str, Any] = {"pit_lap": pit_lap}
     if compound:
         args["compound"] = compound.replace(" tyres", "").replace("tyres", "").strip()
@@ -259,12 +291,19 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
             parts.append(f"Gomma migliore {rec}.")
         else:
             parts.append(f"Best tyre {rec}.")
-    if delta_s is not None and (compound is None or legal is not False) and abs(float(delta_s)) >= 0.05:
-        sign = "gain" if float(delta_s) < 0 else "cost"
-        if italian:
-            parts.append(f"Verso piano attuale, {abs(float(delta_s)):.1f} s di {sign}.")
+    if delta_s is not None and (compound is None or legal is not False):
+        if abs(float(delta_s)) < 0.05:
+            parts.append(
+                "Verso piano attuale, circa uguale."
+                if italian
+                else "Versus current plan, about the same as the current plan."
+            )
         else:
-            parts.append(f"Versus current plan, {abs(float(delta_s)):.1f} s {sign}.")
+            sign = "gain" if float(delta_s) < 0 else "cost"
+            if italian:
+                parts.append(f"Verso piano attuale, {abs(float(delta_s)):.1f} s di {sign}.")
+            else:
+                parts.append(f"Versus current plan, {abs(float(delta_s)):.1f} s {sign}.")
     elif compound is None or legal is not False:
         parts.append("Versus current plan, delta unknown." if not italian else "Verso piano attuale, delta sconosciuto.")
     parts.append(rest)
@@ -273,11 +312,6 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
             parts.append(f"Usura fine stint ~{float(wear):.0f}%.")
         else:
             parts.append(f"Projected stint end wear {float(wear):.0f}%.")
-    elif compound is None or legal is not False:
-        if italian:
-            parts.append("Usura prevista sconosciuta.")
-        else:
-            parts.append("Projected wear unknown.")
     spoken_plan = plan_text(result.get("plan")) if isinstance(result.get("plan"), dict) else None
     text = clamp_spoken(_spoken_sentences(parts))
     return Answer(

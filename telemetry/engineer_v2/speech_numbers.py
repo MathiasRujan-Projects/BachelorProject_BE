@@ -1311,12 +1311,73 @@ def spoken_numeric_unparsed(text: str) -> bool:
     return False
 
 
+def _pit_lap_indices(allowed: Any) -> set[int]:
+    found: set[int] = set()
+
+    def walk(obj: Any) -> None:
+        if isinstance(obj, Mapping):
+            for key, value in obj.items():
+                if str(key).lower() == "pit_laps" and isinstance(value, list):
+                    for item in value:
+                        try:
+                            found.add(int(item))
+                        except (TypeError, ValueError):
+                            continue
+                walk(value)
+        elif isinstance(obj, (list, tuple)):
+            for item in obj:
+                walk(item)
+
+    walk(allowed)
+    return found
+
+
+def _duration_grounds_on_pit_lap(text: str, allowed: Any, value: float) -> bool:
+    if value != int(value):
+        return False
+    lap = int(value)
+    if lap not in _pit_lap_indices(allowed):
+        return False
+    return bool(re.search(rf"\b(?:about|around)\s+{lap}\s+seconds?\b", text, re.I))
+
+
+def _duration_grounds_on_lap_clock(text: str, allowed: Any, value: float) -> bool:
+    if value != 1.0:
+        return False
+    if not re.search(r"\b(?:one|1)\s+seconds?\b", text, re.I):
+        return False
+    if not _has_number(allowed, 1.0):
+        return False
+    stripped = _drop_lap_time_fields(allowed)
+    if _has_number(stripped, 1.0):
+        return False
+    return True
+
+
+def _drop_lap_time_fields(obj: Any) -> Any:
+    if isinstance(obj, Mapping):
+        out: dict[Any, Any] = {}
+        for key, value in obj.items():
+            key_s = str(key).lower()
+            if "lap_time" in key_s:
+                continue
+            out[key] = _drop_lap_time_fields(value)
+        return out
+    if isinstance(obj, (list, tuple)):
+        return type(obj)(_drop_lap_time_fields(v) for v in obj)
+    return obj
+
+
 def spoken_values_grounded(text: str, allowed: Any) -> bool:
     phrases = _collect_spoken_phrases(allowed)
     residual = _strip_spoken_phrases(text, phrases) if phrases else text
     if spoken_numeric_unparsed(residual):
         return False
     for value in spoken_numeric_values(residual):
+        if _duration_grounds_on_pit_lap(residual, allowed, value):
+            return False
+        if _duration_grounds_on_lap_clock(residual, allowed, value):
+            return False
         if not _has_number(allowed, value):
             return False
     return True

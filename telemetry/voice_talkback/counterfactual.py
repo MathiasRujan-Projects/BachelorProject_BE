@@ -292,6 +292,32 @@ def speak_proposal(
             "The safety car is out, and I don't have a safety-car stop cost, so I won't call that faster."
         )
         return (text, facts)
+    if two_stop:
+        from telemetry.strategy_sim import compound_label
+
+        cand = facts.get("candidate") if isinstance(facts.get("candidate"), dict) else {}
+        laps = [int(lap) for lap in (cand.get("pit_laps") or []) if lap is not None]
+        codes = cand.get("compounds") or []
+        names = [compound_label(c) for c in codes if c is not None]
+        laps_bit = " and ".join(str(l) for l in laps) if laps else f"lap {lap} and a second stop"
+        compound_bit = ""
+        spoken_names = [str(n) for n in names if n and not re.match(r"^C\d+$", str(n).strip(), re.I)]
+        if spoken_names:
+            compound_bit = (
+                f" on {spoken_names[0]}"
+                if len(spoken_names) == 1
+                else f" on {spoken_names[0]} then {spoken_names[1]}"
+            )
+        if abs(delta) < NEAR_TIE_S:
+            delta_bit = "about the same as the current plan"
+        elif delta > 0:
+            delta_bit = f"about {delta:.1f} seconds slower than the current plan"
+        else:
+            delta_bit = f"about {abs(delta):.1f} seconds faster than the current plan"
+        text = f"Two-stop, laps {laps_bit}{compound_bit}, {delta_bit}."
+        if explain and factor_name:
+            text = f"That comes from the {factor_name}. " + text
+        return (text, facts)
     if facts["preferred"] == "tie" or abs(delta) < NEAR_TIE_S:
         text = f"Lap {lap} is a near-tie with the stop on lap {base}. I'd keep the current plan."
     elif delta > 0:

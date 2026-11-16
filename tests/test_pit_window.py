@@ -149,7 +149,7 @@ class DecideTests(unittest.TestCase):
         d = decide(dict(self.QUAD), 9, 30, _cal(1e9, u_ms=450.0))
         self.assertEqual(d["target_lap"], 15)
         self.assertEqual((d["window"]["first_lap"], d["window"]["last_lap"]), (13, 17))
-        self.assertEqual(callout(d), "Pit window laps 13-17. Target lap 15. Stay out.")
+        self.assertEqual(callout(d), "Pit window laps 13-17. Box on lap 15. Stay out.")
         closing = decide({p: c for p, c in self.QUAD.items() if p >= 18}, 17, 30, _cal(250.0, u_ms=450.0))
         self.assertEqual(callout(closing), "Box, box. Pit window closing.")
 

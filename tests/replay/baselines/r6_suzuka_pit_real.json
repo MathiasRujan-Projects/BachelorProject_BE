@@ -1,407 +1,81 @@
 {
-  "replay_format_version": 1,
-  "scenario_id": "r6_suzuka_pit_real",
-  "fidelity": "processed",
-  "synthetic": false,
-  "code_sha": null,
-  "started_unix_ns": 0,
-  "duration_s": 0.0,
-  "packets_sent": 0,
-  "packets_parsed": 0,
-  "unknown_packet_ids": [],
-  "laps_processed": [
-    {
-      "lap": 17,
-      "action": "MANAGE_FUEL",
-      "radio_code": "tyres_limit"
-    },
-    {
-      "lap": 18,
-      "action": "MANAGE_FUEL",
-      "radio_code": "tyres_limit"
-    },
-    {
-      "lap": 19,
-      "action": "STAY_OUT",
-      "radio_code": "position_lead"
-    },
-    {
-      "lap": 20,
-      "action": "NOT_AVAILABLE",
-      "radio_code": "pit_window:approaching"
-    },
-    {
-      "lap": 21,
-      "action": "NOT_AVAILABLE",
-      "radio_code": "pit_window:strategy_update"
-    },
-    {
-      "lap": 22,
-      "action": "NOT_AVAILABLE",
-      "radio_code": "pit_window:target"
-    },
-    {
-      "lap": 23,
-      "action": "PUSH",
-      "radio_code": "pit_window:staying_out"
-    },
-    {
-      "lap": 24,
-      "action": "MANAGE_FUEL",
-      "radio_code": "fuel_critical"
-    },
-    {
-      "lap": 25,
-      "action": "MANAGE_FUEL",
-      "radio_code": "pace_noise"
-    }
-  ],
-  "session_transitions": [
-    {
-      "kind": "source",
-      "synthetic": false,
-      "label": "REAL_PROCESSED",
-      "version": null,
-      "laps_in_file": 9,
-      "laps_played": 9,
-      "notes": "REAL_PROCESSED: decoded Postgres rows for Suzuka session 2370231410238204587, laps 17-25. No raw UDP, no socket, no parser. Lap-granular polls with the real race-control events of each lap. The Phase 5 prior is fit_prior on laps 1..L of this file only, so later stints are not visible early. Other races are not loaded: that read is Postgres. Pit loss is the simulator default."
-    },
-    {
-      "kind": "lifecycle",
-      "created": false,
-      "session_count": 0,
-      "from": null,
-      "to": null,
-      "reason": "processed mode does not create a UDP session",
-      "session_uid": "2370231410238204587"
-    },
-    {
-      "kind": "lap_decision",
-      "lap": 17,
-      "action": "MANAGE_FUEL",
-      "source": "phase5",
-      "phase5_call": "STAY_OUT",
-      "phase5_simulate": "real",
-      "phase8_action_source": false,
-      "operational_promoted": false,
-      "waited_polls": 0,
-      "compound": 18,
-      "pit_this_lap": false,
-      "battle_suppressed": false
-    },
-    {
-      "kind": "lap_decision",
-      "lap": 18,
-      "action": "MANAGE_FUEL",
-      "source": "phase5",
-      "phase5_call": "STAY_OUT",
-      "phase5_simulate": "real",
-      "phase8_action_source": false,
-      "operational_promoted": false,
-      "waited_polls": 0,
-      "compound": 18,
-      "pit_this_lap": false,
-      "battle_suppressed": false
-    },
-    {
-      "kind": "lap_decision",
-      "lap": 19,
-      "action": "STAY_OUT",
-      "source": "phase5",
-      "phase5_call": "STAY_OUT",
-      "phase5_simulate": "real",
-      "phase8_action_source": false,
-      "operational_promoted": false,
-      "waited_polls": 0,
-      "compound": 18,
-      "pit_this_lap": false,
-      "battle_suppressed": false
-    },
-    {
-      "kind": "lap_decision",
-      "lap": 20,
-      "action": "NOT_AVAILABLE",
-      "source": "phase5",
-      "phase5_call": "STAY_OUT",
-      "phase5_simulate": "real",
-      "phase8_action_source": false,
-      "operational_promoted": false,
-      "waited_polls": 0,
-      "compound": 18,
-      "pit_this_lap": true,
-      "battle_suppressed": false
-    },
-    {
-      "kind": "lap_decision",
-      "lap": 21,
-      "action": "NOT_AVAILABLE",
-      "source": "phase5",
-      "phase5_call": "STAY_OUT",
-      "phase5_simulate": "real",
-      "phase8_action_source": false,
-      "operational_promoted": false,
-      "waited_polls": 0,
-      "compound": 18,
-      "pit_this_lap": true,
-      "battle_suppressed": false
-    },
-    {
-      "kind": "lap_decision",
-      "lap": 22,
-      "action": "NOT_AVAILABLE",
-      "source": "phase5",
-      "phase5_call": "STAY_OUT",
-      "phase5_simulate": "real",
-      "phase8_action_source": false,
-      "operational_promoted": false,
-      "waited_polls": 0,
-      "compound": 19,
-      "pit_this_lap": false,
-      "battle_suppressed": false
-    },
-    {
-      "kind": "lap_decision",
-      "lap": 23,
-      "action": "PUSH",
-      "source": "phase5",
-      "phase5_call": "STAY_OUT",
-      "phase5_simulate": "real",
-      "phase8_action_source": false,
-      "operational_promoted": false,
-      "waited_polls": 0,
-      "compound": 19,
-      "pit_this_lap": false,
-      "battle_suppressed": false
-    },
-    {
-      "kind": "lap_decision",
-      "lap": 24,
-      "action": "MANAGE_FUEL",
-      "source": "phase5",
-      "phase5_call": "STAY_OUT",
-      "phase5_simulate": "real",
-      "phase8_action_source": false,
-      "operational_promoted": false,
-      "waited_polls": 0,
-      "compound": 19,
-      "pit_this_lap": false,
-      "battle_suppressed": false
-    },
-    {
-      "kind": "lap_decision",
-      "lap": 25,
-      "action": "MANAGE_FUEL",
-      "source": "phase5",
-      "phase5_call": "STAY_OUT",
-      "phase5_simulate": "real",
-      "phase8_action_source": false,
-      "operational_promoted": false,
-      "waited_polls": 0,
-      "compound": 19,
-      "pit_this_lap": false,
-      "battle_suppressed": false
-    },
-    {
-      "kind": "radio_timing",
-      "code": "tyres_limit",
-      "lap": 17,
-      "t_session": 2433.20654296875,
-      "event_id": "evt_638ef97862a34d938907a750",
-      "outcome": "queued"
-    },
-    {
-      "kind": "radio_timing",
-      "code": "tyres_limit",
-      "lap": 18,
-      "t_session": 2433.20654296875,
-      "event_id": "evt_5d44317ad3605a0b3b746c38",
-      "outcome": "queued"
-    },
-    {
-      "kind": "radio_timing",
-      "code": "position_lead",
-      "lap": 19,
-      "t_session": 2433.20654296875,
-      "event_id": "evt_f51e2c195727de394a7e190a",
-      "outcome": "queued"
-    },
-    {
-      "kind": "radio_timing",
-      "code": "pit_window:approaching",
-      "lap": 20,
-      "t_session": 2433.20654296875,
-      "event_id": "evt_b444482bddb2a41562624110",
-      "outcome": "queued"
-    },
-    {
-      "kind": "radio_timing",
-      "code": "pit_window:strategy_update",
-      "lap": 21,
-      "t_session": 2433.20654296875,
-      "event_id": "evt_d5aceaacd37c9990b233f490",
-      "outcome": "queued"
-    },
-    {
-      "kind": "radio_timing",
-      "code": "pit_window:target",
-      "lap": 22,
-      "t_session": 2433.20654296875,
-      "event_id": "evt_c51aebe35ba682272a5bd076",
-      "outcome": "queued"
-    },
-    {
-      "kind": "radio_timing",
-      "code": "pit_window:staying_out",
-      "lap": 23,
-      "t_session": 2433.20654296875,
-      "event_id": "evt_269291274c7793dd28b0d2fa",
-      "outcome": "queued"
-    },
-    {
-      "kind": "radio_timing",
-      "code": "fuel_critical",
-      "lap": 24,
-      "t_session": 2433.20654296875,
-      "event_id": "evt_d922e028d2c7955e545bd8b0",
-      "outcome": "queued"
-    },
-    {
-      "kind": "voice",
-      "dynamic_tts": false,
-      "system_tts": false,
-      "voice_id": null,
-      "operational_promoted": false,
-      "phase8_action_source": false
-    }
-  ],
-  "radio_events": [
-    {
-      "event_id": "evt_638ef97862a34d938907a750",
-      "code": "tyres_limit",
-      "priority": 40,
-      "outcome": "queued"
-    },
-    {
-      "event_id": "evt_5d44317ad3605a0b3b746c38",
-      "code": "tyres_limit",
-      "priority": 40,
-      "outcome": "queued"
-    },
-    {
-      "event_id": "evt_f51e2c195727de394a7e190a",
-      "code": "position_lead",
-      "priority": 30,
-      "outcome": "queued"
-    },
-    {
-      "event_id": "evt_b444482bddb2a41562624110",
-      "code": "pit_window:approaching",
-      "priority": 30,
-      "outcome": "queued"
-    },
-    {
-      "event_id": "evt_d5aceaacd37c9990b233f490",
-      "code": "pit_window:strategy_update",
-      "priority": 30,
-      "outcome": "queued"
-    },
-    {
-      "event_id": "evt_c51aebe35ba682272a5bd076",
-      "code": "pit_window:target",
-      "priority": 30,
-      "outcome": "queued"
-    },
-    {
-      "event_id": "evt_269291274c7793dd28b0d2fa",
-      "code": "pit_window:staying_out",
-      "priority": 30,
-      "outcome": "queued"
-    },
-    {
-      "event_id": "evt_d922e028d2c7955e545bd8b0",
-      "code": "fuel_critical",
-      "priority": 40,
-      "outcome": "queued"
-    }
-  ],
-  "talkback": [],
-  "exceptions": [],
-  "latency_ms": {
-    "count": 0,
-    "min": null,
-    "max": null,
-    "mean": null,
-    "p50": null,
-    "p95": null
-  },
-  "queue_backlog_max": 1,
   "assertions": [
     {
+      "detail": "9 lap decisions are unique",
       "name": "no_duplicate_lap_processing",
       "passed": true,
-      "detail": "9 lap decisions are unique",
       "severity": "info"
     },
     {
+      "detail": "8 playbacks, 0 suppressed repeats",
       "name": "no_duplicate_radio_playback",
       "passed": true,
-      "detail": "8 playbacks, 0 suppressed repeats",
       "severity": "info"
     },
     {
+      "detail": "no system TTS and no dynamic TTS outside the library voice",
       "name": "voice_consistency",
       "passed": true,
-      "detail": "no system TTS and no dynamic TTS outside the library voice",
       "severity": "info"
     },
     {
+      "detail": "ticks inside 5000.0 ms and waits inside 8 polls",
       "name": "no_blocked_orchestration",
       "passed": true,
-      "detail": "ticks inside 5000.0 ms and waits inside 8 polls",
       "severity": "info"
     },
     {
+      "detail": "Phase 10 is not promoted, Phase 8 sourced no action, BOX traces to Phase 5",
       "name": "no_unauthorized_promotion",
       "passed": true,
-      "detail": "Phase 10 is not promoted, Phase 8 sourced no action, BOX traces to Phase 5",
       "severity": "info"
     },
     {
+      "detail": "no exceptions",
       "name": "no_unexpected_exceptions",
       "passed": true,
-      "detail": "no exceptions",
       "severity": "info"
     },
     {
+      "detail": "0 session creation(s)",
       "name": "no_duplicate_session_creation",
       "passed": true,
-      "detail": "0 session creation(s)",
       "severity": "info"
     },
     {
+      "detail": "no talkback in this scenario",
       "name": "talkback_isolation",
       "passed": true,
-      "detail": "no talkback in this scenario",
       "severity": "info"
     },
     {
+      "detail": "no BOX streak longer than 3 without a pit. Feed messages with code box: 0.",
       "name": "repeated_box_without_pit",
       "passed": true,
-      "detail": "no BOX streak longer than 3 without a pit. Feed messages with code box: 0.",
       "severity": "info"
     },
     {
+      "detail": "decided [17, 18, 19, 20, 21, 22, 23, 24, 25]",
       "name": "expected_laps",
       "passed": true,
-      "detail": "decided [17, 18, 19, 20, 21, 22, 23, 24, 25]",
       "severity": "info"
     },
     {
+      "detail": "BOX laps []",
       "name": "expected_actions",
       "passed": true,
-      "detail": "BOX laps []",
       "severity": "info"
     }
+  ],
+  "code_sha": null,
+  "components_bypassed": [
+    "socket",
+    "parser",
+    "elevenlabs",
+    "system_tts",
+    "postgres",
+    "phase8",
+    "phase10"
   ],
   "components_exercised": [
     "live_orchestrator",
@@ -413,19 +87,345 @@
     "radio_orchestrator",
     "radio_delivery"
   ],
-  "components_bypassed": [
-    "socket",
-    "parser",
-    "elevenlabs",
-    "system_tts",
-    "postgres",
-    "phase8",
-    "phase10"
-  ],
-  "result": "pass",
   "coverage": "real",
   "coverage_gaps": [
     "window laps 17-25 of 53; progress seeded at lap 16, the Phase 5 prior sees only the window",
     "processed: no socket, parser, listener or database writer"
-  ]
+  ],
+  "duration_s": 0.0,
+  "exceptions": [],
+  "fidelity": "processed",
+  "laps_processed": [
+    {
+      "action": "MANAGE_FUEL",
+      "lap": 17,
+      "radio_code": "tyres_limit"
+    },
+    {
+      "action": "MANAGE_FUEL",
+      "lap": 18,
+      "radio_code": "tyres_limit"
+    },
+    {
+      "action": "STAY_OUT",
+      "lap": 19,
+      "radio_code": "position_lead"
+    },
+    {
+      "action": "NOT_AVAILABLE",
+      "lap": 20,
+      "radio_code": "pit_window:approaching"
+    },
+    {
+      "action": "NOT_AVAILABLE",
+      "lap": 21,
+      "radio_code": "pit_window:strategy_update"
+    },
+    {
+      "action": "NOT_AVAILABLE",
+      "lap": 22,
+      "radio_code": "quiet"
+    },
+    {
+      "action": "PUSH",
+      "lap": 23,
+      "radio_code": "pit_window:target"
+    },
+    {
+      "action": "MANAGE_FUEL",
+      "lap": 24,
+      "radio_code": "fuel_critical"
+    },
+    {
+      "action": "MANAGE_FUEL",
+      "lap": 25,
+      "radio_code": "pace_noise"
+    }
+  ],
+  "latency_ms": {
+    "count": 0,
+    "max": null,
+    "mean": null,
+    "min": null,
+    "p50": null,
+    "p95": null
+  },
+  "packets_parsed": 0,
+  "packets_sent": 0,
+  "queue_backlog_max": 1,
+  "radio_events": [
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_638ef97862a34d938907a750",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_5d44317ad3605a0b3b746c38",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "position_lead",
+      "event_id": "evt_f51e2c195727de394a7e190a",
+      "outcome": "queued",
+      "priority": 30
+    },
+    {
+      "code": "pit_window:approaching",
+      "event_id": "evt_b444482bddb2a41562624110",
+      "outcome": "queued",
+      "priority": 30
+    },
+    {
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_d5aceaacd37c9990b233f490",
+      "outcome": "queued",
+      "priority": 30
+    },
+    {
+      "code": "strategy:new_plan",
+      "event_id": "evt_f5ec08df8256ff6ea708accd",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "pit_window:target",
+      "event_id": "evt_32d36a69685d3ed375f47d7f",
+      "outcome": "queued",
+      "priority": 30
+    },
+    {
+      "code": "fuel_critical",
+      "event_id": "evt_d922e028d2c7955e545bd8b0",
+      "outcome": "queued",
+      "priority": 40
+    }
+  ],
+  "replay_format_version": 1,
+  "result": "pass",
+  "scenario_id": "r6_suzuka_pit_real",
+  "session_transitions": [
+    {
+      "kind": "source",
+      "label": "REAL_PROCESSED",
+      "laps_in_file": 9,
+      "laps_played": 9,
+      "notes": "REAL_PROCESSED: decoded Postgres rows for Suzuka session 2370231410238204587, laps 17-25. No raw UDP, no socket, no parser. Lap-granular polls with the real race-control events of each lap. The Phase 5 prior is fit_prior on laps 1..L of this file only, so later stints are not visible early. Other races are not loaded: that read is Postgres. Pit loss is the simulator default.",
+      "synthetic": false,
+      "version": null
+    },
+    {
+      "created": false,
+      "from": null,
+      "kind": "lifecycle",
+      "reason": "processed mode does not create a UDP session",
+      "session_count": 0,
+      "session_uid": "2370231410238204587",
+      "to": null
+    },
+    {
+      "action": "MANAGE_FUEL",
+      "battle_suppressed": false,
+      "compound": 18,
+      "kind": "lap_decision",
+      "lap": 17,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "MANAGE_FUEL",
+      "battle_suppressed": false,
+      "compound": 18,
+      "kind": "lap_decision",
+      "lap": 18,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "STAY_OUT",
+      "battle_suppressed": false,
+      "compound": 18,
+      "kind": "lap_decision",
+      "lap": 19,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "NOT_AVAILABLE",
+      "battle_suppressed": false,
+      "compound": 18,
+      "kind": "lap_decision",
+      "lap": 20,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": true,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "NOT_AVAILABLE",
+      "battle_suppressed": false,
+      "compound": 18,
+      "kind": "lap_decision",
+      "lap": 21,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": true,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "NOT_AVAILABLE",
+      "battle_suppressed": false,
+      "compound": 19,
+      "kind": "lap_decision",
+      "lap": 22,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "PUSH",
+      "battle_suppressed": false,
+      "compound": 19,
+      "kind": "lap_decision",
+      "lap": 23,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "MANAGE_FUEL",
+      "battle_suppressed": false,
+      "compound": 19,
+      "kind": "lap_decision",
+      "lap": 24,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "MANAGE_FUEL",
+      "battle_suppressed": false,
+      "compound": 19,
+      "kind": "lap_decision",
+      "lap": 25,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_638ef97862a34d938907a750",
+      "kind": "radio_timing",
+      "lap": 17,
+      "outcome": "queued",
+      "t_session": 2433.20654296875
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_5d44317ad3605a0b3b746c38",
+      "kind": "radio_timing",
+      "lap": 18,
+      "outcome": "queued",
+      "t_session": 2433.20654296875
+    },
+    {
+      "code": "position_lead",
+      "event_id": "evt_f51e2c195727de394a7e190a",
+      "kind": "radio_timing",
+      "lap": 19,
+      "outcome": "queued",
+      "t_session": 2433.20654296875
+    },
+    {
+      "code": "pit_window:approaching",
+      "event_id": "evt_b444482bddb2a41562624110",
+      "kind": "radio_timing",
+      "lap": 20,
+      "outcome": "queued",
+      "t_session": 2433.20654296875
+    },
+    {
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_d5aceaacd37c9990b233f490",
+      "kind": "radio_timing",
+      "lap": 21,
+      "outcome": "queued",
+      "t_session": 2433.20654296875
+    },
+    {
+      "code": "strategy:new_plan",
+      "event_id": "evt_f5ec08df8256ff6ea708accd",
+      "kind": "radio_timing",
+      "lap": 22,
+      "outcome": "queued",
+      "t_session": 2433.20654296875
+    },
+    {
+      "code": "pit_window:target",
+      "event_id": "evt_32d36a69685d3ed375f47d7f",
+      "kind": "radio_timing",
+      "lap": 23,
+      "outcome": "queued",
+      "t_session": 2433.20654296875
+    },
+    {
+      "code": "fuel_critical",
+      "event_id": "evt_d922e028d2c7955e545bd8b0",
+      "kind": "radio_timing",
+      "lap": 24,
+      "outcome": "queued",
+      "t_session": 2433.20654296875
+    },
+    {
+      "dynamic_tts": false,
+      "kind": "voice",
+      "operational_promoted": false,
+      "phase8_action_source": false,
+      "system_tts": false,
+      "voice_id": null
+    }
+  ],
+  "started_unix_ns": 0,
+  "synthetic": false,
+  "talkback": [],
+  "unknown_packet_ids": []
 }

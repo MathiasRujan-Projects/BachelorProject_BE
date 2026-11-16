@@ -9,7 +9,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
-from telemetry.pit_window_radio import advance_window_radio, contiguous_band  # noqa: E402
+from telemetry.pit_window_radio import advance_window_radio, post_pit_window_state, contiguous_band  # noqa: E402
 from telemetry.race_brief import plan_radio  # noqa: E402
 from telemetry.radio_clips import window_clips  # noqa: E402
 from telemetry.radio_orchestrator import orchestrate  # noqa: E402
@@ -188,7 +188,7 @@ class PhaseTests(unittest.TestCase):
         self.assertIsNone(event)
         event, state = advance_window_radio({"announced": "open", "first": 18, "last": 22, "target": 20}, strategy=_strategy(18, 22, 20), live_lap=19, pitted=True)
         self.assertIsNone(event)
-        self.assertEqual(state, {})
+        self.assertEqual(state, post_pit_window_state(19))
 
 
 class RadioPriorityTests(unittest.TestCase):

@@ -74,7 +74,7 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("NEXT_PLANNED_STOP")
     if re.search(r"\bback to (your|the|model) plan\b", folded):
         return Understanding("DRIVER_PLAN_REVERT")
-    if previous is not None and previous.intent == "DRIVER_PIT_INTENT" and re.search(
+    if previous is not None and previous.intent in ("DRIVER_PIT_INTENT", "PIT_PROPOSAL") and re.search(
         r"\b(confirm|confirmed|copy that|that's the plan|that is the plan)\b", folded
     ):
         return Understanding("PIT_PLAN_CONFIRM")
@@ -115,7 +115,11 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
             return Understanding("PIT_PROPOSAL", extend_laps=count)
     lap_match = _LAP.search(folded)
     lap = int(lap_match.group(1)) if lap_match else None
-    two_stop = bool(re.search(r"\btwo[- ]stops?\b", folded))
+    two_stop = bool(
+        re.search(r"\btwo[- ]stops?\b", folded)
+        or re.search(r"\btwo[- ]stop\s+(plan|strategy)\b", folded)
+        or re.search(r"\b(i want|give me|do a)\b.*\btwo[- ]stops?\b", folded)
+    )
     compound = _compound(folded)
     driver_decl = _maybe_driver_pit_intent(folded, lap, compound)
     if driver_decl is not None:

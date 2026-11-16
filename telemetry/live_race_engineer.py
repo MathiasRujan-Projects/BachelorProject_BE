@@ -1797,7 +1797,13 @@ class LiveOrchestrator:
                             self.last_telemetry = tel
                         brief_prev = read_brief(session_uid=self.source.session_uid)
                         if result.new_plan_event:
-                            brief_prev = {**brief_prev, "window_radio": {}}
+                            from telemetry.pit_window_radio import post_pit_window_state
+
+                            exit_live = int(result.lap_number) + 1
+                            brief_prev = {
+                                **brief_prev,
+                                "window_radio": post_pit_window_state(exit_live),
+                            }
                         result.radio = radio_from_completed(
                             result,
                             self.source.gap_for(lap),
@@ -1830,6 +1836,7 @@ class LiveOrchestrator:
                             session_uid=self.source.session_uid,
                             publish=publish_radio,
                             clock=self.clock,
+                            allow_speak=allow_speak,
                         )
                     if lap == 1 and not self.opening_sent:
                         self.opening_sent = True

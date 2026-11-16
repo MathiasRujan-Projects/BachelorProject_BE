@@ -147,6 +147,11 @@ def _line(phase: str, window: Optional[dict[str, Any]]) -> str:
     return ""
 
 
+def post_pit_window_state(stop_lap: int) -> dict[str, Any]:
+    """After an unannounced stop: suppress window radio until the cooldown lap passes."""
+    return {"post_pit_cooldown_until": int(stop_lap), "announced": "post_stop"}
+
+
 def advance_window_radio(
     state: Optional[dict[str, Any]],
     *,
@@ -160,8 +165,28 @@ def advance_window_radio(
     the target drops that target: the next calculation replaces it.
     """
     previous = state if isinstance(state, dict) else {}
+    cooldown_until = previous.get("post_pit_cooldown_until")
+    try:
+        if cooldown_until is not None and live_lap <= int(cooldown_until):
+            window = _window_from_strategy(strategy)
+            next_state = dict(previous)
+            if window:
+                next_state.update(
+                    {
+                        "first": window["first"],
+                        "last": window["last"],
+                        "target": window["target"],
+                        "compound": window.get("compound"),
+                        "compound_index": window.get("compound_index"),
+                    }
+                )
+            return None, next_state
+        if cooldown_until is not None and live_lap > int(cooldown_until):
+            previous = {k: v for k, v in previous.items() if k != "post_pit_cooldown_until"}
+    except (TypeError, ValueError):
+        pass
     if pitted:
-        return None, {}
+        return None, post_pit_window_state(live_lap)
     reason = str(strategy.get("call_reason") or "") if isinstance(strategy, dict) else ""
     urgent = bool(
         isinstance(strategy, dict)
