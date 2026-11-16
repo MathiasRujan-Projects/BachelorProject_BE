@@ -42,13 +42,18 @@ def answer_player_lap_history(ctx: Any, question: str, understood: Understanding
         return Answer(clamp_spoken(text), "PLAYER_LAP_HISTORY", ["live_udp"], "informational", details=res)
     if mode == "compare_last_three" and len(laps) >= 2:
         last = laps[-1]
-        prev = laps[-2]
-        delta = int(last.get("lap_time_ms") or 0) - int(prev.get("lap_time_ms") or 0)
-        faster = delta < 0
-        text = (
-            f"Last lap {speak_lap_time(int(last['lap_time_ms']))}, "
-            f"{abs(delta) / 1000:.1f}s {'faster' if faster else 'slower'} than the lap before."
-        )
+        last_ms = int(last.get("lap_time_ms") or 0)
+        compare_bits: list[str] = []
+        labels = ((2, "lap before"), (3, "two laps ago"))
+        for offset, label in labels:
+            if len(laps) < offset:
+                continue
+            prev_ms = int(laps[-offset].get("lap_time_ms") or 0)
+            delta = last_ms - prev_ms
+            compare_bits.append(
+                f"{abs(delta) / 1000:.1f}s {'faster' if delta < 0 else 'slower'} than the {label}"
+            )
+        text = f"Last lap {speak_lap_time(last_ms)}, " + ", ".join(compare_bits)
         return Answer(clamp_spoken(text), "PLAYER_LAP_HISTORY", ["live_udp"], "informational", details=res)
     if laps:
         last = laps[-1]

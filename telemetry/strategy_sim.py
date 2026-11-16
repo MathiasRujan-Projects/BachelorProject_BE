@@ -1533,14 +1533,6 @@ def build_new_plan_event(
     best = (sim or {}).get("best") if isinstance(sim, dict) else None
     if isinstance(best, dict):
         stops = best.get("stops") or []
-    wear_end = strategy.get("wear_end_pct")
-    if wear_end is None and isinstance(sim, dict):
-        best_wear = (sim.get("best") or {}).get("stint_wear_end")
-        if isinstance(best_wear, list) and best_wear:
-            try:
-                wear_end = float(best_wear[-1])
-            except (TypeError, ValueError):
-                wear_end = None
     return to_jsonable(
         {
             "kind": "phase5_new_plan",
@@ -1553,7 +1545,6 @@ def build_new_plan_event(
             "stops_remaining": len(stops),
             "call": strategy.get("call"),
             "manage": _manage_notes_from_brief(strategy, sim),
-            "wear_projection_end_pct": wear_end,
         }
     )
 
@@ -1578,8 +1569,11 @@ def new_plan_radio_line(event: Mapping[str, Any]) -> str:
     prov = " Provisional." if event.get("provisional") else ""
     stops = event.get("stops_remaining")
     wear = event.get("wear_projection_end_pct")
+    wanted = event.get("driver_intent_compound")
     parts = ["Stop confirmed."]
-    if name:
+    if wanted and name:
+        parts.append(f"As you wanted, {wanted}.")
+    elif name:
         parts.append(f"On {name}.")
     if stops == 0 or plan == "no stop":
         parts.append("Run to the end.")

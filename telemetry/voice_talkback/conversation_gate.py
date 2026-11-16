@@ -17,6 +17,8 @@ _PLAYFUL = (
 )
 
 _GATE_INTENT = "TRANSCRIPT_GATE"
+_GATE_COOLDOWN_S = 10.0
+_REPEAT_EXPIRE_S = 5.0
 _last_gate_ts: dict[str, float] = {}
 _question_counts: dict[str, dict[str, int]] = {}
 _SHORT_RADIO_OK = frozenset(
@@ -74,19 +76,27 @@ def is_gate_response_intent(intent: str) -> bool:
     return intent == _GATE_INTENT
 
 
+def _rate_limited_playful(session_key: str) -> str | None:
+    now = time.time()
+    if now - _last_gate_ts.get(session_key, 0.0) < _GATE_COOLDOWN_S:
+        return None
+    _last_gate_ts[session_key] = now
+    return gate_playful_line()
+
+
 def evaluate_transcript_gate(
     question: str,
     *,
     session_uid: Any = None,
     live_lap: Any = None,
 ) -> str | None:
-    """Return playful line when the transcript should not hit the LLM."""
+    """Return playful line when the transcript should not hit the LLM (rate-limited)."""
     raw = str(question or "").strip()
-    if not raw or real_word_count(raw) < 2:
-        return gate_playful_line()
-    if is_whisper_prompt_leak(raw):
-        return gate_playful_line()
     key = str(session_uid or "default")
+    if not raw or real_word_count(raw) < 2:
+        return _rate_limited_playful(key)
+    if is_whisper_prompt_leak(raw):
+        return _rate_limited_playful(key)
     norm = _fold(raw)
     lap_key = str(live_lap or "lap")
     counts = _question_counts.setdefault(key, {})
@@ -94,12 +104,18 @@ def evaluate_transcript_gate(
         counts[f"repeat:{lap_key}"] = int(counts.get(f"repeat:{lap_key}") or 0) + 1
         if counts[f"repeat:{lap_key}"] >= 3:
             now = time.time()
-            if now - _last_gate_ts.get(key, 0.0) < 5.0:
-                return gate_playful_line()
-            _last_gate_ts[key] = now
-            return gate_playful_line()
+            locked_at = float(counts.get(f"repeat_locked_at:{lap_key}") or 0.0)
+            if locked_at <= 0.0:
+                counts[f"repeat_locked_at:{lap_key}"] = now
+                return _rate_limited_playful(key)
+            if now - locked_at < _REPEAT_EXPIRE_S:
+                return _rate_limited_playful(key)
+            counts[f"repeat:{lap_key}"] = 0
+            counts[f"repeat_locked_at:{lap_key}"] = 0.0
+            counts.pop(f"last:{lap_key}", None)
     else:
         counts[f"repeat:{lap_key}"] = 0
+        counts[f"repeat_locked_at:{lap_key}"] = 0.0
     counts[f"last:{lap_key}"] = norm
     return None
 

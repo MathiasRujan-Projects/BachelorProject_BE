@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
+from telemetry.engineer_v2.conversation import guard_phase5_text
+from telemetry.engineer_v2.contract import RaceFacts
 from telemetry.voice_talkback.query import Answer, answer_text
 from telemetry.voice_talkback.understand import Understanding, understand
 
@@ -65,11 +67,21 @@ def is_rules_fast_intent(intent: str, question: str) -> bool:
     return True
 
 
+def guard_fast_path_text(text: str, facts: RaceFacts) -> tuple[str, Optional[str]]:
+    """Phase 5 guard on rules-fast answers (never invent BOX/STAY)."""
+    cleaned = clamp_spoken(" ".join(str(text or "").split()))
+    guarded = guard_phase5_text(cleaned, facts)
+    if guarded != cleaned:
+        return guarded, "phase5_text"
+    return guarded, None
+
+
 def try_rules_fast_answer(
     question: str,
     ctx: Any,
     *,
     previous: Optional[Understanding] = None,
+    facts: Optional[RaceFacts] = None,
 ) -> Optional[Answer]:
     """Return a grounded rules answer when the understander is confident."""
     understood = understand(question, previous)
@@ -78,12 +90,18 @@ def try_rules_fast_answer(
     if understood.intent == "DRIVER_PIT_INTENT" or understood.intent == "TYRE_CHOICE_NOW":
         from telemetry.voice_talkback.driver_intent import answer_driver_intent
 
-        return answer_driver_intent(ctx, question, understood)
-    if understood.intent == "PLAYER_LAP_HISTORY":
+        spoken = answer_driver_intent(ctx, question, understood)
+    elif understood.intent == "PLAYER_LAP_HISTORY":
         from telemetry.voice_talkback.player_lap_speech import answer_player_lap_history
 
-        return answer_player_lap_history(ctx, question, understood)
-    spoken = answer_text(question, ctx, previous)
+        spoken = answer_player_lap_history(ctx, question, understood)
+    else:
+        spoken = answer_text(question, ctx, previous)
     spoken.text = clamp_spoken(spoken.text)
     spoken.details = {**spoken.details, "fast_path": True, "understanding": understood.__dict__}
+    if facts is not None:
+        guarded, guard_reason = guard_fast_path_text(spoken.text, facts)
+        spoken.text = guarded
+        if guard_reason:
+            spoken.details["phase5_guard"] = guard_reason
     return spoken

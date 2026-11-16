@@ -661,10 +661,14 @@ def run_tool_turn(
             trace_record=trace,
         )
     allow_rules_fast = rules_fast_on and isinstance(controller, (EmptyToolController, OpenAiToolController))
-    fast = try_rules_fast_answer(question, ctx) if allow_rules_fast else None
+    fast = try_rules_fast_answer(question, ctx, facts=facts) if allow_rules_fast else None
+    fast_fallback: Optional[str] = None
+    if fast is not None and fast.details.get("phase5_guard"):
+        fast_fallback = str(fast.details["phase5_guard"])
     if fast is not None and fast.text:
         orchestration_ms = (time.perf_counter() - started) * 1000.0
         intent = fast.intent or "rules_fast"
+        driver_trace = fast.details.get("driver_intent_trace")
         trace = _minimal_trace(
             question=question,
             intent=intent,
@@ -672,11 +676,13 @@ def run_tool_turn(
             tool_rows=[{"name": "rules_fast_path", "available": True, "source": "rules"}],
             llm_calls=[],
             facts=facts,
-            fallback_reason=None,
+            fallback_reason=fast_fallback,
             orchestration_ms=orchestration_ms,
             timings=OrchestratorTimings(),
         )
         trace["fast_path"] = True
+        if isinstance(driver_trace, dict):
+            trace["driver_intent"] = driver_trace
         if write_trace:
             try:
                 append_trace_record(trace)
@@ -686,7 +692,7 @@ def run_tool_turn(
             text=fast.text,
             tool_rows=trace.get("tools_called") or [],
             llm_calls=[],
-            fallback_reason=None,
+            fallback_reason=fast_fallback,
             intent=intent,
             orchestration_ms=orchestration_ms,
             timings=OrchestratorTimings(),

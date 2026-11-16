@@ -14,7 +14,7 @@ _TALKBACK_KINDS = frozenset({"talkback", "talkback_ack"})
 _DEFAULT_COOLDOWN_S = 45.0
 _DEFAULT_V1_WINDOW_S = 120.0
 
-_PIT_CALL_MARKERS = re.compile(r"\b(box|pit this lap|pit now|stay out)\b", re.I)
+_PIT_CALL_MARKERS = re.compile(r"\b(box|pit this lap|pit now|stay out|stop confirmed)\b", re.I)
 
 
 def _env_float(name: str, default: float) -> float:

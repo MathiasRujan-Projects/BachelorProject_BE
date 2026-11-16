@@ -75,7 +75,7 @@ def main() -> int:
             report["real_orchestration_p50_ms"] = round(_percentile(orch, 50), 3)
     else:
         report["note"] = "No voice_latency.jsonl rows; LLM path numbers are not measured (mocked fast path only)."
-        report["llm_path_p50_target_ms"] = 6000.0
+        report["llm_path_design_target_first_audio_p50_ms"] = 6000.0
     print(json.dumps(report, indent=2))
     return 0
 
