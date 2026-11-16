@@ -69,6 +69,16 @@ class Case:
     check: Callable[[dict[str, Any]], bool] | None = None
 
 
+def _gap_target_check(row: dict[str, Any], *, text_ok: Callable[[str], bool]) -> bool:
+    if row.get("intent") != "GAP_TARGET":
+        return False
+    text = str(row.get("text") or "")
+    if not text_ok(text):
+        return False
+    raw_sources = [s.strip() for s in str(row.get("tool_called") or "").split(",") if s.strip()]
+    return _sources_match(raw_sources, "get_gap")
+
+
 def _default_check(row: dict[str, Any], c: Case) -> bool:
     if row["intent"] != c.intent:
         return False
@@ -102,17 +112,21 @@ CASES: list[Case] = [
         "gap with Lance Stroll",
         "GAP_TARGET",
         "get_gap",
-        check=lambda r: "stroll" in str(r.get("text", "")).lower()
-        and "behind" in str(r.get("text", "")).lower()
-        and "15" in str(r.get("text", "")),
+        check=lambda r: _gap_target_check(
+            r,
+            text_ok=lambda t: "stroll" in t.lower()
+            and "behind" in t.lower()
+            and "15" in t,
+        ),
     ),
     Case(
         "gap to P8",
         "GAP_TARGET",
         "get_gap",
-        check=lambda r: "P8" in str(r.get("text", ""))
-        and "ahead" in str(r.get("text", "")).lower()
-        and "10" in str(r.get("text", "")),
+        check=lambda r: _gap_target_check(
+            r,
+            text_ok=lambda t: "P8" in t and "ahead" in t.lower() and "10" in t,
+        ),
     ),
     Case("gap to car 11", "GAP_TARGET", "get_gap", car="11"),
     Case("am I gaining", "GAP_TREND", "get_gap_trend", "Closing"),
@@ -148,9 +162,12 @@ CASES: list[Case] = [
         "distacco con Stroll",
         "GAP_TARGET",
         "get_gap",
-        check=lambda r: "stroll" in str(r.get("text", "")).lower()
-        and "behind" in str(r.get("text", "")).lower()
-        and "15" in str(r.get("text", "")),
+        check=lambda r: _gap_target_check(
+            r,
+            text_ok=lambda t: "stroll" in t.lower()
+            and "behind" in t.lower()
+            and "15" in t,
+        ),
     ),
     Case("car slides on exit", "DRIVER_FEEDBACK", fragment="Logged"),
     Case("pit?", "SHOULD_BOX"),

@@ -67,7 +67,9 @@ DEFAULT_LANE_S = 22.0
 QUANTILES = (10, 25, 50, 75, 90)
 MIN_GROUP = 5
 
-BACKEND_DIR = Path(__file__).resolve().parent.parent
+from telemetry.lap_builder import find_backend_dir
+
+BACKEND_DIR = find_backend_dir()
 CACHE_DIR = BACKEND_DIR / ".fastf1_cache"
 RESULT_DIR = BACKEND_DIR / "models" / "real_pit_cost"
 RESULT_FILE = "real_f1_pit_cost.json"

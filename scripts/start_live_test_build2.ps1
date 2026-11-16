@@ -14,12 +14,19 @@ param(
     [Parameter(Mandatory = $false)]
     [string] $FrontendDir,
 
+    [Parameter(Mandatory = $false)]
+    [string] $ElevenLabsEnvFile,
+
     [switch] $NoRecording
 )
 
 $ErrorActionPreference = "Stop"
 $Backend = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location -LiteralPath $Backend
+$env:F1_BACKEND_DIR = $Backend
+if (-not $ElevenLabsEnvFile -or $ElevenLabsEnvFile.Trim().Length -eq 0) {
+    $ElevenLabsEnvFile = Join-Path (Split-Path $Backend -Parent) "ElevenLabs-Radio\.env"
+}
 
 function Import-DotEnvFile {
     param([string] $Path)
@@ -76,6 +83,13 @@ if (Test-Path -LiteralPath $VenvPython) {
 }
 
 Import-DotEnvFile -Path $EnvFile
+if (Test-Path -LiteralPath $ElevenLabsEnvFile) {
+    Write-Host "Loading env names from (path only): $ElevenLabsEnvFile"
+    Import-DotEnvFile -Path $ElevenLabsEnvFile
+} else {
+    Write-Host "ElevenLabs env file not found (path only): $ElevenLabsEnvFile (keys may come from -EnvFile)" -ForegroundColor Yellow
+}
+$env:F1_BACKEND_DIR = $Backend
 $missing = Get-MissingRequiredEnv
 if ($missing.Count -gt 0) {
     Write-Host "Missing required environment variables (names only):"
@@ -83,6 +97,12 @@ if ($missing.Count -gt 0) {
         Write-Host "  $name"
     }
     exit 1
+}
+
+Write-Host "`n[Backend layout] F1_BACKEND_DIR=$Backend"
+& $Python (Join-Path $Backend "scripts\check_backend_layout.py")
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
 }
 
 # Safe live-test defaults (Build 2)

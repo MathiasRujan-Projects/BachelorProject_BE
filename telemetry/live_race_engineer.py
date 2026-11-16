@@ -813,6 +813,7 @@ def radio_from_completed(
         pace=pace,
         tyres=tyres,
         fuel=fuel,
+        telemetry=telemetry,
         predictions=decision.get("predictions") if isinstance(decision.get("predictions"), dict) else {},
         strategy=result.strategy,
         forecast=result.forecast,
@@ -853,6 +854,7 @@ def radio_from_inlap(
         window_tick=False,
         pitted=_in_pit(rs),
         position=_position_of(rs),
+        telemetry=telemetry,
     )
 
 
@@ -1984,6 +1986,17 @@ def run_loop(
             except Exception:
                 logger.exception("strategy fit failed; continuing with PHASE 4 box logic")
                 prior, cost = None, None
+            if prior is not None and hasattr(prior, "train_session_uids"):
+                try:
+                    from telemetry.strategy_prior_live import live_track_key_from_telemetry, publish_live_db_prior
+
+                    track = live_track_key_from_telemetry(live)
+                    if track is not None:
+                        publish_live_db_prior(uid, prior, track=track)
+                    else:
+                        logger.warning("live prior not published: track unknown for session %s", uid)
+                except Exception:
+                    logger.exception("live prior publish failed (in-memory prior kept) for session %s", uid)
             try:
                 pit = session_pit_loss(uid)
             except Exception:

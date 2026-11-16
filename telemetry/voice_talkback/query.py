@@ -224,7 +224,11 @@ def _gap(ctx: RaceContext, fact, intent: str, label: str) -> Answer:
         return Answer(text, intent, [fact.source or "missing"], "unavailable")
     words = gap_words(fact.ms)
     plan = [{"template": "GAP_AHEAD" if label == "ahead" else "GAP_BEHIND", "values": {"gap": gap_seconds(fact.ms)}}]
-    return Answer(f"Gap {label}, {words}.", intent, ["live_udp"], "informational", plan)
+    if label == "ahead":
+        text = f"Car ahead is {words}."
+    else:
+        text = f"Car behind is {words}."
+    return Answer(text, intent, ["live_udp"], "informational", plan)
 
 
 def _car(ctx: RaceContext, fact, intent: str, side: str) -> Answer:
@@ -816,7 +820,7 @@ def _full_update(ctx: RaceContext) -> Answer:
     elif ctx.tyre_age is not None:
         parts.append(f"Tyres are {int(ctx.tyre_age)} laps old.")
     if ctx.gap_ahead.source == GAP_OBSERVED and ctx.gap_ahead.ms:
-        parts.append(f"Gap ahead {gap_words(ctx.gap_ahead.ms)}.")
+        parts.append(f"Car ahead is {gap_words(ctx.gap_ahead.ms)}.")
     if not parts:
         return Answer("I don't have a live race picture yet.", "FULL_UPDATE", ["missing"], "unavailable")
     text = prepare_for_tts(" ".join(parts[:5]))

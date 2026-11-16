@@ -73,7 +73,9 @@ from telemetry.replay.capture import (
 from telemetry.state import TelemetryState
 from telemetry.udp_listener import UdpTelemetryListener
 
-_BACKEND_DIR = Path(__file__).resolve().parent
+from telemetry.lap_builder import find_backend_dir
+
+_BACKEND_DIR = find_backend_dir()
 load_dotenv(_BACKEND_DIR / ".env")
 load_dotenv(_BACKEND_DIR.parent / "ElevenLabs-Radio" / ".env")
 

@@ -296,7 +296,7 @@ def plan_for_pit_tool(session: ToolSession, args: Mapping[str, Any]) -> ToolRepo
         parse_compound_token,
         sim_snapshot_from_brief,
     )
-    from telemetry.strategy_model import fit_prior, load_prior
+    from telemetry.strategy_prior_live import resolve_prior_for_plan_for_pit
 
     try:
         pit_lap = int(args.get("pit_lap") or args.get("lap"))
@@ -309,12 +309,8 @@ def plan_for_pit_tool(session: ToolSession, args: Mapping[str, Any]) -> ToolRepo
             error="pit_lap is required",
         )
     brief = session.brief if isinstance(session.brief, dict) else {}
-    prior = load_prior()
-    prior_source = "joblib"
-    if prior is None:
-        prior = fit_prior([])
-        prior_source = "no_prior"
     try:
+        prior, prior_source = resolve_prior_for_plan_for_pit(brief, session.snapshot)
         sim = sim_snapshot_from_brief(brief)
         if sim is None:
             return _orch_report(

@@ -29,7 +29,7 @@ The `.env` is loaded by path (`-EnvFile`) from the main Backend checkout — nev
 
 **Optional:** `F1_ENGINEER_V2_MODEL`, `F1_TALKBACK_TTS_MODEL`, `F1_ENGINEER_V2_V1_BRIDGE_TIMEOUT_S`, `F1_ENGINEER_V2_LLM_TIMEOUT_S`, `F1_TALKBACK_SYNTH_CAP_S`, `F1_ENGINEER_V2_TALK_TIMEOUT_S`, `F1_ENGINEER_V2_TTS_USD_PER_CHAR`.
 
-**Language (exam default English):** Answers, P6 proactive lines, and engineer speech default to **English**. Set `F1_ANSWER_ITALIAN=1` only if you need Italian radio replies. `TALKBACK_LANGUAGE` affects **speech-to-text recognition only** (Whisper locale), not answer or P6 output — use `it-IT` there only when the driver speaks Italian, not to switch engineer language.
+**Language (exam default English):** Answers, P6 proactive lines, and engineer speech default to **English**. Set `F1_ANSWER_ITALIAN=1` only if you need Italian radio replies. **`TALKBACK_LANGUAGE`** sets **STT / Whisper locale only** (e.g. `it-IT` when the driver speaks Italian). It does **not** switch engineer answer language — that is `F1_ANSWER_ITALIAN` only.
 
 **Set by Build 2 launcher (names only):** see flag table in PR / below.
 
@@ -77,6 +77,9 @@ python scripts/trace_latency_summary.py
 | `F1_P6_LIVE_EVAL` | `0` | Offline eval only (`run_p6_live_api_eval.py`) |
 | `F1_TALKBACK_TTS_FIRST_SENTENCE` | `0` | Optional latency exp.; not live-validated (`tests/test_engineer_v2_orchestrator_latency.py` only) |
 | `F1_HTTP_REUSE` | `0` | OpenAI keep-alive; enabled only in P6 live eval harness, not live-validated |
+| `F1_BACKEND_DIR` | clone root (launcher) | Pins models, logs, `race_brief.json`, Phase 5 paths to this checkout (not sibling `Backend`) |
+| `TALKBACK_LANGUAGE` | from `.env` if set | **STT locale only** (Whisper); not answer/P6 language |
+| `F1_ANSWER_ITALIAN` | `0` (launcher default) | Engineer **answer** language on air (`1` = Italian replies) |
 | `F1_ENGINEER_V2_TOOL_SCHEMA_COMPACT` | default `1` | On by default in code; no reason to disable for live |
 | `F1_ENGINEER_V2_V1_BRIDGE_TIMEOUT_S` | default `2.0` | V1 fallback cap (Build 1) |
 

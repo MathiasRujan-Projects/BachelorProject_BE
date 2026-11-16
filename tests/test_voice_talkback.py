@@ -206,14 +206,14 @@ class IntentTests(unittest.TestCase):
 class QueryTests(unittest.TestCase):
     def test_gap_ahead_uses_measured_udp(self):
         spoken = answer_text("What's the gap ahead?", _ctx())
-        self.assertEqual(spoken.text, "Gap ahead, six tenths.")
+        self.assertEqual(spoken.text, "Car ahead is six tenths.")
         self.assertEqual(spoken.sources, ["live_udp"])
         self.assertEqual(spoken.clip_plan[0]["template"], "GAP_AHEAD")
         self.assertEqual(spoken.clip_plan[0]["values"]["gap"], 0.6)
 
     def test_gap_behind(self):
         spoken = answer_text("What's the gap behind?", _ctx())
-        self.assertEqual(spoken.text, "Gap behind, eight tenths.")
+        self.assertEqual(spoken.text, "Car behind is eight tenths.")
         self.assertEqual(spoken.authority, "informational")
 
     def test_player_leading_has_no_car_ahead(self):
@@ -381,8 +381,8 @@ class QueryTests(unittest.TestCase):
         self.assertIn("Clear", weather.text)
         self.assertIn("28", weather.text)
         again = _ctx()
-        again.last_message = "Gap ahead, six tenths."
-        self.assertEqual(answer_text("Say that again", again).text, "Gap ahead, six tenths.")
+        again.last_message = "Car ahead is six tenths."
+        self.assertEqual(answer_text("Say that again", again).text, "Car ahead is six tenths.")
         tel = _telemetry(cars_progress=[_car(0, 2, 600, 600) | {"result_status": 3}])
         # result_status on the player row finishes the session
         player = dict(_car(0, 2, 600, 600))
@@ -602,7 +602,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(audio["reason"], "stt_failed")
         self.assertGreaterEqual(broken.failures, 1)
         text = broken.ask_text("What's the gap ahead?")
-        self.assertEqual(text["text"], "Gap ahead, six tenths.")
+        self.assertEqual(text["text"], "Car ahead is six tenths.")
         self.assertIn(text["playback"], ("no_audio", "error"))
         self.assertGreaterEqual(broken.failures, 2)
         again = TalkbackService(load_config(), context_provider=lambda: _ctx(), synthesizer=Synth(b"ok"), player=ListPlayer())

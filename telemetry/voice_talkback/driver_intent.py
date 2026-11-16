@@ -162,6 +162,12 @@ def _compound_label(spoken: Optional[str]) -> Optional[str]:
     return text[:1].upper() + text[1:]
 
 
+def _compound_refusal_subject(label: str) -> str:
+    if label.lower() in ("soft", "medium", "hard", "inter", "wet"):
+        return f"{label}s"
+    return label
+
+
 def _alt_wear_pct(result: Mapping[str, Any], *, refused: bool = False) -> Optional[float]:
     if refused:
         alt_wear = _max_stint_wear_pct(result.get("best_alternative_plan"))
@@ -241,7 +247,8 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
         if italian:
             parts.append(f"{label} non va: {reason}. Meglio {alt}, {d_s:+.1f} s.")
         else:
-            parts.append(f"{label} don't work here: {reason}. Best is {alt}, {d_s:+.1f} s.")
+            subject = _compound_refusal_subject(label)
+            parts.append(f"{subject} don't work here: {reason}. Best is {alt}, {d_s:+.1f} s.")
     elif legal and req_name and compound:
         if italian:
             parts.append(f"Confermo {_compound_label(req_name)}.")
