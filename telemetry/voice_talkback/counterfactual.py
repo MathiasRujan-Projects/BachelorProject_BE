@@ -263,7 +263,6 @@ def evaluate_two_stop(
         status="evaluated",
         delta_s=delta_s,
         two_stop=True,
-        stop_count=2,
         spoken_phrases=["Two-stop"],
         baseline={
             "pit_laps": [stop[0] for stop in base_stops],

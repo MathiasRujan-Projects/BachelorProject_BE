@@ -7,7 +7,7 @@
       "severity": "info"
     },
     {
-      "detail": "4 playbacks, 0 suppressed repeats",
+      "detail": "8 playbacks, 0 suppressed repeats",
       "name": "no_duplicate_radio_playback",
       "passed": true,
       "severity": "info"
@@ -79,7 +79,7 @@
       "severity": "info"
     }
   ],
-  "code_sha": null,
+  "code_sha": "d8e5d095257a1f489949b7de1bfba471495f992f",
   "components_bypassed": [
     "socket",
     "parser",
@@ -108,7 +108,7 @@
     "laps 14-21 only",
     "processed: no socket, parser, listener or database writer"
   ],
-  "duration_s": 0.0,
+  "duration_s": 0.066189,
   "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [
@@ -130,7 +130,7 @@
     {
       "action": "NOT_AVAILABLE",
       "lap": 19,
-      "radio_code": "quiet"
+      "radio_code": "pit_window:approaching"
     },
     {
       "action": "STAY_OUT",
@@ -144,17 +144,29 @@
     }
   ],
   "latency_ms": {
-    "count": 0,
-    "max": null,
-    "mean": null,
-    "min": null,
-    "p50": null,
-    "p95": null
+    "count": 7,
+    "max": 50.92,
+    "mean": 7.838,
+    "min": 0.014,
+    "p50": 0.034,
+    "p95": 36.782
   },
   "packets_parsed": 0,
   "packets_sent": 0,
   "queue_backlog_max": 3,
   "radio_events": [
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_d86c3d14e5beefcbd605c141",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_9f7ca0ad534fae213747a005",
+      "outcome": "queued",
+      "priority": 40
+    },
     {
       "code": "tyres_limit",
       "event_id": "evt_cfb2ca799d669e110ba983b4",
@@ -170,6 +182,18 @@
     {
       "code": "track:restart",
       "event_id": "evt_ae44b9ee1040cee77a20f4d0",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "pit_window:approaching",
+      "event_id": "evt_9b07f79e6d2c6a55f40a6656",
+      "outcome": "queued",
+      "priority": 30
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_5dc7c1b849999b9c91f6ef3d",
       "outcome": "queued",
       "priority": 40
     },
@@ -302,6 +326,22 @@
     },
     {
       "code": "tyres_limit",
+      "event_id": "evt_d86c3d14e5beefcbd605c141",
+      "kind": "radio_timing",
+      "lap": 14,
+      "outcome": "queued",
+      "t_session": 2.0
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_9f7ca0ad534fae213747a005",
+      "kind": "radio_timing",
+      "lap": 15,
+      "outcome": "queued",
+      "t_session": 2.0
+    },
+    {
+      "code": "tyres_limit",
       "event_id": "evt_cfb2ca799d669e110ba983b4",
       "kind": "radio_timing",
       "lap": 16,
@@ -321,6 +361,22 @@
       "event_id": "evt_ae44b9ee1040cee77a20f4d0",
       "kind": "radio_timing",
       "lap": 16,
+      "outcome": "queued",
+      "t_session": 2.0
+    },
+    {
+      "code": "pit_window:approaching",
+      "event_id": "evt_9b07f79e6d2c6a55f40a6656",
+      "kind": "radio_timing",
+      "lap": 19,
+      "outcome": "queued",
+      "t_session": 2.0
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_5dc7c1b849999b9c91f6ef3d",
+      "kind": "radio_timing",
+      "lap": 20,
       "outcome": "queued",
       "t_session": 2.0
     },
@@ -347,7 +403,7 @@
       "type": "RuntimeError"
     }
   ],
-  "started_unix_ns": 0,
+  "started_unix_ns": 1794863022418232827,
   "synthetic": false,
   "talkback": [
     {

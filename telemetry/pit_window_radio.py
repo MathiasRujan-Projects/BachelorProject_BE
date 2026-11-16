@@ -162,6 +162,13 @@ def _approaching_allowed(live_lap: int, window: dict[str, Any]) -> bool:
     return first < live_lap + APPROACH_LEAD_LAPS
 
 
+def mark_stop_for_approach_gate(state: Optional[dict[str, Any]], *, live_lap: int) -> dict[str, Any]:
+    """Record a tyre stop for post-stop approaching gating without clearing phase memory."""
+    previous = dict(state) if isinstance(state, dict) else {}
+    previous["last_stop_live_lap"] = int(live_lap)
+    return previous
+
+
 def reset_window_radio_after_stop(state: Optional[dict[str, Any]], *, live_lap: int) -> dict[str, Any]:
     """After a real stop: clear phase memory so the next window can announce in order."""
     previous = dict(state) if isinstance(state, dict) else {}
@@ -185,19 +192,7 @@ def advance_window_radio(
     """
     previous = state if isinstance(state, dict) else {}
     if pitted:
-        window = _window_from_strategy(strategy)
-        next_state = reset_window_radio_after_stop(previous, live_lap=live_lap)
-        if window:
-            next_state.update(
-                {
-                    "first": window["first"],
-                    "last": window["last"],
-                    "target": window["target"],
-                    "compound": window.get("compound"),
-                    "compound_index": window.get("compound_index"),
-                }
-            )
-        return None, next_state
+        return None, mark_stop_for_approach_gate({}, live_lap=live_lap)
     reason = str(strategy.get("call_reason") or "") if isinstance(strategy, dict) else ""
     urgent = bool(
         isinstance(strategy, dict)
@@ -243,7 +238,7 @@ def advance_window_radio(
         event_phase = None
     elif announced and announced not in ("expired", "staying_out") and announced == phase and not _little_shift(previous, window):
         event_phase = "strategy_update"
-    elif phase == "approaching":
+    elif phase == "approaching" and previous.get("last_stop_live_lap") is not None:
         fp = _window_fp(window)
         if not _approaching_allowed(live_lap, window):
             event_phase = None
@@ -268,6 +263,8 @@ def advance_window_radio(
     }
     if approaching_fp is not None:
         new_state["approaching_fp"] = approaching_fp
+    if previous.get("last_stop_live_lap") is not None:
+        new_state["last_stop_live_lap"] = int(previous["last_stop_live_lap"])
     if event_phase is None:
         return None, new_state
     if event_phase == "expired":

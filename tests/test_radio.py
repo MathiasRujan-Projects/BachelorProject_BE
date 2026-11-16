@@ -163,10 +163,8 @@ class ImportanceTests(unittest.TestCase):
         self.assertEqual(first["radio_code"], "push")
         self.assertTrue(first["speak"])
         nxt = plan_radio(first, lap=15, live_lap=16, action="STAY_OUT", strategy=strategy)
-        self.assertFalse(nxt["speak"])
-        near = plan_radio(nxt, lap=21, live_lap=22, action="STAY_OUT", strategy=strategy)
-        self.assertTrue(near["speak"])
-        self.assertEqual(near["radio_code"], "pit_window:approaching")
+        self.assertTrue(nxt["speak"])
+        self.assertEqual(nxt["radio_code"], "pit_window:approaching")
 
     def test_taking_the_lead_is_one_call(self) -> None:
         brief = plan_radio({}, lap=7, live_lap=8, action="STAY_OUT", position=2)

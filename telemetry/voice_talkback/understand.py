@@ -355,7 +355,8 @@ def _maybe_driver_pit_intent(
     if re.search(r"\b(box next lap|pit next lap|voglio fermarmi|che gomma metto)\b", folded):
         declared = True
     if re.search(r"\bbox on lap\b", folded) and lap is not None:
-        return Understanding("DRIVER_PIT_INTENT", lap=lap, compound=comp, pit_now=False)
+        two = bool(re.search(r"\btwo[- ]stops?\b", folded))
+        return Understanding("DRIVER_PIT_INTENT", lap=lap, compound=comp, pit_now=False, two_stop=two)
     if re.search(r"\b(two stops?|one stop)\b", folded) and re.search(r"\b(plan|strategy|do|run)\b", folded):
         return Understanding(
             "DRIVER_PIT_INTENT",

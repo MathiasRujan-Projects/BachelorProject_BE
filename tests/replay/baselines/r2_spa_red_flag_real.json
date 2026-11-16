@@ -7,7 +7,7 @@
       "severity": "info"
     },
     {
-      "detail": "10 playbacks, 0 suppressed repeats",
+      "detail": "11 playbacks, 0 suppressed repeats",
       "name": "no_duplicate_radio_playback",
       "passed": true,
       "severity": "info"
@@ -79,7 +79,7 @@
       "severity": "info"
     }
   ],
-  "code_sha": null,
+  "code_sha": "d8e5d095257a1f489949b7de1bfba471495f992f",
   "components_bypassed": [
     "socket",
     "parser",
@@ -105,7 +105,7 @@
     "one poll per lap: sub-lap safety-car status changes are not seen",
     "processed: no socket, parser, listener or database writer"
   ],
-  "duration_s": 0.0,
+  "duration_s": 0.610809,
   "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [
@@ -122,7 +122,7 @@
     {
       "action": "STAY_OUT",
       "lap": 3,
-      "radio_code": "quiet"
+      "radio_code": "pit_window:approaching"
     },
     {
       "action": "STAY_OUT",
@@ -181,12 +181,12 @@
     }
   ],
   "latency_ms": {
-    "count": 0,
-    "max": null,
-    "mean": null,
-    "min": null,
-    "p50": null,
-    "p95": null
+    "count": 16,
+    "max": 79.751,
+    "mean": 37.557,
+    "min": 0.007,
+    "p50": 36.728,
+    "p95": 69.818
   },
   "packets_parsed": 0,
   "packets_sent": 0,
@@ -201,6 +201,12 @@
     {
       "code": "defend",
       "event_id": "evt_e4f3e42cdb194dd471c99970",
+      "outcome": "queued",
+      "priority": 30
+    },
+    {
+      "code": "pit_window:approaching",
+      "event_id": "evt_9a8be15a47963e192bca255f",
       "outcome": "queued",
       "priority": 30
     },
@@ -502,6 +508,14 @@
       "t_session": 2284.292724609375
     },
     {
+      "code": "pit_window:approaching",
+      "event_id": "evt_9a8be15a47963e192bca255f",
+      "kind": "radio_timing",
+      "lap": 3,
+      "outcome": "queued",
+      "t_session": 2284.292724609375
+    },
+    {
       "code": "fuel_critical",
       "event_id": "evt_e617e8fcfafccc0e7dead988",
       "kind": "radio_timing",
@@ -574,7 +588,7 @@
       "voice_id": null
     }
   ],
-  "started_unix_ns": 0,
+  "started_unix_ns": 1794863691974670697,
   "synthetic": false,
   "talkback": [],
   "unknown_packet_ids": []

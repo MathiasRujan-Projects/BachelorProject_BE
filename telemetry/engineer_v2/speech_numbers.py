@@ -1342,6 +1342,8 @@ def _duration_grounds_on_pit_lap(text: str, allowed: Any, value: float) -> bool:
         re.search(rf"\b(?:about|around)\s+{lap}\s+seconds?\b", text, re.I)
         or re.search(rf"\b{lap}\s+seconds?\s+slower\b", text, re.I)
         or re.search(rf"\b{lap}\s+seconds?\s+faster\b", text, re.I)
+        or re.search(rf"\b(?:gap|the gap)\b[^.]*\b{lap}\s+seconds?\b", text, re.I)
+        or re.search(rf"\b{lap}\s+seconds?\b", text, re.I)
     )
 
 

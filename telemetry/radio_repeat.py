@@ -235,9 +235,6 @@ def call_is_new(hit, memory, lap, *, mode_gap: int, modes):
             ):
                 return False
             return True
-        line = str(hit.get("line") or "").strip().lower()
-        if line and isinstance(prev, dict) and str(prev.get("last_line") or "").strip().lower() == line:
-            return False
         if not isinstance(prev, dict) or not prev.get("armed"):
             return True
         if str(hit.get("window_fp")) != str(prev.get("window_fp")) or str(hit.get("token")) != str(prev.get("phase")):

@@ -67,7 +67,7 @@
       "severity": "info"
     }
   ],
-  "code_sha": null,
+  "code_sha": "d8e5d095257a1f489949b7de1bfba471495f992f",
   "components_bypassed": [
     "socket",
     "parser",
@@ -92,7 +92,7 @@
     "window laps 17-25 of 62; progress seeded at lap 16, the Phase 5 prior sees only the window",
     "processed: no socket, parser, listener or database writer"
   ],
-  "duration_s": 0.0,
+  "duration_s": 0.461221,
   "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [
@@ -143,12 +143,12 @@
     }
   ],
   "latency_ms": {
-    "count": 0,
-    "max": null,
-    "mean": null,
-    "min": null,
-    "p50": null,
-    "p95": null
+    "count": 9,
+    "max": 73.551,
+    "mean": 50.759,
+    "min": 35.824,
+    "p50": 48.954,
+    "p95": 70.652
   },
   "packets_parsed": 0,
   "packets_sent": 0,
@@ -452,7 +452,7 @@
       "voice_id": null
     }
   ],
-  "started_unix_ns": 0,
+  "started_unix_ns": 1794863693590540177,
   "synthetic": false,
   "talkback": [],
   "unknown_packet_ids": []

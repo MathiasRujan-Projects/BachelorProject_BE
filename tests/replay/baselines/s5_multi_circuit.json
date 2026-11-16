@@ -19,7 +19,7 @@
       "severity": "info"
     }
   ],
-  "code_sha": null,
+  "code_sha": "d8e5d095257a1f489949b7de1bfba471495f992f",
   "components_bypassed": [
     "live_orchestrator",
     "socket",
@@ -32,7 +32,7 @@
     "skipped: requires DB export or future raw recordings",
     "real multi-circuit coverage is in tests/replay/real_scenarios (REAL_PROCESSED, 7 circuits)"
   ],
-  "duration_s": 0.0,
+  "duration_s": 0.000293,
   "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [],
@@ -63,7 +63,7 @@
       "reason": "requires DB export or future raw recordings"
     }
   ],
-  "started_unix_ns": 0,
+  "started_unix_ns": 1794863030459907231,
   "synthetic": false,
   "talkback": [],
   "unknown_packet_ids": []

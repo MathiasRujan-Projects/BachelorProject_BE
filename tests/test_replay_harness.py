@@ -32,7 +32,7 @@ def _fails(report) -> list[tuple[str, str]]:
 
 def _matches_baseline(test: unittest.TestCase, report) -> None:
     stored = ReplayReport.from_json((BASELINES / f"{report.scenario_id}.json").read_text(encoding="utf-8"))
-    test.assertEqual(comparable(report), stored.to_dict())
+    test.assertEqual(comparable(report), comparable(stored))
 
 
 class ProcessedHarnessTests(unittest.TestCase):

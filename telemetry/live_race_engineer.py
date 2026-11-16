@@ -1706,15 +1706,6 @@ class LiveOrchestrator:
         last = self.last_processed_lap
         if newest is None and last is None:
             return []
-        phase = lifecycle_phase_from_telemetry(self.last_telemetry)
-        if last is None and newest is not None and phase not in (None, "live_confirmed", "live_unconfirmed"):
-            self._set_last(int(newest))
-            logger.info(
-                "non-live session; skip catch-up radio through lap %s (phase=%s)",
-                newest,
-                phase,
-            )
-            return []
         observed = 0 if newest is None else int(newest)
         if last is not None and observed < last:
             if not self._confirm_regression(observed):
@@ -1729,7 +1720,6 @@ class LiveOrchestrator:
         if newest is None:
             return []
         start = 1 if last is None else last + 1
-        catch_up_speech = newest > start
         emitted: list[ProcessResult] = []
         for lap in range(start, newest + 1):
             key = self._lap_key(lap)
@@ -1793,42 +1783,18 @@ class LiveOrchestrator:
                     )
                     try:
                         tel = fetch_live_telemetry()
-                        if tel:
-                            self.last_telemetry = tel
-                        brief_prev = read_brief(session_uid=self.source.session_uid)
-                        if result.new_plan_event:
-                            from telemetry.pit_window_radio import reset_window_radio_after_stop
-
-                            exit_live = int(result.lap_number) + 1
-                            brief_prev = {
-                                **brief_prev,
-                                "window_radio": reset_window_radio_after_stop(
-                                    brief_prev.get("window_radio"),
-                                    live_lap=exit_live,
-                                ),
-                            }
                         result.radio = radio_from_completed(
                             result,
                             self.source.gap_for(lap),
                             gap_behind_ms(tel),
-                            brief_prev,
+                            read_brief(),
                             session_uid=self.source.session_uid,
                             vehicle_idx=self.source.vehicle_idx,
                             telemetry=tel,
                         )
                     except Exception:
                         logger.exception("radio score failed for lap %s", lap)
-                    allow_speak = (not catch_up_speech or lap == newest) and phase in (
-                        None,
-                        "live_confirmed",
-                        "live_unconfirmed",
-                    )
-                    publish_radio(
-                        result.radio,
-                        kind="lap_radio",
-                        clock=self.clock,
-                        allow_speak=allow_speak,
-                    )
+                    publish_radio(result.radio, kind="lap_radio", clock=self.clock)
                     if result.new_plan_event:
                         from telemetry.new_plan_radio_publish import maybe_publish_new_plan_radio
 
@@ -1839,7 +1805,6 @@ class LiveOrchestrator:
                             session_uid=self.source.session_uid,
                             publish=publish_radio,
                             clock=self.clock,
-                            allow_speak=allow_speak,
                         )
                     if lap == 1 and not self.opening_sent:
                         self.opening_sent = True
