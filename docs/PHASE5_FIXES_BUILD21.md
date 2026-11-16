@@ -33,6 +33,6 @@ python -m telemetry.phase5_build21_backtest
 python models/phase8/opponent_foundation_v1/run_safe_regression.py
 ```
 
-## Replay s3 (laps 22–26 BOX)
+## Replay s3 (Catalunya synthetic, 66-lap source, scenario through lap 30)
 
-Phase 5 `box_now_cheaper` / in-window stop on the synthetic wear profile; baseline updated accordingly.
+With wear-cap economics, processed BOX laps are **23 and 25–27** (`tests/replay/baselines/s3_pit_stop.json`); laps 22 and 24 stay on strategy when box-now is inside the calibrated margin.

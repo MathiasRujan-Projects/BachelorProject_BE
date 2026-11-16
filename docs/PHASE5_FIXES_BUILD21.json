@@ -3,6 +3,7 @@
   "before_monza_synthetic": {
     "laps": 27,
     "plan_legality_rate_available": 1.0,
+    "raw_best_plan_legality_rate_available": 1.0,
     "not_available_laps": 2,
     "illegal_when_available": [],
     "call_flips": 0,

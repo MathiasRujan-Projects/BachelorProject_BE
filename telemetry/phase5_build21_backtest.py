@@ -269,18 +269,67 @@ except ImportError:
             or (prev.tyre_age_at_start or 0) > (cur.tyre_age_at_start or 0)
         )
 
-def plan_is_legal(sim):
+FORCED_RULE = COMPOUND_CHANGE_REQUIRED
+
+def filtered_best_legal(sim):
     if not sim.get("available"):
         return True
     best = sim.get("best") or {{}}
-    rule = str(sim.get("compound_rule") or COMPOUND_CHANGE_REQUIRED)
     used = {{int(c) for c in (sim.get("compounds_used") or [])}}
     codes = [int(item["compound"]) for item in (best.get("stops") or []) if isinstance(item, dict)]
-    return _rule_ok(used, codes, compound_rule=rule)
+    return _rule_ok(used, codes, compound_rule=FORCED_RULE)
+
+def raw_best_legal(cur, race, prior, i):
+    if not race[i].lap_number:
+        return True
+    try:
+        from telemetry.strategy_sim import build_state, enumerate_plans
+    except ImportError:
+        sim = simulate(cur, race[: i + 1], prior, total_laps=27, session_type=15, track_id=11, weather=0)
+        return filtered_best_legal(sim)
+    sim = simulate(cur, race[: i + 1], prior, total_laps=27, session_type=15, track_id=11, weather=0)
+    if not sim.get("available"):
+        return True
+    try:
+        state = build_state(cur, race[: i + 1], prior, total_laps=27, track_id=11, allow_provisional=True)
+    except TypeError:
+        state = build_state(cur, race[: i + 1], prior)
+    if state is None:
+        return filtered_best_legal(sim)
+    compounds = [int(c["compound"]) for c in (sim.get("compounds_considered") or []) if isinstance(c, dict)]
+    used = {{int(c) for c in (sim.get("compounds_used") or [])}}
+    min_stint = int(sim.get("min_stint_laps") or 3)
+    import telemetry.strategy_sim as ss
+    if hasattr(ss, "_select_plans_wear_cliff"):
+        noop = ss._select_plans_wear_cliff
+        def _passthrough(plans, lap_number=0):
+            return plans
+        ss._select_plans_wear_cliff = _passthrough
+        try:
+            raw = enumerate_plans(
+                state, prior, total_laps=27,
+                current_compound=cur.compound_at_start, used_compounds=used,
+                compounds=compounds or [16, 17, 18, 19, 20],
+                compound_rule=FORCED_RULE, min_stint_laps=min_stint,
+            )
+        finally:
+            ss._select_plans_wear_cliff = noop
+    else:
+        raw = enumerate_plans(
+            state, prior, total_laps=27,
+            current_compound=cur.compound_at_start, used_compounds=used,
+            compounds=compounds or [16, 17, 18, 19, 20],
+            compound_rule=FORCED_RULE, min_stint_laps=min_stint,
+        )
+    if not raw:
+        return True
+    best = min(raw, key=lambda p: p.total_ms)
+    codes = [c for _, c in best.stops]
+    return _rule_ok(used, codes, compound_rule=FORCED_RULE)
 
 prior = fit_prior(race)
 rows = []
-flips = prev_call = not_available = 0
+flips = prev_call = not_available = raw_hits = 0
 for i in range(len(race)):
     cur = race[i]
     sim = simulate(cur, race[: i + 1], prior, total_laps=27, session_type=15, track_id=11, weather=0)
@@ -290,11 +339,14 @@ for i in range(len(race)):
         flips += 1
     if not sim.get("available"):
         not_available += 1
+    else:
+        if raw_best_legal(cur, race, prior, i):
+            raw_hits += 1
     prev_call = call
     rows.append({{
         "lap": cur.lap_number,
         "available": bool(sim.get("available")),
-        "legal_plan": plan_is_legal(sim),
+        "legal_plan": filtered_best_legal(sim),
         "call": call,
     }})
 unannounced = sum(
@@ -305,6 +357,7 @@ legal_rate = sum(1 for r in avail if r["legal_plan"]) / max(1, len(avail))
 print(json.dumps({{
     "laps": len(rows),
     "plan_legality_rate_available": round(legal_rate, 3),
+    "raw_best_plan_legality_rate_available": round(raw_hits / max(1, len(avail)), 3),
     "not_available_laps": not_available,
     "illegal_when_available": [r["lap"] for r in avail if not r["legal_plan"]],
     "call_flips": flips,

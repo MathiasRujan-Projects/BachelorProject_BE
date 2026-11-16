@@ -38,6 +38,7 @@ from telemetry.strategy_sim import (
     new_stint_cost,
     new_stint_model,
     resolve_compound_rule,
+    stint_lap_count,
 )
 
 MAX_SEARCH_STOPS = 4
@@ -129,7 +130,7 @@ def search_plans(
                 if end != start:
                     continue
                 for nxt in range(start + 1, total + 1):
-                    stint_laps, wear_end, cliff_n = current_stint_cost(state, nxt - start)
+                    stint_laps, wear_end, cliff_n = current_stint_cost(state, stint_lap_count(start, nxt))
                     if nxt == total:
                         offer([], laps + stint_laps, pit, cliff + cliff_n, [wear_end], list(flags))
                     elif 1 <= max_stops:
@@ -151,7 +152,7 @@ def search_plans(
                 if lower > total:
                     continue
                 for nxt in range(lower, total + 1):
-                    length = nxt - end
+                    length = stint_lap_count(end, nxt)
                     beyond = False
                     if set_life is not None:
                         life = list(set_life.get(code) or [])
@@ -223,6 +224,8 @@ def describe_stints(
     stops: Sequence[tuple[int, int]],
 ) -> list[dict[str, Any]]:
     """Lap ranges. A stop on lap P is pit entry at the end of P."""
+    from telemetry.strategy_sim import stint_lap_count
+
     bounds = [int(completed_lap)] + [int(lap) for lap, _code in stops] + [int(total_laps)]
     compounds = [start_compound] + [int(code) for _lap, code in stops]
     stints = []
@@ -236,7 +239,7 @@ def describe_stints(
                 "compound_name": compound_label(code),
                 "start_lap": first,
                 "end_lap": last,
-                "laps": last - first + 1,
+                "laps": stint_lap_count(bounds[index], bounds[index + 1]),
                 "pit_after": index < len(stops),
                 "pit_lap": bounds[index + 1] if index < len(stops) else None,
             }

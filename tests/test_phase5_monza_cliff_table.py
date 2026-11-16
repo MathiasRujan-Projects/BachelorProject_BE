@@ -85,25 +85,45 @@ class MonzaWearCapPlans(unittest.TestCase):
 
     def test_no_10_lap_c5_final_under_cap_when_feasible(self) -> None:
         race = monza_27_scenario()
-        prior = fit_prior(race)
         cap = plan_wear_cap_pct()
-        for idx in range(20):
-            sim = simulate(race[idx], race[: idx + 1], prior, total_laps=27, session_type=15, track_id=11, weather=0)
-            if not sim.get("available"):
-                continue
-            best = sim.get("best") or {}
-            if "cliff_exceeded" in (best.get("flags") or []):
-                continue
-            for stop in best.get("stops") or []:
-                if int(stop.get("compound") or 0) != 16:
+        priors = (
+            ("test_prior", fit_prior(_race(1, "A") + _race(2, "B") + _race(3, "C"))),
+            ("fixture_prior", fit_prior(race)),
+        )
+        from telemetry.strategy_sim import plan_stint_lap_counts
+
+        for _label, prior in priors:
+            for idx in range(20):
+                sim = simulate(
+                    race[idx], race[: idx + 1], prior, total_laps=27, session_type=15, track_id=11, weather=0
+                )
+                if not sim.get("available"):
                     continue
-                final_lap = int(sim["total_laps"])
-                stint_laps = final_lap - int(stop["lap"]) + 1
-                if stint_laps >= 10:
-                    idx_wear = (best.get("stops") or []).index(stop) + 1
-                    wears = best.get("stint_wear_end_pct") or []
-                    if idx_wear < len(wears):
-                        self.assertLessEqual(float(wears[idx_wear]), cap)
+                best = sim.get("best") or {}
+                flags = list(best.get("flags") or [])
+                wears = best.get("stint_wear_end_pct") or []
+                stops_json = best.get("stops") or []
+                stops_tuples = [(int(s["lap"]), int(s["compound"])) for s in stops_json if isinstance(s, dict)]
+                counts = plan_stint_lap_counts(int(sim["lap_number"]), int(sim["total_laps"]), stops_tuples)
+                self.assertEqual(sum(counts), int(sim["total_laps"]) - int(sim["lap_number"]))
+                if wears:
+                    final_wear = float(wears[-1])
+                    if "cliff_exceeded" not in flags:
+                        self.assertLessEqual(final_wear, cap + 1e-6, msg=f"prior={_label} lap={sim['lap_number']}")
+                if "cliff_exceeded" in flags:
+                    continue
+                for s_idx, stop in enumerate(stops_json):
+                    if int(stop.get("compound") or 0) != 16:
+                        continue
+                    stint_n = counts[s_idx + 1] if s_idx + 1 < len(counts) else counts[-1]
+                    if stint_n >= 10:
+                        idx_wear = s_idx + 1
+                        if idx_wear < len(wears):
+                            self.assertLessEqual(
+                                float(wears[idx_wear]),
+                                cap,
+                                msg=f"prior={_label} lap={sim['lap_number']}",
+                            )
 
 
 class RawLegalityMetric(unittest.TestCase):
@@ -158,6 +178,22 @@ class PlanForPitCompoundTests(unittest.TestCase):
         result = report.result or {}
         self.assertIn("explanation", result)
         self.assertIsNotNone(result.get("requested_compound"))
+
+    def test_c5_at_lap_12_legal_false_with_best_alternative(self) -> None:
+        race = monza_27_scenario()
+        prior = fit_prior(_race(1, "A") + _race(2, "B") + _race(3, "C"))
+        sim = simulate(race[10], race[:11], prior, total_laps=27, session_type=15, track_id=11, weather=0)
+        brief = {"lap": 11, "strategy": dict(sim), "forecast": {"available": True, "state": sim.get("state") or {}}}
+        session = ToolSession(snapshot={}, brief=brief, shadow=None)
+        with mock.patch("telemetry.strategy_model.load_prior", return_value=None):
+            report = plan_for_pit_tool(session, {"pit_lap": 12, "compound": "C5"})
+        result = report.result or {}
+        self.assertTrue(result.get("available"))
+        self.assertFalse(result.get("legal"))
+        self.assertFalse(result.get("requested_feasible"))
+        self.assertEqual(result.get("requested_compound"), 16)
+        self.assertIsNotNone(result.get("best_alternative_compound"))
+        self.assertIsNotNone(result.get("best_alternative_plan"))
 
 
 if __name__ == "__main__":

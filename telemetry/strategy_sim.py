@@ -238,7 +238,9 @@ class Plan:
                 "pit_ms": self.pit_ms,
                 "damage_ms": self.damage_ms,
                 "cliff_ms": self.cliff_ms,
+                "cap_penalty_ms": self.cap_penalty_ms,
             },
+            "cap_penalty_ms": self.cap_penalty_ms,
             "stint_wear_end_pct": self.stint_wear_end,
             "flags": self.flags,
         }
@@ -312,6 +314,21 @@ def _cliff_laps(wear_start: Optional[float], rate: float, n: int) -> int:
     if end <= WEAR_CLIFF_PCT:
         return 0
     return min(n, math.ceil((end - WEAR_CLIFF_PCT) / rate))
+
+
+def stint_lap_count(completed_lap: int, last_lap_in_stint: int) -> int:
+    """Inclusive lap count for one stint: laps (completed_lap + 1) .. last_lap_in_stint.
+
+    ``last_lap_in_stint`` is the in-lap on the stint compound (pit at end of that lap).
+  Final stint uses ``last_lap_in_stint == total_laps``.
+    """
+    return max(0, int(last_lap_in_stint) - int(completed_lap))
+
+
+def plan_stint_lap_counts(completed_lap: int, total_laps: int, stops: Sequence[tuple[int, int]]) -> list[int]:
+    """Per-stint inclusive lap counts; sum equals ``total_laps - completed_lap``."""
+    bounds = [int(completed_lap)] + [int(p) for p, _ in stops] + [int(total_laps)]
+    return [stint_lap_count(bounds[i], bounds[i + 1]) for i in range(len(bounds) - 1)]
 
 
 def current_stint_cost(state: LiveState, n: int) -> tuple[float, Optional[float], int]:
@@ -481,13 +498,14 @@ def enumerate_plans(
 
     def build_one(stops: list[tuple[int, int]], repair: bool) -> Optional[Plan]:
         bounds = [L] + [p for p, _ in stops] + [T]
-        n_cur = bounds[1] - bounds[0]
+        stint_counts = [stint_lap_count(bounds[i], bounds[i + 1]) for i in range(len(bounds) - 1)]
+        n_cur = stint_counts[0]
         laps, wear_end, cliff = current_stint_cost(state, n_cur)
         wears: list[Optional[float]] = [wear_end]
         uses: dict[int, int] = {}
         beyond_life = False
         for k, (_p, code) in enumerate(stops):
-            n = bounds[k + 2] - bounds[k + 1]
+            n = stint_counts[k + 1]
             if n < int(min_stint_laps):
                 return None
             nth = uses.get(code, 0)
@@ -511,7 +529,8 @@ def enumerate_plans(
             else sum(float(pit_loss_for_lap(int(p))) for p, _ in stops)
         )
         pit = stop_cost + (dmg.repair_ms() if repair else 0.0)
-        damage_ms = dmg.lap_delta_ms(False) * n_cur + dmg.lap_delta_ms(repair) * (T - bounds[1])
+        after_first_stop = sum(stint_counts[1:]) if stops else 0
+        damage_ms = dmg.lap_delta_ms(False) * n_cur + dmg.lap_delta_ms(repair) * after_first_stop
         cliff_ms = cliff * CLIFF_PENALTY_MS_PER_LAP
         cap_penalty = sum(_wear_above_cap_penalty_ms(w) for w in wears)
         flags: list[str] = []
@@ -983,9 +1002,9 @@ def cost_explicit_stops(
         return None
     bounds = [lap] + ordered + [total]
     min_stint = int(basis.get("min_stint_laps") or 1)
-    for index in range(1, len(bounds) - 1):
-        if bounds[index + 1] - bounds[index] < min_stint:
-            return None
+    stint_counts = [stint_lap_count(bounds[i], bounds[i + 1]) for i in range(len(bounds) - 1)]
+    if any(n < min_stint for n in stint_counts[1:]):
+        return None
     state = SimpleNamespace(
         tyre_age_at_start=float(basis["tyre_age_at_start"]),
         anchor_ms=float(basis["anchor_ms"]),
@@ -994,14 +1013,14 @@ def cost_explicit_stops(
         wear_end_pct=basis.get("wear_end_pct"),
         wear_rate_pct=float(basis["wear_rate_pct"]),
     )
-    n_cur = bounds[1] - bounds[0]
+    n_cur = stint_counts[0]
     current_ms, wear_end, cliff = current_stint_cost(state, n_cur)
     laps_ms = current_ms
     new_ms = 0.0
     wears: list[Optional[float]] = [wear_end]
     raw_models = basis.get("models") if isinstance(basis.get("models"), dict) else {}
     for index, (_pit, code) in enumerate(stops):
-        n = bounds[index + 2] - bounds[index + 1]
+        n = stint_counts[index + 1]
         model_raw = raw_models.get(str(int(code))) or raw_models.get(int(code))
         if not isinstance(model_raw, dict):
             return None
@@ -1020,7 +1039,8 @@ def cost_explicit_stops(
     if repair:
         pit_ms += float(basis.get("repair_ms") or 0.0)
     damage_rate = float(basis.get("damage_repaired_ms") or 0.0) if repair else float(basis.get("damage_unrepaired_ms") or 0.0)
-    damage_ms = float(basis.get("damage_unrepaired_ms") or 0.0) * n_cur + damage_rate * (total - bounds[1])
+    after_first_stop = sum(stint_counts[1:]) if stops else 0
+    damage_ms = float(basis.get("damage_unrepaired_ms") or 0.0) * n_cur + damage_rate * after_first_stop
     cliff_ms = cliff * CLIFF_PENALTY_MS_PER_LAP
     total_ms = laps_ms + pit_ms + damage_ms + cliff_ms
     return {
@@ -1326,7 +1346,12 @@ def plan_for_pit(
         "uncertainty_ms": None,
         "uncertainty_source": "none",
         "legal": None,
+        "requested_feasible": None,
         "explanation": None,
+        "best_alternative_compound": None,
+        "best_alternative_compound_name": None,
+        "best_alternative_plan": None,
+        "best_alternative_delta_ms": None,
         "trace": {
             "trace_id": trace_id,
             "engine": "plan_for_pit",
@@ -1374,9 +1399,10 @@ def plan_for_pit(
         forced = [p for p in forced if int(p.stops[0][1]) == int(compound)]
     if not forced:
         explanation: Optional[str] = None
-        legal_flag = False
         at_lap = [p for p in plans if p.stops and int(p.stops[0][0]) == int(pit_lap)]
         cap = plan_wear_cap_pct()
+        requested_feasible = False
+        with_compound: list[Plan] = []
         if compound is not None:
             if not _rule_ok(
                 state.used_compounds,
@@ -1388,9 +1414,9 @@ def plan_for_pit(
                     f"({state.compound_rule})."
                 )
             else:
-                illegal = [p for p in at_lap if int(p.stops[0][1]) == int(compound)]
-                if illegal:
-                    worst = _max_stint_wear_pct(illegal[0])
+                with_compound = [p for p in at_lap if int(p.stops[0][1]) == int(compound)]
+                if with_compound:
+                    worst = _max_stint_wear_pct(with_compound[0])
                     if worst > cap:
                         explanation = (
                             f"{compound_label(compound)} would exceed wear cap by "
@@ -1400,24 +1426,40 @@ def plan_for_pit(
                         explanation = f"No feasible plan stops on {compound_label(compound)} at lap {pit_lap}."
                 else:
                     explanation = f"No plan uses {compound_label(compound)} at lap {pit_lap}."
-            legal_at = [p for p in at_lap if compound is None or int(p.stops[0][1]) != int(compound)]
+            requested_feasible = bool(with_compound) if compound is not None else False
+            legal_at = [p for p in at_lap if int(p.stops[0][1]) != int(compound)] if compound is not None else at_lap
             if legal_at:
                 rec = min(legal_at, key=lambda p: p.total_ms)
                 code = int(rec.stops[0][1])
                 delta = rec.total_ms - baseline_ms
-                extra = f" Best legal is {compound_label(code)}, delta {delta / 1000.0:+.1f} s."
-                explanation = (explanation or "Requested compound not legal at this pit lap.") + extra
-                legal_flag = _rule_ok(state.used_compounds, [code], compound_rule=state.compound_rule)
-        out["reason"] = "no_legal_plan_at_pit_lap"
-        out["legal"] = legal_flag
-        out["explanation"] = explanation or "No legal plan at this pit lap."
+                out["best_alternative_compound"] = code
+                out["best_alternative_compound_name"] = compound_label(code)
+                out["best_alternative_plan"] = rec.to_json()
+                out["best_alternative_delta_ms"] = round(delta, 1)
+                out["trace"]["cap_penalty_ms"] = float(rec.cap_penalty_ms)
+                extra = f" Best alternative is {compound_label(code)}, delta {delta / 1000.0:+.1f} s."
+                explanation = (explanation or "Requested compound not feasible at this pit lap.") + extra
+        else:
+            explanation = explanation or "No plan stops at this pit lap."
+        out.update(
+            available=True,
+            reason="no_legal_plan_at_pit_lap",
+            legal=False if compound is not None else None,
+            requested_feasible=requested_feasible if compound is not None else None,
+            explanation=explanation,
+        )
         out["trace"]["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
         return to_jsonable(out)
     best = min(forced, key=lambda p: p.total_ms)
     rec_code = int(best.stops[0][1])
     wears = [w for w in best.stint_wear_end if w is not None]
     wear_end = max(wears) if wears else None
-    cliff_laps = _cliff_laps(wear_end, state.live_state.wear_rate_pct, state.total_laps - state.lap_number)
+    remaining_laps = (
+        stint_lap_count(state.lap_number, state.total_laps)
+        if not best.stops
+        else stint_lap_count(int(best.stops[-1][0]), state.total_laps)
+    )
+    cliff_laps = _cliff_laps(wear_end, state.live_state.wear_rate_pct, remaining_laps)
     delta = best.total_ms - baseline_ms
     target = best.stops[0][0] if best.stops else None
     unc_ms: Optional[float] = None
@@ -1426,9 +1468,11 @@ def plan_for_pit(
         if base_target is not None:
             unc_ms = state.window_calibration.u(abs(int(pit_lap) - int(base_target)))
             out["uncertainty_source"] = "pit_window_calibration"
+    req_ok = compound is None or int(rec_code) == int(compound)
     out.update(
         available=True,
         legal=True,
+        requested_feasible=req_ok,
         explanation=f"{compound_label(rec_code)} at lap {pit_lap}: delta {delta / 1000.0:+.1f} s vs baseline.",
         recommended_compound=rec_code,
         recommended_compound_name=compound_label(rec_code),
@@ -1441,6 +1485,7 @@ def plan_for_pit(
         uncertainty_ms=unc_ms,
         manage_notes=_manage_notes(best, state),
     )
+    out["trace"]["cap_penalty_ms"] = float(best.cap_penalty_ms)
     out["trace"]["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
     out["trace"]["n_plans_considered"] = len(forced)
     return to_jsonable(out)
