@@ -183,8 +183,8 @@ class PlanForPitToolTests(unittest.TestCase):
     def test_plan_for_pit_without_prior_file(self) -> None:
         session = ToolSession(snapshot={}, brief=self._live_brief(), shadow=None)
         with (
+            mock.patch("telemetry.strategy_prior_live._try_live_db_refit", return_value=None),
             mock.patch("telemetry.strategy_prior_live.load_prior", return_value=None),
-            mock.patch("telemetry.strategy_prior_live._manifest_for_session", return_value=None),
         ):
             report = plan_for_pit_tool(session, {"pit_lap": 18, "compound": "C4"})
         self.assertEqual(report.name, "plan_for_pit")
@@ -193,8 +193,8 @@ class PlanForPitToolTests(unittest.TestCase):
     def test_illegal_c5_names_explanation(self) -> None:
         session = ToolSession(snapshot={}, brief=self._live_brief(), shadow=None)
         with (
+            mock.patch("telemetry.strategy_prior_live._try_live_db_refit", return_value=None),
             mock.patch("telemetry.strategy_prior_live.load_prior", return_value=None),
-            mock.patch("telemetry.strategy_prior_live._manifest_for_session", return_value=None),
         ):
             report = plan_for_pit_tool(session, {"pit_lap": 17, "compound": "C5"})
         result = report.result or {}

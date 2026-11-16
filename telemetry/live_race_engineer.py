@@ -1981,13 +1981,20 @@ def run_loop(
                 bundle = None
             try:
                 prior, cost = load_strategy_excluding(uid)
-                if prior is not None and hasattr(prior, "train_session_uids"):
-                    from telemetry.strategy_prior_live import publish_live_db_prior
-
-                    publish_live_db_prior(uid, prior)
             except Exception:
                 logger.exception("strategy fit failed; continuing with PHASE 4 box logic")
                 prior, cost = None, None
+            if prior is not None and hasattr(prior, "train_session_uids"):
+                try:
+                    from telemetry.strategy_prior_live import live_track_key_from_telemetry, publish_live_db_prior
+
+                    track = live_track_key_from_telemetry(live)
+                    if track is not None:
+                        publish_live_db_prior(uid, prior, track=track)
+                    else:
+                        logger.warning("live prior not published: track unknown for session %s", uid)
+                except Exception:
+                    logger.exception("live prior publish failed (in-memory prior kept) for session %s", uid)
             try:
                 pit = session_pit_loss(uid)
             except Exception:

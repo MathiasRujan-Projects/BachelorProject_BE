@@ -309,8 +309,8 @@ def plan_for_pit_tool(session: ToolSession, args: Mapping[str, Any]) -> ToolRepo
             error="pit_lap is required",
         )
     brief = session.brief if isinstance(session.brief, dict) else {}
-    prior, prior_source = resolve_prior_for_plan_for_pit(brief)
     try:
+        prior, prior_source = resolve_prior_for_plan_for_pit(brief)
         sim = sim_snapshot_from_brief(brief)
         if sim is None:
             return _orch_report(

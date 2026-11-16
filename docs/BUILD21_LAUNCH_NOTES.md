@@ -86,7 +86,8 @@ Launchers set **`F1_BACKEND_DIR`** to the checkout root so `find_backend_dir()` 
 | `models/phase4/race_brief.json`, `live_progress.json`, `live_messages.json` | **gitignored** (runtime) |
 | `logs/voice_talkback/`, `logs/engineer_v2/`, `logs/live_validation/` | **gitignored** |
 | `models/phase5/config.json`, `damage_cost.json`, `models/phase6/pit_window/active.json`, Phase 9 pack metadata | **tracked** (must exist in clone) |
-| `models/phase5/strategy_prior.joblib` | **gitignored** (fitted live / training) |
+| `models/phase5/strategy_prior.joblib` | **gitignored** (optional offline copy / training) |
+| `models/phase5/live/strategy_prior_live.joblib`, `live_prior_manifest.json` | **gitignored** (live DB refit only; never overwrites `train_manifest.json`) |
 
 ## Known limitations
 
@@ -108,7 +109,7 @@ Launchers set **`F1_BACKEND_DIR`** to the checkout root so `find_backend_dir()` 
 6. **Secrets:** load by path only — never copy `.env` into the repo, never log values:
    - `-EnvFile` → existing `Backend\.env` (OpenAI + core keys)
    - **`-ElevenLabsEnvFile`** on `scripts/launch_build21.ps1` (default `..\ElevenLabs-Radio\.env` next to the clone parent) — radio keys by path; names only in logs. Re-assigns **`F1_BACKEND_DIR`** to the clone after both env imports (same in `start_live_test_build2.ps1` on this branch).
-7. **Optional (before first live lap):** read-only copy `models\phase5\strategy_prior.joblib` from the original **Backend** into the clone if you want driver what-if aligned before `live_race_engineer` DB-refits; never copy from clone back to Backend. After the engineer starts, it writes the live DB prior into the clone (`live_prior_manifest.json` + joblib).
+7. **Optional (before first live lap):** read-only copy `models\phase5\strategy_prior.joblib` from the original **Backend** into the clone if you want driver what-if aligned before live DB refit; never copy from clone back to Backend. **Live publish** runs only when `load_strategy_excluding` returns a historical prior (non-empty DB fit); it writes **`models/phase5/live/strategy_prior_live.joblib`** and **`live_prior_manifest.json`** (session + track); offline `train_manifest.json` / `strategy_prior.joblib` are never modified.
 8. Docker Desktop + container **`simracing-db`** when recording laps (`F1_PG_ENABLED=1`; launcher default).
 9. Preflight: `.\scripts\check_live_test_env_build2.ps1 -EnvFile <Backend\.env>` — fails on missing tracked artefacts; **WARNING only** if `strategy_prior.joblib` is absent.
 10. Holding acks if missing: `python -m telemetry.phase9_radio_build`

@@ -159,8 +159,8 @@ class PlanForPitCompoundTests(unittest.TestCase):
 
     def test_load_prior_none_uses_no_prior(self) -> None:
         with (
+            mock.patch("telemetry.strategy_prior_live._try_live_db_refit", return_value=None),
             mock.patch("telemetry.strategy_prior_live.load_prior", return_value=None),
-            mock.patch("telemetry.strategy_prior_live._manifest_for_session", return_value=None),
         ):
             report = plan_for_pit_tool(self._session(), {"pit_lap": 18, "compound": "C4"})
         self.assertEqual(report.source, "phase5_sim")
@@ -176,7 +176,10 @@ class PlanForPitCompoundTests(unittest.TestCase):
         self.assertEqual(parse_compound_token("mediums", basis), 17)
 
     def test_illegal_c5_returns_explanation(self) -> None:
-        with mock.patch("telemetry.strategy_model.load_prior", return_value=None):
+        with (
+            mock.patch("telemetry.strategy_prior_live._try_live_db_refit", return_value=None),
+            mock.patch("telemetry.strategy_prior_live.load_prior", return_value=None),
+        ):
             report = plan_for_pit_tool(self._session(), {"pit_lap": 17, "compound": "C5"})
         result = report.result or {}
         self.assertIn("explanation", result)
@@ -188,7 +191,10 @@ class PlanForPitCompoundTests(unittest.TestCase):
         sim = simulate(race[10], race[:11], prior, total_laps=27, session_type=15, track_id=11, weather=0)
         brief = {"lap": 11, "strategy": dict(sim), "forecast": {"available": True, "state": sim.get("state") or {}}}
         session = ToolSession(snapshot={}, brief=brief, shadow=None)
-        with mock.patch("telemetry.strategy_model.load_prior", return_value=None):
+        with (
+            mock.patch("telemetry.strategy_prior_live._try_live_db_refit", return_value=None),
+            mock.patch("telemetry.strategy_prior_live.load_prior", return_value=None),
+        ):
             report = plan_for_pit_tool(session, {"pit_lap": 12, "compound": "C5"})
         result = report.result or {}
         self.assertTrue(result.get("available"))
