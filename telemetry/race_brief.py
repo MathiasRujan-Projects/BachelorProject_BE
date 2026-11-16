@@ -132,8 +132,6 @@ def clear_brief(path: Optional[Path] = None) -> Path:
 
 def rewind_brief(lap: int, path: Optional[Path] = None) -> dict[str, Any]:
     """After a flashback to the lap after ``lap``: forget every later lap, keep the driver's notes."""
-    from telemetry.pit_window_radio import clear_post_stop_window_state
-
     brief = read_brief(path)
     history = [h for h in brief["gap_history"] if isinstance(h, dict) and int(h.get("lap", 0)) <= lap]
     spoken = brief.get("last_spoken")
@@ -157,8 +155,6 @@ def rewind_brief(lap: int, path: Optional[Path] = None) -> dict[str, Any]:
     brief["last_spoken"] = spoken
     brief["radio_memory"] = {"topics": topics}
     brief["lead_since"] = lead_since
-    if isinstance(brief.get("window_radio"), dict):
-        brief["window_radio"] = clear_post_stop_window_state(brief["window_radio"])
     brief["updated_utc"] = _now()
     write_brief(brief, path)
     return brief
