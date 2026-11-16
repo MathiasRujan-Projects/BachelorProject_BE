@@ -55,11 +55,19 @@
       }
     }
   ],
-  "description": "Synthetic Catalunya scenario A, all 66 laps (phase6 v2). One pit at lap 28. Phase 5 holds BOX on laps 43-60 with no later pit entry; that streak warns above 3 consecutive laps. One feed message has code box, on lap 27. Not a live session and not a UDP recording.",
+  "description": "Synthetic Catalunya scenario A, all 66 laps (phase6 v2). One pit at lap 28. Phase 5 BOX laps 21-27 pre-pit and 41-60 box_now_cheaper hold with no second pit in the file. Box radio: first lap per armed episode plus one still_box reminder per episode (queued 21, 23, 27, 41, 43, 47, 49). No staying_out window line while Phase 5 is BOX. Not a live session.",
   "expected": {
-    "box_hold_note": "Scenario A pits once, the lap-28 in-lap. Phase 5 then holds an optional second stop as BOX on laps 43-60: the file has no later pit, delay cost stays positive, and the target slides forward one lap at a time. Laps 46-48 are under the box threshold but stay BOX because the previous call was BOX and the delay is still positive. Each lap is decided once. The feed receives one message with code box, on the mandatory lap-27 stop; a non-mandatory BOX is not spoken as box.",
+    "box_hold_note": "Cap-to-cliff planning; box episode dedupe on stint with at most one reminder while the episode stays armed.",
     "box_laps": [
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
       27,
+      41,
+      42,
       43,
       44,
       45,

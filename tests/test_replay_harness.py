@@ -58,7 +58,7 @@ class ProcessedHarnessTests(unittest.TestCase):
         self.assertEqual(_fails(report), [])
         self.assertEqual(
             [lap.lap for lap in report.laps_processed if lap.action == "BOX"],
-            [23, 25, 26, 27],
+            [21, 22, 23, 24, 25, 26, 27],
         )
         by_lap = {
             row["lap"]: row
@@ -71,6 +71,15 @@ class ProcessedHarnessTests(unittest.TestCase):
         self.assertEqual(by_lap[29]["compound"], 18)
         self.assertIn("phase5_simulate", report.components_exercised)
         self.assertNotIn("phase5_simulate", report.components_bypassed)
+        for lap in (23, 24):
+            queued = [
+                row["code"]
+                for row in report.session_transitions
+                if row.get("kind") == "radio_timing"
+                and row.get("lap") == lap
+                and row.get("outcome") == "queued"
+            ]
+            self.assertNotIn("pit_window:staying_out", queued, f"lap {lap}")
         _matches_baseline(self, report)
 
     def test_s4_suppresses_close_racing_commentary(self) -> None:
@@ -162,9 +171,24 @@ class SlowHarnessTests(unittest.TestCase):
         warning = next(item for item in report.assertions if item.name == "repeated_box_without_pit")
         self.assertTrue(warning.passed)
         self.assertEqual(warning.severity, "warn")
-        self.assertIn("43-60", warning.detail)
-        box_feed = [event for event in report.radio_events if event.code == "box" and event.outcome == "queued"]
-        self.assertEqual(len(box_feed), 1)
+        self.assertIn("41-60", warning.detail)
+        box_queued_laps = sorted(
+            int(row["lap"])
+            for row in report.session_transitions
+            if row.get("kind") == "radio_timing"
+            and row.get("code") == "box"
+            and row.get("outcome") == "queued"
+        )
+        self.assertEqual(box_queued_laps, [21, 23, 27, 41, 43, 47, 49])
+        for lap in (23, 24, 25):
+            queued = [
+                row["code"]
+                for row in report.session_transitions
+                if row.get("kind") == "radio_timing"
+                and row.get("lap") == lap
+                and row.get("outcome") == "queued"
+            ]
+            self.assertNotIn("pit_window:staying_out", queued, f"lap {lap}")
         _matches_baseline(self, report)
 
 

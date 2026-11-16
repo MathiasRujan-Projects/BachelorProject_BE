@@ -10,6 +10,7 @@ FUEL_CRITICAL_WORSEN_LAPS = 0.45
 PIT_WINDOW_PREFIX = "pit_window:"
 MEMORY_KEY_PIT_WINDOW = "pit_window"
 _SAFETY_EVERY_LAP_CODES = frozenset({"tyres_limit"})
+BOX_EPISODE_REMINDER_LAPS = 2
 
 def memory_key(code: str) -> str:
     if code.startswith(PIT_WINDOW_PREFIX):
@@ -89,22 +90,53 @@ def _fuel_hit(margin: float, *, reminder: Optional[str] = None) -> dict[str, Any
         hit["reminder"] = reminder
     return hit
 
+def _strategy_stint_key(strategy: Optional[dict[str, Any]]) -> str:
+    if not isinstance(strategy, dict):
+        return ""
+    basis = strategy.get("cost_basis") if isinstance(strategy.get("cost_basis"), dict) else {}
+    compound = basis.get("current_compound")
+    if compound is not None:
+        return str(compound)
+    stops = strategy.get("stops")
+    if isinstance(stops, list) and stops:
+        first = stops[0]
+        if isinstance(first, dict) and first.get("compound") is not None:
+            return str(first["compound"])
+    return ""
+
+def _window_span(strategy: Optional[dict[str, Any]]) -> str:
+    if not isinstance(strategy, dict):
+        return ""
+    raw = strategy.get("pit_window")
+    if not isinstance(raw, dict):
+        return ""
+    try:
+        return f"{int(raw['first_lap'])}-{int(raw['last_lap'])}"
+    except (KeyError, TypeError, ValueError):
+        return ""
+
 def box_call_token(strategy: Optional[dict[str, Any]], repair_reasons: list[str]) -> str:
     repairs = "|".join(repair_reasons) if repair_reasons else ""
-    if isinstance(strategy, dict) and strategy.get("mandatory_stop"):
-        reason = str(strategy.get("call_reason") or "")
-        if reason == "window_closing":
-            return f"mandatory_closing|{repairs}"
+    if not isinstance(strategy, dict):
+        return f"|{repairs}"
+    reason = str(strategy.get("call_reason") or "")
+    stint = _strategy_stint_key(strategy)
+    window = _window_span(strategy)
+    if reason in ("mandatory", "only_option"):
         last = ""
         raw = strategy.get("pit_window")
         if isinstance(raw, dict) and raw.get("last_lap") is not None:
             last = str(raw["last_lap"])
-        return f"mandatory|{last}|{repairs}"
-    reason = str(strategy.get("call_reason") or "") if isinstance(strategy, dict) else ""
-    return f"{reason}|{repairs}"
+        return f"mandatory|{last}|{stint}|{repairs}"
+    if reason == "window_closing" and strategy.get("mandatory_stop"):
+        return f"mandatory_closing|{window}|{stint}|{repairs}"
+    if reason in ("box_now_cheaper", "window_hysteresis", "window_closing"):
+        return f"{reason}|{stint}|{repairs}"
+    return f"{reason}|{stint}|{window}|{repairs}"
 
 def enrich_box_hit(hit: dict[str, Any], *, strategy, live_lap: int, repair_reasons: list[str], prev_topic, lap: int) -> None:
     hit["token"] = box_call_token(strategy, repair_reasons)
+    token = str(hit.get("token") or "")
     imminent = False
     if isinstance(strategy, dict):
         if strategy.get("box_this_lap"):
@@ -115,7 +147,6 @@ def enrich_box_hit(hit: dict[str, Any], *, strategy, live_lap: int, repair_reaso
                 first = int(pw["first_lap"])
                 last = int(pw["last_lap"])
                 if first < last and int(lap) >= last:
-                    token = str(hit.get("token") or "")
                     if token.startswith("mandatory_closing|"):
                         prev_lap = None
                         if isinstance(prev_topic, dict) and prev_topic.get("lap") is not None:
@@ -126,6 +157,23 @@ def enrich_box_hit(hit: dict[str, Any], *, strategy, live_lap: int, repair_reaso
                         imminent = True
             except (KeyError, TypeError, ValueError):
                 pass
+    if (
+        not hit.get("reminder")
+        and isinstance(prev_topic, dict)
+        and prev_topic.get("armed")
+        and str(prev_topic.get("token") or "") == token
+        and token.startswith(("box_now_cheaper|", "window_closing|", "window_hysteresis|"))
+    ):
+        try:
+            since = int(lap) - int(prev_topic.get("lap"))
+            last_rem = prev_topic.get("reminder_lap")
+            since_rem = int(lap) - int(last_rem) if last_rem is not None else since
+        except (TypeError, ValueError):
+            since = 0
+            since_rem = 0
+        if since >= BOX_EPISODE_REMINDER_LAPS and since_rem >= BOX_EPISODE_REMINDER_LAPS:
+            hit["reminder"] = "still_box"
+            hit["line"] = "Box, box. This is the stop."
     ignored = isinstance(prev_topic, dict) and prev_topic.get("armed") and int(lap) == int(prev_topic.get("lap")) + 1
     hit["pit_imminent"] = imminent
     hit["essential_ignored"] = ignored
@@ -192,6 +240,29 @@ def call_is_new(hit, memory, lap, *, mode_gap: int, modes):
             except (TypeError, ValueError):
                 pass
         return True
+    if code == "box":
+        token = str(hit.get("token") or "")
+        if hit.get("reminder"):
+            if not isinstance(prev, dict) or not prev.get("armed"):
+                return True
+            if str(hit.get("reminder")) == str(prev.get("last_reminder")):
+                return False
+            return True
+        if token.strip("|") == "":
+            return lap is not None and int(lap) > int(prev.get("lap"))
+        if token.startswith("mandatory|") and not token.startswith("mandatory_closing"):
+            return lap is not None and int(lap) > int(prev.get("lap"))
+        if token.startswith("mandatory_closing|"):
+            if not hit.get("pit_imminent"):
+                return False
+            return token != str(prev.get("token") or "") or (
+                lap is not None and int(lap) > int(prev.get("lap"))
+            )
+        if not isinstance(prev, dict) or not prev.get("armed"):
+            return True
+        if token != str(prev.get("token") or ""):
+            return True
+        return False
     if int(hit.get("score") or 0) >= 5:
         return lap is not None and int(lap) > int(prev.get("lap"))
     if code in ("behind_close", "ahead_close", "window"):
@@ -212,6 +283,10 @@ def store_spoken_topic(topics, hit, lap):
             row["last_reminder"] = hit.get("reminder")
     if code == "fuel_critical" and hit.get("fuel_margin_laps") is not None:
         row["spoken_margin"] = hit.get("fuel_margin_laps")
-    if code == "box" and hit.get("essential_ignored"):
-        row["ignore_reminded"] = True
+    if code == "box":
+        if hit.get("reminder"):
+            row["last_reminder"] = hit.get("reminder")
+            row["reminder_lap"] = lap
+        if hit.get("essential_ignored"):
+            row["ignore_reminded"] = True
     topics[key] = row

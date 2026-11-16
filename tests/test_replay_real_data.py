@@ -15,6 +15,8 @@ from pathlib import Path
 
 os.environ.setdefault("F1_RADIO_PLANNER", "rules")
 
+from telemetry.replay.contract import ReplayReport  # noqa: E402
+from telemetry.replay.report import comparable  # noqa: E402
 from tests.replay.real_processed import (  # noqa: E402
     LABEL,
     _status_at,
@@ -28,7 +30,15 @@ from tests.replay.real_processed import (  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "replay" / "real"
 SCENARIOS = ROOT / "tests" / "replay" / "real_scenarios"
+BASELINES = ROOT / "tests" / "replay" / "baselines"
 MAX_FIXTURE_BYTES = 100_000
+
+
+def _matches_baseline(test: unittest.TestCase, report: ReplayReport) -> None:
+    path = BASELINES / f"{report.scenario_id}.json"
+    test.assertTrue(path.is_file(), f"missing baseline {path.name}")
+    stored = ReplayReport.from_json(path.read_text(encoding="utf-8"))
+    test.assertEqual(comparable(report), stored.to_dict())
 
 
 class RealFixtureFilesTests(unittest.TestCase):
@@ -132,9 +142,11 @@ class RealScenarioTests(unittest.TestCase):
             report = run_fixture(fixture, scenario, Path(tmp) / scenario["id"])
         return scenario, report
 
-    def _assert_clean(self, report) -> None:
+    def _assert_clean(self, report, *, baseline: bool = True) -> None:
         failed = [(a.name, a.detail) for a in report.assertions if not a.passed]
         self.assertEqual(failed, [])
+        if baseline:
+            _matches_baseline(self, report)
         self.assertEqual(list(report.exceptions), [])
         self.assertEqual(report.fidelity.value, "processed")
         self.assertIs(report.synthetic, False)
