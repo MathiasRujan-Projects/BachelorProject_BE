@@ -7,7 +7,7 @@
       "severity": "info"
     },
     {
-      "detail": "29 playbacks, 0 suppressed repeats",
+      "detail": "28 playbacks, 0 suppressed repeats",
       "name": "no_duplicate_radio_playback",
       "passed": true,
       "severity": "info"
@@ -79,7 +79,7 @@
       "severity": "info"
     }
   ],
-  "code_sha": "d8e5d095257a1f489949b7de1bfba471495f992f",
+  "code_sha": "a0f3d88a3e1dbef042be8b88306837b729c2a9c4",
   "components_bypassed": [
     "socket",
     "parser",
@@ -105,7 +105,7 @@
     "one poll per lap: sub-lap safety-car status changes are not seen",
     "processed: no socket, parser, listener or database writer"
   ],
-  "duration_s": 0.531008,
+  "duration_s": 0.485928,
   "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [
@@ -177,7 +177,7 @@
     {
       "action": "PUSH",
       "lap": 14,
-      "radio_code": "push"
+      "radio_code": "pit_window:strategy_update"
     },
     {
       "action": "DEFEND",
@@ -187,12 +187,12 @@
     {
       "action": "MANAGE_TYRES",
       "lap": 16,
-      "radio_code": "manage_tyres"
+      "radio_code": "pit_window:strategy_update"
     },
     {
       "action": "NOT_AVAILABLE",
       "lap": 19,
-      "radio_code": "pit_window:approaching"
+      "radio_code": "pit_window:strategy_update"
     },
     {
       "action": "MANAGE_TYRES",
@@ -257,7 +257,7 @@
     {
       "action": "MANAGE_TYRES",
       "lap": 32,
-      "radio_code": "position_lead"
+      "radio_code": "pit_window:expired"
     },
     {
       "action": "MANAGE_TYRES",
@@ -277,11 +277,11 @@
   ],
   "latency_ms": {
     "count": 36,
-    "max": 65.773,
-    "mean": 13.265,
+    "max": 49.843,
+    "mean": 12.495,
     "min": 0.008,
-    "p50": 9.971,
-    "p95": 36.195
+    "p50": 10.476,
+    "p95": 32.498
   },
   "packets_parsed": 0,
   "packets_sent": 0,
@@ -354,20 +354,14 @@
       "priority": 30
     },
     {
-      "code": "pit_window:strategy_update",
-      "event_id": "evt_87a2a106d3a3568d9a74aef1",
-      "outcome": "queued",
-      "priority": 30
-    },
-    {
       "code": "strategy:new_plan",
       "event_id": "evt_bd957c1fb9dc84fac01c2687",
       "outcome": "queued",
       "priority": 40
     },
     {
-      "code": "push",
-      "event_id": "evt_72bdb1768904e444bce094a6",
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_2ba158b1434172d81932fe73",
       "outcome": "queued",
       "priority": 30
     },
@@ -378,8 +372,8 @@
       "priority": 30
     },
     {
-      "code": "manage_tyres",
-      "event_id": "evt_c9d62d4c914ef7b60e8b3381",
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_62e91ce04e6a633be8d14dbb",
       "outcome": "queued",
       "priority": 30
     },
@@ -402,14 +396,14 @@
       "priority": 40
     },
     {
-      "code": "pit_window:approaching",
-      "event_id": "evt_897d166e83d8af460047ead5",
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_709fb5bc2515c27ab0a5d063",
       "outcome": "queued",
       "priority": 30
     },
     {
       "code": "manage_tyres",
-      "event_id": "evt_e907ed57ec4330d25388863c",
+      "event_id": "evt_7869ccfd96c54fb84c9f2878",
       "outcome": "queued",
       "priority": 30
     },
@@ -428,12 +422,6 @@
     {
       "code": "pit_window:strategy_update",
       "event_id": "evt_bdbae3ec0603e8b56657af9f",
-      "outcome": "queued",
-      "priority": 30
-    },
-    {
-      "code": "pit_window:strategy_update",
-      "event_id": "evt_5826daef5f6820c612183805",
       "outcome": "queued",
       "priority": 30
     },
@@ -458,6 +446,12 @@
     {
       "code": "position_lead",
       "event_id": "evt_1c386cf33555e43a110190fc",
+      "outcome": "queued",
+      "priority": 30
+    },
+    {
+      "code": "pit_window:expired",
+      "event_id": "evt_afb240ddfdac52d30ade6810",
       "outcome": "queued",
       "priority": 30
     }
@@ -1049,14 +1043,6 @@
       "t_session": 3198.7275390625
     },
     {
-      "code": "pit_window:strategy_update",
-      "event_id": "evt_87a2a106d3a3568d9a74aef1",
-      "kind": "radio_timing",
-      "lap": 13,
-      "outcome": "queued",
-      "t_session": 3198.7275390625
-    },
-    {
       "code": "strategy:new_plan",
       "event_id": "evt_bd957c1fb9dc84fac01c2687",
       "kind": "radio_timing",
@@ -1065,8 +1051,8 @@
       "t_session": 3198.7275390625
     },
     {
-      "code": "push",
-      "event_id": "evt_72bdb1768904e444bce094a6",
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_2ba158b1434172d81932fe73",
       "kind": "radio_timing",
       "lap": 14,
       "outcome": "queued",
@@ -1081,8 +1067,8 @@
       "t_session": 3198.7275390625
     },
     {
-      "code": "manage_tyres",
-      "event_id": "evt_c9d62d4c914ef7b60e8b3381",
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_62e91ce04e6a633be8d14dbb",
       "kind": "radio_timing",
       "lap": 16,
       "outcome": "queued",
@@ -1113,8 +1099,8 @@
       "t_session": 3198.7275390625
     },
     {
-      "code": "pit_window:approaching",
-      "event_id": "evt_897d166e83d8af460047ead5",
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_709fb5bc2515c27ab0a5d063",
       "kind": "radio_timing",
       "lap": 19,
       "outcome": "queued",
@@ -1122,9 +1108,9 @@
     },
     {
       "code": "manage_tyres",
-      "event_id": "evt_e907ed57ec4330d25388863c",
+      "event_id": "evt_7869ccfd96c54fb84c9f2878",
       "kind": "radio_timing",
-      "lap": 22,
+      "lap": 20,
       "outcome": "queued",
       "t_session": 3198.7275390625
     },
@@ -1149,14 +1135,6 @@
       "event_id": "evt_bdbae3ec0603e8b56657af9f",
       "kind": "radio_timing",
       "lap": 26,
-      "outcome": "queued",
-      "t_session": 3198.7275390625
-    },
-    {
-      "code": "pit_window:strategy_update",
-      "event_id": "evt_5826daef5f6820c612183805",
-      "kind": "radio_timing",
-      "lap": 27,
       "outcome": "queued",
       "t_session": 3198.7275390625
     },
@@ -1193,6 +1171,14 @@
       "t_session": 3198.7275390625
     },
     {
+      "code": "pit_window:expired",
+      "event_id": "evt_afb240ddfdac52d30ade6810",
+      "kind": "radio_timing",
+      "lap": 32,
+      "outcome": "queued",
+      "t_session": 3198.7275390625
+    },
+    {
       "dynamic_tts": false,
       "kind": "voice",
       "operational_promoted": false,
@@ -1201,7 +1187,7 @@
       "voice_id": null
     }
   ],
-  "started_unix_ns": 1794863691438907091,
+  "started_unix_ns": 1794865282111453555,
   "synthetic": false,
   "talkback": [],
   "unknown_packet_ids": []

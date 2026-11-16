@@ -662,54 +662,59 @@ def publish_radio(
     """Write the brief every time. Open the radio feed only when this lap should be spoken."""
     if not radio:
         return
-    if not allow_speak:
-        radio = {**radio, "speak": False}
+    lap = int(radio.get("lap") or 0)
+    to_store = radio
+    if kind == "strategy" and not isinstance(radio.get("window_radio"), dict):
+        try:
+            to_store = {**read_brief(session_uid=radio.get("session_uid")), **radio}
+        except Exception:
+            to_store = radio
     try:
-        commit_radio(radio)
+        commit_radio(to_store)
     except Exception:
         logger.exception("could not write race brief")
         return
-    lap = int(radio.get("lap") or 0)
-    if not radio.get("speak"):
-        logger.info("radio quiet lap=%s importance=%s code=%s", lap, radio.get("importance"), radio.get("radio_code"))
+    feed = radio if kind != "lap_radio" or allow_speak else {**radio, "speak": False}
+    if not feed.get("speak"):
+        logger.info("radio quiet lap=%s importance=%s code=%s", lap, feed.get("importance"), feed.get("radio_code"))
         return
-    line = str(radio.get("radio_line") or "").strip()
+    line = str(feed.get("radio_line") or "").strip()
     if not line:
         return
     print(line, flush=True)
-    logger.info("radio speak lap=%s importance=%s", lap, radio.get("importance"))
+    logger.info("radio speak lap=%s importance=%s", lap, feed.get("importance"))
     try:
-        conf = radio.get("confidence")
-        plan = orchestrate(radio, kind=kind, clock=clock)
+        conf = feed.get("confidence")
+        plan = orchestrate(feed, kind=kind, clock=clock)
         # When GPT chose the lines, the box shows what is actually said.
         spoken = plan["text"] if plan["planner"] == "gpt" and plan["text"] else line
-        spoken = append_box_reminder(spoken, radio)
+        spoken = append_box_reminder(spoken, feed)
         clips = list(plan.get("clips") or [])
         try:
             from telemetry.phase9_radio import supplement_box_clips
 
-            clips.extend(supplement_box_clips(radio))
+            clips.extend(supplement_box_clips(feed))
         except Exception:
             logger.exception("phase 9 pit clips were not added")
         publish_live_message(
             lap_number=lap,
-            live_lap=int(radio.get("live_lap") or lap),
+            live_lap=int(feed.get("live_lap") or lap),
             text=spoken,
-            action=radio.get("action"),
+            action=feed.get("action"),
             confidence=float(conf) if isinstance(conf, (int, float)) else None,
-            session_uid=radio.get("session_uid"),
-            vehicle_idx=radio.get("vehicle_idx"),
+            session_uid=feed.get("session_uid"),
+            vehicle_idx=feed.get("vehicle_idx"),
             kind=kind,
-            importance=int(radio.get("importance") or 0),
+            importance=int(feed.get("importance") or 0),
             speak=True,
             lines=[{"who": "engineer", "text": spoken}],
             clips=clips,
             planner=plan["planner"],
             context={
-                "radio_code": radio.get("radio_code"),
-                "gap_ahead_ms": (radio.get("gaps") or {}).get("ahead_ms") if isinstance(radio.get("gaps"), dict) else None,
-                "gap_behind_ms": (radio.get("gaps") or {}).get("behind_ms") if isinstance(radio.get("gaps"), dict) else None,
-                "position": radio.get("position"),
+                "radio_code": feed.get("radio_code"),
+                "gap_ahead_ms": (feed.get("gaps") or {}).get("ahead_ms") if isinstance(feed.get("gaps"), dict) else None,
+                "gap_behind_ms": (feed.get("gaps") or {}).get("behind_ms") if isinstance(feed.get("gaps"), dict) else None,
+                "position": feed.get("position"),
             },
         )
     except Exception:
@@ -1720,6 +1725,11 @@ class LiveOrchestrator:
         if newest is None:
             return []
         start = 1 if last is None else last + 1
+        phase = lifecycle_phase_from_telemetry(self.last_telemetry)
+        if phase == "idle":
+            self._set_last(newest)
+            return []
+        catch_up_speech = newest > start
         emitted: list[ProcessResult] = []
         for lap in range(start, newest + 1):
             key = self._lap_key(lap)
@@ -1783,18 +1793,50 @@ class LiveOrchestrator:
                     )
                     try:
                         tel = fetch_live_telemetry()
+                        if tel:
+                            self.last_telemetry = tel
+                            lap_phase = lifecycle_phase_from_telemetry(tel)
+                            if lap_phase is not None:
+                                phase = lap_phase
+                        brief_in = read_brief(session_uid=self.source.session_uid)
+                        if result.new_plan_event:
+                            wr = dict(brief_in.get("window_radio") or {})
+                            exit_live = int(result.lap_number) + 1
+                            wr["last_stop_live_lap"] = exit_live
+                            wr["post_stop_gate_until_live"] = exit_live + 1
+                            brief_in = {**brief_in, "window_radio": wr}
                         result.radio = radio_from_completed(
                             result,
                             self.source.gap_for(lap),
                             gap_behind_ms(tel),
-                            read_brief(),
+                            brief_in,
                             session_uid=self.source.session_uid,
                             vehicle_idx=self.source.vehicle_idx,
                             telemetry=tel,
                         )
                     except Exception:
                         logger.exception("radio score failed for lap %s", lap)
-                    publish_radio(result.radio, kind="lap_radio", clock=self.clock)
+                    live_startup = phase in ("live_confirmed", "live_unconfirmed")
+                    allow_speak = phase in (
+                        None,
+                        "live_confirmed",
+                        "live_unconfirmed",
+                    ) and (not live_startup or not catch_up_speech or lap == newest)
+                    lap_feed_mute = False
+                    if result.new_plan_event and isinstance(result.radio, dict):
+                        code = str(result.radio.get("radio_code") or "")
+                        if code in (
+                            "pit_window:strategy_update",
+                            "pit_window:target",
+                            "pit_window:approaching",
+                        ):
+                            lap_feed_mute = True
+                    publish_radio(
+                        result.radio,
+                        kind="lap_radio",
+                        clock=self.clock,
+                        allow_speak=allow_speak and not lap_feed_mute,
+                    )
                     if result.new_plan_event:
                         from telemetry.new_plan_radio_publish import maybe_publish_new_plan_radio
 
@@ -1805,6 +1847,7 @@ class LiveOrchestrator:
                             session_uid=self.source.session_uid,
                             publish=publish_radio,
                             clock=self.clock,
+                            allow_speak=allow_speak,
                         )
                     if lap == 1 and not self.opening_sent:
                         self.opening_sent = True

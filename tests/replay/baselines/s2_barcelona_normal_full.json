@@ -79,7 +79,7 @@
       "severity": "warn"
     }
   ],
-  "code_sha": "d8e5d095257a1f489949b7de1bfba471495f992f",
+  "code_sha": "a0f3d88a3e1dbef042be8b88306837b729c2a9c4",
   "components_bypassed": [
     "socket",
     "parser",
@@ -105,7 +105,7 @@
     "synthetic data: generated or reconstructed, not recorded from the game",
     "processed: no socket, parser, listener or database writer"
   ],
-  "duration_s": 3.821479,
+  "duration_s": 3.749511,
   "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [
@@ -262,12 +262,12 @@
     {
       "action": "STAY_OUT",
       "lap": 31,
-      "radio_code": "pit_window:approaching"
+      "radio_code": "quiet"
     },
     {
       "action": "ATTACK",
       "lap": 32,
-      "radio_code": "pit_window:strategy_update"
+      "radio_code": "quiet"
     },
     {
       "action": "STAY_OUT",
@@ -277,12 +277,12 @@
     {
       "action": "ATTACK",
       "lap": 34,
-      "radio_code": "pit_window:approaching"
+      "radio_code": "quiet"
     },
     {
       "action": "STAY_OUT",
       "lap": 35,
-      "radio_code": "pit_window:strategy_update"
+      "radio_code": "pace_drop"
     },
     {
       "action": "DEFEND",
@@ -292,12 +292,12 @@
     {
       "action": "DEFEND",
       "lap": 37,
-      "radio_code": "pit_window:staying_out"
+      "radio_code": "pit_window:open"
     },
     {
       "action": "DEFEND",
       "lap": 38,
-      "radio_code": "pit_window:open"
+      "radio_code": "pit_window:strategy_update"
     },
     {
       "action": "DEFEND",
@@ -442,16 +442,34 @@
   ],
   "latency_ms": {
     "count": 66,
-    "max": 205.453,
-    "mean": 55.723,
-    "min": 5.199,
-    "p50": 43.854,
-    "p95": 133.522
+    "max": 201.622,
+    "mean": 54.665,
+    "min": 4.728,
+    "p50": 42.513,
+    "p95": 131.694
   },
   "packets_parsed": 0,
   "packets_sent": 0,
   "queue_backlog_max": 1,
   "radio_events": [
+    {
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_59b3235943c4eb7381009ace",
+      "outcome": "queued",
+      "priority": 30
+    },
+    {
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_32c8ddf4df31f6f7bc72d8f8",
+      "outcome": "queued",
+      "priority": 30
+    },
+    {
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_64fe5a9d318e8b6992e3d4bf",
+      "outcome": "queued",
+      "priority": 30
+    },
     {
       "code": "ahead_close",
       "event_id": "evt_8b66b5a8ffd1a62c41b5bd04",
@@ -579,32 +597,14 @@
       "priority": 30
     },
     {
-      "code": "pit_window:approaching",
-      "event_id": "evt_c997972b2f7ce70f7379e7f3",
-      "outcome": "queued",
-      "priority": 30
-    },
-    {
-      "code": "pit_window:strategy_update",
-      "event_id": "evt_fbcd16dcb86b21fc501fa312",
-      "outcome": "queued",
-      "priority": 30
-    },
-    {
       "code": "pit_window:open",
       "event_id": "evt_063149d3202af8d7eadda042",
       "outcome": "queued",
       "priority": 30
     },
     {
-      "code": "pit_window:approaching",
-      "event_id": "evt_c1ed376105bd3094927e1416",
-      "outcome": "queued",
-      "priority": 30
-    },
-    {
-      "code": "pit_window:strategy_update",
-      "event_id": "evt_ec47843bf1901098877a0dcb",
+      "code": "pace_drop",
+      "event_id": "evt_54b81aa7a40a909572b14999",
       "outcome": "queued",
       "priority": 30
     },
@@ -615,14 +615,14 @@
       "priority": 30
     },
     {
-      "code": "pit_window:staying_out",
-      "event_id": "evt_4b91dbc65bd4345cc96b9ba2",
+      "code": "pit_window:open",
+      "event_id": "evt_6d7db31e6d262600e583be42",
       "outcome": "queued",
       "priority": 30
     },
     {
-      "code": "pit_window:open",
-      "event_id": "evt_6ab3b8c574e1b0f9046e58a9",
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_6eaced9c46f42453e1576b88",
       "outcome": "queued",
       "priority": 30
     },
@@ -1109,7 +1109,7 @@
     },
     {
       "action": "NOT_AVAILABLE",
-      "battle_suppressed": false,
+      "battle_suppressed": true,
       "compound": 18,
       "kind": "lap_decision",
       "lap": 29,
@@ -1123,7 +1123,7 @@
     },
     {
       "action": "PUSH",
-      "battle_suppressed": false,
+      "battle_suppressed": true,
       "compound": 18,
       "kind": "lap_decision",
       "lap": 30,
@@ -1137,7 +1137,7 @@
     },
     {
       "action": "STAY_OUT",
-      "battle_suppressed": false,
+      "battle_suppressed": true,
       "compound": 18,
       "kind": "lap_decision",
       "lap": 31,
@@ -1165,7 +1165,7 @@
     },
     {
       "action": "STAY_OUT",
-      "battle_suppressed": false,
+      "battle_suppressed": true,
       "compound": 18,
       "kind": "lap_decision",
       "lap": 33,
@@ -1640,6 +1640,30 @@
       "waited_polls": 0
     },
     {
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_59b3235943c4eb7381009ace",
+      "kind": "radio_timing",
+      "lap": 5,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_32c8ddf4df31f6f7bc72d8f8",
+      "kind": "radio_timing",
+      "lap": 6,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_64fe5a9d318e8b6992e3d4bf",
+      "kind": "radio_timing",
+      "lap": 7,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
       "code": "ahead_close",
       "event_id": "evt_8b66b5a8ffd1a62c41b5bd04",
       "kind": "radio_timing",
@@ -1808,22 +1832,6 @@
       "t_session": null
     },
     {
-      "code": "pit_window:approaching",
-      "event_id": "evt_c997972b2f7ce70f7379e7f3",
-      "kind": "radio_timing",
-      "lap": 31,
-      "outcome": "queued",
-      "t_session": null
-    },
-    {
-      "code": "pit_window:strategy_update",
-      "event_id": "evt_fbcd16dcb86b21fc501fa312",
-      "kind": "radio_timing",
-      "lap": 32,
-      "outcome": "queued",
-      "t_session": null
-    },
-    {
       "code": "pit_window:open",
       "event_id": "evt_063149d3202af8d7eadda042",
       "kind": "radio_timing",
@@ -1832,16 +1840,8 @@
       "t_session": null
     },
     {
-      "code": "pit_window:approaching",
-      "event_id": "evt_c1ed376105bd3094927e1416",
-      "kind": "radio_timing",
-      "lap": 34,
-      "outcome": "queued",
-      "t_session": null
-    },
-    {
-      "code": "pit_window:strategy_update",
-      "event_id": "evt_ec47843bf1901098877a0dcb",
+      "code": "pace_drop",
+      "event_id": "evt_54b81aa7a40a909572b14999",
       "kind": "radio_timing",
       "lap": 35,
       "outcome": "queued",
@@ -1856,16 +1856,16 @@
       "t_session": null
     },
     {
-      "code": "pit_window:staying_out",
-      "event_id": "evt_4b91dbc65bd4345cc96b9ba2",
+      "code": "pit_window:open",
+      "event_id": "evt_6d7db31e6d262600e583be42",
       "kind": "radio_timing",
       "lap": 37,
       "outcome": "queued",
       "t_session": null
     },
     {
-      "code": "pit_window:open",
-      "event_id": "evt_6ab3b8c574e1b0f9046e58a9",
+      "code": "pit_window:strategy_update",
+      "event_id": "evt_6eaced9c46f42453e1576b88",
       "kind": "radio_timing",
       "lap": 38,
       "outcome": "queued",
@@ -1968,7 +1968,7 @@
       "voice_id": null
     }
   ],
-  "started_unix_ns": 1794863022487295353,
+  "started_unix_ns": 1794865273862224691,
   "synthetic": true,
   "talkback": [
     {

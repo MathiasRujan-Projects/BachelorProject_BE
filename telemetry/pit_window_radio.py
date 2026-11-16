@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-# Same lead band as ``race_brief.plan_radio`` (pit_window_far when first >= live + LEAD).
 APPROACH_LEAD_LAPS = 3
 
 # Spoken names for the compounds a race actually nominates. The index matches
@@ -150,9 +149,9 @@ def _line(phase: str, window: Optional[dict[str, Any]]) -> str:
     return ""
 
 
+
 def _window_fp(window: dict[str, Any]) -> tuple[int, int, int]:
     return (int(window["first"]), int(window["last"]), int(window["target"]))
-
 
 def _approaching_allowed(live_lap: int, window: dict[str, Any]) -> bool:
     try:
@@ -161,22 +160,17 @@ def _approaching_allowed(live_lap: int, window: dict[str, Any]) -> bool:
         return False
     return first < live_lap + APPROACH_LEAD_LAPS
 
-
 def mark_stop_for_approach_gate(state: Optional[dict[str, Any]], *, live_lap: int) -> dict[str, Any]:
-    """Record a tyre stop for post-stop approaching gating without clearing phase memory."""
     previous = dict(state) if isinstance(state, dict) else {}
     previous["last_stop_live_lap"] = int(live_lap)
     return previous
 
-
 def reset_window_radio_after_stop(state: Optional[dict[str, Any]], *, live_lap: int) -> dict[str, Any]:
-    """After a real stop: clear phase memory so the next window can announce in order."""
     previous = dict(state) if isinstance(state, dict) else {}
     for key in ("post_pit_cooldown_until", "approaching_fp", "announced", "said_stay"):
         previous.pop(key, None)
     previous["last_stop_live_lap"] = int(live_lap)
     return previous
-
 
 def advance_window_radio(
     state: Optional[dict[str, Any]],
@@ -192,7 +186,7 @@ def advance_window_radio(
     """
     previous = state if isinstance(state, dict) else {}
     if pitted:
-        return None, mark_stop_for_approach_gate({}, live_lap=live_lap)
+        return None, {"last_stop_live_lap": int(live_lap), "post_stop_gate_until_live": int(live_lap) + 1}
     reason = str(strategy.get("call_reason") or "") if isinstance(strategy, dict) else ""
     urgent = bool(
         isinstance(strategy, dict)
@@ -239,14 +233,9 @@ def advance_window_radio(
     elif announced and announced not in ("expired", "staying_out") and announced == phase and not _little_shift(previous, window):
         event_phase = "strategy_update"
     elif phase == "approaching" and previous.get("last_stop_live_lap") is not None:
-        fp = _window_fp(window)
-        if not _approaching_allowed(live_lap, window):
-            event_phase = None
-        elif previous.get("approaching_fp") == fp:
-            event_phase = None
-        else:
+        if _approaching_allowed(live_lap, window) and previous.get("approaching_fp") != _window_fp(window):
             event_phase = "approaching"
-            approaching_fp = fp
+            approaching_fp = _window_fp(window)
     elif announced != phase:
         event_phase = phase
     # A strategy update is news about the phase we are already in. Remember that
@@ -263,8 +252,12 @@ def advance_window_radio(
     }
     if approaching_fp is not None:
         new_state["approaching_fp"] = approaching_fp
-    if previous.get("last_stop_live_lap") is not None:
-        new_state["last_stop_live_lap"] = int(previous["last_stop_live_lap"])
+    for k in ("last_stop_live_lap", "post_stop_gate_until_live"):
+        if previous.get(k) is not None:
+            new_state[k] = int(previous[k])
+    until = previous.get("post_stop_gate_until_live")
+    if event_phase == "target" and until is not None and live_lap <= int(until):
+        return None, new_state
     if event_phase is None:
         return None, new_state
     if event_phase == "expired":

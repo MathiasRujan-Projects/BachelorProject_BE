@@ -7,7 +7,7 @@
       "severity": "info"
     },
     {
-      "detail": "10 playbacks, 0 suppressed repeats",
+      "detail": "8 playbacks, 0 suppressed repeats",
       "name": "no_duplicate_radio_playback",
       "passed": true,
       "severity": "info"
@@ -67,7 +67,7 @@
       "severity": "info"
     }
   ],
-  "code_sha": "d8e5d095257a1f489949b7de1bfba471495f992f",
+  "code_sha": "a0f3d88a3e1dbef042be8b88306837b729c2a9c4",
   "components_bypassed": [
     "socket",
     "parser",
@@ -92,7 +92,7 @@
     "window laps 33-42 of 78; progress seeded at lap 32, the Phase 5 prior sees only the window",
     "processed: no socket, parser, listener or database writer"
   ],
-  "duration_s": 0.550244,
+  "duration_s": 0.594918,
   "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [
@@ -129,7 +129,7 @@
     {
       "action": "NOT_AVAILABLE",
       "lap": 39,
-      "radio_code": "pit_window:approaching"
+      "radio_code": "quiet"
     },
     {
       "action": "PUSH",
@@ -144,16 +144,16 @@
     {
       "action": "STAY_OUT",
       "lap": 42,
-      "radio_code": "pit_window:approaching"
+      "radio_code": "quiet"
     }
   ],
   "latency_ms": {
     "count": 10,
-    "max": 79.704,
-    "mean": 54.498,
-    "min": 37.494,
-    "p50": 50.195,
-    "p95": 75.004
+    "max": 83.233,
+    "mean": 58.898,
+    "min": 42.013,
+    "p50": 59.145,
+    "p95": 77.881
   },
   "packets_parsed": 0,
   "packets_sent": 0,
@@ -190,12 +190,6 @@
       "priority": 40
     },
     {
-      "code": "pit_window:approaching",
-      "event_id": "evt_9400aaf947ab65faa9e66cfb",
-      "outcome": "queued",
-      "priority": 30
-    },
-    {
       "code": "strategy:new_plan",
       "event_id": "evt_7663113f04c9c24339c2f773",
       "outcome": "queued",
@@ -210,12 +204,6 @@
     {
       "code": "defend",
       "event_id": "evt_8015e98a86c13626a13428bf",
-      "outcome": "queued",
-      "priority": 30
-    },
-    {
-      "code": "pit_window:approaching",
-      "event_id": "evt_f3756b6de5d217f17d7d6917",
       "outcome": "queued",
       "priority": 30
     }
@@ -423,14 +411,6 @@
       "t_session": 3272.118896484375
     },
     {
-      "code": "pit_window:approaching",
-      "event_id": "evt_9400aaf947ab65faa9e66cfb",
-      "kind": "radio_timing",
-      "lap": 39,
-      "outcome": "queued",
-      "t_session": 3272.118896484375
-    },
-    {
       "code": "strategy:new_plan",
       "event_id": "evt_7663113f04c9c24339c2f773",
       "kind": "radio_timing",
@@ -455,14 +435,6 @@
       "t_session": 3272.118896484375
     },
     {
-      "code": "pit_window:approaching",
-      "event_id": "evt_f3756b6de5d217f17d7d6917",
-      "kind": "radio_timing",
-      "lap": 42,
-      "outcome": "queued",
-      "t_session": 3272.118896484375
-    },
-    {
       "dynamic_tts": false,
       "kind": "voice",
       "operational_promoted": false,
@@ -471,7 +443,7 @@
       "voice_id": null
     }
   ],
-  "started_unix_ns": 1794863692728151628,
+  "started_unix_ns": 1794865283333965015,
   "synthetic": false,
   "talkback": [],
   "unknown_packet_ids": []

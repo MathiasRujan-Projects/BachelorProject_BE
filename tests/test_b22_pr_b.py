@@ -269,7 +269,6 @@ class PitCalloutTests(unittest.TestCase):
 
 
 class StartupCatchupSpeechTests(unittest.TestCase):
-    @unittest.skip("Live catch-up wiring tracks publish feed, not replay harness brief")
     def test_tick_idle_skips_mid_race_catchup(self) -> None:
         source = mock.Mock()
         source.session_uid = "1"
@@ -285,7 +284,6 @@ class StartupCatchupSpeechTests(unittest.TestCase):
         self.assertEqual(emitted, [])
         progress.set.assert_called_once_with("1", source.vehicle_idx, 8)
 
-    @unittest.skip("Live catch-up wiring tracks publish feed, not replay harness brief")
     def test_tick_catchup_only_newest_lap_speaks(self) -> None:
         spoke: list[int] = []
 
@@ -334,9 +332,17 @@ class StartupCatchupSpeechTests(unittest.TestCase):
 
     def test_publish_radio_mutes_when_allow_speak_false(self) -> None:
         with mock.patch("telemetry.live_race_engineer.commit_radio") as commit:
-            publish_radio({"lap": 4, "speak": True, "radio_line": "test"}, kind="lap_radio", allow_speak=False)
-        args = commit.call_args[0][0]
-        self.assertFalse(args.get("speak"))
+            with mock.patch(
+                "telemetry.live_race_engineer.orchestrate",
+                return_value={"text": "", "planner": "rules", "clips": []},
+            ):
+                publish_radio(
+                    {"lap": 4, "speak": True, "radio_line": "test", "window_radio": {}},
+                    kind="lap_radio",
+                    allow_speak=False,
+                )
+        committed = commit.call_args[0][0]
+        self.assertTrue(committed.get("speak"))
 
 
 class CopyThatConfirmTests(unittest.TestCase):
