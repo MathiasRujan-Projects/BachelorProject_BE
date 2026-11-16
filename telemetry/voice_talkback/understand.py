@@ -126,7 +126,12 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("GAP_LEADER")
     if (
         _DISTACCO.search(folded)
-        and (re.search(r"\bwith\b", folded) or re.search(r"\b(con|con la|con il)\b", folded))
+        and (
+            re.search(r"\bwith\b", folded)
+            or re.search(r"\b(con|con la|con il)\b", folded)
+            or re.search(r"\bto\b", folded)
+            or re.search(r"\bda\b", folded)
+        )
         and not _AHEAD.search(folded)
         and not _BEHIND.search(folded)
         and "in front" not in folded

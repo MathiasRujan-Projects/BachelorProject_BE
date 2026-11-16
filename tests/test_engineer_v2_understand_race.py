@@ -10,6 +10,10 @@ class RaceUnderstandTests(unittest.TestCase):
     def test_italian_gap_stroll(self) -> None:
         self.assertEqual(understand("distacco con Stroll").intent, "GAP_TARGET")
 
+    def test_gap_to_and_distacco_da(self) -> None:
+        self.assertEqual(understand("gap to Verstappen").intent, "GAP_TARGET")
+        self.assertEqual(understand("distacco da Leclerc").intent, "GAP_TARGET")
+
     def test_italian_gap_trend(self) -> None:
         self.assertEqual(understand("sto guadagnando sulla macchina dietro").intent, "GAP_TREND")
 

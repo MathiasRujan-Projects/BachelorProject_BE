@@ -47,6 +47,7 @@ RACE_TOOL_PARAMETERS: dict[str, dict[str, Any]] = {
             "pit_lap_mode": {"type": "string", "enum": ["now", "next"]},
             "pit_lap": {"type": "integer"},
         },
+        "required": [],
         "additionalProperties": False,
     },
 }

@@ -27,18 +27,43 @@ _VISUAL_COMPOUND = {
     7: "intermediate",
     8: "wet",
 }
-_TEAM_ALIASES = {
+# F1 UDP team ids (2025/2026 participants packet; see telemetry/parser.py).
+_UDP_TEAM_ID = {
+    "mercedes": 0,
     "ferrari": 1,
-    "mercedes": 2,
-    "red bull": 3,
-    "williams": 4,
-    "aston": 5,
-    "alpine": 6,
-    "rb": 7,
-    "haas": 8,
-    "mclaren": 9,
-    "sauber": 10,
+    "red_bull": 2,
+    "williams": 3,
+    "aston_martin": 4,
+    "alpine": 5,
+    "rb": 6,
+    "haas": 7,
+    "mclaren": 8,
+    "sauber": 9,
+    "my_team": 255,
 }
+# Longer phrases first so ``rb`` does not match inside unrelated words.
+_TEAM_ID_PATTERNS: list[tuple[re.Pattern[str], int]] = [
+    (re.compile(r"\bred bull\b"), _UDP_TEAM_ID["red_bull"]),
+    (re.compile(r"\baston martin\b"), _UDP_TEAM_ID["aston_martin"]),
+    (re.compile(r"\bvisa cash app rb\b|\bracing bulls\b"), _UDP_TEAM_ID["rb"]),
+    (re.compile(r"\bmy team\b"), _UDP_TEAM_ID["my_team"]),
+    (re.compile(r"\bmercedes\b"), _UDP_TEAM_ID["mercedes"]),
+    (re.compile(r"\bferrari\b"), _UDP_TEAM_ID["ferrari"]),
+    (re.compile(r"\bwilliams\b"), _UDP_TEAM_ID["williams"]),
+    (re.compile(r"\baston\b"), _UDP_TEAM_ID["aston_martin"]),
+    (re.compile(r"\balpine\b"), _UDP_TEAM_ID["alpine"]),
+    (re.compile(r"\bmclaren\b"), _UDP_TEAM_ID["mclaren"]),
+    (re.compile(r"\bhaas\b"), _UDP_TEAM_ID["haas"]),
+    (re.compile(r"\bsauber\b|\bkick sauber\b"), _UDP_TEAM_ID["sauber"]),
+    (re.compile(r"\brb\b"), _UDP_TEAM_ID["rb"]),
+]
+
+
+def _team_id_from_query(q: str) -> Optional[int]:
+    for pattern, team_id in _TEAM_ID_PATTERNS:
+        if pattern.search(q):
+            return team_id
+    return None
 
 
 def compound_label(code: Optional[int], *, visual: Optional[int] = None) -> Optional[str]:
@@ -193,9 +218,12 @@ def _fuzzy_score(query_folded: str, candidate: str) -> float:
     return difflib.SequenceMatcher(a=query_folded, b=cand).ratio()
 
 
+ACTIVE_RESULT_STATUS = 2
+
+
 def _is_active(car: Mapping[str, Any]) -> bool:
     status = _int(car.get("result_status"))
-    return status in (None, 2)
+    return status in (None, ACTIVE_RESULT_STATUS)
 
 
 def resolve_driver(
@@ -250,13 +278,17 @@ def resolve_driver(
     if re.search(r"\b(where|dove)\b", q) and player is not None and re.search(r"\b(my|our|me|io)\b", q):
         return player, "player", {**trace, "resolved": "player"}
 
-    for alias, team_id in _TEAM_ALIASES.items():
-        if alias in q:
-            team_cars = [c for c in field.cars if _int(c.get("team_id")) == team_id and _is_active(c) and not c.get("player")]
-            if len(team_cars) == 1:
-                return team_cars[0], "team", {**trace, "team_id": team_id}
-            if len(team_cars) > 1:
-                return None, "team_ambiguous", {**trace, "team_id": team_id, "drivers": [c.get("name") for c in team_cars]}
+    team_id = _team_id_from_query(q)
+    if team_id is not None:
+        team_cars = [
+            c
+            for c in field.cars
+            if _int(c.get("team_id")) == team_id and _is_active(c) and not c.get("player")
+        ]
+        if len(team_cars) == 1:
+            return team_cars[0], "team", {**trace, "team_id": team_id}
+        if len(team_cars) > 1:
+            return None, "team_ambiguous", {**trace, "team_id": team_id, "drivers": [c.get("name") for c in team_cars]}
 
     scored: list[tuple[float, dict[str, Any]]] = []
     for car in field.cars:
@@ -281,8 +313,14 @@ def resolve_driver(
     )
     if not scored:
         return None, "missing", trace
-    if len(scored) > 1 and scored[0][0] - scored[1][0] < 0.08:
-        return None, "ambiguous", {**trace, "candidates": [c.get("name") for _, c in scored[:3]]}
+    top_score = scored[0][0]
+    if len(scored) > 1 and top_score - scored[1][0] < 0.08:
+        close = [(s, c) for s, c in scored if s >= top_score - 0.08]
+        actives = [c for _, c in close if _is_active(c) and _int(c.get("position")) is not None]
+        if len(actives) == 1:
+            best = actives[0]
+            return best, "name", {**trace, "resolved": "name", "score": round(top_score, 3), "active_tiebreak": True}
+        return None, "ambiguous", {**trace, "candidates": [c.get("name") for _, c in close[:3]]}
     return scored[0][1], "name", {**trace, "resolved": "name", "score": round(scored[0][0], 3)}
 
 
@@ -368,12 +406,16 @@ def pit_loss_s(brief: Mapping[str, Any]) -> tuple[float, str, str]:
     pit = strategy.get("pit_loss") if isinstance(strategy.get("pit_loss"), dict) else {}
     ms = _num(pit.get("pit_loss_ms"))
     if ms is not None and ms > 0:
-        return ms / 1000.0, str(pit.get("source") or "phase5"), str(pit.get("reliability") or "published")
+        source = str(pit.get("source") or "phase5")
+        rel = str(pit.get("reliability") or "").strip()
+        if not rel:
+            rel = "estimate" if source == "fixed_default" else "published"
+        return ms / 1000.0, source, rel
     basis = strategy.get("cost_basis") if isinstance(strategy.get("cost_basis"), dict) else {}
     ms = _num(basis.get("pit_loss_ms"))
     if ms is not None and ms > 0:
         return ms / 1000.0, str(basis.get("pit_loss_source") or "cost_basis"), "published"
-    return 18.0, "fixed_default", "fallback"
+    return 18.0, "fixed_default", "estimate"
 
 
 def _safety_period(snapshot: Mapping[str, Any], brief: Mapping[str, Any]) -> str:
@@ -400,7 +442,7 @@ def evaluate_rejoin_projection(
     rows = telemetry.get("cars_progress") if isinstance(telemetry.get("cars_progress"), list) else []
     cars = cars_from_progress(rows)
     loss_s, loss_source, loss_rel = pit_loss_s(brief)
-    estimate_only = loss_rel in ("fallback", "fixed_default") or loss_source == "fixed_default"
+    estimate_only = loss_rel in ("fallback", "estimate") or loss_source == "fixed_default"
     period = _safety_period(telemetry, brief)
     est = estimate_rejoin(cars, int(player_idx), float(loss_s), period=period)
     game = None
@@ -575,6 +617,7 @@ def compute_target_lap_time(
     return {
         "status": "ok",
         "target_name": target.get("name"),
+        "target_race_number": target.get("race_number"),
         "target_position": target.get("position"),
         "gap_ms": gap_ms,
         "mode": mode,
@@ -853,6 +896,8 @@ def tool_get_target_lap_time(session: Any, args: Mapping[str, Any]) -> ToolRepor
         car, kind, trace = resolve_driver(query, field, to="ahead")
     elif car is None and re.search(r"\b(behind|dietro|macchina dietro)\b", _fold(query)):
         car, kind, trace = resolve_driver(query, field, to="behind")
+    elif car is None and re.search(r"\b(target lap|tempo obiettivo)\b", _fold(query)):
+        car, kind, trace = resolve_driver(query, field, to="ahead")
     laps = _int(args.get("laps_remaining"))
     payload = compute_target_lap_time(session.snapshot, session.brief if isinstance(session.brief, dict) else {}, target=car, laps_remaining=laps)
     ok = payload.get("status") == "ok"

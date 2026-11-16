@@ -174,6 +174,8 @@ def answer_target_lap(ctx: Any, question: str, intent: str = "TARGET_LAP_TIME") 
         car, _, _ = resolve_driver(question, field, to="behind")
     elif car is None and re.search(r"\b(target lap|tempo obiettivo)\b", folded):
         car, _, _ = resolve_driver(question, field, to="ahead")
+    elif car is None and re.search(r"\b(behind|dietro|car behind)\b", folded):
+        car, _, _ = resolve_driver(question, field, to="behind")
     payload = compute_target_lap_time(_telemetry(ctx), _brief(ctx), target=car)
     if payload.get("status") != "ok":
         return Answer("I can't compute a target lap time right now.", intent, ["missing"], "unavailable")
@@ -182,8 +184,16 @@ def answer_target_lap(ctx: Any, question: str, intent: str = "TARGET_LAP_TIME") 
     who = payload.get("target_name") or "that car"
     feas = payload.get("feasible_with_current_pace")
     feas_bit = " Feasible at your current pace." if feas else " That is quicker than your recent pace."
+    mode = payload.get("mode")
+    if mode == "hold":
+        core = (
+            f"Target lap to keep {who} behind at the flag is about {speak_lap_time(ms)}"
+            f" — the slowest lap that still holds them back"
+        )
+    else:
+        core = f"Target lap to catch {who} is about {speak_lap_time(ms)}"
     return Answer(
-        f"Target lap to {payload.get('mode') or 'match'} {who} is about {speak_lap_time(ms)}, plus or minus {unc / 1000:.1f} seconds.{feas_bit}",
+        f"{core}, plus or minus {unc / 1000:.1f} seconds.{feas_bit}",
         intent,
         ["live_udp"],
         "informational",
@@ -227,10 +237,25 @@ def answer_overtake_wait(ctx: Any, intent: str = "OVERTAKE_STRATEGY") -> Answer:
     if payload.get("status") != "ok":
         return Answer("Not enough data on the cars ahead.", intent, ["missing"], "unavailable")
     rec = str(payload.get("recommendation"))
+    reasons = [str(r) for r in (payload.get("reasons") or []) if r]
+    pace_reason = next((r for r in reasons if "pace" in r.lower()), None)
+    tyre_reason = next((r for r in reasons if "tyre age" in r.lower() or "18+" in r), None)
     if rec == "wait_for_their_stops":
-        text = "Wait for the cars ahead to pit. Their tyres are old enough that stops are likely soon."
+        if pace_reason and not tyre_reason:
+            text = "Wait. The cars directly ahead are slower on recent pace."
+        elif tyre_reason:
+            text = "Wait for the cars ahead to pit. Their tyres are old enough that stops are likely soon."
+        elif reasons:
+            text = f"Wait. {reasons[0]}."
+        else:
+            text = "Wait for the cars ahead to pit."
     elif rec == "consider_passing":
-        text = "You can attack now. The cars directly ahead are not on heavily aged tyres."
+        if reasons and "pace" in reasons[0].lower():
+            text = "You can attack now. The cars directly ahead are not slower on recent pace."
+        elif reasons:
+            text = f"You can attack now. {reasons[0].capitalize()}."
+        else:
+            text = "You can attack now."
     else:
         text = "No cars ahead to pass."
     return Answer(text, intent, ["live_udp", "phase5"], "informational", details=payload)
