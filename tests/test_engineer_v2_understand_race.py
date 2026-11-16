@@ -37,6 +37,9 @@ class RaceUnderstandTests(unittest.TestCase):
     def test_pit_window_route(self) -> None:
         self.assertEqual(understand("where is the pit window").intent, "PIT_WINDOW")
 
+    def test_wing_change_driver_lookup(self) -> None:
+        self.assertEqual(understand("did Verstappen change his wing").intent, "DRIVER_LOOKUP")
+
 
 if __name__ == "__main__":
     unittest.main()

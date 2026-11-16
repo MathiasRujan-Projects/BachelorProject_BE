@@ -143,6 +143,10 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("TARGET_LAP_TIME")
     if re.search(r"\b(where is|dove)\b", folded) and not re.search(r"\bpit window\b", folded):
         return Understanding("DRIVER_LOOKUP")
+    if re.search(r"\b(wing|ala)\b", folded) and re.search(r"\b(change|changed|damage|broken)\b", folded):
+        return Understanding("DRIVER_LOOKUP")
+    if re.search(r"\b(pitted|pit stop|boxed)\b", folded) and re.search(r"\b(has|did|how long)\b", folded):
+        return Understanding("DRIVER_LOOKUP")
     if re.search(r"\b(wait|should we).*(rain).*(before).*(pit|box)\b", folded) or re.search(
         r"\b(pit|box).*(before|after).*(rain)\b", folded
     ):
