@@ -1,7 +1,12 @@
 {
   "baseline_commit": "7317099",
   "before_monza_synthetic": {
-    "error": "baseline at 7317099 failed: Command '['/usr/bin/python3', '-c', '\\nimport importlib.util\\nimport json\\nfrom pathlib import Path\\n\\nspec = importlib.util.spec_from_file_location(\"phase5_monza_fixture\", Path(\"/agent/repos/BachelorProject_BE/telemetry/phase5_monza_fixture.py\"))\\nmod = importlib.util.module_from_spec(spec)\\nassert spec.loader is not None\\nspec.loader.exec_module(mod)\\nrace = mod.monza_27_scenario_baseline()\\n\\nfrom telemetry.strategy_model import fit_prior\\nfrom telemetry.strategy_sim import COMPOUND_CHANGE_REQUIRED, _rule_ok, brief_strategy, is_real_tyre_stop, simulate\\n\\ndef plan_is_legal(sim):\\n    if not sim.get(\"available\"):\\n        return True\\n    best = sim.get(\"best\") or {}\\n    rule = str(sim.get(\"compound_rule\") or COMPOUND_CHANGE_REQUIRED)\\n    used = {int(c) for c in (sim.get(\"compounds_used\") or [])}\\n    codes = [int(item[\"compound\"]) for item in (best.get(\"stops\") or []) if isinstance(item, dict)]\\n    return _rule_ok(used, codes, compound_rule=rule)\\n\\nprior = fit_prior(race)\\nrows = []\\nflips = prev_call = not_available = 0\\nfor i in range(len(race)):\\n    cur = race[i]\\n    sim = simulate(cur, race[: i + 1], prior, total_laps=27, session_type=15, track_id=11, weather=0)\\n    brief = brief_strategy(sim)\\n    call = brief.get(\"call\")\\n    if call and prev_call and call != prev_call:\\n        flips += 1\\n    if not sim.get(\"available\"):\\n        not_available += 1\\n    prev_call = call\\n    rows.append({\\n        \"lap\": cur.lap_number,\\n        \"available\": bool(sim.get(\"available\")),\\n        \"legal_plan\": plan_is_legal(sim),\\n        \"call\": call,\\n    })\\nunannounced = sum(\\n    1 for i in range(1, len(race)) if is_real_tyre_stop(race[i - 1], race[i])\\n)\\navail = [r for r in rows if r[\"available\"]]\\nlegal_rate = sum(1 for r in avail if r[\"legal_plan\"]) / max(1, len(avail))\\nprint(json.dumps({\\n    \"laps\": len(rows),\\n    \"plan_legality_rate_available\": round(legal_rate, 3),\\n    \"not_available_laps\": not_available,\\n    \"illegal_when_available\": [r[\"lap\"] for r in avail if not r[\"legal_plan\"]],\\n    \"call_flips\": flips,\\n    \"unannounced_stops\": unannounced,\\n}))\\n']' returned non-zero exit status 1."
+    "laps": 27,
+    "plan_legality_rate_available": 1.0,
+    "not_available_laps": 2,
+    "illegal_when_available": [],
+    "call_flips": 0,
+    "unannounced_stops": 1
   },
   "after_monza_synthetic": {
     "laps": 27,

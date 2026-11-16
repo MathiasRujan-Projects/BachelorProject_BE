@@ -21,6 +21,10 @@ After metrics on this branch (`python -m telemetry.phase5_build21_backtest` → 
 
 We do **not** claim the old 11-lap C5 final at 69% plan is legal; the cliff-margin filter removes those plans.
 
+## Replay s3 (laps 22–26 BOX)
+
+`s3_pit_stop` baseline updated: laps 22–26 show **BOX** when Phase 5 `box_now_cheaper` / in-window stop beats stay-out on the synthetic wear profile (not spurious DEFEND/MANAGE_TYRES). Compound change remains lap 28.
+
 ## Wear (Monza slice, C3 age 10)
 
 Fixture lap 16: worst corner **48%** at tyre age 10. Live rate uses implied worst-corner level when deltas lag the level jump.

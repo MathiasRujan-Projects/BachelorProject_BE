@@ -245,9 +245,13 @@ def plan_radio(
     from telemetry.phase5_damage import damage_information_line
 
     phase5_call = str(strategy.get("call") or action or "").upper() if isinstance(strategy, dict) else (action or "")
+    brief_action = (action or "").upper()
     damage_line = (
         damage_information_line(repairs, strategy)
-        if repairs and phase5_call == "STAY_OUT" and isinstance(strategy, dict)
+        if repairs
+        and phase5_call == "STAY_OUT"
+        and brief_action != "BOX"
+        and isinstance(strategy, dict)
         else None
     )
     scored = score_importance(

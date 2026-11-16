@@ -153,12 +153,12 @@
     {
       "lap": 29,
       "action": "NOT_AVAILABLE",
-      "radio_code": "pit_window:open"
+      "radio_code": "pit_window:approaching"
     },
     {
       "lap": 30,
       "action": "PUSH",
-      "radio_code": "pit_window:open"
+      "radio_code": "push"
     }
   ],
   "session_transitions": [
@@ -762,10 +762,10 @@
     },
     {
       "kind": "radio_timing",
-      "code": "pit_window:open",
+      "code": "pit_window:approaching",
       "lap": 29,
       "t_session": null,
-      "event_id": "evt_8ae9c040caaf0cb13dbd0cc4",
+      "event_id": "evt_6e63c5b23f868caa8617c0f1",
       "outcome": "queued"
     },
     {
@@ -778,10 +778,10 @@
     },
     {
       "kind": "radio_timing",
-      "code": "pit_window:open",
+      "code": "push",
       "lap": 30,
       "t_session": null,
-      "event_id": "evt_695557bf5c02bedf17309552",
+      "event_id": "evt_83e99ca8b2112b6554d264a1",
       "outcome": "queued"
     },
     {
@@ -915,8 +915,8 @@
       "outcome": "queued"
     },
     {
-      "event_id": "evt_8ae9c040caaf0cb13dbd0cc4",
-      "code": "pit_window:open",
+      "event_id": "evt_6e63c5b23f868caa8617c0f1",
+      "code": "pit_window:approaching",
       "priority": 30,
       "outcome": "queued"
     },
@@ -927,8 +927,8 @@
       "outcome": "queued"
     },
     {
-      "event_id": "evt_695557bf5c02bedf17309552",
-      "code": "pit_window:open",
+      "event_id": "evt_83e99ca8b2112b6554d264a1",
+      "code": "push",
       "priority": 30,
       "outcome": "queued"
     }
