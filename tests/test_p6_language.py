@@ -30,9 +30,17 @@ class P6LanguageTests(unittest.TestCase):
         self.assertFalse(any("_en_" in v for v in it_ids))
 
     def test_p6_proactive_language_env(self) -> None:
-        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_LANGUAGE": "it-IT"}, clear=False):
+        with mock.patch.dict(os.environ, {"F1_ANSWER_ITALIAN": "1"}, clear=False):
             self.assertEqual(p6_proactive_language(), "it")
-        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_LANGUAGE": "item"}, clear=False):
+        with mock.patch.dict(os.environ, {"F1_ANSWER_ITALIAN": "0"}, clear=False):
+            self.assertEqual(p6_proactive_language(), "en")
+
+    def test_talkback_language_does_not_switch_p6(self) -> None:
+        with mock.patch.dict(
+            os.environ,
+            {"TALKBACK_LANGUAGE": "it-IT", "F1_ANSWER_ITALIAN": "0"},
+            clear=False,
+        ):
             self.assertEqual(p6_proactive_language(), "en")
 
 

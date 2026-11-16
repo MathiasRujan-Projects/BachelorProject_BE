@@ -131,7 +131,7 @@ class P6PhraseTests(unittest.TestCase):
                 continue
             env = {"F1_ENGINEER_V2_P6_LLM": "1"}
             if "_it_" in vid:
-                env["F1_ENGINEER_V2_P6_LANGUAGE"] = "it"
+                env["F1_ANSWER_ITALIAN"] = "1"
             with self.subTest(variant=vid), mock.patch.dict(os.environ, env, clear=False):
                 out = apply_proactive_llm_phrasing(
                     cand,
@@ -175,7 +175,7 @@ class P6PhraseTests(unittest.TestCase):
 
     def test_it_variants_noun_agreement(self) -> None:
         facts = _facts()
-        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_LANGUAGE": "it"}):
+        with mock.patch.dict(os.environ, {"F1_ANSWER_ITALIAN": "1"}):
             self._assert_it_variants_noun_agreement(facts)
 
     def _assert_it_variants_noun_agreement(self, facts: RaceFacts) -> None:
@@ -223,7 +223,7 @@ class P6PhraseTests(unittest.TestCase):
         )
         assert ctx is not None
         en = render_proactive_variant("sim_alt_en_1", ctx)
-        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_LANGUAGE": "it"}):
+        with mock.patch.dict(os.environ, {"F1_ANSWER_ITALIAN": "1"}):
             it = render_proactive_variant("sim_alt_it_1", ctx)
         assert en and it
         self.assertIn("1 second slower", en)
@@ -236,7 +236,7 @@ class P6PhraseTests(unittest.TestCase):
                 facts=facts.public(),
             )
         )
-        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_P6_LANGUAGE": "it"}):
+        with mock.patch.dict(os.environ, {"F1_ANSWER_ITALIAN": "1"}):
             self.assertTrue(
                 proactive_results_grounded(
                     it,
@@ -286,7 +286,7 @@ class P6PhraseTests(unittest.TestCase):
             )
             assert ctx is not None
             for vid in proactive_variant_ids("sim_alternative_loss"):
-                env_extra = {"F1_ENGINEER_V2_P6_LANGUAGE": "it"} if "_it_" in vid else {}
+                env_extra = {"F1_ANSWER_ITALIAN": "1"} if "_it_" in vid else {}
                 with mock.patch.dict(os.environ, env_extra, clear=False):
                     text = render_proactive_variant(vid, ctx)
                 assert text

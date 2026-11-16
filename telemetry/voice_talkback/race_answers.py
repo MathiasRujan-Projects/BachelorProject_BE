@@ -94,9 +94,13 @@ def answer_gap_target(ctx: Any, question: str, intent: str = "GAP_TARGET") -> An
         name = car.get("name") or f"P{car.get('position')}"
     p_pos = int(player.get("position") or 0)
     c_pos = int(car.get("position") or 0)
-    side = "ahead" if c_pos < p_pos else "behind"
+    gap_phrase = gap_words(int(ms))
+    if c_pos < p_pos:
+        text = f"{name} is {gap_phrase} ahead."
+    else:
+        text = f"{name} is {gap_phrase} behind."
     return Answer(
-        f"Gap {side} of {name}, {gap_words(int(ms))}.",
+        text,
         intent,
         ["live_udp", "get_gap"],
         "informational",

@@ -240,12 +240,10 @@ def normalize_p6_language(raw: str) -> str:
 
 
 def p6_proactive_language() -> str:
-    """Active radio language for proactive templates (``en`` or ``it``)."""
-    for key in ("F1_ENGINEER_V2_P6_LANGUAGE", "TALKBACK_LANGUAGE"):
-        raw = os.environ.get(key, "").strip()
-        if raw:
-            return normalize_p6_language(raw)
-    return "en"
+    """Proactive on-air language: English unless ``F1_ANSWER_ITALIAN=1`` (exam default)."""
+    from telemetry.engineer_v2.request_slots import answer_italian_enabled
+
+    return "it" if answer_italian_enabled() else "en"
 
 
 def proactive_variant_ids_for_language(detector_id: str, language: str) -> tuple[str, ...]:
