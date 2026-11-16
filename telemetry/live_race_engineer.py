@@ -114,10 +114,13 @@ from telemetry.stint_timeline import stint_timeline
 from telemetry.strategy_sim import (
     brief_forecast,
     brief_strategy,
+    build_new_plan_event,
     damage_for,
     engineer_model_name,
     fit_damage_cost,
+    is_real_tyre_stop,
     load_lap_wing_damage,
+    new_plan_radio_line,
     session_total_laps,
     simulate,
 )
@@ -526,6 +529,7 @@ class ProcessResult:
     radio: Optional[dict[str, Any]] = None
     strategy: Optional[dict[str, Any]] = None
     forecast: Optional[dict[str, Any]] = None
+    new_plan_event: Optional[dict[str, Any]] = None
 
 
 def fetch_live_telemetry(url: str = DEFAULT_TELEMETRY_URL) -> Optional[dict[str, Any]]:
@@ -1077,6 +1081,8 @@ class LiveOrchestrator:
     last_telemetry: Optional[dict[str, Any]] = None
     last_window_call: Optional[str] = None
     last_strategy_state: Optional[dict[str, Any]] = None
+    last_sim: Optional[dict[str, Any]] = None
+    _announced_new_plan_stint: Optional[int] = field(default=None, repr=False)
     setup_advisor: SetupAdvisor = field(default_factory=SetupAdvisor)
     diag_log: Optional[JsonlLog] = None
     # Set when a tick found a flashback; the caller drops what it kept from the undone laps.
@@ -1263,6 +1269,18 @@ class LiveOrchestrator:
                 predictions = Predictions()
 
         strategy, fc = self.strategy_for(current, snaps)
+        prev_lap = next((s for s in snaps if s.lap_number == lap_number - 1), None)
+        new_plan_event = None
+        if prev_lap is not None and is_real_tyre_stop(prev_lap, current):
+            stint = current.stint_id
+            if stint is not None and stint != self._announced_new_plan_stint:
+                self._announced_new_plan_stint = int(stint)
+                new_plan_event = build_new_plan_event(
+                    lap_number=lap_number,
+                    compound_at_start=current.compound_at_start,
+                    strategy=strategy,
+                    sim=self.last_sim,
+                )
         setup_rec = None
         try:
             wing = self.source.wing_by_lap() if hasattr(self.source, "wing_by_lap") else {}
@@ -1345,6 +1363,7 @@ class LiveOrchestrator:
             prediction_error=pred_error,
             strategy=strategy,
             forecast=fc,
+            new_plan_event=new_plan_event,
         )
 
     def _race_distance(self) -> Optional[int]:
@@ -1375,6 +1394,7 @@ class LiveOrchestrator:
     ) -> tuple[Optional[dict[str, Any]], Optional[dict[str, Any]]]:
         """PHASE 5 forecast + simulator at lap L. Failures leave the PHASE 4 path untouched."""
         self.last_strategy_state = None
+        self.last_sim = None
         if self.strategy_prior is None:
             return None, None
         try:
@@ -1416,6 +1436,7 @@ class LiveOrchestrator:
                 weather=live_session.get("weather", getattr(current, "weather", None)),
             )
             brief = brief_strategy(sim)
+            self.last_sim = sim if isinstance(sim, dict) else None
             try:
                 brief["timeline"] = stint_timeline(
                     snaps,
@@ -1752,6 +1773,19 @@ class LiveOrchestrator:
                     except Exception:
                         logger.exception("radio score failed for lap %s", lap)
                     publish_radio(result.radio, kind="lap_radio", clock=self.clock)
+                    if result.new_plan_event:
+                        line = new_plan_radio_line(result.new_plan_event)
+                        publish_radio(
+                            {
+                                "lap": lap,
+                                "speak": True,
+                                "radio_line": line,
+                                "importance": 85,
+                                "radio_code": "strategy:new_plan",
+                            },
+                            kind="strategy",
+                            clock=self.clock,
+                        )
                     if lap == 1 and not self.opening_sent:
                         self.opening_sent = True
                         self._opening_lap(result)

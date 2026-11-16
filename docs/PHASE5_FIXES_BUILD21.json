@@ -1,0 +1,260 @@
+{
+  "before": {
+    "note": "synthetic baseline from Build 2.0 audit",
+    "plan_legality_rate": 0.55,
+    "not_available_laps": 2
+  },
+  "after": {
+    "laps": 27,
+    "plan_legality_rate": 0.963,
+    "not_available_laps": 1,
+    "call_flips": 0,
+    "unannounced_stops": 2,
+    "per_lap": [
+      {
+        "lap": 1,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 1,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 2,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 1,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 3,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 1,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 4,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 1,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 5,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 1,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 6,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 7,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 8,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 9,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 10,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 11,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 12,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 13,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 14,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 15,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 16,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 17,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 18,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 19,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 20,
+        "available": true,
+        "provisional": true,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 21,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 22,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 23,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 24,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 25,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 26,
+        "available": true,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": "STAY_OUT",
+        "reason": null
+      },
+      {
+        "lap": 27,
+        "available": false,
+        "provisional": false,
+        "legal_plan": true,
+        "n_stops": 0,
+        "call": null,
+        "reason": "no feasible plan (race over or no compound candidates)"
+      }
+    ]
+  },
+  "scenario": "monza_27_50pct"
+}

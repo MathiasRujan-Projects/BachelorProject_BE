@@ -82,12 +82,17 @@ class CompoundRuleTests(unittest.TestCase):
         self.assertEqual(r["compound_rule_source"], "override")
         self.assertGreaterEqual(r["best"]["n_stops"], 1)
 
-    def test_unrecognised_distance_is_not_silently_mandatory(self) -> None:
+    def test_unrecognised_distance_defaults_required_on_race_sessions(self) -> None:
         r = _at(12, 3, session_type=15, track_id=19, weather=0)
-        self.assertEqual(r["compound_rule"], COMPOUND_RULE_UNKNOWN)
-        self.assertEqual(r["compound_rule_source"], "unrecognised_distance")
-        self.assertEqual(r["best"]["n_stops"], 0)
-        self.assertFalse(r["pit_window"]["mandatory_stop"])
+        self.assertEqual(r["compound_rule"], COMPOUND_CHANGE_REQUIRED)
+        self.assertEqual(r["compound_rule_source"], "unrecognised_distance_race_default")
+
+    def test_monza_27_matches_fifty_percent_band(self) -> None:
+        rule = resolve_compound_rule(total_laps=27, session_type=15, track_id=11, weather=0)
+        self.assertEqual(rule["status"], COMPOUND_CHANGE_REQUIRED)
+        self.assertEqual(rule["source"], "standard_50%")
+        r = _at(27, 8, session_type=15, track_id=11, weather=0, compounds=[16, 17, 18, 19, 20])
+        self.assertGreaterEqual(r["best"]["n_stops"], 1)
 
     def test_omitted_session_keeps_the_historical_rule(self) -> None:
         rule = resolve_compound_rule(total_laps=40)

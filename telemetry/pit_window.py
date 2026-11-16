@@ -45,6 +45,7 @@ import numpy as np
 logger = logging.getLogger("telemetry.pit_window")
 
 NO_STOP = "none"
+DEFAULT_BOX_VS_STAY_MARGIN_MS = 500.0
 # k buckets (laps between the two stop laps); the last one is open-ended.
 K_EDGES: tuple[int, ...] = (1, 2, 3, 4, 6, 9, 13, 20)
 MIN_BUCKET_SAMPLES = 20
@@ -215,6 +216,9 @@ def decide(
     total_laps: int,
     calibration: Optional[Calibration],
     previous_call: Optional[str] = None,
+    *,
+    box_now_vs_stay_ms: Optional[float] = None,
+    box_margin_ms: float = DEFAULT_BOX_VS_STAY_MARGIN_MS,
 ) -> dict[str, Any]:
     """Pit window and the call at the end of ``lap``.
 
@@ -269,10 +273,32 @@ def decide(
         return out
     option, cost = dc
     out.update(delay_cost_ms=cost, best_delay_option=option if option == NO_STOP else int(option))
+    w = out.get("window")
+    in_window = (
+        isinstance(w, dict)
+        and w.get("first_lap") is not None
+        and w.get("last_lap") is not None
+        and int(w["first_lap"]) <= now <= int(w["last_lap"])
+    )
+    margin = float(box_margin_ms)
+    if in_window and box_now_vs_stay_ms is not None:
+        out["box_now_vs_stay_ms"] = box_now_vs_stay_ms
+        out["box_margin_ms"] = margin
+        if box_now_vs_stay_ms < -margin:
+            out.update(call="BOX", reason="box_now_cheaper")
+        elif box_now_vs_stay_ms > margin:
+            out.update(call="STAY_OUT", reason="in_or_before_window")
+        elif previous_call == "BOX":
+            out.update(call="BOX", reason="window_hysteresis")
+        else:
+            out.update(call="STAY_OUT", reason="window_hysteresis")
+        return out
     if cost > out["box_threshold_ms"]:
         out.update(call="BOX", reason="window_closing")
     elif previous_call == "BOX" and cost > 0:
         out.update(call="BOX", reason="window_closing")
+    elif box_now_vs_stay_ms is not None and calibration is None and box_now_vs_stay_ms < -margin:
+        out.update(call="BOX", reason="box_now_cheaper")
     else:
         out.update(call="STAY_OUT", reason="no_stop" if best_key == NO_STOP else "in_or_before_window")
     return out

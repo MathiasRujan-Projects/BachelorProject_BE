@@ -46,6 +46,7 @@ _ORCHESTRATOR_TOOL_NAMES = frozenset(
         "forecast_outlook",
         "next_lap_predictions",
         "evaluate_stop_counterfactual",
+        "plan_for_pit",
         "weather_speech_bundle",
         "v1_bridge_answer",
     }
@@ -264,6 +265,77 @@ def next_lap_predictions(session: ToolSession) -> ToolReport:
     )
 
 
+def plan_for_pit_tool(session: ToolSession, args: Mapping[str, Any]) -> ToolReport:
+    from telemetry.strategy_sim import plan_for_pit, plan_for_pit_state_from_sim
+
+    try:
+        pit_lap = int(args.get("pit_lap") or args.get("lap"))
+    except (TypeError, ValueError):
+        return _orch_report(
+            session,
+            "plan_for_pit",
+            available=False,
+            source="error",
+            error="pit_lap is required",
+        )
+    compound = args.get("compound")
+    try:
+        compound_code = None if compound is None else int(compound)
+    except (TypeError, ValueError):
+        compound_code = None
+    sim = (session.brief or {}).get("strategy_sim")
+    if not isinstance(sim, dict):
+        sim_root = session.brief or {}
+        sim = sim_root.get("sim") if isinstance(sim_root.get("sim"), dict) else None
+    state_blob = (sim or {}).get("state")
+    if not isinstance(sim, dict) or not isinstance(state_blob, dict):
+        return _orch_report(
+            session,
+            "plan_for_pit",
+            available=False,
+            source="missing_sim",
+            error="phase 5 sim snapshot missing from brief",
+        )
+    from telemetry.strategy_model import LiveState, load_prior
+
+    try:
+        prior = load_prior()
+        live = LiveState(
+            session_uid=0,
+            lap_number=int(sim.get("lap_number") or 0),
+            softness=None,
+            track_temperature=None,
+            tyre_age_at_start=float(state_blob.get("tyre_age_at_start") or state_blob.get("wear_end_pct") or 0),
+            anchor_ms=float((sim.get("cost_basis") or {}).get("anchor_ms") or 90000),
+            anchor_age=float((sim.get("cost_basis") or {}).get("anchor_age") or 0),
+            anchor_fuel_mid_kg=50.0,
+            slope_ms_per_lap=float(state_blob.get("slope_ms_per_lap") or 0),
+            slope_prior_ms=float(state_blob.get("slope_ms_per_lap") or 0),
+            slope_observed_ms=None,
+            n_slope_laps=int(state_blob.get("n_slope_laps") or 0),
+            wear_end_pct=state_blob.get("wear_end_pct"),
+            wear_rate_pct=float(state_blob.get("wear_rate_pct") or 0),
+            wear_prior_pct=float(state_blob.get("wear_rate_pct") or 0),
+            n_wear_laps=0,
+            fuel_end_kg=state_blob.get("fuel_end_kg"),
+            fuel_rate_kg=None,
+        )
+    except Exception as exc:
+        return _orch_report(session, "plan_for_pit", available=False, source="error", error=str(exc))
+    pstate = plan_for_pit_state_from_sim(sim, live, prior)
+    if pstate is None:
+        return _orch_report(session, "plan_for_pit", available=False, source="insufficient", error="sim not costable")
+    result = plan_for_pit(pstate, pit_lap, compound=compound_code)
+    return _orch_report(
+        session,
+        "plan_for_pit",
+        available=bool(result.get("available")),
+        source="phase5_sim",
+        result=result,
+        error=None if result.get("available") else str(result.get("reason")),
+    )
+
+
 def evaluate_stop_counterfactual(session: ToolSession, args: Mapping[str, Any]) -> ToolReport:
     from telemetry.voice_talkback.counterfactual import evaluate_proposal
 
@@ -383,6 +455,7 @@ _ORCH_HANDLERS: dict[str, Callable[..., ToolReport]] = {
     "forecast_outlook": forecast_outlook,
     "next_lap_predictions": next_lap_predictions,
     "evaluate_stop_counterfactual": evaluate_stop_counterfactual,
+    "plan_for_pit": plan_for_pit_tool,
     "weather_speech_bundle": weather_speech_bundle,
     "v1_bridge_answer": v1_bridge_answer,
 }
@@ -397,7 +470,7 @@ def invoke_tool(name: str, session: ToolSession, args: Optional[Mapping[str, Any
         report = _V2_HANDLERS[name](ctx)
     elif name in _ORCH_HANDLERS:
         handler = _ORCH_HANDLERS[name]
-        if name in ("evaluate_stop_counterfactual", "weather_speech_bundle", "v1_bridge_answer"):
+        if name in ("evaluate_stop_counterfactual", "plan_for_pit", "weather_speech_bundle", "v1_bridge_answer"):
             report = handler(session, params)
         else:
             report = handler(session)

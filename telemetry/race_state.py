@@ -117,6 +117,9 @@ class LapSnapshot:
     wear_avg_start: Optional[float] = None
     wear_avg_end: Optional[float] = None
     wear_delta_avg: Optional[float] = None
+    wear_worst_start: Optional[float] = None
+    wear_worst_end: Optional[float] = None
+    wear_delta_worst: Optional[float] = None
     pit_this_lap: bool = False
     had_safety_car: bool = False
     max_sector_flag: Optional[int] = None
