@@ -1153,11 +1153,14 @@ def _parse_car_status(packet: bytes, player_car_index: int, layout: UdpLayout) -
     if ers_harvest_limit_per_lap is not None:
         battery["ers_harvest_limit_per_lap"] = ers_harvest_limit_per_lap
 
+    # fuel_remaining_laps / m_fuelRemainingLaps is the MFD surplus vs race distance (+ laps).
+    surplus = strategy_data["fuel_remaining_laps"]
     return {
         "fuel": {
             "in_tank": strategy_data["fuel_in_tank"],
             "capacity": strategy_data["fuel_capacity"],
-            "remaining_laps": strategy_data["fuel_remaining_laps"],
+            "fuel_surplus_laps": surplus,
+            "remaining_laps": surplus,
         },
         "battery": battery,
         "strategy_data": strategy_data,

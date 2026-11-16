@@ -99,7 +99,7 @@ _INTRO_LIVE = (
     "total_laps",
     "tyre_compound",
     "tyre_age",
-    "fuel_laps",
+    "fuel_surplus_laps",
     "weather",
     "safety_car",
 )
@@ -275,9 +275,12 @@ def _tyre_age(telemetry: Mapping[str, Any]) -> Optional[Fact]:
 
 def _fuel(telemetry: Mapping[str, Any]) -> Optional[Fact]:
     fuel = _mapping(telemetry.get("fuel"))
-    if "remaining_laps" not in fuel:
+    raw = fuel.get("fuel_surplus_laps")
+    if raw is None:
+        raw = fuel.get("remaining_laps")
+    if raw is None:
         return None
-    laps = _num(fuel.get("remaining_laps"))
+    laps = _num(raw)
     # 0 is not an empty tank. Restricted multiplayer fuel is also 0.
     if laps is None or laps <= 0:
         return None
@@ -610,7 +613,7 @@ class RaceContextBuilder:
         facts.tyre_compound = _compound(telemetry)
         facts.tyre_wear = _wear(telemetry)
         facts.tyre_age = _tyre_age(telemetry)
-        facts.fuel_laps = _fuel(telemetry)
+        facts.fuel_surplus_laps = _fuel(telemetry)
         facts.ers_pct = _ers(telemetry)
         facts.weather = _weather(ctx)
         facts.penalties = _count(telemetry, "penalties")
@@ -620,7 +623,7 @@ class RaceContextBuilder:
             "tyre_compound",
             "tyre_wear",
             "tyre_age",
-            "fuel_laps",
+            "fuel_surplus_laps",
             "ers_pct",
             "weather",
             "penalties",

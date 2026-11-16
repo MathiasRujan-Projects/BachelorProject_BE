@@ -177,7 +177,7 @@ def _race(**overrides) -> RaceFacts:
         tyre_compound=fact("medium"),
         tyre_wear=fact(42, unit="pct"),
         tyre_age=fact(12, unit="laps"),
-        fuel_laps=fact(8.5, unit="laps"),
+        fuel_surplus_laps=fact(8.5, unit="laps"),
         ers_pct=fact(61, unit="pct"),
         weather=fact("Clear"),
         safety_car=fact("none"),
@@ -272,7 +272,7 @@ class ConversationTests(unittest.TestCase):
         self.assertEqual(_digits(spoken.text), [])
 
     def test_missing_telemetry_has_no_fabricated_numbers(self) -> None:
-        facts = RaceFacts(unknown=["gap_behind_s", "gap_ahead_s", "position", "fuel_laps", "ers_pct", "weather"])
+        facts = RaceFacts(unknown=["gap_behind_s", "gap_ahead_s", "position", "fuel_surplus_laps", "ers_pct", "weather"])
         questions = [
             "How are my tyres?",
             "Can we extend this stint?",
@@ -440,7 +440,7 @@ class ConversationTests(unittest.TestCase):
         self.assertEqual(spoken.priority, 20)
 
     def test_untouched_zero_fuel_and_ers_are_missing(self) -> None:
-        facts = _race(fuel_laps=fact(0, unit="laps"), ers_pct=fact(0, unit="pct"))
+        facts = _race(fuel_surplus_laps=fact(0, unit="laps"), ers_pct=fact(0, unit="pct"))
         layer = ConversationLayer()
         fuel = layer.reply("How's the fuel?", facts, Dialogue())
         ers = layer.reply("How's the ERS?", facts, Dialogue())

@@ -56,7 +56,7 @@ LIVE_FACT_NAMES = (
     "tyre_compound",
     "tyre_wear",
     "tyre_age",
-    "fuel_laps",
+    "fuel_surplus_laps",
     "ers_pct",
     "weather",
     "safety_car",
@@ -199,7 +199,7 @@ class RaceFacts:
     tyre_compound: Optional[Fact] = None
     tyre_wear: Optional[Fact] = None
     tyre_age: Optional[Fact] = None
-    fuel_laps: Optional[Fact] = None
+    fuel_surplus_laps: Optional[Fact] = None
     ers_pct: Optional[Fact] = None
     weather: Optional[Fact] = None
     safety_car: Optional[Fact] = None
