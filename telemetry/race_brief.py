@@ -26,8 +26,6 @@ from telemetry.radio_repeat import (
     sync_fuel_armed_state,
     window_fingerprint,
 )
-from telemetry.radio_talk_controls import radio_muted_for_mode
-
 NOTE_LIMIT = 8
 
 
@@ -380,12 +378,6 @@ def plan_radio(
         controls = observed_driver_controls(None)
     chosen, speak = select_call(hits, memory, int(lap))
     pit_spoke = speak and str(chosen.get("code") or "").startswith("pit_window:")
-    if speak and radio_muted_for_mode(
-        {**previous, "driver_controls": controls},
-        chosen,
-        live_lap=int(live_lap),
-    ):
-        speak = False
     if window_event and not pit_spoke:
         # The window line lost to another call. Keep the previous state so it can be said next lap.
         window_radio_out = window_radio

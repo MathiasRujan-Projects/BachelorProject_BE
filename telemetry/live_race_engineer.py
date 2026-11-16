@@ -659,6 +659,7 @@ def publish_radio(
     clock: Callable[[], float] = time.monotonic,
     allow_speak: bool = True,
     commit_brief: bool = True,
+    suppress_feed: bool = False,
 ) -> None:
     """Write the brief every time. Open the radio feed only when this lap should be spoken."""
     if not radio:
@@ -673,7 +674,19 @@ def publish_radio(
         except Exception:
             logger.exception("could not write race brief")
             return
-    feed = radio if kind != "lap_radio" or allow_speak else {**radio, "speak": False}
+    feed_muted = False
+    if kind == "lap_radio":
+        from telemetry.radio_talk_controls import radio_muted_for_mode
+
+        hit = {
+            "code": radio.get("radio_code"),
+            "score": radio.get("importance") or radio.get("score"),
+        }
+        feed_muted = radio_muted_for_mode(radio, hit, live_lap=radio.get("live_lap"))
+    if suppress_feed or not allow_speak or feed_muted:
+        logger.info("radio quiet lap=%s importance=%s code=%s", lap, radio.get("importance"), radio.get("radio_code"))
+        return
+    feed = radio
     if not feed.get("speak"):
         logger.info("radio quiet lap=%s importance=%s code=%s", lap, feed.get("importance"), feed.get("radio_code"))
         return
@@ -1827,7 +1840,8 @@ class LiveOrchestrator:
                         result.radio,
                         kind="lap_radio",
                         clock=self.clock,
-                        allow_speak=allow_speak and not lap_feed_mute and not mute_identical_pit,
+                        allow_speak=allow_speak,
+                        suppress_feed=lap_feed_mute or mute_identical_pit,
                     )
                     if result.new_plan_event:
                         from telemetry.new_plan_radio_publish import maybe_publish_new_plan_radio

@@ -287,8 +287,6 @@ def store_spoken_topic(topics, hit, lap):
     if code.startswith(PIT_WINDOW_PREFIX):
         row["window_fp"] = hit.get("window_fp")
         row["phase"] = hit.get("token")
-        if hit.get("line"):
-            row["last_line"] = hit.get("line")
         if hit.get("reminder"):
             row["last_reminder"] = hit.get("reminder")
     if code == "fuel_critical" and hit.get("fuel_margin_laps") is not None:

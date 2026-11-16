@@ -265,6 +265,21 @@ class PublishRadioTests(unittest.TestCase):
         self.assertTrue(commit.call_args[0][0].get("speak"))
         live.assert_not_called()
 
+    def test_stop_lap_suppress_feed_still_commits_pit_spoke_brief(self) -> None:
+        radio = {
+            "lap": 13,
+            "speak": True,
+            "radio_code": "pit_window:strategy_update",
+            "radio_line": "Strategy update.",
+            "window_radio": {"announced": "approaching", "first": 1, "last": 2, "target": 1},
+        }
+        with mock.patch("telemetry.live_race_engineer.commit_radio") as commit:
+            with mock.patch("telemetry.live_race_engineer.publish_live_message") as live:
+                publish_radio(radio, kind="lap_radio", suppress_feed=True)
+        commit.assert_called_once()
+        self.assertEqual(commit.call_args[0][0]["window_radio"]["announced"], "approaching")
+        live.assert_not_called()
+
     def test_strategy_publish_does_not_clobber_brief(self) -> None:
         with mock.patch("telemetry.live_race_engineer.commit_radio") as commit:
             with mock.patch("telemetry.live_race_engineer.publish_live_message"):
