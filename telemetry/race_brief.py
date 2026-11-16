@@ -66,7 +66,27 @@ def empty_brief() -> dict[str, Any]:
         "position": None,
         "lead_since": None,
         "battle": None,
+        "track_id": None,
     }
+
+
+def _brief_track_id(
+    explicit: Any,
+    previous: dict[str, Any],
+    telemetry: Optional[dict[str, Any]],
+) -> Optional[int]:
+    from telemetry.strategy_prior_live import normalize_track_key
+
+    for candidate in (explicit, previous.get("track_id")):
+        key = normalize_track_key(candidate)
+        if key is not None:
+            return int(key)
+    if isinstance(telemetry, dict):
+        session = telemetry.get("session") if isinstance(telemetry.get("session"), dict) else {}
+        key = normalize_track_key(session.get("track_id"))
+        if key is not None:
+            return int(key)
+    return None
 
 
 def read_brief(path: Optional[Path] = None) -> dict[str, Any]:
@@ -187,6 +207,8 @@ def plan_radio(
     window_tick: bool = True,
     position: Optional[int] = None,
     drs_ahead: bool = False,
+    track_id: Optional[int] = None,
+    telemetry: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Merge this lap into a brief. Does not write the file."""
     history = push_gap_sample(
@@ -369,6 +391,7 @@ def plan_radio(
     return {
         "updated_utc": _now(),
         "session_uid": None if session_uid is None else str(session_uid),
+        "track_id": _brief_track_id(track_id, previous, telemetry),
         "vehicle_idx": vehicle_idx,
         "lap": int(lap),
         "live_lap": int(live_lap),

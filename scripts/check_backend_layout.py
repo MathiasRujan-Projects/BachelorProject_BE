@@ -21,9 +21,9 @@ def main() -> int:
     if not prior_path.is_file():
         print(
             f"WARNING: {PRIOR_FILE} missing under {root} — "
-            "plan_for_pit uses live DB refit after live_race_engineer starts, "
-            "or copy strategy_prior.joblib read-only from the original Backend "
-            "(optional until first lap radio / DB fit)."
+            "driver what-if uses models/phase5/live/* after live_race_engineer DB-refits "
+            "(brief track_id must match the published session); optional read-only copy "
+            "of strategy_prior.joblib from the original Backend before first lap."
         )
     if missing:
         print(f"Backend root: {root}")

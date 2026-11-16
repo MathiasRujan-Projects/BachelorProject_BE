@@ -813,6 +813,7 @@ def radio_from_completed(
         pace=pace,
         tyres=tyres,
         fuel=fuel,
+        telemetry=telemetry,
         predictions=decision.get("predictions") if isinstance(decision.get("predictions"), dict) else {},
         strategy=result.strategy,
         forecast=result.forecast,
@@ -853,6 +854,7 @@ def radio_from_inlap(
         window_tick=False,
         pitted=_in_pit(rs),
         position=_position_of(rs),
+        telemetry=telemetry,
     )
 
 

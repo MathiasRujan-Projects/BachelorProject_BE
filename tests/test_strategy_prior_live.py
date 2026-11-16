@@ -8,6 +8,7 @@ from unittest import mock
 import joblib
 
 from telemetry.engineer_v2.tools_registry import ToolSession, plan_for_pit_tool
+from telemetry.race_brief import empty_brief, plan_radio
 from telemetry.strategy_model import PRIOR_FILE, StrategyPrior, fit_prior, models_dir
 from telemetry.strategy_prior_live import (
     LIVE_MANIFEST,
@@ -101,17 +102,50 @@ class StrategyPriorLiveTests(_TempPhase5):
         got, source = resolve_prior_for_plan_for_pit({"session_uid": 100, "track_id": 11})
         self.assertEqual(source, "live_db_refit")
 
-    def test_plan_for_pit_trace_prior_source(self) -> None:
-        brief = PlanForPitToolTests()._live_brief()
-        brief["session_uid"] = 1001
-        brief["track_id"] = 11
-        session = ToolSession(snapshot={}, brief=brief, shadow=None)
+    def test_plan_for_pit_e2e_race_brief_live_db_refit(self) -> None:
+        sim_core = PlanForPitToolTests()._live_brief()
+        telemetry = {"session": {"track_id": 11}, "session_uid": "1001", "player_car_index": 0}
+        brief = plan_radio(
+            empty_brief(),
+            lap=10,
+            live_lap=11,
+            session_uid=1001,
+            vehicle_idx=0,
+            strategy=sim_core.get("strategy"),
+            forecast=sim_core.get("forecast"),
+            telemetry=telemetry,
+        )
+        self.assertEqual(brief.get("track_id"), 11)
         prior = fit_prior([])
         publish_live_db_prior(1001, prior, track="11")
         clear_live_prior_cache()
+        session = ToolSession(snapshot=telemetry, brief=brief, shadow=None)
         report = plan_for_pit_tool(session, {"pit_lap": 18, "compound": "C4"})
         trace = (report.result or {}).get("trace") or {}
         self.assertEqual(trace.get("prior_source"), "live_db_refit")
+
+    def test_plan_for_pit_e2e_mismatch_track_uses_offline_not_live(self) -> None:
+        sim_core = PlanForPitToolTests()._live_brief()
+        telemetry = {"session": {"track_id": 12}, "session_uid": "1001", "player_car_index": 0}
+        brief = plan_radio(
+            empty_brief(),
+            lap=10,
+            live_lap=11,
+            session_uid=1001,
+            vehicle_idx=0,
+            strategy=sim_core.get("strategy"),
+            forecast=sim_core.get("forecast"),
+            telemetry=telemetry,
+        )
+        prior = fit_prior([])
+        publish_live_db_prior(1001, prior, track="11")
+        clear_live_prior_cache()
+        offline = fit_prior([])
+        session = ToolSession(snapshot=telemetry, brief=brief, shadow=None)
+        with mock.patch("telemetry.strategy_prior_live.load_prior", return_value=offline):
+            report = plan_for_pit_tool(session, {"pit_lap": 18, "compound": "C4"})
+        trace = (report.result or {}).get("trace") or {}
+        self.assertEqual(trace.get("prior_source"), "joblib")
 
     def test_plan_for_pit_no_prior_when_empty(self) -> None:
         brief = PlanForPitToolTests()._live_brief()

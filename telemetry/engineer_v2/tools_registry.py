@@ -310,7 +310,7 @@ def plan_for_pit_tool(session: ToolSession, args: Mapping[str, Any]) -> ToolRepo
         )
     brief = session.brief if isinstance(session.brief, dict) else {}
     try:
-        prior, prior_source = resolve_prior_for_plan_for_pit(brief)
+        prior, prior_source = resolve_prior_for_plan_for_pit(brief, session.snapshot)
         sim = sim_snapshot_from_brief(brief)
         if sim is None:
             return _orch_report(

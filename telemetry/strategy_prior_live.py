@@ -43,20 +43,35 @@ def clear_live_prior_cache() -> None:
     _JOB.clear()
 
 
-def live_track_key_from_telemetry(live: Any) -> Optional[str]:
-    if not isinstance(live, dict):
+def normalize_track_key(value: Any) -> Optional[str]:
+    if value is None:
         return None
-    session = live.get("session") if isinstance(live.get("session"), dict) else {}
-    tid = session.get("track_id")
-    if tid is not None and int(tid) != -1:
-        try:
-            return str(int(tid))
-        except (TypeError, ValueError):
-            pass
+    try:
+        tid = int(value)
+    except (TypeError, ValueError):
+        return None
+    if tid == -1:
+        return None
+    return str(tid)
+
+
+def track_key_from_session_dict(session: Optional[dict[str, Any]]) -> Optional[str]:
+    if not isinstance(session, dict):
+        return None
+    key = normalize_track_key(session.get("track_id"))
+    if key is not None:
+        return key
     name = session.get("track_name") or session.get("track")
     if name is not None and str(name).strip():
         return str(name).strip()
     return None
+
+
+def live_track_key_from_telemetry(live: Any) -> Optional[str]:
+    if not isinstance(live, dict):
+        return None
+    session = live.get("session") if isinstance(live.get("session"), dict) else {}
+    return track_key_from_session_dict(session)
 
 
 def _coerce_session_uid(value: Any) -> Optional[int]:
@@ -68,34 +83,18 @@ def _coerce_session_uid(value: Any) -> Optional[int]:
         return None
 
 
-def track_key_from_brief(brief: Optional[dict[str, Any]]) -> Optional[str]:
+def track_key_from_brief(
+    brief: Optional[dict[str, Any]],
+    snapshot: Optional[dict[str, Any]] = None,
+) -> Optional[str]:
     if not isinstance(brief, dict):
-        return None
-    tid = brief.get("track_id")
-    if tid is not None:
-        try:
-            return str(int(tid))
-        except (TypeError, ValueError):
-            pass
-    strategy = brief.get("strategy") if isinstance(brief.get("strategy"), dict) else {}
-    state = strategy.get("state") if isinstance(strategy.get("state"), dict) else {}
-    st_tid = state.get("track_id")
-    if st_tid is not None:
-        try:
-            return str(int(st_tid))
-        except (TypeError, ValueError):
-            pass
-    forecast = brief.get("forecast") if isinstance(brief.get("forecast"), dict) else {}
-    fstate = forecast.get("state") if isinstance(forecast.get("state"), dict) else {}
-    ft = fstate.get("track_id")
-    if ft is not None:
-        try:
-            return str(int(ft))
-        except (TypeError, ValueError):
-            pass
-    name = brief.get("track_name")
-    if name is not None and str(name).strip():
-        return str(name).strip()
+        brief = {}
+    key = normalize_track_key(brief.get("track_id"))
+    if key is not None:
+        return key
+    if isinstance(snapshot, dict):
+        session = snapshot.get("session") if isinstance(snapshot.get("session"), dict) else {}
+        return track_key_from_session_dict(session)
     return None
 
 
@@ -198,9 +197,12 @@ def _load_live_prior_file() -> Optional[StrategyPrior]:
         return None
 
 
-def _try_live_db_refit(brief: dict[str, Any]) -> Optional[tuple[StrategyPrior, str]]:
+def _try_live_db_refit(
+    brief: dict[str, Any],
+    snapshot: Optional[dict[str, Any]] = None,
+) -> Optional[tuple[StrategyPrior, str]]:
     uid = _coerce_session_uid(brief.get("session_uid"))
-    track = track_key_from_brief(brief)
+    track = track_key_from_brief(brief, snapshot)
     if uid is None or track is None:
         return None
     cached = _JOB.get((uid, track))
@@ -215,11 +217,14 @@ def _try_live_db_refit(brief: dict[str, Any]) -> Optional[tuple[StrategyPrior, s
     return prior, "live_db_refit"
 
 
-def resolve_prior_for_plan_for_pit(brief: Optional[dict[str, Any]]) -> tuple[StrategyPrior, str]:
+def resolve_prior_for_plan_for_pit(
+    brief: Optional[dict[str, Any]],
+    snapshot: Optional[dict[str, Any]] = None,
+) -> tuple[StrategyPrior, str]:
     """live_db_refit (session+track) → offline joblib → no_prior."""
     b = brief if isinstance(brief, dict) else {}
     try:
-        live = _try_live_db_refit(b)
+        live = _try_live_db_refit(b, snapshot)
         if live is not None:
             return live
         prior = load_prior()
