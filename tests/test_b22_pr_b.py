@@ -19,7 +19,16 @@ from telemetry.new_plan_radio_publish import maybe_publish_new_plan_radio
 from telemetry.pit_window import callout
 from telemetry.pit_window_radio import _line
 from telemetry.radio_repeat import call_is_new
-from telemetry.radio_talk_controls import parse_talk_control, radio_muted_for_mode
+from telemetry.radio_talk_controls import (
+    MODE_NORMAL,
+    MODE_QUIET_LAP,
+    apply_mode,
+    effective_mode,
+    parse_talk_control,
+    radio_muted_for_mode,
+)
+from telemetry.voice_talkback.counterfactual import evaluate_two_stop
+from telemetry.engineer_v2.grounding_enrich import enrich_tool_row_for_grounding
 from telemetry.race_brief import empty_brief, plan_radio
 from telemetry.strategy_sim import is_real_tyre_stop
 from telemetry.race_state import LapSnapshot
@@ -70,9 +79,25 @@ class TalkControlTests(unittest.TestCase):
 
     def test_critical_never_muted(self) -> None:
         brief = empty_brief()
-        brief["driver_controls"] = {"talk_mode": "quiet_lap"}
-        self.assertFalse(radio_muted_for_mode(brief, {"code": "box", "score": 5}, live_lap=10))
-        self.assertTrue(radio_muted_for_mode(brief, {"code": "pit_window:open", "score": 4}, live_lap=10))
+        brief["driver_controls"] = {"talk_mode": "quiet_lap", "talk_mode_until_lap": 12}
+        self.assertFalse(radio_muted_for_mode(brief, {"code": "box", "score": 5}, live_lap=11))
+        self.assertTrue(radio_muted_for_mode(brief, {"code": "pit_window:open", "score": 4}, live_lap=11))
+
+    def test_quiet_on_live_20_mutes_completed_lap_21_only(self) -> None:
+        brief = apply_mode(empty_brief(), MODE_QUIET_LAP, live_lap=20)
+        self.assertEqual(brief["driver_controls"]["talk_mode_quiet_live_lap"], 21)
+        self.assertEqual(brief["driver_controls"]["talk_mode_until_lap"], 22)
+        brief["driver_controls"] = dict(brief["driver_controls"])
+        for live, muted in ((20, False), (21, True), (22, False)):
+            brief = {**brief, "driver_controls": dict(brief["driver_controls"])}
+            mode = effective_mode(brief, live_lap=live)
+            if live == 22:
+                self.assertEqual(mode, MODE_NORMAL)
+            self.assertEqual(
+                radio_muted_for_mode(brief, {"code": "push", "score": 4}, live_lap=live),
+                muted,
+            )
+        self.assertFalse(radio_muted_for_mode(brief, {"code": "box", "score": 5}, live_lap=21))
 
 
 class GroundingNitTests(unittest.TestCase):
@@ -134,6 +159,24 @@ class GroundingNitTests(unittest.TestCase):
                 payload,
             )
         )
+
+    def test_two_stop_enriched_tool_result_grounding(self) -> None:
+        telem, brief = build_eval_fixture()
+        ctx = build_context(telem, brief)
+        evaluation = evaluate_two_stop(ctx)
+        self.assertEqual(evaluation.get("status"), "evaluated")
+        self.assertEqual(evaluation["candidate"]["pit_laps"], [11, 19])
+        self.assertAlmostEqual(float(evaluation["delta_s"]), 9.605, places=2)
+        row = enrich_tool_row_for_grounding(
+            {"name": "evaluate_stop_counterfactual", "available": True, "result": evaluation}
+        )
+        allowed = row["result"]
+        self.assertEqual(allowed["model_versions"]["stint"], "phase5_v2")
+        self.assertFalse(spoken_values_grounded("About 2 seconds slower.", allowed))
+        self.assertTrue(spoken_values_grounded("About 9.6 seconds slower.", allowed))
+        rounded = round(float(evaluation["delta_s"]))
+        self.assertTrue(spoken_values_grounded(f"About {rounded} seconds slower.", allowed))
+        self.assertTrue(spoken_values_grounded("Laps 11 and 19.", allowed))
 
 
 class TwoStopLapUnderstandTests(unittest.TestCase):

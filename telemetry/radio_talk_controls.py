@@ -44,9 +44,13 @@ def apply_mode(brief: Mapping[str, Any], mode: str, *, live_lap: Optional[int] =
     controls = dict(out.get("driver_controls") or {})
     controls["talk_mode"] = mode
     if mode == MODE_QUIET_LAP and live_lap is not None:
-        controls["talk_mode_until_lap"] = int(live_lap) + 1
+        # Live lap N completes as brief/radio live_lap N+1; mute only that stamped call.
+        stamped = int(live_lap) + 1
+        controls["talk_mode_quiet_live_lap"] = stamped
+        controls["talk_mode_until_lap"] = stamped + 1
     else:
         controls.pop("talk_mode_until_lap", None)
+        controls.pop("talk_mode_quiet_live_lap", None)
     out["driver_controls"] = controls
     return out
 
@@ -65,6 +69,7 @@ def effective_mode(brief: Mapping[str, Any], *, live_lap: Optional[int]) -> str:
 
 def radio_muted_for_mode(brief: Mapping[str, Any], hit: Mapping[str, Any], *, live_lap: Optional[int]) -> bool:
     """True when this hit must not open the radio under the current talk mode."""
+    controls = brief.get("driver_controls") if isinstance(brief.get("driver_controls"), dict) else {}
     mode = effective_mode(brief, live_lap=live_lap)
     if mode == MODE_NORMAL:
         return False
@@ -75,6 +80,12 @@ def radio_muted_for_mode(brief: Mapping[str, Any], hit: Mapping[str, Any], *, li
     if score >= _CRITICAL_SCORE:
         return False
     if mode == MODE_QUIET_LAP:
+        quiet_for = controls.get("talk_mode_quiet_live_lap")
+        try:
+            if quiet_for is not None and live_lap is not None:
+                return int(live_lap) == int(quiet_for)
+        except (TypeError, ValueError):
+            pass
         return True
     if mode == MODE_CRITICAL_ONLY:
         return score < _CRITICAL_SCORE
