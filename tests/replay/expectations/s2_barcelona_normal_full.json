@@ -1,4 +1,4 @@
 {
-  "note": "Scenario A pits once (lap 28 in-lap). Phase 5 mandatory BOX lap 23, box_now_cheaper 25-27, then holds BOX 41-62 with no second pit in the file. Plan mandatory_stop does not spam box radio on box_now_cheaper. Feed queues box on mandatory call_reason only (23, 62). repeated_box_without_pit warns on 41-62. No compare path is an intentional improvement.",
+  "note": "Cap-to-cliff plans allowed; BOX 21-27 and 41-60; no late mandatory artefact. Box radio: episode first lap plus +2-lap reminders (21, 23, 27, 41, 43, 47, 49). repeated_box_without_pit warns 41-60.",
   "paths": []
 }

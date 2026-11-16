@@ -1,85 +1,413 @@
 {
+  "replay_format_version": 1,
+  "scenario_id": "s1_austria_red_flag",
+  "fidelity": "processed",
+  "synthetic": false,
+  "code_sha": null,
+  "started_unix_ns": 0,
+  "duration_s": 0.0,
+  "packets_sent": 0,
+  "packets_parsed": 0,
+  "unknown_packet_ids": [],
+  "laps_processed": [
+    {
+      "lap": 14,
+      "action": "STAY_OUT",
+      "radio_code": "tyres_limit"
+    },
+    {
+      "lap": 15,
+      "action": "STAY_OUT",
+      "radio_code": "tyres_limit"
+    },
+    {
+      "lap": 16,
+      "action": "MANAGE_TYRES",
+      "radio_code": "tyres_limit"
+    },
+    {
+      "lap": 19,
+      "action": "NOT_AVAILABLE",
+      "radio_code": "pit_window:approaching"
+    },
+    {
+      "lap": 20,
+      "action": "STAY_OUT",
+      "radio_code": "tyres_limit"
+    },
+    {
+      "lap": 21,
+      "action": "STAY_OUT",
+      "radio_code": "tyres_limit"
+    }
+  ],
+  "session_transitions": [
+    {
+      "kind": "source",
+      "synthetic": false,
+      "label": "derived fixture",
+      "version": null,
+      "laps_in_file": 0,
+      "laps_played": 6,
+      "notes": "Phase 5 simulate and forecast are patched with the recovery test's fixed plan. decision_engine.decide still runs. The fixture covers only the laps in its steps."
+    },
+    {
+      "kind": "lifecycle",
+      "created": false,
+      "session_count": 0,
+      "from": null,
+      "to": null,
+      "reason": "processed mode does not create a UDP session",
+      "session_uid": "2700679692537707"
+    },
+    {
+      "kind": "lap_decision",
+      "lap": 14,
+      "action": "STAY_OUT",
+      "source": "phase5",
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "patched",
+      "phase8_action_source": false,
+      "operational_promoted": false,
+      "waited_polls": 0,
+      "compound": 18,
+      "pit_this_lap": false,
+      "battle_suppressed": false
+    },
+    {
+      "kind": "lap_decision",
+      "lap": 15,
+      "action": "STAY_OUT",
+      "source": "phase5",
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "patched",
+      "phase8_action_source": false,
+      "operational_promoted": false,
+      "waited_polls": 0,
+      "compound": 18,
+      "pit_this_lap": false,
+      "battle_suppressed": false
+    },
+    {
+      "kind": "lap_decision",
+      "lap": 16,
+      "action": "MANAGE_TYRES",
+      "source": "phase5",
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "patched",
+      "phase8_action_source": false,
+      "operational_promoted": false,
+      "waited_polls": 0,
+      "compound": 18,
+      "pit_this_lap": false,
+      "battle_suppressed": false
+    },
+    {
+      "kind": "lap_decision",
+      "lap": 19,
+      "action": "NOT_AVAILABLE",
+      "source": "phase5",
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "patched",
+      "phase8_action_source": false,
+      "operational_promoted": false,
+      "waited_polls": 0,
+      "compound": 16,
+      "pit_this_lap": false,
+      "battle_suppressed": false
+    },
+    {
+      "kind": "lap_decision",
+      "lap": 20,
+      "action": "STAY_OUT",
+      "source": "phase5",
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "patched",
+      "phase8_action_source": false,
+      "operational_promoted": false,
+      "waited_polls": 0,
+      "compound": 16,
+      "pit_this_lap": false,
+      "battle_suppressed": false
+    },
+    {
+      "kind": "lap_decision",
+      "lap": 21,
+      "action": "STAY_OUT",
+      "source": "phase5",
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "patched",
+      "phase8_action_source": false,
+      "operational_promoted": false,
+      "waited_polls": 0,
+      "compound": 16,
+      "pit_this_lap": false,
+      "battle_suppressed": false
+    },
+    {
+      "kind": "lap_skipped",
+      "lap": 17,
+      "waited_polls": 0,
+      "operational_promoted": false,
+      "phase8_action_source": false
+    },
+    {
+      "kind": "lap_skipped",
+      "lap": 18,
+      "waited_polls": 1,
+      "operational_promoted": false,
+      "phase8_action_source": false
+    },
+    {
+      "kind": "radio_timing",
+      "code": "tyres_limit",
+      "lap": 14,
+      "t_session": 2.0,
+      "event_id": "evt_d86c3d14e5beefcbd605c141",
+      "outcome": "queued"
+    },
+    {
+      "kind": "radio_timing",
+      "code": "tyres_limit",
+      "lap": 15,
+      "t_session": 2.0,
+      "event_id": "evt_9f7ca0ad534fae213747a005",
+      "outcome": "queued"
+    },
+    {
+      "kind": "radio_timing",
+      "code": "tyres_limit",
+      "lap": 16,
+      "t_session": 2.0,
+      "event_id": "evt_cfb2ca799d669e110ba983b4",
+      "outcome": "queued"
+    },
+    {
+      "kind": "radio_timing",
+      "code": "track:red_flag",
+      "lap": 16,
+      "t_session": 2.0,
+      "event_id": "evt_a2721031db87258d5a745ed6",
+      "outcome": "queued"
+    },
+    {
+      "kind": "radio_timing",
+      "code": "track:restart",
+      "lap": 16,
+      "t_session": 2.0,
+      "event_id": "evt_ae44b9ee1040cee77a20f4d0",
+      "outcome": "queued"
+    },
+    {
+      "kind": "radio_timing",
+      "code": "pit_window:approaching",
+      "lap": 19,
+      "t_session": 2.0,
+      "event_id": "evt_9b07f79e6d2c6a55f40a6656",
+      "outcome": "queued"
+    },
+    {
+      "kind": "radio_timing",
+      "code": "tyres_limit",
+      "lap": 20,
+      "t_session": 2.0,
+      "event_id": "evt_5dc7c1b849999b9c91f6ef3d",
+      "outcome": "queued"
+    },
+    {
+      "kind": "radio_timing",
+      "code": "tyres_limit",
+      "lap": 21,
+      "t_session": 2.0,
+      "event_id": "evt_d195fdd25472bceeefaccc4e",
+      "outcome": "queued"
+    },
+    {
+      "kind": "voice",
+      "dynamic_tts": false,
+      "system_tts": false,
+      "voice_id": null,
+      "operational_promoted": false,
+      "phase8_action_source": false
+    },
+    {
+      "kind": "handled",
+      "type": "RuntimeError",
+      "message": "completed-lap read failed session=2700679692537707; holding at lap 16 (telemetry gap, not a flashback)",
+      "logger": "telemetry.live_race_engineer"
+    }
+  ],
+  "radio_events": [
+    {
+      "event_id": "evt_d86c3d14e5beefcbd605c141",
+      "code": "tyres_limit",
+      "priority": 40,
+      "outcome": "queued"
+    },
+    {
+      "event_id": "evt_9f7ca0ad534fae213747a005",
+      "code": "tyres_limit",
+      "priority": 40,
+      "outcome": "queued"
+    },
+    {
+      "event_id": "evt_cfb2ca799d669e110ba983b4",
+      "code": "tyres_limit",
+      "priority": 40,
+      "outcome": "queued"
+    },
+    {
+      "event_id": "evt_a2721031db87258d5a745ed6",
+      "code": "track:red_flag",
+      "priority": 40,
+      "outcome": "queued"
+    },
+    {
+      "event_id": "evt_ae44b9ee1040cee77a20f4d0",
+      "code": "track:restart",
+      "priority": 40,
+      "outcome": "queued"
+    },
+    {
+      "event_id": "evt_9b07f79e6d2c6a55f40a6656",
+      "code": "pit_window:approaching",
+      "priority": 30,
+      "outcome": "queued"
+    },
+    {
+      "event_id": "evt_5dc7c1b849999b9c91f6ef3d",
+      "code": "tyres_limit",
+      "priority": 40,
+      "outcome": "queued"
+    },
+    {
+      "event_id": "evt_d195fdd25472bceeefaccc4e",
+      "code": "tyres_limit",
+      "priority": 40,
+      "outcome": "queued"
+    }
+  ],
+  "talkback": [
+    {
+      "kind": "talkback",
+      "label": "simulated interaction",
+      "lap": 21,
+      "question": "What position are we?",
+      "stt": "scripted",
+      "llm": "mocked",
+      "tts": "mocked",
+      "answer": "P3 as of the last completed lap.",
+      "priority": 20,
+      "action": null,
+      "pit_action": false,
+      "quoted_action": "STAY_OUT",
+      "operational_promoted": false,
+      "phase8_action_source": false,
+      "dynamic_tts": false,
+      "system_tts": false,
+      "voice_id": null,
+      "event_id": "talk_lap21q0"
+    }
+  ],
+  "exceptions": [],
+  "latency_ms": {
+    "count": 0,
+    "min": null,
+    "max": null,
+    "mean": null,
+    "p50": null,
+    "p95": null
+  },
+  "queue_backlog_max": 3,
   "assertions": [
     {
-      "detail": "6 lap decisions are unique",
       "name": "no_duplicate_lap_processing",
       "passed": true,
+      "detail": "6 lap decisions are unique",
       "severity": "info"
     },
     {
-      "detail": "8 playbacks, 0 suppressed repeats",
       "name": "no_duplicate_radio_playback",
       "passed": true,
+      "detail": "8 playbacks, 0 suppressed repeats",
       "severity": "info"
     },
     {
-      "detail": "no system TTS and no dynamic TTS outside the library voice",
       "name": "voice_consistency",
       "passed": true,
+      "detail": "no system TTS and no dynamic TTS outside the library voice",
       "severity": "info"
     },
     {
-      "detail": "ticks inside 5000.0 ms and waits inside 8 polls",
       "name": "no_blocked_orchestration",
       "passed": true,
+      "detail": "ticks inside 5000.0 ms and waits inside 8 polls",
       "severity": "info"
     },
     {
-      "detail": "Phase 10 is not promoted, Phase 8 sourced no action, BOX traces to Phase 5",
       "name": "no_unauthorized_promotion",
       "passed": true,
+      "detail": "Phase 10 is not promoted, Phase 8 sourced no action, BOX traces to Phase 5",
       "severity": "info"
     },
     {
-      "detail": "no exceptions",
       "name": "no_unexpected_exceptions",
       "passed": true,
+      "detail": "no exceptions",
       "severity": "info"
     },
     {
-      "detail": "critical codes reached the feed once: track:red_flag",
       "name": "critical_messages_delivered",
       "passed": true,
+      "detail": "critical codes reached the feed once: track:red_flag",
       "severity": "info"
     },
     {
-      "detail": "decided [14, 15, 16, 19, 20, 21]",
       "name": "expected_laps",
       "passed": true,
+      "detail": "decided [14, 15, 16, 19, 20, 21]",
       "severity": "info"
     },
     {
-      "detail": "BOX laps []",
       "name": "expected_actions",
       "passed": true,
+      "detail": "BOX laps []",
       "severity": "info"
     },
     {
-      "detail": "hole 17-18 was not decided; racing resumed at 19",
       "name": "red_flag_recovery",
       "passed": true,
+      "detail": "hole 17-18 was not decided; racing resumed at 19",
       "severity": "info"
     },
     {
-      "detail": "1 talkback turn(s) at priority 20",
       "name": "talkback_isolation",
       "passed": true,
+      "detail": "1 talkback turn(s) at priority 20",
       "severity": "info"
     },
     {
-      "detail": "0 session creation(s)",
       "name": "no_duplicate_session_creation",
       "passed": true,
+      "detail": "0 session creation(s)",
       "severity": "info"
     },
     {
-      "detail": "no BOX streak longer than 3 without a pit. Feed messages with code box: 0.",
       "name": "repeated_box_without_pit",
       "passed": true,
+      "detail": "no BOX streak longer than 3 without a pit. Feed messages with code box: 0.",
       "severity": "info"
     }
   ],
-  "code_sha": null,
+  "components_exercised": [
+    "live_orchestrator",
+    "memory_lap_source",
+    "decision_engine",
+    "radio_orchestrator",
+    "radio_delivery",
+    "track_status",
+    "talkback_v2"
+  ],
   "components_bypassed": [
     "socket",
     "parser",
@@ -92,340 +420,12 @@
     "phase8",
     "phase10"
   ],
-  "components_exercised": [
-    "live_orchestrator",
-    "memory_lap_source",
-    "decision_engine",
-    "radio_orchestrator",
-    "radio_delivery",
-    "track_status",
-    "talkback_v2"
-  ],
+  "result": "pass",
   "coverage": "partial",
   "coverage_gaps": [
     "derived fixture of session 2700679692537707: lap times are Phase 6 stint anchors and compounds 18/16 are not the stored ones",
     "Phase 5 simulate, forecast and the red-flag decider are patched or bypassed",
     "laps 14-21 only",
     "processed: no socket, parser, listener or database writer"
-  ],
-  "duration_s": 0.0,
-  "exceptions": [],
-  "fidelity": "processed",
-  "laps_processed": [
-    {
-      "action": "STAY_OUT",
-      "lap": 14,
-      "radio_code": "tyres_limit"
-    },
-    {
-      "action": "STAY_OUT",
-      "lap": 15,
-      "radio_code": "tyres_limit"
-    },
-    {
-      "action": "MANAGE_TYRES",
-      "lap": 16,
-      "radio_code": "tyres_limit"
-    },
-    {
-      "action": "NOT_AVAILABLE",
-      "lap": 19,
-      "radio_code": "pit_window:approaching"
-    },
-    {
-      "action": "STAY_OUT",
-      "lap": 20,
-      "radio_code": "tyres_limit"
-    },
-    {
-      "action": "STAY_OUT",
-      "lap": 21,
-      "radio_code": "tyres_limit"
-    }
-  ],
-  "latency_ms": {
-    "count": 0,
-    "max": null,
-    "mean": null,
-    "min": null,
-    "p50": null,
-    "p95": null
-  },
-  "packets_parsed": 0,
-  "packets_sent": 0,
-  "queue_backlog_max": 3,
-  "radio_events": [
-    {
-      "code": "tyres_limit",
-      "event_id": "evt_d86c3d14e5beefcbd605c141",
-      "outcome": "queued",
-      "priority": 40
-    },
-    {
-      "code": "tyres_limit",
-      "event_id": "evt_9f7ca0ad534fae213747a005",
-      "outcome": "queued",
-      "priority": 40
-    },
-    {
-      "code": "tyres_limit",
-      "event_id": "evt_cfb2ca799d669e110ba983b4",
-      "outcome": "queued",
-      "priority": 40
-    },
-    {
-      "code": "track:red_flag",
-      "event_id": "evt_a2721031db87258d5a745ed6",
-      "outcome": "queued",
-      "priority": 40
-    },
-    {
-      "code": "track:restart",
-      "event_id": "evt_ae44b9ee1040cee77a20f4d0",
-      "outcome": "queued",
-      "priority": 40
-    },
-    {
-      "code": "pit_window:approaching",
-      "event_id": "evt_9b07f79e6d2c6a55f40a6656",
-      "outcome": "queued",
-      "priority": 30
-    },
-    {
-      "code": "tyres_limit",
-      "event_id": "evt_5dc7c1b849999b9c91f6ef3d",
-      "outcome": "queued",
-      "priority": 40
-    },
-    {
-      "code": "tyres_limit",
-      "event_id": "evt_d195fdd25472bceeefaccc4e",
-      "outcome": "queued",
-      "priority": 40
-    }
-  ],
-  "replay_format_version": 1,
-  "result": "pass",
-  "scenario_id": "s1_austria_red_flag",
-  "session_transitions": [
-    {
-      "kind": "source",
-      "label": "derived fixture",
-      "laps_in_file": 0,
-      "laps_played": 6,
-      "notes": "Phase 5 simulate and forecast are patched with the recovery test's fixed plan. decision_engine.decide still runs. The fixture covers only the laps in its steps.",
-      "synthetic": false,
-      "version": null
-    },
-    {
-      "created": false,
-      "from": null,
-      "kind": "lifecycle",
-      "reason": "processed mode does not create a UDP session",
-      "session_count": 0,
-      "session_uid": "2700679692537707",
-      "to": null
-    },
-    {
-      "action": "STAY_OUT",
-      "battle_suppressed": false,
-      "compound": 18,
-      "kind": "lap_decision",
-      "lap": 14,
-      "operational_promoted": false,
-      "phase5_call": "STAY_OUT",
-      "phase5_simulate": "patched",
-      "phase8_action_source": false,
-      "pit_this_lap": false,
-      "source": "phase5",
-      "waited_polls": 0
-    },
-    {
-      "action": "STAY_OUT",
-      "battle_suppressed": false,
-      "compound": 18,
-      "kind": "lap_decision",
-      "lap": 15,
-      "operational_promoted": false,
-      "phase5_call": "STAY_OUT",
-      "phase5_simulate": "patched",
-      "phase8_action_source": false,
-      "pit_this_lap": false,
-      "source": "phase5",
-      "waited_polls": 0
-    },
-    {
-      "action": "MANAGE_TYRES",
-      "battle_suppressed": false,
-      "compound": 18,
-      "kind": "lap_decision",
-      "lap": 16,
-      "operational_promoted": false,
-      "phase5_call": "STAY_OUT",
-      "phase5_simulate": "patched",
-      "phase8_action_source": false,
-      "pit_this_lap": false,
-      "source": "phase5",
-      "waited_polls": 0
-    },
-    {
-      "action": "NOT_AVAILABLE",
-      "battle_suppressed": false,
-      "compound": 16,
-      "kind": "lap_decision",
-      "lap": 19,
-      "operational_promoted": false,
-      "phase5_call": "STAY_OUT",
-      "phase5_simulate": "patched",
-      "phase8_action_source": false,
-      "pit_this_lap": false,
-      "source": "phase5",
-      "waited_polls": 0
-    },
-    {
-      "action": "STAY_OUT",
-      "battle_suppressed": false,
-      "compound": 16,
-      "kind": "lap_decision",
-      "lap": 20,
-      "operational_promoted": false,
-      "phase5_call": "STAY_OUT",
-      "phase5_simulate": "patched",
-      "phase8_action_source": false,
-      "pit_this_lap": false,
-      "source": "phase5",
-      "waited_polls": 0
-    },
-    {
-      "action": "STAY_OUT",
-      "battle_suppressed": false,
-      "compound": 16,
-      "kind": "lap_decision",
-      "lap": 21,
-      "operational_promoted": false,
-      "phase5_call": "STAY_OUT",
-      "phase5_simulate": "patched",
-      "phase8_action_source": false,
-      "pit_this_lap": false,
-      "source": "phase5",
-      "waited_polls": 0
-    },
-    {
-      "kind": "lap_skipped",
-      "lap": 17,
-      "operational_promoted": false,
-      "phase8_action_source": false,
-      "waited_polls": 0
-    },
-    {
-      "kind": "lap_skipped",
-      "lap": 18,
-      "operational_promoted": false,
-      "phase8_action_source": false,
-      "waited_polls": 1
-    },
-    {
-      "code": "tyres_limit",
-      "event_id": "evt_d86c3d14e5beefcbd605c141",
-      "kind": "radio_timing",
-      "lap": 14,
-      "outcome": "queued",
-      "t_session": 2.0
-    },
-    {
-      "code": "tyres_limit",
-      "event_id": "evt_9f7ca0ad534fae213747a005",
-      "kind": "radio_timing",
-      "lap": 15,
-      "outcome": "queued",
-      "t_session": 2.0
-    },
-    {
-      "code": "tyres_limit",
-      "event_id": "evt_cfb2ca799d669e110ba983b4",
-      "kind": "radio_timing",
-      "lap": 16,
-      "outcome": "queued",
-      "t_session": 2.0
-    },
-    {
-      "code": "track:red_flag",
-      "event_id": "evt_a2721031db87258d5a745ed6",
-      "kind": "radio_timing",
-      "lap": 16,
-      "outcome": "queued",
-      "t_session": 2.0
-    },
-    {
-      "code": "track:restart",
-      "event_id": "evt_ae44b9ee1040cee77a20f4d0",
-      "kind": "radio_timing",
-      "lap": 16,
-      "outcome": "queued",
-      "t_session": 2.0
-    },
-    {
-      "code": "pit_window:approaching",
-      "event_id": "evt_9b07f79e6d2c6a55f40a6656",
-      "kind": "radio_timing",
-      "lap": 19,
-      "outcome": "queued",
-      "t_session": 2.0
-    },
-    {
-      "code": "tyres_limit",
-      "event_id": "evt_5dc7c1b849999b9c91f6ef3d",
-      "kind": "radio_timing",
-      "lap": 20,
-      "outcome": "queued",
-      "t_session": 2.0
-    },
-    {
-      "code": "tyres_limit",
-      "event_id": "evt_d195fdd25472bceeefaccc4e",
-      "kind": "radio_timing",
-      "lap": 21,
-      "outcome": "queued",
-      "t_session": 2.0
-    },
-    {
-      "dynamic_tts": false,
-      "kind": "voice",
-      "operational_promoted": false,
-      "phase8_action_source": false,
-      "system_tts": false,
-      "voice_id": null
-    },
-    {
-      "kind": "handled",
-      "logger": "telemetry.live_race_engineer",
-      "message": "completed-lap read failed session=2700679692537707; holding at lap 16 (telemetry gap, not a flashback)",
-      "type": "RuntimeError"
-    }
-  ],
-  "started_unix_ns": 0,
-  "synthetic": false,
-  "talkback": [
-    {
-      "action": null,
-      "answer": "P3 as of the last completed lap.",
-      "dynamic_tts": false,
-      "event_id": "talk_lap21q0",
-      "kind": "talkback",
-      "label": "simulated interaction",
-      "lap": 21,
-      "llm": "mocked",
-      "operational_promoted": false,
-      "phase8_action_source": false,
-      "pit_action": false,
-      "priority": 20,
-      "question": "What position are we?",
-      "quoted_action": "STAY_OUT",
-      "stt": "scripted",
-      "system_tts": false,
-      "tts": "mocked",
-      "voice_id": null
-    }
-  ],
-  "unknown_packet_ids": []
+  ]
 }

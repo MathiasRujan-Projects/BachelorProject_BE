@@ -58,7 +58,7 @@ class ProcessedHarnessTests(unittest.TestCase):
         self.assertEqual(_fails(report), [])
         self.assertEqual(
             [lap.lap for lap in report.laps_processed if lap.action == "BOX"],
-            [23, 25, 26, 27],
+            [21, 22, 23, 24, 25, 26, 27],
         )
         by_lap = {
             row["lap"]: row
@@ -162,7 +162,7 @@ class SlowHarnessTests(unittest.TestCase):
         warning = next(item for item in report.assertions if item.name == "repeated_box_without_pit")
         self.assertTrue(warning.passed)
         self.assertEqual(warning.severity, "warn")
-        self.assertIn("41-62", warning.detail)
+        self.assertIn("41-60", warning.detail)
         box_queued_laps = sorted(
             int(row["lap"])
             for row in report.session_transitions
@@ -170,7 +170,7 @@ class SlowHarnessTests(unittest.TestCase):
             and row.get("code") == "box"
             and row.get("outcome") == "queued"
         )
-        self.assertEqual(box_queued_laps, [23, 62])
+        self.assertEqual(box_queued_laps, [21, 23, 27, 41, 43, 47, 49])
         _matches_baseline(self, report)
 
 

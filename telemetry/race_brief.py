@@ -209,9 +209,15 @@ def plan_radio(
     # A green-flag window is the driver's choice. The threshold must not turn it
     # into a priority-5 "box this lap" and drown the window call.
     # Safety BOX (cliff / Phase 5 unavailable) must still speak "Box, box".
+    # box_now_cheaper and mandatory reasons keep radio_action BOX (episode dedup in radio_repeat).
     radio_action = action
     strategy_usable = isinstance(strategy, dict) and bool(strategy.get("available"))
-    if action == "BOX" and strategy_usable and not urgent_stop and not repairs:
+    cheaper_now = (
+        strategy_usable
+        and call_reason == "box_now_cheaper"
+        and strategy.get("call") == "BOX"
+    )
+    if action == "BOX" and strategy_usable and not urgent_stop and not repairs and not cheaper_now:
         radio_action = "STAY_OUT"
     end_position = _position(position)
     prev_position = _position(previous.get("position"))
@@ -252,6 +258,9 @@ def plan_radio(
         and isinstance(strategy, dict)
         else None
     )
+    phase5_call = None
+    if isinstance(strategy, dict) and strategy_usable:
+        phase5_call = str(strategy.get("call") or "").upper() or None
     scored = score_importance(
         action=radio_action,
         delta_previous_ms=delta_previous_ms,
@@ -270,9 +279,14 @@ def plan_radio(
         pitted=bool(pitted),
         fuel_margin_laps=margin,
         battle=battle,
+        phase5_call=phase5_call,
     )
     hits = [hit for hit in (scored.get("reasons") or []) if isinstance(hit, dict)]
-    critical = any(int(hit.get("score") or 0) >= 5 for hit in hits)
+    critical = any(
+        int(hit.get("score") or 0) >= 5
+        for hit in hits
+        if str(hit.get("code") or "") != "box"
+    )
     window_radio = previous.get("window_radio") if isinstance(previous.get("window_radio"), dict) else {}
     window_event = None
     window_next = window_radio

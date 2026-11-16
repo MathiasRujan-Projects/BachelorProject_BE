@@ -55,11 +55,14 @@
       }
     }
   ],
-  "description": "Synthetic Catalunya scenario A, all 66 laps (phase6 v2). One pit at lap 28. Phase 5 calls BOX lap 23 (mandatory window), laps 25-27 (box_now_cheaper), then holds BOX laps 41-62 with no later pit entry; that streak warns above 3 consecutive laps. Feed queues code box on mandatory laps 23 and 62 only; box_now_cheaper is not spoken as box. Not a live session and not a UDP recording.",
+  "description": "Synthetic Catalunya scenario A, all 66 laps (phase6 v2). One pit at lap 28. With cap-inclusive planning (no hard drop between 62-70% wear), Phase 5 BOX runs laps 21-27 pre-pit and 41-60 for box_now_cheaper with no second stop in the file. Radio speaks the first lap of each stint episode and reminders every two laps, not every BOX. Not a live session.",
   "expected": {
-    "box_hold_note": "Scenario A pits once, the lap-28 in-lap. Phase 5 opens with mandatory BOX lap 23, box_now_cheaper on 25-27, then STAY_OUT lap 28 in-lap. After the stop, box_now_cheaper holds BOX laps 41-62: the file never pits again, box-now stays cheaper than stay, and mandatory_stop on the plan does not turn those into repeated box radio. Each lap is decided once. Feed queues box on call_reason mandatory (23 and 62).",
+    "box_hold_note": "Wear-cap filter keeps no-stop plans up to the cliff; late mandatory artefact stops are gone. Box radio episodes dedupe on stint; reminders at +2 laps.",
     "box_laps": [
+      21,
+      22,
       23,
+      24,
       25,
       26,
       27,
@@ -82,9 +85,7 @@
       57,
       58,
       59,
-      60,
-      61,
-      62
+      60
     ],
     "data_origin": "synthetic",
     "decided_laps": [
