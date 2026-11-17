@@ -266,7 +266,12 @@ def plan_radio(
         and call_reason == "box_now_cheaper"
         and strategy.get("call") == "BOX"
     )
-    if action == "BOX" and strategy_usable and not urgent_stop and not repairs and not cheaper_now:
+    wet_crossover_now = (
+        strategy_usable
+        and call_reason == "wet_crossover"
+        and str(strategy.get("call") or "").upper() == "BOX"
+    )
+    if action == "BOX" and strategy_usable and not urgent_stop and not repairs and not cheaper_now and not wet_crossover_now:
         radio_action = "STAY_OUT"
     end_position = _position(position)
     prev_position = _position(previous.get("position"))
@@ -382,7 +387,11 @@ def plan_radio(
                 hits.append(reminder)
     memory = copy_radio_memory(previous.get("radio_memory"))
     from telemetry.weather_snapshot import snapshot_from_telemetry as weather_snap_from_tel
-    from telemetry.wet_weather_radio import append_wet_weather_hits, commit_wet_weather_memory
+    from telemetry.wet_weather_radio import (
+        append_wet_weather_hits,
+        commit_wet_weather_memory,
+        filter_hits_for_wet_box,
+    )
 
     weather_snap = weather_snap_from_tel(telemetry) if isinstance(telemetry, dict) else None
     crossover = strategy.get("wet_crossover") if isinstance(strategy, dict) else None
@@ -436,6 +445,7 @@ def plan_radio(
         strategy=strategy if isinstance(strategy, dict) else None,
         session_weather=session_weather,
     )
+    hits = filter_hits_for_wet_box(hits, strategy=strategy if isinstance(strategy, dict) else None)
     hits = adjust_fuel_critical_hits(hits, margin_laps=margin, pitted=bool(pitted), memory=memory)
     sync_fuel_armed_state(memory, margin_laps=margin, pitted=bool(pitted))
     if pitted:

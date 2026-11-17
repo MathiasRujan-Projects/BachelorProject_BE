@@ -236,6 +236,29 @@ def _decisions_by_lap(decisions: list[dict[str, Any]]) -> dict[int, dict[str, An
     return {int(row["lap"]): row for row in decisions if row.get("lap") is not None}
 
 
+def _first_wet_box_row(decisions: list[dict[str, Any]]) -> dict[str, Any] | None:
+    for row in sorted(decisions, key=lambda r: int(r.get("lap") or 0)):
+        strat = row.get("strategy") if isinstance(row.get("strategy"), dict) else {}
+        if strat.get("call_reason") == "wet_crossover" and str(row.get("action")).upper() == "BOX":
+            return row
+    return None
+
+
+def _assert_first_wet_box_spoken(
+    test: unittest.TestCase,
+    decisions: list[dict[str, Any]],
+    *,
+    compound_word: str,
+) -> None:
+    row = _first_wet_box_row(decisions)
+    test.assertIsNotNone(row, "expected a wet_crossover BOX lap")
+    assert row is not None
+    test.assertEqual(row.get("radio_code"), "weather:crossover_box", msg=f"lap {row.get('lap')}")
+    line = str(row.get("radio_line") or "").lower()
+    test.assertIn("box this lap", line)
+    test.assertIn(compound_word, line)
+
+
 def _assert_action_matches_phase5(test: unittest.TestCase, decisions: list[dict[str, Any]]) -> None:
     for row in decisions:
         strat = row.get("strategy") if isinstance(row.get("strategy"), dict) else {}
@@ -300,11 +323,7 @@ class WetRainLiveReplayTests(unittest.TestCase):
         self.assertGreaterEqual(first_wet, 15)
         row = by[first_wet]
         self.assertEqual(row.get("action"), "BOX")
-        crossover_spoken = any(
-            by.get(lap, {}).get("radio_code") == "weather:crossover_box"
-            for lap in range(first_wet, first_wet + 3)
-        )
-        self.assertTrue(crossover_spoken, "expected spoken crossover line")
+        _assert_first_wet_box_spoken(self, decisions, compound_word="inters")
         _assert_action_matches_phase5(self, decisions)
 
     def test_forecast_true_and_field_switch_boxes_with_aligned_radio(self) -> None:
@@ -324,11 +343,7 @@ class WetRainLiveReplayTests(unittest.TestCase):
         self.assertTrue(wet_rows, "expected wet_crossover laps")
         row = wet_rows[0]
         self.assertEqual(row.get("action"), "BOX")
-        crossover_spoken = any(
-            _row_for_lap(decisions, lap) and _row_for_lap(decisions, lap).get("radio_code") == "weather:crossover_box"
-            for lap in (12, 13, 14)
-        )
-        self.assertTrue(crossover_spoken, "crossover line should be spoken within 12-14")
+        _assert_first_wet_box_spoken(self, decisions, compound_word="inters")
         _assert_action_matches_phase5(self, decisions)
 
     def test_false_alarm_stays_out(self) -> None:
@@ -363,6 +378,7 @@ class WetRainLiveReplayTests(unittest.TestCase):
         ]
         self.assertTrue(wet, "expected drying crossover")
         self.assertEqual(by[wet[0]].get("action"), "BOX")
+        _assert_first_wet_box_spoken(self, decisions, compound_word="slicks")
         _assert_action_matches_phase5(self, decisions)
 
     def test_drying_stays_on_inter_when_wet_forecast_remains(self) -> None:
@@ -395,10 +411,7 @@ class WetRainLiveReplayTests(unittest.TestCase):
         strat = row.get("strategy") or {}
         self.assertEqual(strat.get("call_reason"), "wet_crossover")
         self.assertEqual(row.get("action"), "BOX")
-        self.assertIn(
-            row.get("radio_code"),
-            {"weather:crossover_box", "weather:field_crossover", "weather:forecast_rain"},
-        )
+        _assert_first_wet_box_spoken(self, decisions, compound_word="inters")
         _assert_action_matches_phase5(self, decisions)
 
     def test_last_two_laps_no_optional_wet_box(self) -> None:
@@ -440,6 +453,7 @@ class WetRainLiveReplayTests(unittest.TestCase):
         decision = wc.get("decision") if isinstance(wc, dict) else {}
         self.assertEqual(int((decision or {}).get("target_compound") or 0), 8)
         self.assertEqual(wet.get("action"), "BOX")
+        _assert_first_wet_box_spoken(self, decisions, compound_word="wets")
         _assert_action_matches_phase5(self, decisions)
 
 

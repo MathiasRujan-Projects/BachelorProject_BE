@@ -12,6 +12,7 @@ class WetCrossoverRadioTests(unittest.TestCase):
         snap = {"freshness_status": "fresh", "forecast_samples": [], "current_wet": True}
         trace = {"decision": {"target_compound": 7, "target_compound_name": "Intermediate"}, "rule": "slick_to_inters"}
         hits: list = []
+        strategy = {"call": "BOX", "call_reason": "wet_crossover", "available": True}
         hits = append_wet_weather_hits(
             hits,
             memory,
@@ -21,8 +22,16 @@ class WetCrossoverRadioTests(unittest.TestCase):
             player_index=0,
             live_lap=14,
             pitted=False,
-            strategy={"call": "BOX", "call_reason": "wet_crossover"},
+            strategy=strategy,
             session_weather=3,
         )
-        codes = [str(h.get("code")) for h in hits]
-        self.assertIn("weather:crossover_box", codes)
+        from telemetry.radio_importance import select_call
+        from telemetry.wet_weather_radio import filter_hits_for_wet_box
+
+        hits = filter_hits_for_wet_box(
+            hits + [{"score": 5, "code": "tyres_limit", "line": "Tyres are past the cut.", "token": "limit"}],
+            strategy=strategy,
+        )
+        chosen, speak = select_call(hits, memory, 14)
+        self.assertTrue(speak)
+        self.assertEqual(chosen.get("code"), "weather:crossover_box")

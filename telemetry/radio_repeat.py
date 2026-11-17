@@ -215,6 +215,17 @@ def call_is_new(hit, memory, lap, *, mode_gap: int, modes):
         return False
     topics = memory.get("topics") if isinstance(memory.get("topics"), dict) else {}
     prev = topics.get(memory_key(code))
+    if code == "weather:crossover_box":
+        if hit.get("reminder"):
+            if not isinstance(prev, dict) or not prev.get("armed"):
+                return True
+            try:
+                return lap is not None and int(lap) - int(prev.get("last_queued_lap") or prev.get("lap") or 0) >= 2
+            except (TypeError, ValueError):
+                return True
+        if not isinstance(prev, dict) or not prev.get("armed"):
+            return True
+        return str(hit.get("token")) != str(prev.get("token"))
     if code.startswith("weather:"):
         if not isinstance(prev, dict) or not prev.get("armed"):
             return True

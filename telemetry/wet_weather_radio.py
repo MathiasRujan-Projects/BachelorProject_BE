@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Optional
 
-from telemetry.strategy_sim import INTER_COMPOUND, WET_COMPOUND, compound_label
+from telemetry.strategy_sim import DRY_CODES, INTER_COMPOUND, WET_COMPOUND, compound_label
 from telemetry.wet_crossover import DEFAULT_CONFIG, _field_shares, _track_wet_now
 
 
@@ -19,7 +19,9 @@ def _fingerprint_forecast(snapshot: Mapping[str, Any]) -> str:
     return "|".join(bits)
 
 
-def _spoken_compound(name: Optional[str]) -> str:
+def _spoken_compound(name: Optional[str], *, rule: Optional[str] = None) -> str:
+    if rule == "inters_to_slick":
+        return "slicks"
     if not name:
         return "wet tyres"
     low = str(name).lower()
@@ -27,7 +29,23 @@ def _spoken_compound(name: Optional[str]) -> str:
         return "inters"
     if "wet" in low:
         return "wets"
+    if low in ("soft", "medium", "hard", "slick", "slicks"):
+        return "slicks"
     return low
+
+
+def wet_crossover_box_active(strategy: Optional[Mapping[str, Any]]) -> bool:
+    if not isinstance(strategy, Mapping):
+        return False
+    return str(strategy.get("call_reason") or "") == "wet_crossover" and str(strategy.get("call") or "").upper() == "BOX"
+
+
+def filter_hits_for_wet_box(hits: list[dict[str, Any]], *, strategy: Optional[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Wear warnings and generic box spam must not mute a wet-crossover BOX call."""
+    if not wet_crossover_box_active(strategy):
+        return hits
+    drop = frozenset({"tyres_limit", "box"})
+    return [h for h in hits if str(h.get("code") or "") not in drop]
 
 
 def append_wet_weather_hits(
@@ -48,6 +66,83 @@ def append_wet_weather_hits(
     topics = memory.setdefault("topics", {})
     shares = _field_shares(field_tyres, player_index=player_index)
     track_wet = _track_wet_now(session_weather, weather_snapshot)
+    crossover_active = wet_crossover_box_active(strategy)
+    decision = (crossover_trace or {}).get("decision") if isinstance(crossover_trace, Mapping) else None
+    rule = str((crossover_trace or {}).get("rule") or "crossover") if isinstance(crossover_trace, Mapping) else "crossover"
+
+    if crossover_active and isinstance(decision, dict):
+        target = _spoken_compound(
+            decision.get("target_compound_name") or compound_label(int(decision.get("target_compound") or INTER_COMPOUND)),
+            rule=rule,
+        )
+        token = f"{rule}:{target}"
+        topic = topics.get("weather_crossover_box") if isinstance(topics.get("weather_crossover_box"), dict) else {}
+        try:
+            last_spoke = int(topic.get("last_queued_lap") or topic.get("armed_lap") or 0)
+        except (TypeError, ValueError):
+            last_spoke = 0
+        first_cross = token != topic.get("token")
+        remind = token == topic.get("token") and live_lap - last_spoke >= DEFAULT_CONFIG.hysteresis_laps
+        if first_cross or remind:
+            parts = [f"Box this lap for {target}."]
+            memory_commit: dict[str, Any] = {
+                "weather_crossover_box": {"token": token, "armed_lap": live_lap, "last_queued_lap": live_lap},
+            }
+            if isinstance(weather_snapshot, Mapping) and weather_snapshot.get("freshness_status") not in (
+                "stale",
+                "unclocked",
+            ):
+                fp = _fingerprint_forecast(weather_snapshot)
+                ftopic = topics.get("weather_forecast") if isinstance(topics.get("weather_forecast"), dict) else {}
+                if fp and fp != ftopic.get("fingerprint"):
+                    wet = next(
+                        (r for r in weather_snapshot.get("forecast_samples") or [] if isinstance(r, dict) and r.get("wet")),
+                        None,
+                    )
+                    if wet is not None:
+                        try:
+                            eta = int(wet.get("minutes_ahead"))
+                            pct = int(wet.get("rain_percentage") or 0)
+                        except (TypeError, ValueError):
+                            eta, pct = None, None
+                        if eta is not None and pct >= DEFAULT_CONFIG.forecast_rain_min_pct:
+                            parts.append(f"Rain expected in about {eta} minutes, {pct} percent.")
+                            if not track_wet:
+                                parts.append("Inters ready; we'll call it when it starts.")
+                            memory_commit["weather_forecast"] = {"fingerprint": fp, "armed_lap": live_lap}
+                fshare_topic = topics.get("weather_field_tyres") if isinstance(topics.get("weather_field_tyres"), dict) else {}
+                share_token = f"{shares['inters']:.2f}:{shares['wets']:.2f}"
+                if share_token != fshare_topic.get("token"):
+                    if shares["wets"] >= DEFAULT_CONFIG.field_wets_share_box and shares["inters"] < DEFAULT_CONFIG.field_inters_share_box:
+                        parts.append("Cars around you are on full wets.")
+                    elif shares["inters"] >= DEFAULT_CONFIG.field_inters_share_box:
+                        parts.append("Cars around you are going to inters.")
+                    memory_commit["weather_field_tyres"] = {"token": share_token, "armed_lap": live_lap}
+            elif first_cross:
+                wet = next(
+                    (r for r in (weather_snapshot or {}).get("forecast_samples") or [] if isinstance(r, dict) and r.get("wet")),
+                    None,
+                )
+                if isinstance(wet, dict):
+                    try:
+                        parts.append(
+                            f"Rain is {int(wet.get('rain_percentage') or 0)} percent in {int(wet.get('minutes_ahead'))} minutes."
+                        )
+                    except (TypeError, ValueError):
+                        pass
+            line = " ".join(parts)
+            hits.append(
+                {
+                    "score": 5,
+                    "code": "weather:crossover_box",
+                    "priority_code": "box",
+                    "line": line,
+                    "token": token,
+                    "memory_commit": memory_commit,
+                    "reminder": "wet_crossover" if remind and not first_cross else None,
+                }
+            )
+        return hits
 
     if isinstance(weather_snapshot, Mapping) and weather_snapshot.get("freshness_status") not in ("stale", "unclocked"):
         fp = _fingerprint_forecast(weather_snapshot)
@@ -91,50 +186,6 @@ def append_wet_weather_hits(
                     "line": line,
                     "token": token,
                     "memory_commit": {"weather_field_tyres": {"token": token, "armed_lap": live_lap}},
-                }
-            )
-
-    decision = (crossover_trace or {}).get("decision") if isinstance(crossover_trace, Mapping) else None
-    strat_call = str((strategy or {}).get("call") or "").upper()
-    call_reason = str((strategy or {}).get("call_reason") or "")
-    crossover_active = call_reason == "wet_crossover" and strat_call == "BOX"
-    if isinstance(decision, dict) and (crossover_active or strat_call == "BOX"):
-        target = _spoken_compound(decision.get("target_compound_name") or compound_label(int(decision.get("target_compound") or INTER_COMPOUND)))
-        rule = str((crossover_trace or {}).get("rule") or "crossover")
-        token = f"{rule}:{target}"
-        topic = topics.get("weather_crossover_box") if isinstance(topics.get("weather_crossover_box"), dict) else {}
-        try:
-            last_spoke = int(topic.get("last_queued_lap") or topic.get("armed_lap") or 0)
-        except (TypeError, ValueError):
-            last_spoke = 0
-        first_cross = token != topic.get("token")
-        remind = (
-            crossover_active
-            and token == topic.get("token")
-            and live_lap - last_spoke >= DEFAULT_CONFIG.hysteresis_laps
-        )
-        if first_cross or remind:
-            rain_bits = ""
-            wet = next((r for r in (weather_snapshot or {}).get("forecast_samples") or [] if isinstance(r, dict) and r.get("wet")), None)
-            if isinstance(wet, dict):
-                try:
-                    rain_bits = f" Rain is {int(wet.get('rain_percentage') or 0)} percent in {int(wet.get('minutes_ahead'))} minutes."
-                except (TypeError, ValueError):
-                    rain_bits = ""
-            field_bits = ""
-            if shares["inters"] >= DEFAULT_CONFIG.field_inters_share_box:
-                field_bits = " Field is on inters."
-            line = f"Box this lap for {target}.{field_bits}{rain_bits}".strip()
-            hits.append(
-                {
-                    "score": 5 if first_cross else 4,
-                    "code": "weather:crossover_box",
-                    "priority_code": "weather",
-                    "line": line,
-                    "token": token,
-                    "memory_commit": {
-                        "weather_crossover_box": {"token": token, "armed_lap": live_lap, "last_queued_lap": live_lap},
-                    },
                 }
             )
     return hits
