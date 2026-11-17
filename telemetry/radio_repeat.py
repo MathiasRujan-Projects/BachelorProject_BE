@@ -220,7 +220,10 @@ def call_is_new(hit, memory, lap, *, mode_gap: int, modes):
             if not isinstance(prev, dict) or not prev.get("armed"):
                 return True
             try:
-                return lap is not None and int(lap) - int(prev.get("last_queued_lap") or prev.get("lap") or 0) >= 2
+                last = int(prev.get("last_queued_lap") or prev.get("lap") or 0)
+                if lap is not None and int(lap) == last + 1:
+                    return True
+                return lap is not None and int(lap) - last >= 2
             except (TypeError, ValueError):
                 return True
         if not isinstance(prev, dict) or not prev.get("armed"):

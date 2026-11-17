@@ -35,3 +35,18 @@ class WetCrossoverRadioTests(unittest.TestCase):
         chosen, speak = select_call(hits, memory, 14)
         self.assertTrue(speak)
         self.assertEqual(chosen.get("code"), "weather:crossover_box")
+
+    def test_merge_fuel_into_crossover_before_select(self) -> None:
+        from telemetry.radio_importance import select_call
+        from telemetry.wet_weather_radio import merge_fuel_critical_into_wet_crossover
+
+        memory: dict = {"topics": {}}
+        hits = [
+            {"score": 5, "code": "weather:crossover_box", "priority_code": "box", "line": "Box this lap for wets.", "token": "x"},
+            {"score": 5, "code": "fuel_critical", "line": "Fuel is critical. Save fuel now.", "token": "critical"},
+        ]
+        hits = merge_fuel_critical_into_wet_crossover(hits)
+        chosen, speak = select_call(hits, memory, 14)
+        self.assertTrue(speak)
+        self.assertEqual(chosen.get("code"), "weather:crossover_box")
+        self.assertIn("Fuel is critical", chosen.get("line") or "")

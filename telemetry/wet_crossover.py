@@ -172,13 +172,18 @@ def _best_forecast(
 ) -> tuple[Optional[int], Optional[int], Optional[bool]]:
     if not isinstance(snapshot, Mapping):
         return None, None, None
-    if snapshot.get("current_wet") is True:
-        code = snapshot.get("current_weather_code")
-        try:
-            return 0, int(code) if code is not None else None, True
-        except (TypeError, ValueError):
-            return 0, None, True
     samples = [s for s in snapshot.get("forecast_samples") or [] if isinstance(s, dict)]
+    if snapshot.get("current_wet") is True:
+        rain_pct = snapshot.get("current_rain_percentage")
+        if not isinstance(rain_pct, int):
+            rain_pct = _rain_now_pct(None, snapshot)
+        if not isinstance(rain_pct, int):
+            for row in samples:
+                pct = row.get("rain_percentage")
+                if isinstance(pct, int):
+                    rain_pct = pct
+                    break
+        return 0, rain_pct, True
     pick = None
     for row in samples:
         if not row.get("wet"):

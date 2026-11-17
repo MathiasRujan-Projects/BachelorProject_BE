@@ -244,6 +244,40 @@ def _first_wet_box_row(decisions: list[dict[str, Any]]) -> dict[str, Any] | None
     return None
 
 
+_CONFLICTING_SPOKEN = (
+    "manage the gap",
+    "defend your position",
+    "extra push",
+    "strategy update",
+    "stay out",
+)
+
+
+def _wet_box_window_rows(decisions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        row
+        for row in sorted(decisions, key=lambda r: int(r.get("lap") or 0))
+        if (row.get("strategy") or {}).get("call_reason") == "wet_crossover"
+        and str(row.get("action")).upper() == "BOX"
+    ]
+
+
+def _assert_wet_box_window_radio(test: unittest.TestCase, decisions: list[dict[str, Any]]) -> None:
+    rows = _wet_box_window_rows(decisions)
+    test.assertTrue(rows, "expected wet_crossover BOX window")
+    for row in rows:
+        lap = row.get("lap")
+        code = row.get("radio_code")
+        line = str(row.get("radio_line") or "")
+        if code in (None, "", "quiet"):
+            continue
+        test.assertEqual(code, "weather:crossover_box", msg=f"lap {lap}")
+        low = line.lower()
+        test.assertIn("box this lap", low, msg=f"lap {lap}")
+        for phrase in _CONFLICTING_SPOKEN:
+            test.assertNotIn(phrase, low, msg=f"lap {lap} spoke {line!r}")
+
+
 def _assert_first_wet_box_spoken(
     test: unittest.TestCase,
     decisions: list[dict[str, Any]],
@@ -324,6 +358,7 @@ class WetRainLiveReplayTests(unittest.TestCase):
         row = by[first_wet]
         self.assertEqual(row.get("action"), "BOX")
         _assert_first_wet_box_spoken(self, decisions, compound_word="inters")
+        _assert_wet_box_window_radio(self, decisions)
         _assert_action_matches_phase5(self, decisions)
 
     def test_forecast_true_and_field_switch_boxes_with_aligned_radio(self) -> None:
@@ -344,6 +379,7 @@ class WetRainLiveReplayTests(unittest.TestCase):
         row = wet_rows[0]
         self.assertEqual(row.get("action"), "BOX")
         _assert_first_wet_box_spoken(self, decisions, compound_word="inters")
+        _assert_wet_box_window_radio(self, decisions)
         _assert_action_matches_phase5(self, decisions)
 
     def test_false_alarm_stays_out(self) -> None:
@@ -379,6 +415,7 @@ class WetRainLiveReplayTests(unittest.TestCase):
         self.assertTrue(wet, "expected drying crossover")
         self.assertEqual(by[wet[0]].get("action"), "BOX")
         _assert_first_wet_box_spoken(self, decisions, compound_word="slicks")
+        _assert_wet_box_window_radio(self, decisions)
         _assert_action_matches_phase5(self, decisions)
 
     def test_drying_stays_on_inter_when_wet_forecast_remains(self) -> None:
@@ -398,6 +435,22 @@ class WetRainLiveReplayTests(unittest.TestCase):
             self.assertNotEqual((row.get("wet_crossover") or {}).get("rule"), "inters_to_slick")
             self.assertNotEqual(strat.get("call_reason"), "wet_crossover")
 
+    def test_drying_on_inter_forecast_does_not_say_inters_ready(self) -> None:
+        vid = int(self._base.vehicle_idx or 0)
+        source = _clone_source(
+            self._base,
+            through_lap=19,
+            total_laps=50,
+            tel_patch=lambda lap, tel: _drying_field_slicks(tel, player=vid, wet_forecast=True) if lap >= 18 else tel,
+            player_compound_from_lap=(18, 7),
+        )
+        decisions, _ = _run(source)
+        row = _row_for_lap(decisions, 18) or {}
+        line = str(row.get("radio_line") or "")
+        if row.get("radio_code") == "weather:forecast_rain":
+            self.assertNotIn("Inters ready", line)
+            self.assertIn("Stay on the inters", line)
+
     def test_overcast_high_rain_and_field_pace_boxes(self) -> None:
         vid = int(self._base.vehicle_idx or 0)
         source = _clone_source(
@@ -412,6 +465,7 @@ class WetRainLiveReplayTests(unittest.TestCase):
         self.assertEqual(strat.get("call_reason"), "wet_crossover")
         self.assertEqual(row.get("action"), "BOX")
         _assert_first_wet_box_spoken(self, decisions, compound_word="inters")
+        _assert_wet_box_window_radio(self, decisions)
         _assert_action_matches_phase5(self, decisions)
 
     def test_last_two_laps_no_optional_wet_box(self) -> None:
@@ -454,7 +508,20 @@ class WetRainLiveReplayTests(unittest.TestCase):
         self.assertEqual(int((decision or {}).get("target_compound") or 0), 8)
         self.assertEqual(wet.get("action"), "BOX")
         _assert_first_wet_box_spoken(self, decisions, compound_word="wets")
+        _assert_wet_box_window_radio(self, decisions)
         _assert_action_matches_phase5(self, decisions)
+
+    def test_fuel_critical_folded_into_wet_crossover_line(self) -> None:
+        from telemetry.wet_weather_radio import merge_fuel_critical_into_wet_crossover
+
+        hits = [
+            {"code": "weather:crossover_box", "line": "Box this lap for inters.", "score": 5},
+            {"code": "fuel_critical", "line": "Fuel is critical. Save fuel now.", "score": 5},
+        ]
+        merged = merge_fuel_critical_into_wet_crossover(hits)
+        cross = next(h for h in merged if h["code"] == "weather:crossover_box")
+        self.assertIn("Fuel is critical", cross["line"])
+        self.assertFalse(any(h.get("code") == "fuel_critical" for h in merged))
 
 
 if __name__ == "__main__":

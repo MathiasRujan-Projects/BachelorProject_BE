@@ -26,6 +26,22 @@ class WetCandidatesTests(unittest.TestCase):
         self.assertTrue(wet_candidates_active(0, snap, None))
 
 
+class BestForecastTests(unittest.TestCase):
+    def test_current_wet_keeps_rain_percentage_not_weather_code(self) -> None:
+        from telemetry.wet_crossover import _best_forecast
+
+        snap = {
+            "current_wet": True,
+            "current_weather_code": 3,
+            "current_rain_percentage": 71,
+            "forecast_samples": [{"wet": True, "rain_percentage": 71, "minutes_ahead": 5, "weather_code": 3}],
+        }
+        eta, pct, wet = _best_forecast(snap)
+        self.assertEqual(eta, 0)
+        self.assertEqual(pct, 71)
+        self.assertTrue(wet)
+
+
 class AssessTests(unittest.TestCase):
     def test_hysteresis_blocks_flip(self) -> None:
         field = {i: (INTER_COMPOUND, 2) for i in range(1, 10)}
