@@ -374,6 +374,43 @@ def plan_radio(
             if reminder is not None:
                 hits.append(reminder)
     memory = copy_radio_memory(previous.get("radio_memory"))
+    from telemetry.weather_snapshot import snapshot_from_telemetry as weather_snap_from_tel
+    from telemetry.wet_weather_radio import append_wet_weather_hits
+
+    weather_snap = weather_snap_from_tel(telemetry) if isinstance(telemetry, dict) else None
+    crossover = strategy.get("wet_crossover") if isinstance(strategy, dict) else None
+    player_idx = vehicle_idx
+    try:
+        player_idx = int(player_idx) if player_idx is not None else None
+    except (TypeError, ValueError):
+        player_idx = None
+    field_tyres = None
+    if isinstance(telemetry, dict):
+        from telemetry.opponent_field import snapshot_from_telemetry as field_snap
+
+        snap = field_snap(telemetry)
+        field_tyres = {}
+        for car in snap.get("cars") or []:
+            if not isinstance(car, dict):
+                continue
+            code = car.get("compound_actual")
+            if code is None:
+                continue
+            try:
+                field_tyres[int(car["index"])] = (int(code), int(car.get("tyre_age") or 0))
+            except (TypeError, ValueError, KeyError):
+                continue
+    hits = append_wet_weather_hits(
+        hits,
+        memory,
+        weather_snapshot=weather_snap,
+        crossover_trace=crossover,
+        field_tyres=field_tyres,
+        player_index=player_idx,
+        live_lap=int(live_lap),
+        pitted=bool(pitted),
+        strategy=strategy if isinstance(strategy, dict) else None,
+    )
     hits = adjust_fuel_critical_hits(hits, margin_laps=margin, pitted=bool(pitted), memory=memory)
     sync_fuel_armed_state(memory, margin_laps=margin, pitted=bool(pitted))
     if pitted:

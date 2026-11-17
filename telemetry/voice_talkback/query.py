@@ -689,6 +689,25 @@ def _rain_before_pit(ctx: RaceContext) -> Answer:
 def _weather_strategy(ctx: RaceContext) -> Answer:
     if ctx.finished:
         return _finished("WEATHER_STRATEGY")
+    crossover = ctx.strategy.get("wet_crossover") if isinstance(ctx.strategy, dict) else None
+    decision = crossover.get("decision") if isinstance(crossover, dict) else None
+    if isinstance(decision, dict):
+        target = decision.get("target_compound_name") or "wet tyres"
+        call = str(ctx.strategy.get("call") or ctx.action or "").upper()
+        if call == "BOX":
+            return Answer(
+                f"Phase 5 crossover calls box for {target}. That is the rule-based wet plan, not a guess.",
+                "WEATHER_STRATEGY",
+                ["phase5", "wet_crossover"],
+                "operational",
+            )
+        trace_rule = crossover.get("rule") if isinstance(crossover, dict) else None
+        return Answer(
+            f"The crossover model is watching {target}. Rule {trace_rule or 'wet_crossover'}. Phase 5 is unchanged until BOX.",
+            "WEATHER_STRATEGY",
+            ["phase5", "wet_crossover"],
+            "informational",
+        )
     shadow = (_weather_block(ctx).get("shadow") or {}) if isinstance(_weather_block(ctx).get("shadow"), dict) else {}
     label = shadow.get("recommended_scenario_shadow")
     if label in (None, "insufficient_evidence"):

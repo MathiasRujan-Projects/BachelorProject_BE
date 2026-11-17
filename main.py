@@ -824,8 +824,8 @@ async def api_prerace_catalog() -> dict[str, Any]:
         "circuits": circuit_catalog(prior),
         "assumed_weekend": {"soft": 16, "medium": 17, "hard": 18, "source": "assumed_c5_c4_c3"},
         "weather": "dry_green_flag",
-        "wet_supported": False,
-        "intermediate_supported": False,
+        "wet_supported": True,
+        "intermediate_supported": True,
         "default_pit_loss_ms": PIT_LOSS_MS,
         "time_basis_note": "Without a measured pace anchor the result is a strategy-cost difference, not a race clock.",
     }
