@@ -1401,7 +1401,9 @@ def _delta_seconds_phrase(text: str, value: float) -> bool:
         return False
     if re.search(rf"\b(?:about|around|roughly)?\s*{whole}\s+laps?\b", lower):
         return False
-    if re.search(rf"\blap\s+{whole}\b", lower) and not re.search(r"\bseconds?\b", lower):
+    if re.search(rf"\blap\s+{whole}\b", lower):
+        return False
+    if re.search(r"\b(?:last\s+lap|lap\s+time|your\s+lap)\b", lower):
         return False
     if re.search(r"\bgap\b", lower):
         return False

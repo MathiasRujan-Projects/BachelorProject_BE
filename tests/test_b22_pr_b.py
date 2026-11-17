@@ -89,6 +89,26 @@ class TalkControlStampTests(unittest.TestCase):
         self.assertEqual(out["driver_controls"].get("talk_mode"), "normal")
         self.assertNotIn("talk_mode_until_lap", out["driver_controls"])
 
+    def test_null_stored_session_uid_is_not_same_session(self) -> None:
+        brief = empty_brief()
+        brief["session_uid"] = None
+        brief["driver_controls"] = {
+            "talk_mode": "quiet_lap",
+            "talk_mode_quiet_live_lap": 5,
+            "talk_mode_until_lap": 6,
+        }
+        out = sync_talk_controls_for_session(brief, session_uid=42)
+        self.assertEqual(out["session_uid"], "42")
+        self.assertEqual(out["driver_controls"].get("talk_mode"), "normal")
+
+    def test_session_uid_compared_as_strings(self) -> None:
+        brief = empty_brief()
+        brief["session_uid"] = 99
+        brief["driver_controls"] = {"talk_mode": "normal"}
+        out = sync_talk_controls_for_session(brief, session_uid="99")
+        self.assertEqual(out["driver_controls"].get("talk_mode"), "normal")
+        self.assertEqual(out["session_uid"], 99)
+
     def test_flashback_clears_stamps(self) -> None:
         import tempfile
         from pathlib import Path

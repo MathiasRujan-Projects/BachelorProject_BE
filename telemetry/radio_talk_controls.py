@@ -34,9 +34,12 @@ def sync_talk_controls_for_session(
     """Drop stale talk-control stamps when the brief belongs to another session."""
     from telemetry.race_brief import write_brief
 
-    uid = None if session_uid is None else str(session_uid)
-    stored = brief.get("session_uid")
-    if uid is None or stored in (None, uid):
+    uid = None if session_uid in (None, "") else str(session_uid)
+    stored_raw = brief.get("session_uid")
+    stored_uid = None if stored_raw in (None, "") else str(stored_raw)
+    if uid is None:
+        return dict(brief)
+    if stored_uid is not None and stored_uid == uid:
         return dict(brief)
     controls = brief.get("driver_controls") if isinstance(brief.get("driver_controls"), dict) else {}
     out = {**dict(brief), "session_uid": uid, "driver_controls": clear_talk_control_stamps(controls)}

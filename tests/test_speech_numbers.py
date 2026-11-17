@@ -211,6 +211,16 @@ class SpeechNumberParserTests(unittest.TestCase):
         self.assertFalse(spoken_values_grounded("About 9 seconds slower.", payload))
         self.assertFalse(spoken_values_grounded("Nine seconds slower.", payload))
 
+    def test_delta_rejects_lap_time_subjects_and_lap_index_with_seconds(self) -> None:
+        payload = {"delta_s": 9.605}
+        for line in (
+            "Your last lap was 10 seconds slower.",
+            "Lap time is 10 seconds slower.",
+            "Box on lap 10, about 10 seconds slower.",
+        ):
+            self.assertFalse(spoken_values_grounded(line, payload), msg=line)
+        self.assertTrue(spoken_values_grounded("About 10 seconds slower versus the plan.", payload))
+
 
 if __name__ == "__main__":
     unittest.main()
