@@ -5,6 +5,7 @@ import sys
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
@@ -76,7 +77,7 @@ class FormationReplayTableTests(unittest.TestCase):
 
     def _run_variant(self, variant: str) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
         cues = RaceCues()
-        pulser = InLapPulser(fetch=lambda: None)
+        pulser = InLapPulser(interval_s=3600.0, fetch=lambda: None)
         store = PreRaceDraftStore()
         docs: list[dict[str, Any]] = []
 
@@ -106,15 +107,17 @@ class FormationReplayTableTests(unittest.TestCase):
                     fuel=99.0,
                     events=[{"event_type": "LGOT", "timestamp": 3.0, "event_details": {}}],
                 ),
-                _tel(safety=0, lap=1, t=4.0, compound=19, age=0, fuel=98.0),
+                _tel(safety=0, lap=1, t=4.0, compound=19, age=0, fuel=98.5),
+                _tel(safety=0, lap=1, t=4.5, compound=19, age=0, fuel=98.0),
                 _tel(safety=0, lap=2, t=5.0, compound=19, age=1, fuel=97.0),
+                _tel(safety=0, lap=2, t=5.5, compound=19, age=1, fuel=96.8),
                 _tel(safety=0, lap=3, t=6.0, compound=19, age=2, fuel=96.0),
             ]
         else:
             steps = [
                 _tel(safety=3, lap=1, t=1.0, compound=19, age=0, fuel=100.0),
                 _tel(
-                    safety=0,
+                    safety=3,
                     lap=1,
                     t=2.0,
                     compound=19,
@@ -130,37 +133,43 @@ class FormationReplayTableTests(unittest.TestCase):
         table: list[dict[str, Any]] = []
         frozen: dict[str, Any] | None = None
 
-        for step in steps:
-            applied = REGISTRY.apply_parsed(dict(step))
-            step = {**step, **{k: applied[k] for k in ("lap", "race_state", "_formation_hold") if k in applied}}
-            race_lap = current_live_lap(step)
-            store.maybe_update(step, prior=None, packet_age_s=0.0, build=build)
-            view = store.view(4242)
-            if view.get("frozen"):
-                frozen = view["frozen"]
-            radios = _radio_lines(step, cues, pulser)
-            table.append(
-                {
-                    "variant": variant,
-                    "game_lap": step["lap"]["current_lap_num"],
-                    "race_lap": race_lap,
-                    "tyre_age": step["tyre_data"]["tyre_age_laps"],
-                    "fuel": step["fuel"]["in_tank"],
-                    "compound": step["tyre_data"]["tyre_compound_actual"],
-                    "db_row": _db_written(step),
-                    "radio": ",".join(radios) if radios else "—",
-                    "hold": bool(step.get("_formation_hold")),
-                }
-            )
-        self.assertGreaterEqual(len(docs), 1)
+        with patch("telemetry.prerace_strategy.save_snapshot", return_value={"stored": False}):
+            for step in steps:
+                applied = REGISTRY.apply_parsed(dict(step))
+                step = {**step, **{k: applied[k] for k in ("lap", "race_state", "_formation_hold") if k in applied}}
+                race_lap = current_live_lap(step)
+                store.maybe_update(step, prior=None, packet_age_s=0.0, build=build)
+                view = store.view(4242)
+                if view.get("frozen"):
+                    frozen = view["frozen"]
+                radios = _radio_lines(step, cues, pulser)
+                table.append(
+                    {
+                        "variant": variant,
+                        "game_lap": step["lap"]["current_lap_num"],
+                        "race_lap": race_lap,
+                        "tyre_age": step["tyre_data"]["tyre_age_laps"],
+                        "fuel": step["fuel"]["in_tank"],
+                        "compound": step["tyre_data"]["tyre_compound_actual"],
+                        "db_row": _db_written(step),
+                        "radio": ",".join(radios) if radios else "—",
+                        "hold": bool(step.get("_formation_hold")),
+                    }
+                )
+            self.assertGreaterEqual(len(docs), 1)
         return table, frozen
 
     def test_shared_counter_table_and_frozen_draft(self) -> None:
         table, frozen = self._run_variant("shared_one")
         self.assertTrue(any(r["hold"] and r["radio"] == "start" for r in table))
         self.assertTrue(all(not r["db_row"] for r in table if r["hold"]))
+        self.assertTrue(all("inlap" not in r["radio"] for r in table if r["hold"]))
         racing = [r for r in table if r["race_lap"] is not None]
         self.assertTrue(any(r["db_row"] for r in racing))
+        lap3 = next(r for r in table if r["game_lap"] == 3)
+        self.assertEqual(lap3["race_lap"], 3)
+        lap2 = next(r for r in reversed(table) if r["game_lap"] == 2)
+        self.assertEqual(lap2["race_lap"], 2)
         self.assertIsNotNone(frozen)
         assert frozen is not None
         self.assertEqual(frozen["session"]["start_compound"], 19)

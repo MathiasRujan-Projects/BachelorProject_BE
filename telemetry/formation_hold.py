@@ -131,15 +131,18 @@ class SessionFormation:
 
         if self.lgot_seen and game_lap is not None:
             gl = int(game_lap)
-            if self.first_game_lap_after_lgot is None or gl > int(self.lgot_game_lap or gl):
-                if self.first_game_lap_after_lgot is None:
-                    self.first_game_lap_after_lgot = gl
-                if self.counter_mode is None and self.lgot_game_lap is not None and gl > int(self.lgot_game_lap):
+            if self.first_game_lap_after_lgot is None:
+                self.first_game_lap_after_lgot = gl
+            elif gl > int(self.first_game_lap_after_lgot):
+                self.first_game_lap_after_lgot = gl
+
+            if self.counter_mode is None and self.lgot_game_lap is not None:
+                if gl > int(self.lgot_game_lap):
                     self.counter_mode = "increments"
                     self.anchor_game_lap = int(self.lgot_game_lap)
-                elif self.counter_mode is None and gl == int(self.lgot_game_lap or gl):
+                elif gl == int(self.lgot_game_lap) and status != SC_FORMATION:
                     self.counter_mode = "shared_one"
-                    self.anchor_game_lap = int(self.lgot_game_lap or 1)
+                    self.anchor_game_lap = int(self.lgot_game_lap)
 
     def in_hold(self) -> bool:
         return not self.passthrough and self.before_lgot and not self.lgot_seen
