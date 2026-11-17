@@ -267,10 +267,9 @@ async def api_race_engineer_messages() -> dict[str, Any]:
     for row in messages:
         if not isinstance(row, dict):
             continue
-        if str(row.get("kind") or "") == "talkback_ack":
-            continue
+        kind = str(row.get("kind") or "")
         code = str((row.get("context") or {}).get("radio_code") or row.get("radio_code") or "")
-        if code.startswith("PHASE9_ACK"):
+        if kind != "talkback_ack" and code.startswith("PHASE9_ACK"):
             continue
         visible.append(row)
     feed = {**feed, "messages": visible}
