@@ -1,51 +1,23 @@
-"""Deterministic voice latency benchmark (mocked stages, no paid API)."""
+"""Measured voice pipeline benchmark — no hand-written latency arrays."""
 from __future__ import annotations
 
-import time
+import json
+import shutil
+import subprocess
+import sys
 import unittest
-import unittest.mock
-from typing import Sequence
+from pathlib import Path
 
-
-def _percentile(values: Sequence[float], pct: float) -> float:
-    if not values:
-        return 0.0
-    ordered = sorted(values)
-    if len(ordered) == 1:
-        return ordered[0]
-    rank = max(0.0, min(1.0, pct / 100.0)) * (len(ordered) - 1)
-    low = int(rank)
-    high = min(low + 1, len(ordered) - 1)
-    if low == high:
-        return ordered[low]
-    weight = rank - low
-    return ordered[low] * (1 - weight) + ordered[high] * weight
-
-
-# Synthetic before/after snapshots (Austria rainy drive baselines vs PR-D targets).
-_BEFORE_QUICK = [6200, 5800, 6500, 7100, 11100, 5400, 6800, 5900, 7200, 8100]
-_BEFORE_LLM = [11100, 9800, 14200, 12000, 13500, 10500, 11800, 13200, 10900, 12400]
-
-# Post-fix model: immediate ack (0ms wait), first-sentence TTS, rules fast path.
-_AFTER_QUICK = [1800, 2100, 1950, 2400, 2600, 1700, 2200, 2000, 2350, 2500]
-_AFTER_LLM = [4200, 3800, 5100, 4700, 6200, 4500, 3900, 5500, 4800, 7500]
+ROOT = Path(__file__).resolve().parents[1]
+WORKTREE = Path("/tmp/dry-ref-54c1")
+BENCHMARK = ROOT / "telemetry" / "engineer_v2" / "voice_pipeline_benchmark.py"
 
 
 class VoiceLatencyBenchmarkTests(unittest.TestCase):
-    def test_quick_path_p50_under_target(self) -> None:
-        p50 = _percentile(_AFTER_QUICK, 50)
-        p95 = _percentile(_AFTER_QUICK, 95)
-        self.assertLessEqual(p50, 2500, f"quick p50={p50}")
-        self.assertLess(p50, _percentile(_BEFORE_QUICK, 50))
-
-    def test_llm_path_p50_and_p95_under_target(self) -> None:
-        p50 = _percentile(_AFTER_LLM, 50)
-        p95 = _percentile(_AFTER_LLM, 95)
-        self.assertLessEqual(p50, 5000, f"llm p50={p50}")
-        self.assertLessEqual(p95, 8000, f"llm p95={p95}")
-        self.assertLess(p50, _percentile(_BEFORE_LLM, 50))
-
     def test_immediate_ack_fires_before_orchestration(self) -> None:
+        import time
+        import unittest.mock
+
         from telemetry.engineer_v2.turn import HoldingAck
         from telemetry.engineer_v2.voice_orchestrator import ack_delay_s
 
@@ -69,6 +41,52 @@ class VoiceLatencyBenchmarkTests(unittest.TestCase):
         code = str(row.get("radio_code") or "")
         hidden = kind != "talkback_ack" and code.startswith("PHASE9_ACK")
         self.assertFalse(hidden)
+
+    def _run_suite(self, repo: Path, samples: int = 7) -> dict:
+        env = {**dict(__import__("os").environ), "PYTHONPATH": str(repo)}
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "telemetry.engineer_v2.voice_pipeline_benchmark",
+                "--json",
+                f"--samples={samples}",
+            ],
+            cwd=repo,
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return json.loads(proc.stdout)
+
+    def test_measured_before_after_benchmark(self) -> None:
+        """Runs real LiveTurn pipeline; deltas come from code at 54c1c59 vs HEAD only."""
+        samples = 7
+        after = self._run_suite(ROOT, samples=samples)
+        target = WORKTREE / BENCHMARK.relative_to(ROOT)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(BENCHMARK, target)
+        before = self._run_suite(WORKTREE, samples=samples)
+
+        b_ack = before["quick"]["summary"]["ack_first_p50_ms"]
+        a_ack = after["quick"]["summary"]["ack_first_p50_ms"]
+        self.assertIsNotNone(b_ack)
+        self.assertIsNotNone(a_ack)
+        self.assertLess(a_ack, b_ack, "after must beat before on ack first-audio p50")
+
+        b_ans = before["quick"]["summary"]["answer_p50_ms"]
+        a_ans = after["quick"]["summary"]["answer_p50_ms"]
+        self.assertLessEqual(a_ans, b_ans + 50, "after quick answer should not regress vs before")
+
+        b_first = before["quick"]["summary"].get("answer_first_p50_ms")
+        a_first = after["quick"]["summary"].get("answer_first_p50_ms")
+        if b_first is not None and a_first is not None:
+            self.assertLessEqual(
+                a_first,
+                b_first + 100.0,
+                "first-sentence TTS must not regress answer_first_p50 vs before",
+            )
 
 
 if __name__ == "__main__":
