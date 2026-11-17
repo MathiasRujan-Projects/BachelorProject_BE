@@ -132,6 +132,21 @@ def merge_fuel_critical_into_repair(hits: list[dict[str, Any]]) -> list[dict[str
     return [h for h in hits if str(h.get("code")) != "fuel_critical"]
 
 
+def merge_fuel_critical_hits(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Fold fuel into the line that wins selection: repair, then wet crossover."""
+    fuel = next((h for h in hits if str(h.get("code")) == "fuel_critical"), None)
+    if fuel is None:
+        return hits
+    repair = next((h for h in hits if str(h.get("code") or "").startswith("repair:")), None)
+    cross = next((h for h in hits if str(h.get("code")) == "weather:crossover_box"), None)
+    target = repair if repair is not None else cross
+    if target is None:
+        return hits
+    line = str(target.get("line") or "").rstrip(".")
+    target["line"] = f"{line}. {fuel.get('line')}"
+    return [h for h in hits if str(h.get("code")) != "fuel_critical"]
+
+
 def append_wet_weather_hits(
     hits: list[dict[str, Any]],
     memory: dict[str, Any],
