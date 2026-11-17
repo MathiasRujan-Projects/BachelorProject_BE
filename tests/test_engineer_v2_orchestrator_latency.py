@@ -280,7 +280,7 @@ class TalkbackFirstSentenceTests(unittest.TestCase):
                     "tts_est_cost_usd": self.est_cost_usd,
                 }
 
-        os.environ.pop("F1_TALKBACK_TTS_FIRST_SENTENCE", None)
+        os.environ["F1_TALKBACK_TTS_FIRST_SENTENCE"] = "0"
         with mock.patch("telemetry.engineer_v2.tts_log.InstrumentedRadioSynthesizer") as Synth:
             inst = Synth.return_value
             inst.last_record = _Rec()

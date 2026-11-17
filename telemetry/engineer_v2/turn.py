@@ -241,6 +241,8 @@ class HoldingAck:
         self._clip: Any = None
         self._facts: Any = None
         self._question = ""
+        self._speech_ended = 0.0
+        self._ack_event_id: Optional[str] = None
 
     def arm(self, answer_event_id: str, speech_ended: float, facts: Any, question: str) -> None:
         try:
@@ -250,6 +252,8 @@ class HoldingAck:
             return
         if not clip:
             return
+        from telemetry.engineer_v2.voice_orchestrator import ack_delay_s
+
         with self._lock:
             previous = self._timer
             self._timer = None
@@ -259,23 +263,44 @@ class HoldingAck:
             self._clip = clip
             self._facts = facts
             self._question = question
+            self._speech_ended = float(speech_ended)
+            self._ack_event_id = None
             wait = max(0.0, ack_delay_s() - (time.perf_counter() - speech_ended))
             bound = answer_event_id
-            timer = threading.Timer(wait, lambda: self._fire(bound))
-            timer.daemon = True
-            self._timer = timer
         if previous is not None:
             previous.cancel()
-        timer.start()
+        if wait <= 0:
+            self._fire(bound)
+        else:
+            timer = threading.Timer(wait, lambda: self._fire(bound))
+            timer.daemon = True
+            with self._lock:
+                self._timer = timer
+            timer.start()
 
     def mark_ready(self, event_id: Optional[str] = None) -> None:
+        from telemetry.engineer_v2.voice_orchestrator import ack_skip_if_answer_within_s
+
         with self._lock:
             if event_id and self._answer_id and event_id != self._answer_id:
                 return
             self._ready = True
             timer = self._timer
+            ack_event = self._ack_event_id
+            speech_ended = self._speech_ended
         if timer is not None:
             timer.cancel()
+        if (
+            ack_event
+            and speech_ended > 0
+            and (time.perf_counter() - speech_ended) < ack_skip_if_answer_within_s()
+        ):
+            try:
+                from telemetry.live_message_feed import update_playback
+
+                update_playback(ack_event, "interrupted")
+            except Exception:
+                logger.warning("holding ack was not interrupted for fast answer")
 
     def _fire(self, answer_id: str) -> None:
         with self._lock:
@@ -286,12 +311,15 @@ class HoldingAck:
             facts = self._facts
             question = self._question
         try:
-            self.orchestrator.publish_holding_ack(
+            published = self.orchestrator.publish_holding_ack(
                 answer_event_id=answer_id,
                 clip=clip,
                 facts=facts,
                 question=question,
             )
+            if published:
+                with self._lock:
+                    self._ack_event_id = str(published)
         except Exception:
             logger.warning("holding acknowledgement was not published")
 
@@ -548,8 +576,6 @@ class LiveTurn:
             fallback=",".join(reasons) if reasons else None,
             event_id=event_id,
         )
-        if self.answer_synth is None and self.orchestrator.player is not None:
-            self._hold.mark_ready(event_id)
         if played.get("fallback"):
             reasons.append(str(played["fallback"]))
         speech_end_ms = request_start_ms

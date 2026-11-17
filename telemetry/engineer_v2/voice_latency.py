@@ -86,19 +86,30 @@ def complete_driver_turn(
     e2e_ms = round(audio_ready_ms - speech_end, 2)
     stt = pending.get("stt_ms")
     orchestration = pending.get("orchestration_ms")
+    tts_val = round(float(tts_ms), 2) if isinstance(tts_ms, (int, float)) else None
+    stt_val = round(float(stt), 2) if isinstance(stt, (int, float)) else None
+    orch_val = round(float(orchestration), 2) if isinstance(orchestration, (int, float)) else None
     row: dict[str, Any] = {
         "event_id": ident,
         "trace_id": pending.get("trace_id"),
         "source": pending.get("source") or "voice",
         "question": pending.get("question") or "",
         "latencies_ms": {
-            "stt_ms": round(float(stt), 2) if isinstance(stt, (int, float)) else None,
-            "orchestration_ms": round(float(orchestration), 2) if isinstance(orchestration, (int, float)) else None,
+            "stt_ms": stt_val,
+            "orchestration_ms": orch_val,
             "tool_exec_ms": pending.get("tool_exec_ms"),
             "llm_total_ms": pending.get("llm_total_ms"),
             "talk_wall_ms": pending.get("talk_wall_ms"),
-            "tts_ms": round(float(tts_ms), 2) if isinstance(tts_ms, (int, float)) else None,
+            "tts_ms": tts_val,
             "speech_end_to_audio_ms": e2e_ms,
+        },
+        "stages_ms": {
+            "stt_final": stt_val,
+            "intent_route": orch_val,
+            "tools": pending.get("tool_exec_ms"),
+            "llm": pending.get("llm_total_ms"),
+            "tts_first_byte": pending.get("tts_first_byte_ms"),
+            "playback_start": e2e_ms,
         },
         "completed_at_ms": round(audio_ready_ms, 2),
     }
