@@ -89,19 +89,41 @@ def _light_rain_on_track(tel: dict[str, Any], *, player: int, inter_share: int =
     return out
 
 
-def _drying_field_slicks(tel: dict[str, Any], *, player: int) -> dict[str, Any]:
+def _drying_field_slicks(tel: dict[str, Any], *, player: int, wet_forecast: bool = False) -> dict[str, Any]:
     out = dict(tel)
     sess = dict(out.get("session") or {})
     sess["weather"] = 0
-    sess["weather_forecast"] = []
+    if wet_forecast:
+        sess["weather_forecast"] = [
+            {"time_offset_min": 15, "weather": 3, "rain_percentage": 70, "session_type": 15},
+        ]
+    else:
+        sess["weather_forecast"] = []
     out["session"] = sess
     vid = int(out.get("player_car_index") or player)
     compounds = []
+    progress = list(out.get("cars_progress") or [])
+    by_idx = {int(r.get("index")): dict(r) for r in progress if isinstance(r, dict) and r.get("index") is not None}
     for i in range(20):
         code = 7 if i == vid else 17
         compounds.append({"index": i, "tyre_compound_actual": code, "tyres_age_laps": 6})
+        row = by_idx.get(i) or {"index": i, "position": i + 1, "result_status": 2, "current_lap_num": 1}
+        row["last_lap_time_ms"] = 85_500 if code == 7 else 83_000
+        by_idx[i] = row
     out["cars_compounds"] = compounds
-    return out
+    out["cars_progress"] = list(by_idx.values())
+    return _sync_weather_clock(out)
+
+
+def _overcast_field_inters(tel: dict[str, Any], *, player: int) -> dict[str, Any]:
+    out = _field_on_inters(tel, player=player, inter_share=12)
+    sess = dict(out.get("session") or {})
+    sess["weather"] = 2
+    sess["weather_forecast"] = [
+        {"time_offset_min": 0, "weather": 2, "rain_percentage": 80, "session_type": 15},
+    ]
+    out["session"] = sess
+    return _sync_weather_clock(out)
 
 
 def _heavy_wets_field(tel: dict[str, Any], *, player: int) -> dict[str, Any]:
@@ -250,13 +272,9 @@ class WetRainLiveReplayTests(unittest.TestCase):
             strat = row.get("strategy") or {}
             self.assertNotEqual(strat.get("call_reason"), "wet_crossover", lap)
             self.assertNotEqual(str(row.get("action")), "BOX", lap)
-        forecast_queued = any(
-            "weather:forecast_rain" in (row.get("radio_codes") or [])
-            or "Rain expected" in (row.get("radio_line") or "")
-            for row in decisions
-            if 12 <= int(row.get("lap") or 0) <= 14
-        )
-        self.assertTrue(forecast_queued, "expected proactive forecast radio")
+        row12 = by[12]
+        self.assertEqual(row12.get("radio_code"), "weather:forecast_rain")
+        self.assertIn("Rain expected", row12.get("radio_line") or "")
         _assert_action_matches_phase5(self, decisions)
 
     def test_forecast_then_rain_and_field_boxes(self) -> None:
@@ -282,7 +300,11 @@ class WetRainLiveReplayTests(unittest.TestCase):
         self.assertGreaterEqual(first_wet, 15)
         row = by[first_wet]
         self.assertEqual(row.get("action"), "BOX")
-        self.assertIn("weather:crossover_box", row.get("radio_codes") or [])
+        crossover_spoken = any(
+            by.get(lap, {}).get("radio_code") == "weather:crossover_box"
+            for lap in range(first_wet, first_wet + 3)
+        )
+        self.assertTrue(crossover_spoken, "expected spoken crossover line")
         _assert_action_matches_phase5(self, decisions)
 
     def test_forecast_true_and_field_switch_boxes_with_aligned_radio(self) -> None:
@@ -302,7 +324,11 @@ class WetRainLiveReplayTests(unittest.TestCase):
         self.assertTrue(wet_rows, "expected wet_crossover laps")
         row = wet_rows[0]
         self.assertEqual(row.get("action"), "BOX")
-        self.assertIn("weather:crossover_box", row.get("radio_codes") or [])
+        crossover_spoken = any(
+            _row_for_lap(decisions, lap) and _row_for_lap(decisions, lap).get("radio_code") == "weather:crossover_box"
+            for lap in (12, 13, 14)
+        )
+        self.assertTrue(crossover_spoken, "crossover line should be spoken within 12-14")
         _assert_action_matches_phase5(self, decisions)
 
     def test_false_alarm_stays_out(self) -> None:
@@ -337,6 +363,42 @@ class WetRainLiveReplayTests(unittest.TestCase):
         ]
         self.assertTrue(wet, "expected drying crossover")
         self.assertEqual(by[wet[0]].get("action"), "BOX")
+        _assert_action_matches_phase5(self, decisions)
+
+    def test_drying_stays_on_inter_when_wet_forecast_remains(self) -> None:
+        vid = int(self._base.vehicle_idx or 0)
+        source = _clone_source(
+            self._base,
+            through_lap=22,
+            total_laps=50,
+            tel_patch=lambda lap, tel: _drying_field_slicks(tel, player=vid, wet_forecast=True) if lap >= 18 else tel,
+            player_compound_from_lap=(18, 7),
+        )
+        decisions, _ = _run(source)
+        for row in decisions:
+            if int(row.get("lap") or 0) < 18:
+                continue
+            strat = row.get("strategy") or {}
+            self.assertNotEqual((row.get("wet_crossover") or {}).get("rule"), "inters_to_slick")
+            self.assertNotEqual(strat.get("call_reason"), "wet_crossover")
+
+    def test_overcast_high_rain_and_field_pace_boxes(self) -> None:
+        vid = int(self._base.vehicle_idx or 0)
+        source = _clone_source(
+            self._base,
+            through_lap=15,
+            total_laps=40,
+            tel_patch=lambda lap, tel: _overcast_field_inters(tel, player=vid) if lap >= 12 else tel,
+        )
+        decisions, _ = _run(source)
+        row = _row_for_lap(decisions, 12) or {}
+        strat = row.get("strategy") or {}
+        self.assertEqual(strat.get("call_reason"), "wet_crossover")
+        self.assertEqual(row.get("action"), "BOX")
+        self.assertIn(
+            row.get("radio_code"),
+            {"weather:crossover_box", "weather:field_crossover", "weather:forecast_rain"},
+        )
         _assert_action_matches_phase5(self, decisions)
 
     def test_last_two_laps_no_optional_wet_box(self) -> None:

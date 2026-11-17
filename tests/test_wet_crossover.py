@@ -86,6 +86,41 @@ class AssessTests(unittest.TestCase):
         )
         self.assertIsNone(trace.get("decision"))
 
+    def test_overcast_rain_now_requires_field_pace(self) -> None:
+        field = {i: (INTER_COMPOUND, 1) if i < 6 else (17, 1) for i in range(1, 11)}
+        snap = {
+            "current_wet": False,
+            "current_rain_percentage": 80,
+            "forecast_samples": [{"wet": False, "rain_percentage": 80, "minutes_ahead": 0, "weather_code": 2}],
+        }
+        trace_dry = assess(
+            live_lap=20,
+            total_laps=50,
+            current_compound=17,
+            weather=2,
+            weather_snapshot=snap,
+            field_tyres={i: (17, 1) for i in range(1, 11)},
+            player_index=0,
+            pace_trend_ms=1200.0,
+            pit_context=None,
+            field_laps={i: [84_000.0] for i in range(1, 11)},
+        )
+        self.assertIsNone(trace_dry.get("decision"))
+        field_laps = {i: [81_500.0] if field[i][0] == INTER_COMPOUND else [84_000.0] for i, _ in field.items()}
+        trace = assess(
+            live_lap=20,
+            total_laps=50,
+            current_compound=17,
+            weather=2,
+            weather_snapshot=snap,
+            field_tyres=field,
+            player_index=0,
+            pace_trend_ms=None,
+            pit_context=None,
+            field_laps=field_laps,
+        )
+        self.assertEqual((trace.get("decision") or {}).get("target_compound"), INTER_COMPOUND)
+
     def test_slick_to_inters_with_field_on_wet_track(self) -> None:
         field = {i: (INTER_COMPOUND, 1) for i in range(1, 8)}
         snap = {"current_wet": True, "current_weather_code": 3, "forecast_samples": []}

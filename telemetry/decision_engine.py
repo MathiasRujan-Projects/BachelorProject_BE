@@ -1124,12 +1124,17 @@ def decide(
     scores = score_actions(
         current, predictions, gaps, cfg, applicable, features, forecast, total_laps, hist
     )
-    if use_strategy and "BOX" in applicable:
+    if wet_crossover_box and "BOX" in applicable:
+        scores["BOX"] = {
+            "wet_crossover": 1.0,
+            "total": 1.0,
+            "box_score_kind": "phase5_wet_crossover",
+            "box_now_vs_stay_s": strategy.get("box_now_vs_stay_s") if isinstance(strategy, dict) else None,
+        }
+    elif use_strategy and "BOX" in applicable:
         scores["BOX"] = _score_box_strategy(strategy)  # type: ignore[arg-type]
     elif regulatory_only and "BOX" in applicable:
         scores["BOX"] = {"regulatory_stop": 1.0, "total": 1.0}
-    elif wet_crossover_box and "BOX" in applicable:
-        scores["BOX"] = {"wet_crossover": 1.0, "total": 1.0, "box_score_kind": "phase5_wet_crossover"}
     elif critical_tyre and "BOX" in applicable:
         scores["BOX"] = _score_box_critical(current, cfg)
     action, reason = _pick_action(scores, cfg)
@@ -1166,7 +1171,9 @@ def decide(
     if action == "NOT_AVAILABLE":
         na_reason = reason
     items = _decision_items(action, reason, conf, strategy, setup, current.lap_number)
-    if use_strategy or regulatory_only:
+    if wet_crossover_box and action == "BOX":
+        box_source = "phase5_wet_crossover"
+    elif use_strategy or regulatory_only:
         box_source = "phase5_strategy_sim"
     elif critical_tyre:
         box_source = "phase4_critical_tyre"

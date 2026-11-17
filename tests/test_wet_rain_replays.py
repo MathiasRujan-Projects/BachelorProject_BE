@@ -45,8 +45,12 @@ class SyntheticRainScenarios(unittest.TestCase):
         self.assertIsNone(trace.get("decision"))
 
     def test_drying_holds_inters(self) -> None:
-        field = {i: (16, 2) for i in range(1, 12)}
+        field = {i: (17, 2) if i < 9 else (7, 2) for i in range(1, 12)}
         snap = {"current_wet": False, "forecast_samples": []}
+        field_laps = {
+            i: [83_000.0] if field[i][0] == 17 else [86_000.0]
+            for i in range(1, 12)
+        }
         trace = assess(
             live_lap=25,
             total_laps=50,
@@ -54,8 +58,9 @@ class SyntheticRainScenarios(unittest.TestCase):
             weather=1,
             weather_snapshot=snap,
             field_tyres=field,
+            field_laps=field_laps,
             player_index=21,
-            pace_trend_ms=None,
+            pace_trend_ms=900.0,
             pit_context=None,
         )
         self.assertEqual(trace.get("rule"), "inters_to_slick")

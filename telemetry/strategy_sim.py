@@ -979,9 +979,6 @@ def simulate(
             pit_context=pit_context,
             previous_state=wet_crossover_previous,
         )
-        if wet_trace and window.get("reason") == "wet_crossover":
-            box_vs = -3000.0
-            cheapest_now = True
     inputs["box_threshold"] = LEARNED if window["calibrated"] else ASSUMPTION
     rejoin = None
     if cars is not None and player_index is not None:

@@ -20,6 +20,10 @@ class WetCrossoverConfig:
 
     forecast_rain_min_pct: int = 50
     forecast_minutes_max: int = 45
+    overcast_rain_min_pct: int = 50
+    drying_forecast_minutes: int = 15
+    drying_forecast_max_rain_pct: int = 49
+    slick_drying_advantage_ms: float = 1500.0
     field_inters_share_box: float = 0.30
     field_wets_share_box: float = 0.45
     player_pace_loss_ms_per_lap: float = 800.0
@@ -43,6 +47,10 @@ class WetCrossoverConfig:
             {"key": "last_laps_huge_delta_ms", "value": self.last_laps_huge_delta_ms, "assumption": True},
             {"key": "inters_to_slick_share", "value": self.inters_to_slick_share, "assumption": True},
             {"key": "hysteresis_laps", "value": self.hysteresis_laps, "assumption": True},
+            {"key": "overcast_rain_min_pct", "value": self.overcast_rain_min_pct, "assumption": True},
+            {"key": "drying_forecast_minutes", "value": self.drying_forecast_minutes, "assumption": True},
+            {"key": "drying_forecast_max_rain_pct", "value": self.drying_forecast_max_rain_pct, "assumption": True},
+            {"key": "slick_drying_advantage_ms", "value": self.slick_drying_advantage_ms, "assumption": True},
         ]
 
 
@@ -58,6 +66,78 @@ def _track_wet_now(
     if isinstance(weather_snapshot, Mapping) and weather_snapshot.get("current_wet") is True:
         return True
     return False
+
+
+def _rain_now_pct(
+    weather: Optional[int],
+    weather_snapshot: Optional[Mapping[str, Any]],
+) -> Optional[int]:
+    """Game rain-likelihood byte for the current or imminent forecast slice."""
+    if isinstance(weather_snapshot, Mapping):
+        direct = weather_snapshot.get("current_rain_percentage")
+        if isinstance(direct, int):
+            return direct
+        for row in weather_snapshot.get("forecast_samples") or []:
+            if not isinstance(row, dict):
+                continue
+            try:
+                ahead = int(row.get("minutes_ahead") or 99)
+            except (TypeError, ValueError):
+                continue
+            if ahead > 1:
+                continue
+            pct = row.get("rain_percentage")
+            if isinstance(pct, int):
+                return pct
+    return None
+
+
+def _forecast_wet_within(
+    weather_snapshot: Optional[Mapping[str, Any]],
+    *,
+    minutes: int,
+    min_rain_pct: int,
+) -> bool:
+    if not isinstance(weather_snapshot, Mapping):
+        return False
+    for row in weather_snapshot.get("forecast_samples") or []:
+        if not isinstance(row, dict):
+            continue
+        try:
+            ahead = int(row.get("minutes_ahead") or 0)
+            pct = int(row.get("rain_percentage") or 0)
+        except (TypeError, ValueError):
+            continue
+        if ahead <= minutes and pct >= min_rain_pct and row.get("wet"):
+            return True
+    return False
+
+
+def _slick_drying_advantage_ms(
+    field_tyres: Optional[Mapping[int, tuple[int, int]]],
+    field_laps: Optional[Mapping[int, Sequence[float]]],
+    *,
+    player_index: Optional[int],
+) -> Optional[float]:
+    """Positive when slick runners are faster than cars on inters."""
+    if not field_tyres or not field_laps:
+        return None
+    slick_times: list[float] = []
+    inter_times: list[float] = []
+    for idx, (compound, _age) in field_tyres.items():
+        if player_index is not None and int(idx) == int(player_index):
+            continue
+        laps = field_laps.get(int(idx))
+        if not laps:
+            continue
+        last = float(laps[-1])
+        if compound in DRY_CODES:
+            slick_times.append(last)
+        elif compound == INTER_COMPOUND:
+            inter_times.append(last)
+    if not slick_times or not inter_times:
+        return None
+    return statistics.median(inter_times) - statistics.median(slick_times)
 
 
 def _field_shares(
@@ -206,7 +286,13 @@ def assess(
         "forecast_rain_pct": rain_pct,
         "current_wet": current_wet,
         "track_wet_now": _track_wet_now(weather, weather_snapshot),
+        "rain_now_pct": _rain_now_pct(weather, weather_snapshot),
         "field_shares": shares,
+        "slick_drying_advantage_ms": _slick_drying_advantage_ms(
+            field_tyres,
+            field_laps,
+            player_index=player_index,
+        ),
         "pace_trend_ms": pace_trend_ms,
         "field_pace_gap_ms": _field_pace_gap_ms(
             field_tyres,
@@ -261,27 +347,54 @@ def assess(
         return trace
 
     track_wet = _track_wet_now(weather, weather_snapshot)
+    rain_now = _rain_now_pct(weather, weather_snapshot)
     pace_gap = inputs.get("field_pace_gap_ms")
     field_pace_trigger = isinstance(pace_gap, (int, float)) and float(pace_gap) >= config.field_slick_advantage_ms
     pace_loss = pace_trend_ms is not None and pace_trend_ms >= config.player_pace_loss_ms_per_lap
-    if on_slick and track_wet:
-        if shares["wets"] >= config.field_wets_share_box:
+    overcast_ready = (
+        int(weather or -1) == 2
+        and isinstance(rain_now, int)
+        and rain_now >= config.overcast_rain_min_pct
+        and field_pace_trigger
+    )
+    play_inters = (track_wet and (field_pace_trigger or pace_loss)) or overcast_ready
+    if on_slick:
+        if track_wet and shares["wets"] >= config.field_wets_share_box:
             target = WET_COMPOUND
             rule = "slick_to_wets"
             evidence.extend(["track_wet", "field_wets"])
-        elif field_pace_trigger or pace_loss:
+        elif play_inters:
             target = INTER_COMPOUND
             rule = "slick_to_inters"
             if field_pace_trigger:
                 evidence.append("field_pace_advantage")
             if pace_loss:
                 evidence.append("player_pace_loss")
-            evidence.append("track_wet")
-    elif on_inter and not current_wet and shares["inters"] <= config.inters_to_slick_share and laps_left >= config.min_laps_remaining:
-        spare = pit_context.spare_sets(DRY_CODES) if pit_context is not None else {}
-        target = min(spare) if spare else DRY_CODES[1]
-        rule = "inters_to_slick"
-        evidence.append("drying_track")
+            if overcast_ready:
+                evidence.append("overcast_rain_now")
+            if track_wet:
+                evidence.append("track_wet")
+    elif on_inter and not track_wet:
+        drying_adv = inputs.get("slick_drying_advantage_ms")
+        drying_adv_ok = isinstance(drying_adv, (int, float)) and float(drying_adv) >= config.slick_drying_advantage_ms
+        wet_forecast_soon = _forecast_wet_within(
+            weather_snapshot,
+            minutes=config.drying_forecast_minutes,
+            min_rain_pct=config.forecast_rain_min_pct,
+        )
+        if (
+            not wet_forecast_soon
+            and laps_left >= config.min_laps_remaining
+            and (drying_adv_ok or (on_inter and pace_loss))
+        ):
+            spare = pit_context.spare_sets(DRY_CODES) if pit_context is not None else {}
+            target = min(spare) if spare else DRY_CODES[1]
+            rule = "inters_to_slick"
+            if drying_adv_ok:
+                evidence.append("slick_field_pace_advantage")
+            if pace_loss:
+                evidence.append("player_inter_pace_loss")
+            evidence.append("drying_track")
     elif on_inter and shares["wets"] >= config.field_wets_share_box:
         target = WET_COMPOUND
         rule = "inters_to_wets"
@@ -291,7 +404,7 @@ def assess(
         trace["insufficient_evidence"].append("no_crossover_rule")
         return trace
 
-    if laps_left < config.min_laps_remaining and rule != "slick_to_wets":
+    if laps_left < config.min_laps_remaining:
         trace["insufficient_evidence"].append("too_few_laps_remaining")
         return trace
 

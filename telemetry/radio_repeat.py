@@ -215,6 +215,10 @@ def call_is_new(hit, memory, lap, *, mode_gap: int, modes):
         return False
     topics = memory.get("topics") if isinstance(memory.get("topics"), dict) else {}
     prev = topics.get(memory_key(code))
+    if code.startswith("weather:"):
+        if not isinstance(prev, dict) or not prev.get("armed"):
+            return True
+        return str(hit.get("token")) != str(prev.get("token"))
     if code.startswith("repair:") or code in _SAFETY_EVERY_LAP_CODES:
         return not isinstance(prev, dict) or not prev.get("armed") or (lap is not None and int(lap) > int(prev.get("lap")))
     if code == "fuel_critical":

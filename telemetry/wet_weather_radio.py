@@ -61,40 +61,33 @@ def append_wet_weather_hits(
                 except (TypeError, ValueError):
                     eta, pct = None, None
                 if eta is not None and pct >= DEFAULT_CONFIG.forecast_rain_min_pct:
-                    line = f"Rain expected in about {eta} minutes, {pct} percent."
+                    ready = ""
+                    if not track_wet:
+                        ready = " Inters ready; we'll call it when it starts."
+                    line = f"Rain expected in about {eta} minutes, {pct} percent.{ready}"
                     hits.append(
                         {
-                            "score": 4,
+                            "score": 5,
                             "code": "weather:forecast_rain",
-                            "line": line,
+                            "priority_code": "weather",
+                            "line": line.strip(),
                             "token": fp,
                             "memory_commit": {"weather_forecast": {"fingerprint": fp, "armed_lap": live_lap}},
                         }
                     )
-                    if not track_wet:
-                        ready_topic = topics.get("weather_inters_ready") if isinstance(topics.get("weather_inters_ready"), dict) else {}
-                        if not ready_topic.get("armed"):
-                            hits.append(
-                                {
-                                    "score": 3,
-                                    "code": "weather:inters_ready",
-                                    "line": "Inters ready. We'll call it when it starts.",
-                                    "token": fp,
-                                    "memory_commit": {"weather_inters_ready": {"armed": True, "fingerprint": fp}},
-                                }
-                            )
 
     if shares["inters"] >= DEFAULT_CONFIG.field_inters_share_box or shares["wets"] >= DEFAULT_CONFIG.field_wets_share_box:
         topic = topics.get("weather_field_tyres") if isinstance(topics.get("weather_field_tyres"), dict) else {}
         token = f"{shares['inters']:.2f}:{shares['wets']:.2f}"
         if token != topic.get("token"):
-            pct_i = int(round(shares["inters"] * 100))
-            pct_w = int(round(shares["wets"] * 100))
-            line = f"Field on inters about {pct_i} percent, full wets about {pct_w} percent."
+            line = "Cars around you are going to inters."
+            if shares["wets"] >= DEFAULT_CONFIG.field_wets_share_box and shares["inters"] < DEFAULT_CONFIG.field_inters_share_box:
+                line = "Cars around you are on full wets."
             hits.append(
                 {
-                    "score": 4,
+                    "score": 5,
                     "code": "weather:field_crossover",
+                    "priority_code": "weather",
                     "line": line,
                     "token": token,
                     "memory_commit": {"weather_field_tyres": {"token": token, "armed_lap": live_lap}},
@@ -136,6 +129,7 @@ def append_wet_weather_hits(
                 {
                     "score": 5 if first_cross else 4,
                     "code": "weather:crossover_box",
+                    "priority_code": "weather",
                     "line": line,
                     "token": token,
                     "memory_commit": {
