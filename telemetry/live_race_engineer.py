@@ -990,6 +990,8 @@ class InLapPulser:
         from telemetry.formation_hold import in_formation_hold
 
         if in_formation_hold(telemetry):
+            if emit:
+                _publish_race_cue(self, telemetry)
             return None
         live_lap = current_live_lap(telemetry)
         if live_lap is None:

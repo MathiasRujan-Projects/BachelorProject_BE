@@ -15,7 +15,6 @@ from telemetry.formation_hold import REGISTRY, in_formation_hold  # noqa: E402
 from telemetry.formation_prerace import DRAFT_STORE, PreRaceDraftStore  # noqa: E402
 from telemetry.live_race_engineer import InLapPulser, current_live_lap  # noqa: E402
 from telemetry.pg_sink import parsed_to_pg_rows  # noqa: E402
-from telemetry.phase9_radio import RaceCues  # noqa: E402
 from telemetry.prerace_strategy import build_prerace  # noqa: E402
 from telemetry.strategy_model import StrategyPrior  # noqa: E402
 
@@ -88,15 +87,22 @@ def _db_written(parsed: dict[str, Any]) -> bool:
     return any(t == "race_state" for t, _r in rows)
 
 
-def _radio_lines(tel: dict[str, Any], cues: RaceCues, pulser: InLapPulser) -> list[str]:
-    out: list[str] = []
-    cue = cues.consider(tel)
-    if cue is not None:
-        out.append("start")
+def _radio_labels(published: list[dict[str, Any]], *, tel: dict[str, Any], pulser: InLapPulser) -> list[str]:
+    before = len(published)
     pulser.fetch = lambda: tel  # noqa: E731
-    if pulser.maybe_emit(emit=False) is not None:
-        out.append("inlap")
-    return out
+    pulser.maybe_emit(emit=True)
+    labels: list[str] = []
+    for row in published[before:]:
+        text = str(row.get("text") or "")
+        clips = row.get("clips") or []
+        clip = clips[0].get("message") if clips and isinstance(clips[0], dict) else ""
+        if "formation" in text.lower() or "start" in str(clip).lower():
+            labels.append("start")
+        elif row.get("kind") == "lap_radio":
+            labels.append("cue")
+        elif row.get("decision") or "box" in text.lower():
+            labels.append("inlap")
+    return labels
 
 
 class FormationReplayTableTests(unittest.TestCase):
@@ -105,8 +111,8 @@ class FormationReplayTableTests(unittest.TestCase):
         REGISTRY.reset()
 
     def _run_variant(self, variant: str) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
-        cues = RaceCues()
-        pulser = InLapPulser(interval_s=3600.0, fetch=lambda: None)
+        pulser = InLapPulser(interval_s=0.0, fetch=lambda: None)
+        published: list[dict[str, Any]] = []
         store = PreRaceDraftStore()
 
         def build(spec, prior):
@@ -152,7 +158,17 @@ class FormationReplayTableTests(unittest.TestCase):
         frozen: dict[str, Any] | None = None
         lgot_snapshot: dict[str, Any] | None = None
 
-        with patch("telemetry.prerace_strategy.save_snapshot", return_value={"stored": False}):
+        with (
+            patch("telemetry.prerace_strategy.save_snapshot", return_value={"stored": False}),
+            patch("telemetry.live_race_engineer.publish_live_message", side_effect=lambda **kw: published.append(kw)),
+            patch("telemetry.phase9_radio.load_available", return_value={"start_formation_v1", "green_lights_v1"}),
+            patch(
+                "telemetry.phase9_radio.start_pool",
+                return_value=[
+                    {"id": "start_formation_v1", "text": "Formation lap.", "group": "start", "trigger": "formation"}
+                ],
+            ),
+        ):
             for step in steps:
                 raw_game_lap = step["lap"]["current_lap_num"]
                 applied = REGISTRY.apply_parsed(dict(step))
@@ -167,7 +183,7 @@ class FormationReplayTableTests(unittest.TestCase):
                 if view.get("frozen") and frozen is None:
                     frozen = view["frozen"]
                     lgot_snapshot = dict(REGISTRY.lights_out_snapshot(4242))
-                radios = _radio_lines(tel, cues, pulser)
+                radios = _radio_labels(published, tel=tel, pulser=pulser)
                 table.append(
                     {
                         "variant": variant,
@@ -196,7 +212,7 @@ class FormationReplayTableTests(unittest.TestCase):
 
     def test_shared_counter_table_and_frozen_draft(self) -> None:
         table, frozen = self._run_variant("shared_one")
-        self.assertTrue(any(r["hold"] and r["radio"] == "start" for r in table))
+        self.assertTrue(any(r["hold"] and "start" in r["radio"] for r in table))
         self.assertTrue(all(not r["db_row"] for r in table if r["hold"]))
         racing = [r for r in table if r["race_lap"] is not None]
         self.assertTrue(any(r["db_row"] for r in racing))
@@ -205,6 +221,34 @@ class FormationReplayTableTests(unittest.TestCase):
         self._assert_race_lap_monotonic_tyres(table)
         self._assert_dry_one_stop_compounds(frozen)
         self._assert_no_inlap_during_formation(table)
+
+    def test_no_lgot_green_fallback_table(self) -> None:
+        DRAFT_STORE.reset()
+        REGISTRY.reset()
+        steps = [
+            _tel(safety=3, lap=1, t=1.0, compound=19, age=0, fuel=100.0),
+            _tel(safety=0, lap=1, t=2.0, compound=19, age=0, fuel=99.5),
+            _tel(safety=0, lap=2, t=3.0, compound=19, age=1, fuel=98.5),
+            _tel(safety=0, lap=3, t=4.0, compound=19, age=2, fuel=97.5),
+        ]
+        table: list[dict[str, Any]] = []
+        with patch("telemetry.prerace_strategy.save_snapshot", return_value={"stored": False}):
+            for step in steps:
+                applied = REGISTRY.apply_parsed(dict(step))
+                tel = dict(step)
+                tel.update({k: applied[k] for k in ("lap", "race_state", "_formation_hold", "_game_lap_raw") if k in applied})
+                table.append(
+                    {
+                        "game_lap": step["lap"]["current_lap_num"],
+                        "race_lap": current_live_lap(tel),
+                        "db_row": _db_written(step),
+                        "hold": bool(tel.get("_formation_hold")),
+                    }
+                )
+        self.assertTrue(table[0]["hold"])
+        self.assertFalse(table[1].get("hold"))
+        self.assertTrue(REGISTRY.session(4242).synthetic_lgot_reason)
+        self.assertTrue(any(r["db_row"] for r in table if r["race_lap"] is not None))
 
     def test_increment_counter_table(self) -> None:
         table, frozen = self._run_variant("increment")

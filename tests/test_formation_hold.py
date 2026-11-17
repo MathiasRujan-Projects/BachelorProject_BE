@@ -4,7 +4,8 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from telemetry.formation_hold import FormationHoldRegistry, in_formation_hold
+from telemetry.formation_hold import FormationHoldRegistry, REGISTRY, in_formation_hold
+from telemetry.live_race_engineer import InLapPulser
 from telemetry.formation_prerace import DRAFT_STORE, PreRaceDraftStore, _spec_from_live
 from telemetry.red_flag_strategy import decide_under_red_flag
 from telemetry.strategy_planner import _validate_stops
@@ -28,10 +29,10 @@ def feed(watcher, *snaps):
     return out
 
 
-def _race_tel(*, safety: int, lap: int = 1, compound: int = 19, age: int = 0, uid: int = 99, total: int = 20) -> dict:
+def _race_tel(*, safety: int, lap: int = 1, compound: int = 19, age: int = 0, uid: int = 99, total: int = 20, t: float = 1.0) -> dict:
     return {
         "session_uid": uid,
-        "session_time": 1.0,
+        "session_time": t,
         "session": {"session_type": 15, "total_laps": total, "weather": 0, "safety_car_status": safety},
         "session_data": {"safety_car_status": safety},
         "lap": {"current_lap_num": lap},
@@ -84,6 +85,62 @@ class FormationHoldTests(unittest.TestCase):
         tel = dict(tel)
         tel["_formation_hold"] = True
         self.assertTrue(in_formation_hold(tel))
+
+    def test_green_without_lgot_maps_first_race_laps(self) -> None:
+        REGISTRY.reset()
+        self.reg.apply_parsed(_race_tel(safety=3, lap=1, uid=88, total=44))
+        p_green = self.reg.apply_parsed(_race_tel(safety=0, lap=1, uid=88, total=44, t=2.0))
+        self.assertFalse(p_green.get("_formation_hold"))
+        state = self.reg.session(88)
+        assert state is not None
+        self.assertTrue(state.lgot_seen)
+        self.assertIsNotNone(state.synthetic_lgot_reason)
+        self.reg.apply_parsed(_race_tel(safety=0, lap=2, uid=88, total=44, t=3.0))
+        rows = self.reg.filter_pg_rows(
+            _race_tel(safety=0, lap=2, uid=88),
+            [("race_state", {"lap_number": 2, "session_uid": 88, "vehicle_idx": 21})],
+        )
+        self.assertEqual(rows[0][1]["lap_number"], state.race_lap(2))
+
+    def test_rfl_during_formation_ends_hold(self) -> None:
+        REGISTRY.reset()
+        self.reg.apply_parsed(_race_tel(safety=3, lap=1, uid=77))
+        p = self.reg.apply_parsed(
+            {**_race_tel(safety=3, lap=1, uid=77), "events_recent": [{"event_type": "RDFL", "timestamp": 1.5}]}
+        )
+        state = self.reg.session(77)
+        assert state is not None
+        self.assertTrue(state.lgot_seen)
+        self.assertIn("formation_interrupted", str(state.synthetic_lgot_reason or ""))
+        self.assertFalse(p.get("_formation_hold"))
+
+    def test_start_cue_only_during_hold_via_inlap_pulser(self) -> None:
+        REGISTRY.reset()
+        tel = _race_tel(safety=3, lap=1, uid=55, total=44)
+        tel = REGISTRY.apply_parsed(tel)
+        published: list[dict] = []
+        pulser = InLapPulser(interval_s=0.0, fetch=lambda: tel)
+
+        def _record(**kwargs):
+            published.append(kwargs)
+            return None
+
+        with (
+            mock.patch("telemetry.live_race_engineer.publish_live_message", side_effect=_record),
+            mock.patch("telemetry.phase9_radio.load_available", return_value={"start_formation_v1"}),
+            mock.patch(
+                "telemetry.phase9_radio.start_pool",
+                return_value=[{"id": "start_formation_v1", "text": "Formation lap.", "group": "start", "trigger": "formation"}],
+            ),
+        ):
+            pulser.maybe_emit(emit=True)
+            pulser._cues.green_done = False  # ensure no accidental green path
+            green_tel = REGISTRY.apply_parsed(_race_tel(safety=0, lap=1, uid=55, total=44, t=2.0))
+            pulser.fetch = lambda: green_tel
+            pulser.maybe_emit(emit=True)
+        kinds = [p.get("kind") for p in published]
+        self.assertEqual(kinds.count("lap_radio"), 1)
+        self.assertTrue(any("Formation" in str(p.get("text") or "") for p in published))
 
 
 class PreRaceDraftTests(unittest.TestCase):
