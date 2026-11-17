@@ -1116,6 +1116,7 @@ class LiveOrchestrator:
     # Recent lap times (ms) and tyre (compound code, age) of every car, for a red-flag restart.
     field_laps: dict[int, list[float]] = field(default_factory=dict)
     field_tyres: dict[int, tuple[int, int]] = field(default_factory=dict)
+    wet_crossover_state: dict[str, Any] = field(default_factory=dict)
     field_session: Any = None
     last_telemetry: Optional[dict[str, Any]] = None
     last_window_call: Optional[str] = None
@@ -1453,6 +1454,9 @@ class LiveOrchestrator:
             live_session = (self.last_telemetry or {}).get("session")
             live_session = live_session if isinstance(live_session, dict) else {}
             stored = self.source.session_rule_inputs() if hasattr(self.source, "session_rule_inputs") else {}
+            from telemetry.weather_snapshot import snapshot_from_telemetry as weather_snap_from_tel
+
+            weather_snapshot = weather_snap_from_tel(self.last_telemetry)
             sim = simulate(
                 current,
                 snaps,
@@ -1473,7 +1477,13 @@ class LiveOrchestrator:
                 session_type=live_session.get("session_type") or stored.get("session_type"),
                 track_id=live_session.get("track_id") if live_session.get("track_id") not in (None, -1) else stored.get("track_id"),
                 weather=live_session.get("weather", getattr(current, "weather", None)),
+                weather_snapshot=weather_snapshot,
+                field_tyres=self.field_tyres or None,
+                field_laps=self.field_laps or None,
+                wet_crossover_previous=self.wet_crossover_state or None,
             )
+            if isinstance(sim, dict) and isinstance(sim.get("wet_crossover_state"), dict):
+                self.wet_crossover_state = dict(sim["wet_crossover_state"])
             brief = brief_strategy(sim)
             self.last_sim = sim if isinstance(sim, dict) else None
             try:

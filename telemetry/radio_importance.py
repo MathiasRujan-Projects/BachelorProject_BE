@@ -44,8 +44,9 @@ TREND_NOISE_MS = 120.0
 _PRIORITY = (
     "repair",
     "box",
-    "tyres_limit",
     "fuel_critical",
+    "weather",
+    "tyres_limit",
     "pit_window_now",
     "position_lead",
     "pace_hold",

@@ -67,6 +67,7 @@ class Case:
     fragment: str | None = None
     car: str | None = None
     check: Callable[[dict[str, Any]], bool] | None = None
+    wet_eval: bool = False
 
 
 def _gap_target_check(row: dict[str, Any], *, text_ok: Callable[[str], bool]) -> bool:
@@ -191,7 +192,7 @@ CASES: list[Case] = [
         "FASTEST_LAP",
         check=lambda r: "fastest lap so far" in str(r.get("text") or "").lower(),
     ),
-    Case("Is he training?", "CURRENT_WEATHER"),
+    Case("Is he training?", "RAIN_ETA"),
     Case(
         "Give me a two-stop strategy",
         "PIT_PROPOSAL",
@@ -209,6 +210,14 @@ CASES: list[Case] = [
         check=lambda r: "verstappen" in str(r.get("text") or "").lower()
         and re.search(r"\bAn undercut\b", str(r.get("text") or "")),
     ),
+    Case("should we put on the inters?", "WET_TYRE_CHOICE", fragment="inters", wet_eval=True),
+    Case("inters", "WET_TYRE_CHOICE", fragment="inters", wet_eval=True),
+    Case("wets", "WET_TYRE_CHOICE", fragment="wets", wet_eval=True),
+    Case("what if we box for inters", "WET_TYRE_CHOICE", fragment="inters", wet_eval=True),
+    Case("pit for wets", "WET_TYRE_CHOICE", fragment="wets", wet_eval=True),
+    Case("is it gonna rain", "WEATHER_FORECAST", fragment="forecast", wet_eval=True),
+    Case("I can see rain", "WEATHER_FORECAST", fragment="forecast", wet_eval=True),
+    Case("is it training", "RAIN_ETA", wet_eval=True),
 ]
 
 
@@ -328,6 +337,44 @@ def build_eval_fixture() -> tuple[dict, dict]:
     return telem, brief
 
 
+def apply_wet_eval_overlay(
+    telem: dict[str, Any], brief: dict[str, Any], *, compound: str | None = None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    t = dict(telem)
+    b = dict(brief)
+    sess = dict(t.get("session") or {})
+    sess["weather_forecast"] = [
+        {"time_offset_min": 5, "weather": 3, "rain_percentage": 71, "session_type": 15},
+    ]
+    t["session"] = sess
+    strat = dict(b.get("strategy") or {})
+    if compound == "wets":
+        tyre = "wets"
+        trace_name = "Wet"
+        code = 8
+        rule = "slick_to_wets"
+    else:
+        tyre = "inters"
+        trace_name = "Intermediate"
+        code = 7
+        rule = "slick_to_inters"
+    strat.update(
+        {
+            "call": "BOX",
+            "call_reason": "wet_crossover",
+            "box_this_lap": True,
+            "recommended_tyre": tyre,
+            "wet_crossover": {
+                "decision": {"target_compound_name": trace_name, "call": "BOX", "target_compound": code},
+                "rule": rule,
+            },
+        }
+    )
+    b["strategy"] = strat
+    b["action"] = "BOX"
+    return t, b
+
+
 def _tool_args(tool: str, question: str, u: Any) -> dict[str, Any]:
     args = prefetch_args_for_tool(tool, question) or {}
     if tool == "get_gap":
@@ -374,8 +421,7 @@ def _tool_hint(ans_sources: list[str], expect: str | None) -> str:
 
 def main() -> int:
     reset_gate_state()
-    telem, brief = build_eval_fixture()
-    ctx = build_context(telem, brief)
+    base_telem, base_brief = build_eval_fixture()
     rows: list[dict[str, Any]] = []
     for case in CASES:
         if case.intent == "TRANSCRIPT_GATE":
@@ -392,6 +438,12 @@ def main() -> int:
                 row["ok"] = case.check(row)
             rows.append(row)
             continue
+        if case.wet_eval:
+            comp = "wets" if "wets" in case.question.lower() and "inters" not in case.question.lower() else None
+            telem, brief = apply_wet_eval_overlay(base_telem, base_brief, compound=comp)
+        else:
+            telem, brief = base_telem, base_brief
+        ctx = build_context(telem, brief)
         u = understand(case.question)
         try:
             ans = answer_text(case.question, ctx)

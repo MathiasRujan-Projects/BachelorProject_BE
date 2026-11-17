@@ -62,7 +62,7 @@ class B21ConversationTests(unittest.TestCase):
 
     def test_training_corrected_to_raining(self) -> None:
         parsed = understand("Is he training?")
-        self.assertEqual(parsed.intent, "CURRENT_WEATHER")
+        self.assertEqual(parsed.intent, "RAIN_ETA")
 
     def test_rival_lap_delta_intent(self) -> None:
         q = "Time difference between my last lap and the car behind's last lap?"

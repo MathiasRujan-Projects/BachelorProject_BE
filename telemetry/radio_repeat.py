@@ -215,6 +215,39 @@ def call_is_new(hit, memory, lap, *, mode_gap: int, modes):
         return False
     topics = memory.get("topics") if isinstance(memory.get("topics"), dict) else {}
     prev = topics.get(memory_key(code))
+    if code == "weather:crossover_box":
+        cross = topics.get("weather_crossover_box")
+        cross = cross if isinstance(cross, dict) else {}
+        if hit.get("reminder"):
+            try:
+                last = int(cross.get("last_queued_lap") or (prev.get("lap") if isinstance(prev, dict) else 0) or 0)
+            except (TypeError, ValueError):
+                last = 0
+            if lap is None:
+                return False
+            cur = int(lap)
+            if hit.get("reminder") == "wet_crossover_next":
+                try:
+                    armed = int(cross.get("armed_lap") or 0)
+                except (TypeError, ValueError):
+                    armed = 0
+                return cur == armed + 1
+            if hit.get("reminder") == "wet_crossover_cadence":
+                from telemetry.wet_weather_radio import crossover_reminder_lap
+
+                try:
+                    armed = int(cross.get("armed_lap") or 0)
+                except (TypeError, ValueError):
+                    armed = 0
+                return crossover_reminder_lap(armed_lap=armed, live_lap=cur) and cur > armed + 1
+            return False
+        if not isinstance(prev, dict) or not prev.get("armed"):
+            return True
+        return str(hit.get("token")) != str(prev.get("token"))
+    if code.startswith("weather:"):
+        if not isinstance(prev, dict) or not prev.get("armed"):
+            return True
+        return str(hit.get("token")) != str(prev.get("token"))
     if code.startswith("repair:") or code in _SAFETY_EVERY_LAP_CODES:
         return not isinstance(prev, dict) or not prev.get("armed") or (lap is not None and int(lap) > int(prev.get("lap")))
     if code == "fuel_critical":

@@ -672,7 +672,11 @@ def _filter_plans_wear_cliff_margin(plans: list[Plan], *, lap_number: int = 0) -
 
 
 def tyre_choice(
-    current: Optional[int], given: Optional[Sequence[int]], ctx: Optional[PitContext]
+    current: Optional[int],
+    given: Optional[Sequence[int]],
+    ctx: Optional[PitContext],
+    *,
+    include_wet: bool = False,
 ) -> dict[str, Any]:
     """Compounds a new stint may use, and where that list comes from.
 
@@ -682,6 +686,27 @@ def tyre_choice(
     """
     if given:
         return {"compounds": list(given), "source": "given", "set_wear": None, "set_life": None, "summary": None}
+    wet_codes = (INTER_COMPOUND, WET_COMPOUND)
+    if include_wet and ctx is not None and ctx.has_tyre_sets and current is not None and int(current) in DRY_CODES:
+        dry_spare = ctx.spare_sets(DRY_CODES)
+        wet_spare = ctx.spare_sets(wet_codes)
+        codes = sorted(set(dry_spare) | set(wet_spare))
+        spare = {c: (dry_spare.get(c) or wet_spare.get(c) or []) for c in codes}
+        return {
+            "compounds": codes,
+            "source": TELEMETRY,
+            "set_wear": {c: [s.wear_pct for s in spare[c]] for c in codes},
+            "set_life": {c: [s.life_span_laps for s in spare[c]] for c in codes},
+            "summary": [
+                {
+                    "compound": c,
+                    "compound_name": compound_label(c),
+                    "sets": len(spare[c]),
+                    "wear_pct": [s.wear_pct for s in spare[c]],
+                }
+                for c in codes
+            ],
+        }
     if ctx is not None and ctx.has_tyre_sets and current is not None and int(current) in DRY_CODES:
         spare = ctx.spare_sets(DRY_CODES)
         codes = sorted(spare)
@@ -782,6 +807,10 @@ def simulate(
     track_id: Optional[int] = None,
     weather: Optional[int] = None,
     compound_rule: Optional[str] = None,
+    weather_snapshot: Optional[Mapping[str, Any]] = None,
+    field_tyres: Optional[Mapping[int, tuple[int, int]]] = None,
+    field_laps: Optional[Mapping[int, Sequence[float]]] = None,
+    wet_crossover_previous: Optional[Mapping[str, Any]] = None,
 ) -> dict[str, Any]:
     """Best plan at the end of lap L. Future rows in ``history`` are ignored.
 
@@ -830,7 +859,10 @@ def simulate(
         return to_jsonable(out)
     code = current.compound_at_start
     used = {int(s.compound_at_start) for s in seen if s.compound_at_start is not None}
-    tyres = tyre_choice(code, compounds, pit_context)
+    from telemetry.wet_crossover import maybe_apply_wet_crossover, wet_candidates_active
+
+    include_wet = wet_candidates_active(weather, weather_snapshot, field_tyres, current_compound=code)
+    tyres = tyre_choice(code, compounds, pit_context, include_wet=include_wet)
     cands = tyres["compounds"]
     dmg = damage or Damage()
     if wing_by_lap is not None:
@@ -927,6 +959,26 @@ def simulate(
             window = {**window, "call": "STAY_OUT", "reason": "early_stint"}
         elif window.get("call") == "STAY_OUT" and cheapest_now:
             window = {**window, "reason": "early_stint"}
+    wet_memory = None
+    wet_trace = None
+    if include_wet:
+        baseline_ms = float(state.anchor_ms) if state.anchor_ms is not None else None
+        window, best, wet_memory, wet_trace = maybe_apply_wet_crossover(
+            window=window,
+            best=best,
+            live_lap=current.lap_number,
+            total_laps=int(total_laps),
+            current_compound=code,
+            weather=weather,
+            weather_snapshot=weather_snapshot,
+            field_tyres=field_tyres,
+            field_laps=field_laps,
+            player_index=player_index,
+            history=seen,
+            baseline_ms=baseline_ms,
+            pit_context=pit_context,
+            previous_state=wet_crossover_previous,
+        )
     inputs["box_threshold"] = LEARNED if window["calibrated"] else ASSUMPTION
     rejoin = None
     if cars is not None and player_index is not None:
@@ -953,6 +1005,8 @@ def simulate(
         cheapest_is_box_now=cheapest_now,
         pit_window=window,
         rejoin=rejoin,
+        wet_crossover=wet_trace,
+        wet_crossover_state=wet_memory,
         best=best.to_json(),
         margin_to_next_ms=(alternatives[0].total_ms - best.total_ms) if alternatives else None,
         margin_to_next_lap_ms=(plans[1].total_ms - best.total_ms) if len(plans) > 1 else None,
@@ -1692,6 +1746,7 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
         "game": sim.get("game"),
         "rejoin": sim.get("rejoin"),
         "cost_basis": sim.get("cost_basis"),
+        "wet_crossover": sim.get("wet_crossover"),
     }
 
 

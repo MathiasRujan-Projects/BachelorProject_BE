@@ -180,7 +180,7 @@ class ScrubAndUnderstandTests(unittest.TestCase):
         self.assertNotIn("not current", text.lower())
 
     def test_training_only_in_weather_context(self) -> None:
-        self.assertEqual(understand("Is he training?").intent, "CURRENT_WEATHER")
+        self.assertEqual(understand("Is he training?").intent, "RAIN_ETA")
         self.assertNotEqual(understand("Driver training at the factory").intent, "CURRENT_WEATHER")
 
 

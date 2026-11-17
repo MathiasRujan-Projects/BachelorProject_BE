@@ -686,9 +686,76 @@ def _rain_before_pit(ctx: RaceContext) -> Answer:
     return Answer("Not enough forecast to place rain against the pit window.", "RAIN_BEFORE_PIT", ["missing"], "unavailable", experimental=True)
 
 
+def _wet_tyre_phrase(ctx: RaceContext, *, compound: Optional[str] = None) -> Optional[str]:
+    crossover = ctx.strategy.get("wet_crossover") if isinstance(ctx.strategy, dict) else None
+    decision = crossover.get("decision") if isinstance(crossover, dict) else None
+    snap = _weather_block(ctx)
+    wet = next((row for row in snap.get("forecast_samples") or [] if isinstance(row, dict) and row.get("wet")), None)
+    target = None
+    if isinstance(decision, dict):
+        name = str(decision.get("target_compound_name") or "").lower()
+        if "inter" in name:
+            target = "inters"
+        elif "wet" in name:
+            target = "wets"
+    if compound == "intermediates":
+        target = "inters"
+    elif compound == "wets":
+        target = "wets"
+    target = target or "wet tyres"
+    call = str(ctx.strategy.get("call") or ctx.action or "").upper()
+    rain = ""
+    if isinstance(wet, dict):
+        try:
+            rain = f" Rain is {int(wet['rain_percentage'])} percent in {int(wet['minutes_ahead'])} minutes."
+        except (KeyError, TypeError, ValueError):
+            rain = ""
+    if call == "BOX":
+        return f"Box this lap for {target}.{rain}".strip()
+    if isinstance(decision, dict):
+        return f"Best fit is {target} when the evidence holds.{rain}".strip()
+    return None
+
+
+def _wet_tyre_choice(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
+    if ctx.finished:
+        return _finished("WET_TYRE_CHOICE")
+    compound = understood.compound if understood and understood.compound else None
+    spoken = _wet_tyre_phrase(ctx, compound=compound)
+    if spoken:
+        return Answer(spoken, "WET_TYRE_CHOICE", ["phase5", "wet_crossover"], "operational")
+    return Answer(
+        "Not enough wet evidence for a tyre call yet. Watch the forecast and the field.",
+        "WET_TYRE_CHOICE",
+        ["missing"],
+        "unavailable",
+    )
+
+
 def _weather_strategy(ctx: RaceContext) -> Answer:
     if ctx.finished:
         return _finished("WEATHER_STRATEGY")
+    spoken = _wet_tyre_phrase(ctx)
+    if spoken:
+        return Answer(spoken, "WEATHER_STRATEGY", ["phase5", "wet_crossover"], "operational")
+    crossover = ctx.strategy.get("wet_crossover") if isinstance(ctx.strategy, dict) else None
+    decision = crossover.get("decision") if isinstance(crossover, dict) else None
+    if isinstance(decision, dict):
+        target = decision.get("target_compound_name") or "wet tyres"
+        call = str(ctx.strategy.get("call") or ctx.action or "").upper()
+        if call == "BOX":
+            return Answer(
+                f"Box this lap for {target.lower()}.",
+                "WEATHER_STRATEGY",
+                ["phase5", "wet_crossover"],
+                "operational",
+            )
+        return Answer(
+            f"Watching {target.lower()} if rain builds.",
+            "WEATHER_STRATEGY",
+            ["phase5", "wet_crossover"],
+            "informational",
+        )
     shadow = (_weather_block(ctx).get("shadow") or {}) if isinstance(_weather_block(ctx).get("shadow"), dict) else {}
     label = shadow.get("recommended_scenario_shadow")
     if label in (None, "insufficient_evidence"):
@@ -1352,6 +1419,8 @@ def answer(
         return _rain_before_pit(ctx)
     if intent == "WEATHER_STRATEGY":
         return _weather_strategy(ctx)
+    if intent == "WET_TYRE_CHOICE":
+        return _wet_tyre_choice(ctx, understood)
     if intent == "NEXT_COMPOUND":
         return _next_compound(ctx)
     if intent == "MFD_STATUS":

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -27,6 +28,7 @@ from telemetry.radio_repeat import (
     window_fingerprint,
 )
 NOTE_LIMIT = 8
+logger = logging.getLogger(__name__)
 
 
 def brief_path() -> Path:
@@ -264,7 +266,12 @@ def plan_radio(
         and call_reason == "box_now_cheaper"
         and strategy.get("call") == "BOX"
     )
-    if action == "BOX" and strategy_usable and not urgent_stop and not repairs and not cheaper_now:
+    wet_crossover_now = (
+        strategy_usable
+        and call_reason == "wet_crossover"
+        and str(strategy.get("call") or "").upper() == "BOX"
+    )
+    if action == "BOX" and strategy_usable and not urgent_stop and not repairs and not cheaper_now and not wet_crossover_now:
         radio_action = "STAY_OUT"
     end_position = _position(position)
     prev_position = _position(previous.get("position"))
@@ -337,7 +344,12 @@ def plan_radio(
     window_radio = previous.get("window_radio") if isinstance(previous.get("window_radio"), dict) else {}
     window_event = None
     window_next = window_radio
-    if window_tick and not critical:
+    wet_box_feed = bool(
+        isinstance(strategy, dict)
+        and strategy.get("call_reason") == "wet_crossover"
+        and str(strategy.get("call") or "").upper() == "BOX"
+    )
+    if window_tick and not critical and not wet_box_feed:
         window_event, window_next = advance_window_radio(
             window_radio,
             strategy=strategy,
@@ -374,7 +386,80 @@ def plan_radio(
             if reminder is not None:
                 hits.append(reminder)
     memory = copy_radio_memory(previous.get("radio_memory"))
+    from telemetry.weather_snapshot import snapshot_from_telemetry as weather_snap_from_tel
+    from telemetry.wet_weather_radio import (
+        append_wet_weather_hits,
+        commit_wet_weather_memory,
+        filter_hits_for_wet_box,
+        merge_fuel_critical_into_repair,
+        merge_fuel_critical_into_wet_crossover,
+    )
+
+    weather_snap = weather_snap_from_tel(telemetry) if isinstance(telemetry, dict) else None
+    crossover = strategy.get("wet_crossover") if isinstance(strategy, dict) else None
+    player_idx = vehicle_idx
+    try:
+        player_idx = int(player_idx) if player_idx is not None else None
+    except (TypeError, ValueError):
+        player_idx = None
+    field_tyres = None
+    if isinstance(telemetry, dict):
+        from telemetry.opponent_field import snapshot_from_telemetry as field_snap
+
+        snap = field_snap(telemetry)
+        field_tyres = {}
+        for car in snap.get("cars") or []:
+            if not isinstance(car, dict):
+                continue
+            code = car.get("compound_actual")
+            if code is None:
+                continue
+            idx = car.get("vehicle_idx")
+            if idx is None:
+                idx = car.get("index")
+            if idx is None:
+                logger.warning("field car missing vehicle_idx/index in weather radio path")
+                continue
+            try:
+                age = car.get("tyre_age_laps")
+                if age is None:
+                    age = car.get("tyre_age") or 0
+                field_tyres[int(idx)] = (int(code), int(age))
+            except (TypeError, ValueError) as exc:
+                logger.warning("field tyre parse failed for idx=%s: %s", idx, exc)
+                continue
+    session_weather = None
+    if isinstance(telemetry, dict):
+        sess = telemetry.get("session") if isinstance(telemetry.get("session"), dict) else {}
+        try:
+            session_weather = int(sess.get("weather")) if sess.get("weather") is not None else None
+        except (TypeError, ValueError):
+            session_weather = None
+    current_compound = None
+    if isinstance(tyres, dict):
+        try:
+            current_compound = int(tyres.get("compound_actual") or tyres.get("compound"))
+        except (TypeError, ValueError):
+            current_compound = None
+    hits = append_wet_weather_hits(
+        hits,
+        memory,
+        weather_snapshot=weather_snap,
+        crossover_trace=crossover,
+        field_tyres=field_tyres,
+        player_index=player_idx,
+        live_lap=int(live_lap),
+        schedule_lap=int(lap),
+        pitted=bool(pitted),
+        strategy=strategy if isinstance(strategy, dict) else None,
+        session_weather=session_weather,
+        current_compound=current_compound,
+        box_call_lap=not bool(pitted) and str(action or "").upper() == "BOX",
+    )
     hits = adjust_fuel_critical_hits(hits, margin_laps=margin, pitted=bool(pitted), memory=memory)
+    hits = filter_hits_for_wet_box(hits, strategy=strategy if isinstance(strategy, dict) else None)
+    hits = merge_fuel_critical_into_wet_crossover(hits)
+    hits = merge_fuel_critical_into_repair(hits)
     sync_fuel_armed_state(memory, margin_laps=margin, pitted=bool(pitted))
     if pitted:
         pit_topic = memory.setdefault("topics", {}).get("pit_window")
@@ -395,6 +480,12 @@ def plan_radio(
     if not isinstance(controls, dict):
         controls = observed_driver_controls(None)
     chosen, speak = select_call(hits, memory, int(lap))
+    commit_wet_weather_memory(
+        memory,
+        chosen_code=str(chosen.get("code") or ""),
+        hits=hits,
+        spoke=bool(speak),
+    )
     pit_spoke = speak and str(chosen.get("code") or "").startswith("pit_window:")
     if window_event and not pit_spoke:
         # The window line lost to another call. Keep the previous state so it can be said next lap.
