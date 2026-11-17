@@ -211,6 +211,12 @@ class FormationHoldRegistry:
             out["race_state"] = rs
         return out
 
+    def lights_out_snapshot(self, session_uid: int) -> dict[str, Any]:
+        state = self.session(int(session_uid))
+        if state is None:
+            return {}
+        return dict(state.lights_snapshot)
+
     def filter_pg_rows(
         self, parsed: dict[str, Any], rows: list[tuple[str, dict[str, Any]]]
     ) -> list[tuple[str, dict[str, Any]]]:
@@ -270,9 +276,3 @@ def effective_live_race_lap(telemetry: Optional[dict[str, Any]]) -> Optional[int
             return n
     return None
 
-
-def lights_out_snapshot(session_uid: int) -> dict[str, Any]:
-    state = REGISTRY.session(int(session_uid))
-    if state is None:
-        return {}
-    return dict(state.lights_snapshot)
