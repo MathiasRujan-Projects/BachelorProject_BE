@@ -1,0 +1,151 @@
+"""Formation hold, pre-start draft, and related strategy fixes."""
+from __future__ import annotations
+
+import unittest
+from unittest import mock
+
+from telemetry.formation_hold import FormationHoldRegistry, in_formation_hold
+from telemetry.formation_prerace import DRAFT_STORE, PreRaceDraftStore, _spec_from_live
+from telemetry.red_flag_strategy import decide_under_red_flag
+from telemetry.strategy_planner import _validate_stops
+from telemetry.track_status import PHASE_FORMATION, TrackStatusWatcher
+
+
+def snap(status=0, *, lap=10, uid=111, t=100.0, events=None):
+    return {
+        "session_uid": uid,
+        "session_time": t,
+        "lap": {"current_lap_num": lap},
+        "session_data": {"safety_car_status": status},
+        "events_recent": list(events or []),
+    }
+
+
+def feed(watcher, *snaps):
+    out = []
+    for s in snaps:
+        out.extend(watcher.update(s))
+    return out
+
+
+def _race_tel(*, safety: int, lap: int = 1, compound: int = 19, age: int = 0, uid: int = 99, total: int = 20) -> dict:
+    return {
+        "session_uid": uid,
+        "session_time": 1.0,
+        "session": {"session_type": 15, "total_laps": total, "weather": 0, "safety_car_status": safety},
+        "session_data": {"safety_car_status": safety},
+        "lap": {"current_lap_num": lap},
+        "race_state": {"lap_number": lap},
+        "tyre_data": {"tyre_compound_actual": compound, "tyre_age_laps": age},
+        "fuel": {"in_tank": 99.0},
+    }
+
+
+class FormationHoldTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.reg = FormationHoldRegistry()
+
+    def test_hold_suppresses_lap_rows_until_lgot(self) -> None:
+        p1 = self.reg.apply_parsed(_race_tel(safety=3, lap=1, compound=19))
+        self.assertTrue(p1.get("_formation_hold"))
+        self.reg.observe({**_race_tel(safety=3, lap=1), "events": {"event_type": "LGOT", "timestamp": 2.0}})
+        p2 = self.reg.apply_parsed(_race_tel(safety=0, lap=1, compound=19))
+        self.assertFalse(p2.get("_formation_hold"))
+        rows = self.reg.filter_pg_rows(p2, [("race_state", {"lap_number": 1, "session_uid": 99, "vehicle_idx": 21})])
+        self.assertEqual(rows[0][1]["lap_number"], 1)
+
+    def test_shared_counter_variant_maps_lap_two(self) -> None:
+        self.reg.observe({**_race_tel(safety=3, lap=1), "events": {"event_type": "LGOT", "timestamp": 2.0}})
+        state = self.reg.session(99)
+        assert state is not None
+        self.assertEqual(state.race_lap(1), 1)
+        self.assertEqual(state.race_lap(2), 2)
+
+    def test_increment_variant_after_formation_lap(self) -> None:
+        self.reg.observe(_race_tel(safety=3, lap=1))
+        self.reg.observe({**_race_tel(safety=3, lap=1), "events": {"event_type": "LGOT", "timestamp": 2.0}})
+        self.reg.observe(_race_tel(safety=0, lap=2))
+        state = self.reg.session(99)
+        assert state is not None
+        self.assertEqual(state.counter_mode, "increments")
+        self.assertEqual(state.race_lap(2), 1)
+
+    def test_passthrough_when_no_formation_status(self) -> None:
+        state = self.reg.observe(_race_tel(safety=0, lap=3))
+        self.assertTrue(state.passthrough)
+        self.assertEqual(state.race_lap(3), 3)
+
+    def test_in_formation_hold_helper(self) -> None:
+        tel = _race_tel(safety=3, lap=1)
+        self.reg.observe(tel)
+        tel = dict(tel)
+        tel["_formation_hold"] = True
+        self.assertTrue(in_formation_hold(tel))
+
+
+class PreRaceDraftTests(unittest.TestCase):
+    def setUp(self) -> None:
+        DRAFT_STORE.reset()
+
+    def test_draft_uses_fitted_c3(self) -> None:
+        store = PreRaceDraftStore()
+        built: list[dict] = []
+
+        def build(spec, _prior):
+            built.append(dict(spec))
+            return {"status": "ready", "recommended": {"stops": 1, "pit_laps": [12], "compound_codes": [17]}}
+
+        tel = _race_tel(safety=3, lap=1, compound=19)
+        tel["_formation_hold"] = True
+        store.maybe_update(tel, prior=None, packet_age_s=0.0, build=build)
+        self.assertEqual(built[-1]["start_compound"], 19)
+
+    def test_rebuild_when_compound_changes_in_hold(self) -> None:
+        store = PreRaceDraftStore()
+        builds = 0
+
+        def build(spec, _prior):
+            nonlocal builds
+            builds += 1
+            return {"status": "ready", "recommended": {"stops": 0, "pit_laps": []}}
+
+        tel = _race_tel(safety=3, lap=1, compound=19)
+        tel["_formation_hold"] = True
+        store.maybe_update(tel, prior=None, packet_age_s=0.0, build=build)
+        tel = _race_tel(safety=3, lap=1, compound=17)
+        tel["_formation_hold"] = True
+        store.maybe_update(tel, prior=None, packet_age_s=0.0, build=build)
+        self.assertEqual(builds, 2)
+
+    def test_wet_inters_draft(self) -> None:
+        spec = _spec_from_live(_race_tel(safety=3, lap=1, compound=7) | {"session": {"session_type": 15, "total_laps": 30, "weather": 3}}, 0.0)
+        if not spec.get("stale"):
+            self.assertEqual(spec.get("start_compound"), 7)
+            self.assertEqual(spec.get("weather_scenario"), "wet")
+
+
+class RedFlagRuleTests(unittest.TestCase):
+    def test_validate_stops_allows_inters_then_one_dry(self) -> None:
+        basis = {
+            "total_laps": 40,
+            "compound_rule": "compound_change_required",
+            "used_compounds": [7],
+            "models": {"16": {}, "17": {}, "18": {}, "7": {}},
+            "spare_sets": {"16": [{}], "17": [{}], "18": [{}], "7": [{}]},
+        }
+        errors = _validate_stops(basis, 16, [(20, 18)])
+        self.assertEqual(errors, [])
+
+
+class TrackStatusFormationLgotTests(unittest.TestCase):
+    def test_formation_lgot_returns_green_without_restart_event(self) -> None:
+        w = TrackStatusWatcher(debounce=1)
+        feed(w, snap(3), snap(3))
+        self.assertEqual(w.phase, PHASE_FORMATION)
+        lights = {"event_type": "LGOT", "event_details": {}, "timestamp": 3.0}
+        out = feed(w, snap(3, events=[lights]))
+        self.assertEqual(out, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

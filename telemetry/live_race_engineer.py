@@ -543,18 +543,9 @@ def fetch_live_telemetry(url: str = DEFAULT_TELEMETRY_URL) -> Optional[dict[str,
 
 
 def current_live_lap(telemetry: dict[str, Any]) -> Optional[int]:
-    lap = telemetry.get("lap") if isinstance(telemetry.get("lap"), dict) else {}
-    rs = telemetry.get("race_state") if isinstance(telemetry.get("race_state"), dict) else {}
-    for v in (lap.get("current_lap_num"), rs.get("lap_number")):
-        if v is None or v == "":
-            continue
-        try:
-            n = int(v)
-        except (TypeError, ValueError):
-            continue
-        if n >= 1:
-            return n
-    return None
+    from telemetry.formation_hold import effective_live_race_lap
+
+    return effective_live_race_lap(telemetry)
 
 
 def _num(v: Any) -> Optional[float]:
@@ -995,6 +986,10 @@ class InLapPulser:
         except (TypeError, ValueError):
             uid = 0
         if uid == 0:
+            return None
+        from telemetry.formation_hold import in_formation_hold
+
+        if in_formation_hold(telemetry):
             return None
         live_lap = current_live_lap(telemetry)
         if live_lap is None:
@@ -1627,6 +1622,12 @@ class LiveOrchestrator:
                     ctx = self.source.pit_context(last)
                 except Exception:
                     logger.exception("pit context unavailable for lap %s", last)
+            live_session = (self.last_telemetry or {}).get("session")
+            live_session = live_session if isinstance(live_session, dict) else {}
+            stored = self.source.session_rule_inputs() if hasattr(self.source, "session_rule_inputs") else {}
+            from telemetry.weather_snapshot import snapshot_from_telemetry as weather_snap_from_tel
+
+            weather_snapshot = weather_snap_from_tel(self.last_telemetry)
             return decide_under_red_flag(
                 current,
                 snaps,
@@ -1639,6 +1640,10 @@ class LiveOrchestrator:
                 pit_context=ctx,
                 next_stint=self.next_stint,
                 fresh_pace=self.fresh_pace,
+                session_type=live_session.get("session_type") or stored.get("session_type"),
+                track_id=live_session.get("track_id") if live_session.get("track_id") not in (None, -1) else stored.get("track_id"),
+                weather=live_session.get("weather", getattr(current, "weather", None)),
+                weather_snapshot=weather_snapshot,
             )
         except Exception:
             logger.exception("red flag decision failed")
