@@ -394,9 +394,9 @@ class LiveTurn:
 
     def _ack_clip_now(self) -> Any:
         if self._ack_clip is _USE_DISK:
-            from telemetry.phase9_radio import holding_ack_clip
+            from telemetry.phase9_radio import next_holding_ack_clip
 
-            return holding_ack_clip()
+            return next_holding_ack_clip()
         return self._ack_clip
 
     def note_answer_audio(self, event_id: str) -> None:
