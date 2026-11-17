@@ -56,6 +56,9 @@ def _session_type(parsed: dict[str, Any]) -> Optional[int]:
 
 
 def _game_lap(parsed: dict[str, Any]) -> Optional[int]:
+    raw = _int(parsed.get("_game_lap_raw"))
+    if raw is not None:
+        return raw
     lap = parsed.get("lap") if isinstance(parsed.get("lap"), dict) else {}
     rs = parsed.get("race_state") if isinstance(parsed.get("race_state"), dict) else {}
     for v in (lap.get("current_lap_num"), rs.get("lap_number")):
@@ -158,11 +161,17 @@ class SessionFormation:
             return game_lap
         gl = int(game_lap)
         anchor = int(self.anchor_game_lap)
+        lgot = int(self.lgot_game_lap or anchor)
         if self.counter_mode == "increments":
-            mapped = gl - anchor if gl > anchor else 1
-        else:
-            mapped = gl - anchor + 1
-        return mapped if mapped >= 1 else 1
+            if gl <= lgot:
+                return None
+            return gl - lgot
+        if self.counter_mode == "shared_one":
+            mapped = gl - lgot + 1
+            return mapped if mapped >= 1 else 1
+        if gl > lgot:
+            return gl - lgot
+        return None
 
 
 class FormationHoldRegistry:
@@ -198,8 +207,11 @@ class FormationHoldRegistry:
         state = self.observe(parsed)
         out = dict(parsed)
         game_lap = _game_lap(parsed)
+        if game_lap is not None:
+            out["_game_lap_raw"] = int(game_lap)
         race_lap = state.race_lap(game_lap)
-        if state.in_hold():
+        pre_race = state.lgot_seen and not state.passthrough and race_lap is None
+        if state.in_hold() or pre_race:
             out["_formation_hold"] = True
             return out
         out["_formation_hold"] = False
@@ -228,7 +240,11 @@ class FormationHoldRegistry:
             return [(t, r) for t, r in rows if t not in _LAP_TABLES]
         game_lap = _game_lap(parsed)
         race_lap = state.race_lap(game_lap)
-        if state.passthrough or race_lap is None:
+        if state.passthrough:
+            return rows
+        if race_lap is None:
+            if state.lgot_seen:
+                return [(t, r) for t, r in rows if t not in _LAP_TABLES]
             return rows
         adjusted: list[tuple[str, dict[str, Any]]] = []
         for table, row in rows:
@@ -252,8 +268,13 @@ def in_formation_hold(telemetry: Optional[dict[str, Any]]) -> bool:
     if uid is None:
         return bool(telemetry.get("_formation_hold"))
     state = REGISTRY.session(uid)
-    if state is not None and state.in_hold():
-        return True
+    if state is not None:
+        if state.in_hold():
+            return True
+        if state.lgot_seen and not state.passthrough:
+            game_lap = _game_lap(telemetry)
+            if state.race_lap(game_lap) is None:
+                return True
     return bool(telemetry.get("_formation_hold"))
 
 

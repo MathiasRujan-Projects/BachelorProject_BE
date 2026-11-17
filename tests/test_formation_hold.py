@@ -58,6 +58,9 @@ class FormationHoldTests(unittest.TestCase):
         self.reg.observe({**_race_tel(safety=3, lap=1), "events": {"event_type": "LGOT", "timestamp": 2.0}})
         state = self.reg.session(99)
         assert state is not None
+        self.assertIsNone(state.race_lap(1))
+        self.reg.observe(_race_tel(safety=0, lap=1))
+        self.assertEqual(state.counter_mode, "shared_one")
         self.assertEqual(state.race_lap(1), 1)
         self.assertEqual(state.race_lap(2), 2)
 
