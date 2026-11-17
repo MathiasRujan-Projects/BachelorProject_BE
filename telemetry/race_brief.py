@@ -417,6 +417,13 @@ def plan_radio(
             except (TypeError, ValueError) as exc:
                 logger.warning("field tyre parse failed for idx=%s: %s", idx, exc)
                 continue
+    session_weather = None
+    if isinstance(telemetry, dict):
+        sess = telemetry.get("session") if isinstance(telemetry.get("session"), dict) else {}
+        try:
+            session_weather = int(sess.get("weather")) if sess.get("weather") is not None else None
+        except (TypeError, ValueError):
+            session_weather = None
     hits = append_wet_weather_hits(
         hits,
         memory,
@@ -427,6 +434,7 @@ def plan_radio(
         live_lap=int(live_lap),
         pitted=bool(pitted),
         strategy=strategy if isinstance(strategy, dict) else None,
+        session_weather=session_weather,
     )
     hits = adjust_fuel_critical_hits(hits, margin_laps=margin, pitted=bool(pitted), memory=memory)
     sync_fuel_armed_state(memory, margin_laps=margin, pitted=bool(pitted))

@@ -861,7 +861,7 @@ def simulate(
     used = {int(s.compound_at_start) for s in seen if s.compound_at_start is not None}
     from telemetry.wet_crossover import maybe_apply_wet_crossover, wet_candidates_active
 
-    include_wet = wet_candidates_active(weather, weather_snapshot, field_tyres)
+    include_wet = wet_candidates_active(weather, weather_snapshot, field_tyres, current_compound=code)
     tyres = tyre_choice(code, compounds, pit_context, include_wet=include_wet)
     cands = tyres["compounds"]
     dmg = damage or Damage()

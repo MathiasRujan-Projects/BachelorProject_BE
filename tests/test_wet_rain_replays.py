@@ -10,13 +10,16 @@ class SyntheticRainScenarios(unittest.TestCase):
     """Each scenario names the lap where crossover assess returns BOX."""
 
     def test_forecast_true_boxes_mid_race(self) -> None:
-        snap = {"forecast_samples": [{"wet": True, "rain_percentage": 75, "minutes_ahead": 10, "weather_code": 3}]}
+        snap = {
+            "current_wet": True,
+            "forecast_samples": [{"wet": True, "rain_percentage": 75, "minutes_ahead": 10, "weather_code": 3}],
+        }
         field = {i: (7, 2) for i in range(1, 6)}
         trace = assess(
             live_lap=18,
             total_laps=40,
             current_compound=17,
-            weather=0,
+            weather=3,
             weather_snapshot=snap,
             field_tyres=field,
             player_index=21,

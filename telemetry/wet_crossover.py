@@ -49,6 +49,17 @@ class WetCrossoverConfig:
 DEFAULT_CONFIG = WetCrossoverConfig()
 
 
+def _track_wet_now(
+    weather: Optional[int],
+    weather_snapshot: Optional[Mapping[str, Any]],
+) -> bool:
+    if weather in WET_WEATHER:
+        return True
+    if isinstance(weather_snapshot, Mapping) and weather_snapshot.get("current_wet") is True:
+        return True
+    return False
+
+
 def _field_shares(
     field_tyres: Optional[Mapping[int, tuple[int, int]]],
     *,
@@ -194,6 +205,7 @@ def assess(
         "forecast_eta_min": eta_min,
         "forecast_rain_pct": rain_pct,
         "current_wet": current_wet,
+        "track_wet_now": _track_wet_now(weather, weather_snapshot),
         "field_shares": shares,
         "pace_trend_ms": pace_trend_ms,
         "field_pace_gap_ms": _field_pace_gap_ms(
@@ -240,31 +252,31 @@ def assess(
     def protect_last_laps() -> bool:
         if laps_left > config.last_laps_protected:
             return False
-        huge = pace_trend_ms is not None and pace_trend_ms >= config.last_laps_huge_delta_ms
-        if not huge and shares["inters"] < config.field_inters_share_box:
-            trace["insufficient_evidence"].append("last_laps_protected")
-            return True
-        return False
+        if pace_trend_ms is not None and pace_trend_ms >= config.last_laps_huge_delta_ms:
+            return False
+        trace["insufficient_evidence"].append("last_laps_protected")
+        return True
 
     if protect_last_laps():
         return trace
 
+    track_wet = _track_wet_now(weather, weather_snapshot)
     pace_gap = inputs.get("field_pace_gap_ms")
     field_pace_trigger = isinstance(pace_gap, (int, float)) and float(pace_gap) >= config.field_slick_advantage_ms
-    if on_slick and (
-        current_wet
-        or (eta_min is not None and eta_min <= config.forecast_minutes_max)
-        or shares["inters"] >= config.field_inters_share_box
-        or field_pace_trigger
-        or (pace_trend_ms is not None and pace_trend_ms >= config.player_pace_loss_ms_per_lap)
-    ):
-        if shares["wets"] >= config.field_wets_share_box or (weather in WET_WEATHER and weather == 5):
+    pace_loss = pace_trend_ms is not None and pace_trend_ms >= config.player_pace_loss_ms_per_lap
+    if on_slick and track_wet:
+        if shares["wets"] >= config.field_wets_share_box:
             target = WET_COMPOUND
             rule = "slick_to_wets"
-        else:
+            evidence.extend(["track_wet", "field_wets"])
+        elif field_pace_trigger or pace_loss:
             target = INTER_COMPOUND
             rule = "slick_to_inters"
-        evidence.extend(["track_or_forecast_wet", "field_crossover"])
+            if field_pace_trigger:
+                evidence.append("field_pace_advantage")
+            if pace_loss:
+                evidence.append("player_pace_loss")
+            evidence.append("track_wet")
     elif on_inter and not current_wet and shares["inters"] <= config.inters_to_slick_share and laps_left >= config.min_laps_remaining:
         spare = pit_context.spare_sets(DRY_CODES) if pit_context is not None else {}
         target = min(spare) if spare else DRY_CODES[1]
@@ -375,11 +387,15 @@ def wet_candidates_active(
     weather: Optional[int],
     weather_snapshot: Optional[Mapping[str, Any]],
     field_tyres: Optional[Mapping[int, tuple[int, int]]],
+    *,
+    current_compound: Optional[int] = None,
 ) -> bool:
     """True when tyre_choice may consider inter/wet spare sets.
 
     Session weather bytes alone do not arm crossover (keeps dry replays stable).
     """
+    if current_compound in (INTER_COMPOUND, WET_COMPOUND):
+        return True
     shares = _field_shares(field_tyres, player_index=None)
     if (
         shares["inters"] >= DEFAULT_CONFIG.field_inters_share_box

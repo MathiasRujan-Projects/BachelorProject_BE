@@ -10,7 +10,11 @@ from telemetry.wet_crossover import DEFAULT_CONFIG, assess, wet_candidates_activ
 class WetCandidatesTests(unittest.TestCase):
     def test_dry_session_weather_byte_only(self) -> None:
         snap = {"current_wet": True, "forecast_samples": []}
-        self.assertFalse(wet_candidates_active(3, snap, None))
+        self.assertFalse(wet_candidates_active(3, snap, None, current_compound=17))
+
+    def test_player_on_inters_arms_crossover_path(self) -> None:
+        snap = {"current_wet": False, "forecast_samples": []}
+        self.assertTrue(wet_candidates_active(0, snap, None, current_compound=INTER_COMPOUND))
 
     def test_forecast_arms(self) -> None:
         snap = {
@@ -61,14 +65,35 @@ class AssessTests(unittest.TestCase):
         reasons = trace.get("insufficient_evidence") or []
         self.assertTrue("last_laps_protected" in reasons or "too_few_laps_remaining" in reasons)
 
-    def test_slick_to_inters_with_field(self) -> None:
+    def test_forecast_alone_does_not_box(self) -> None:
         field = {i: (INTER_COMPOUND, 1) for i in range(1, 8)}
-        snap = {"current_wet": False, "forecast_samples": []}
+        snap = {
+            "current_wet": False,
+            "forecast_samples": [
+                {"wet": True, "rain_percentage": 70, "minutes_ahead": 10, "weather_code": 3},
+            ],
+        }
         trace = assess(
             live_lap=20,
             total_laps=50,
             current_compound=17,
             weather=0,
+            weather_snapshot=snap,
+            field_tyres=field,
+            player_index=0,
+            pace_trend_ms=1200.0,
+            pit_context=None,
+        )
+        self.assertIsNone(trace.get("decision"))
+
+    def test_slick_to_inters_with_field_on_wet_track(self) -> None:
+        field = {i: (INTER_COMPOUND, 1) for i in range(1, 8)}
+        snap = {"current_wet": True, "current_weather_code": 3, "forecast_samples": []}
+        trace = assess(
+            live_lap=20,
+            total_laps=50,
+            current_compound=17,
+            weather=3,
             weather_snapshot=snap,
             field_tyres=field,
             player_index=0,

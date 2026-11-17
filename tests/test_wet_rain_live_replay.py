@@ -23,6 +23,7 @@ def _clone_source(
     through_lap: int,
     total_laps: int,
     tel_patch: Callable[[int, dict[str, Any]], dict[str, Any]],
+    player_compound_from_lap: tuple[int, int] | None = None,
 ) -> ProcessedSource:
     limited = base.limited(through_lap)
     snaps = tuple(s for s in limited.snapshots if s.lap_number <= through_lap)
@@ -32,6 +33,10 @@ def _clone_source(
         if getattr(snap, "wear_avg_end", None) is not None and float(snap.wear_avg_end) > 45:
             object.__setattr__(snap, "wear_avg_end", 38.0)
             object.__setattr__(snap, "wear_avg_start", 36.0)
+        if player_compound_from_lap is not None:
+            from_lap, compound = player_compound_from_lap
+            if snap.lap_number >= from_lap:
+                object.__setattr__(snap, "compound_at_start", compound)
     telemetry = {
         lap: tel_patch(lap, dict(limited.telemetry_by_lap.get(lap) or {}))
         for lap in (s.lap_number for s in snaps)
@@ -59,6 +64,71 @@ def _clone_source(
     )
 
 
+def _sync_weather_clock(out: dict[str, Any]) -> dict[str, Any]:
+    st = out.get("session_time", 100.0)
+    out["session_time"] = st
+    out["weather_session_time"] = st
+    return out
+
+
+def _forecast_only(tel: dict[str, Any], *, player: int) -> dict[str, Any]:
+    out = dict(tel)
+    sess = dict(out.get("session") or {})
+    sess["weather_forecast"] = _wet_forecast_samples()
+    sess["weather"] = 0
+    sess["forecast_accuracy"] = 0
+    out["session"] = sess
+    return _sync_weather_clock(out)
+
+
+def _light_rain_on_track(tel: dict[str, Any], *, player: int, inter_share: int = 15) -> dict[str, Any]:
+    out = _field_on_inters(tel, player=player, inter_share=inter_share)
+    sess = dict(out.get("session") or {})
+    sess["weather"] = 3
+    out["session"] = sess
+    return out
+
+
+def _drying_field_slicks(tel: dict[str, Any], *, player: int) -> dict[str, Any]:
+    out = dict(tel)
+    sess = dict(out.get("session") or {})
+    sess["weather"] = 0
+    sess["weather_forecast"] = []
+    out["session"] = sess
+    vid = int(out.get("player_car_index") or player)
+    compounds = []
+    for i in range(20):
+        code = 7 if i == vid else 17
+        compounds.append({"index": i, "tyre_compound_actual": code, "tyres_age_laps": 6})
+    out["cars_compounds"] = compounds
+    return out
+
+
+def _heavy_wets_field(tel: dict[str, Any], *, player: int) -> dict[str, Any]:
+    out = dict(tel)
+    sess = dict(out.get("session") or {})
+    sess["weather"] = 5
+    sess["weather_forecast"] = []
+    out["session"] = sess
+    vid = int(out.get("player_car_index") or player)
+    compounds = []
+    for i in range(20):
+        code = 17 if i == vid else (8 if i < 12 else 17)
+        compounds.append({"index": i, "tyre_compound_actual": code, "tyres_age_laps": 2})
+    out["cars_compounds"] = compounds
+    progress = list(out.get("cars_progress") or [])
+    for row in progress:
+        if not isinstance(row, dict):
+            continue
+        idx = int(row.get("index", -1))
+        if idx != vid and idx < 12:
+            row["last_lap_time_ms"] = 90_000
+        elif idx == vid:
+            row["last_lap_time_ms"] = 95_000
+    out["cars_progress"] = progress
+    return out
+
+
 def _wet_forecast_samples() -> list[dict[str, Any]]:
     return [
         {"time_offset_min": 5, "weather": 3, "rain_percentage": 71, "session_type": 15},
@@ -72,8 +142,9 @@ def _field_on_inters(tel: dict[str, Any], *, player: int, inter_share: int = 15)
     sess = dict(out.get("session") or {})
     sess["weather_forecast"] = _wet_forecast_samples()
     sess["forecast_accuracy"] = 0
+    sess["weather"] = 3
     out["session"] = sess
-    out["weather_session_time"] = out.get("session_time", 100.0)
+    out = _sync_weather_clock(out)
     vid = int(out.get("player_car_index") or player)
     out["player_car_index"] = vid
     compounds = []
@@ -100,8 +171,7 @@ def _false_alarm(tel: dict[str, Any], *, player: int) -> dict[str, Any]:
         {"time_offset_min": 20, "weather": 2, "rain_percentage": 12, "session_type": 15},
     ]
     out["session"] = sess
-    out["weather_session_time"] = out.get("session_time", 100.0)
-    return out
+    return _sync_weather_clock(out)
 
 
 def _verbose_decision_row(result: Any, _base=None, **kwargs: Any) -> dict[str, Any]:
@@ -140,6 +210,19 @@ def _row_for_lap(decisions: list[dict[str, Any]], lap: int) -> dict[str, Any] | 
     return None
 
 
+def _decisions_by_lap(decisions: list[dict[str, Any]]) -> dict[int, dict[str, Any]]:
+    return {int(row["lap"]): row for row in decisions if row.get("lap") is not None}
+
+
+def _assert_action_matches_phase5(test: unittest.TestCase, decisions: list[dict[str, Any]]) -> None:
+    for row in decisions:
+        strat = row.get("strategy") if isinstance(row.get("strategy"), dict) else {}
+        if strat.get("call_reason") != "wet_crossover":
+            continue
+        call = str(strat.get("call") or "").upper()
+        test.assertEqual(str(row.get("action")).upper(), call, msg=f"lap {row.get('lap')}")
+
+
 @unittest.skipUnless(_BARCELONA.is_file(), "barcelona synthetic race fixture missing")
 class WetRainLiveReplayTests(unittest.TestCase):
     @classmethod
@@ -151,6 +234,57 @@ class WetRainLiveReplayTests(unittest.TestCase):
 
         brief_path().unlink(missing_ok=True)
 
+    def test_forecast_only_stays_out_with_proactive_radio(self) -> None:
+        vid = int(self._base.vehicle_idx or 0)
+        source = _clone_source(
+            self._base,
+            through_lap=14,
+            total_laps=40,
+            tel_patch=lambda lap, tel: _forecast_only(tel, player=vid) if lap >= 12 else tel,
+        )
+        decisions, _ = _run(source)
+        by = _decisions_by_lap(decisions)
+        for lap in (12, 13, 14):
+            row = by.get(lap)
+            self.assertIsNotNone(row, lap)
+            strat = row.get("strategy") or {}
+            self.assertNotEqual(strat.get("call_reason"), "wet_crossover", lap)
+            self.assertNotEqual(str(row.get("action")), "BOX", lap)
+        forecast_queued = any(
+            "weather:forecast_rain" in (row.get("radio_codes") or [])
+            or "Rain expected" in (row.get("radio_line") or "")
+            for row in decisions
+            if 12 <= int(row.get("lap") or 0) <= 14
+        )
+        self.assertTrue(forecast_queued, "expected proactive forecast radio")
+        _assert_action_matches_phase5(self, decisions)
+
+    def test_forecast_then_rain_and_field_boxes(self) -> None:
+        vid = int(self._base.vehicle_idx or 0)
+
+        def patch(lap: int, tel: dict[str, Any]) -> dict[str, Any]:
+            if lap < 12:
+                return tel
+            if lap < 15:
+                return _forecast_only(tel, player=vid)
+            return _light_rain_on_track(tel, player=vid)
+
+        source = _clone_source(self._base, through_lap=17, total_laps=40, tel_patch=patch)
+        decisions, _ = _run(source)
+        by = _decisions_by_lap(decisions)
+        for lap in (12, 13, 14):
+            self.assertNotEqual(str(by[lap].get("action")), "BOX", lap)
+        first_wet = next(
+            lap
+            for lap, row in sorted(by.items())
+            if (row.get("strategy") or {}).get("call_reason") == "wet_crossover"
+        )
+        self.assertGreaterEqual(first_wet, 15)
+        row = by[first_wet]
+        self.assertEqual(row.get("action"), "BOX")
+        self.assertIn("weather:crossover_box", row.get("radio_codes") or [])
+        _assert_action_matches_phase5(self, decisions)
+
     def test_forecast_true_and_field_switch_boxes_with_aligned_radio(self) -> None:
         vid = int(self._base.vehicle_idx or 0)
         source = _clone_source(
@@ -159,7 +293,7 @@ class WetRainLiveReplayTests(unittest.TestCase):
             total_laps=40,
             tel_patch=lambda lap, tel: _field_on_inters(tel, player=vid) if lap >= 12 else tel,
         )
-        decisions, laps = _run(source)
+        decisions, _ = _run(source)
         wet_rows = [
             row
             for row in decisions
@@ -168,13 +302,8 @@ class WetRainLiveReplayTests(unittest.TestCase):
         self.assertTrue(wet_rows, "expected wet_crossover laps")
         row = wet_rows[0]
         self.assertEqual(row.get("action"), "BOX")
-        strat = row.get("strategy") or {}
-        self.assertEqual(str(strat.get("call")).upper(), "BOX")
-        codes = row.get("radio_codes") or []
-        self.assertTrue(
-            any(str(c).startswith("weather:") for c in codes),
-            msg=codes,
-        )
+        self.assertIn("weather:crossover_box", row.get("radio_codes") or [])
+        _assert_action_matches_phase5(self, decisions)
 
     def test_false_alarm_stays_out(self) -> None:
         vid = int(self._base.vehicle_idx or 0)
@@ -184,24 +313,72 @@ class WetRainLiveReplayTests(unittest.TestCase):
             total_laps=40,
             tel_patch=lambda lap, tel: _false_alarm(tel, player=vid) if lap >= 12 else tel,
         )
-        _, laps = _run(source)
-        actions = {lap.lap: lap.action for lap in laps}
+        decisions, _ = _run(source)
+        actions = {int(r["lap"]): r.get("action") for r in decisions}
         self.assertNotIn("BOX", actions.values())
+        _assert_action_matches_phase5(self, decisions)
 
-    def test_decision_matches_phase5_call_when_wet(self) -> None:
+    def test_drying_back_to_slicks_on_track(self) -> None:
         vid = int(self._base.vehicle_idx or 0)
         source = _clone_source(
             self._base,
-            through_lap=18,
-            total_laps=40,
-            tel_patch=lambda lap, tel: _field_on_inters(tel, player=vid) if lap >= 12 else tel,
+            through_lap=24,
+            total_laps=50,
+            tel_patch=lambda lap, tel: _drying_field_slicks(tel, player=vid) if lap >= 18 else tel,  # noqa: ARG005
+            player_compound_from_lap=(18, 7),
         )
         decisions, _ = _run(source)
-        for row in decisions:
-            strat = row.get("strategy") if isinstance(row.get("strategy"), dict) else {}
-            if strat.get("call_reason") != "wet_crossover":
-                continue
-            self.assertEqual(str(row.get("action")).upper(), str(strat.get("call")).upper(), msg=row.get("lap"))
+        by = _decisions_by_lap(decisions)
+        wet = [
+            lap
+            for lap, row in by.items()
+            if (row.get("strategy") or {}).get("call_reason") == "wet_crossover"
+            and (row.get("wet_crossover") or {}).get("rule") == "inters_to_slick"
+        ]
+        self.assertTrue(wet, "expected drying crossover")
+        self.assertEqual(by[wet[0]].get("action"), "BOX")
+        _assert_action_matches_phase5(self, decisions)
+
+    def test_last_two_laps_no_optional_wet_box(self) -> None:
+        vid = int(self._base.vehicle_idx or 0)
+
+        def patch(lap: int, tel: dict[str, Any]) -> dict[str, Any]:
+            if lap < 35:
+                return tel
+            return _light_rain_on_track(tel, player=vid)
+
+        source = _clone_source(self._base, through_lap=40, total_laps=40, tel_patch=patch)
+        decisions, _ = _run(source)
+        by = _decisions_by_lap(decisions)
+        for lap in (39, 40):
+            strat = by.get(lap, {}).get("strategy") or {}
+            self.assertNotEqual(strat.get("call_reason"), "wet_crossover", lap)
+        _assert_action_matches_phase5(self, decisions)
+
+    def test_heavy_rain_field_wets_boxes(self) -> None:
+        vid = int(self._base.vehicle_idx or 0)
+        source = _clone_source(
+            self._base,
+            through_lap=16,
+            total_laps=40,
+            tel_patch=lambda lap, tel: _heavy_wets_field(tel, player=vid) if lap >= 12 else tel,
+        )
+        decisions, _ = _run(source)
+        by = _decisions_by_lap(decisions)
+        wet = next(
+            (
+                row
+                for row in by.values()
+                if (row.get("strategy") or {}).get("call_reason") == "wet_crossover"
+            ),
+            None,
+        )
+        self.assertIsNotNone(wet)
+        wc = wet.get("wet_crossover") or {}
+        decision = wc.get("decision") if isinstance(wc, dict) else {}
+        self.assertEqual(int((decision or {}).get("target_compound") or 0), 8)
+        self.assertEqual(wet.get("action"), "BOX")
+        _assert_action_matches_phase5(self, decisions)
 
 
 if __name__ == "__main__":
