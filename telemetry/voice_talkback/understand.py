@@ -280,6 +280,14 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     compound = _compound(folded)
     if compound and re.search(r"\b(switch|change|fit|go to|onto)\b", folded):
         return Understanding("NEXT_COMPOUND", compound=compound)
+    if re.search(r"\b(gonna rain|going to rain|see rain|smell rain|is it gonna rain)\b", folded):
+        return Understanding("WEATHER_FORECAST")
+    wet_compound = _compound(folded)
+    if wet_compound in ("intermediates", "wets") and (
+        re.search(r"\b(put on|box for|pit for|switch to|go to|what if|should we)\b", folded)
+        or re.fullmatch(r"(inters?|intermediates?|wets?)", folded.strip(" ?.!"))
+    ):
+        return Understanding("WET_TYRE_CHOICE", compound=wet_compound)
     if re.search(r"\b(what'?s the weather|weather looking|how's the weather|hows the weather)\b", folded):
         return Understanding("CURRENT_WEATHER")
     if re.search(r"\b(pre-race|prerace|provisional plan|saved plan)\b", folded):
@@ -304,7 +312,7 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     if re.search(r"\b(overcut)\b", folded):
         return Understanding("OVERCUT_OPPORTUNITY")
     if re.search(r"\b(is it raining|is he raining|is it training)\b", folded):
-        return Understanding("CURRENT_WEATHER")
+        return Understanding("RAIN_ETA")
     intent = classify(raw)
     return Understanding(intent, lap=lap, compound=compound)
 

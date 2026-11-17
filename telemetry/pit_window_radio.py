@@ -166,7 +166,7 @@ def advance_window_radio(
     urgent = bool(
         isinstance(strategy, dict)
         and (
-            reason in ("mandatory", "only_option")
+            reason in ("mandatory", "only_option", "wet_crossover")
             or (strategy.get("mandatory_stop") and reason == "window_closing")
         )
     )

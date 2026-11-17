@@ -809,6 +809,7 @@ def simulate(
     compound_rule: Optional[str] = None,
     weather_snapshot: Optional[Mapping[str, Any]] = None,
     field_tyres: Optional[Mapping[int, tuple[int, int]]] = None,
+    field_laps: Optional[Mapping[int, Sequence[float]]] = None,
     wet_crossover_previous: Optional[Mapping[str, Any]] = None,
 ) -> dict[str, Any]:
     """Best plan at the end of lap L. Future rows in ``history`` are ignored.
@@ -971,12 +972,16 @@ def simulate(
             weather=weather,
             weather_snapshot=weather_snapshot,
             field_tyres=field_tyres,
+            field_laps=field_laps,
             player_index=player_index,
             history=seen,
             baseline_ms=baseline_ms,
             pit_context=pit_context,
             previous_state=wet_crossover_previous,
         )
+        if wet_trace and window.get("reason") == "wet_crossover":
+            box_vs = -3000.0
+            cheapest_now = True
     inputs["box_threshold"] = LEARNED if window["calibrated"] else ASSUMPTION
     rejoin = None
     if cars is not None and player_index is not None:

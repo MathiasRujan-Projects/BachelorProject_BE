@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -27,6 +28,7 @@ from telemetry.radio_repeat import (
     window_fingerprint,
 )
 NOTE_LIMIT = 8
+logger = logging.getLogger(__name__)
 
 
 def brief_path() -> Path:
@@ -337,7 +339,12 @@ def plan_radio(
     window_radio = previous.get("window_radio") if isinstance(previous.get("window_radio"), dict) else {}
     window_event = None
     window_next = window_radio
-    if window_tick and not critical:
+    wet_box_feed = bool(
+        isinstance(strategy, dict)
+        and strategy.get("call_reason") == "wet_crossover"
+        and str(strategy.get("call") or "").upper() == "BOX"
+    )
+    if window_tick and not critical and not wet_box_feed:
         window_event, window_next = advance_window_radio(
             window_radio,
             strategy=strategy,
@@ -375,7 +382,7 @@ def plan_radio(
                 hits.append(reminder)
     memory = copy_radio_memory(previous.get("radio_memory"))
     from telemetry.weather_snapshot import snapshot_from_telemetry as weather_snap_from_tel
-    from telemetry.wet_weather_radio import append_wet_weather_hits
+    from telemetry.wet_weather_radio import append_wet_weather_hits, commit_wet_weather_memory
 
     weather_snap = weather_snap_from_tel(telemetry) if isinstance(telemetry, dict) else None
     crossover = strategy.get("wet_crossover") if isinstance(strategy, dict) else None
@@ -396,9 +403,19 @@ def plan_radio(
             code = car.get("compound_actual")
             if code is None:
                 continue
+            idx = car.get("vehicle_idx")
+            if idx is None:
+                idx = car.get("index")
+            if idx is None:
+                logger.warning("field car missing vehicle_idx/index in weather radio path")
+                continue
             try:
-                field_tyres[int(car["index"])] = (int(code), int(car.get("tyre_age") or 0))
-            except (TypeError, ValueError, KeyError):
+                age = car.get("tyre_age_laps")
+                if age is None:
+                    age = car.get("tyre_age") or 0
+                field_tyres[int(idx)] = (int(code), int(age))
+            except (TypeError, ValueError) as exc:
+                logger.warning("field tyre parse failed for idx=%s: %s", idx, exc)
                 continue
     hits = append_wet_weather_hits(
         hits,
@@ -432,6 +449,12 @@ def plan_radio(
     if not isinstance(controls, dict):
         controls = observed_driver_controls(None)
     chosen, speak = select_call(hits, memory, int(lap))
+    commit_wet_weather_memory(
+        memory,
+        chosen_code=str(chosen.get("code") or ""),
+        hits=hits,
+        spoke=bool(speak),
+    )
     pit_spoke = speak and str(chosen.get("code") or "").startswith("pit_window:")
     if window_event and not pit_spoke:
         # The window line lost to another call. Keep the previous state so it can be said next lap.

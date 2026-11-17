@@ -1479,6 +1479,7 @@ class LiveOrchestrator:
                 weather=live_session.get("weather", getattr(current, "weather", None)),
                 weather_snapshot=weather_snapshot,
                 field_tyres=self.field_tyres or None,
+                field_laps=self.field_laps or None,
                 wet_crossover_previous=self.wet_crossover_state or None,
             )
             if isinstance(sim, dict) and isinstance(sim.get("wet_crossover_state"), dict):

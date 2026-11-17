@@ -254,6 +254,17 @@ def strategy_safety_box(strategy: Optional[dict[str, Any]]) -> bool:
     return bool(reasons)
 
 
+def phase5_wet_crossover_box(strategy: Optional[dict[str, Any]]) -> bool:
+    """Phase 5 wet crossover BOX this lap (rule-based crossover, not Ridge heuristic)."""
+    if not isinstance(strategy, dict) or not strategy.get("available"):
+        return False
+    return (
+        strategy.get("call_reason") == "wet_crossover"
+        and str(strategy.get("call") or "").upper() == "BOX"
+        and bool(strategy.get("box_this_lap"))
+    )
+
+
 def count_valid_wear_obs(current: LapSnapshot, history: Optional[Sequence[LapSnapshot]]) -> int:
     """Usable tyre-degradation samples in the current stint at or before L."""
     hist = [s for s in (history or (current,)) if s.lap_number <= current.lap_number]
@@ -1087,6 +1098,7 @@ def decide(
     use_strategy = strategy_usable(strategy) and is_green_lap(current)
     critical_tyre = critical_tyre_condition(current, cfg) and is_green_lap(current)
     safety_box = strategy_safety_box(strategy) and bool(strategy and strategy.get("box_this_lap"))
+    wet_crossover_box = phase5_wet_crossover_box(strategy) and is_green_lap(current)
     # A real mandatory/repair call with no legal stay-out plan has no
     # box_now_vs_stay_s. That missing comparison must not be read as "ignore it".
     regulatory_only = (
@@ -1100,7 +1112,12 @@ def decide(
     # dumps). Mandatory / repair / cliff BOX may, because those are safety paths.
     stint_ok = current.lap_in_stint is not None and int(current.lap_in_stint) >= cfg.early_stint_laps
     can_box = pit_entry_before_finish(current, total_laps)
-    if (use_strategy or regulatory_only) and can_box and "BOX" not in applicable and (stint_ok or safety_box):
+    if (
+        (use_strategy or regulatory_only or wet_crossover_box)
+        and can_box
+        and "BOX" not in applicable
+        and (stint_ok or safety_box or wet_crossover_box)
+    ):
         applicable = [a for a in ACTIONS if a in set(applicable) | {"BOX"}]
     if not can_box:
         applicable = [a for a in applicable if a != "BOX"]
@@ -1111,6 +1128,8 @@ def decide(
         scores["BOX"] = _score_box_strategy(strategy)  # type: ignore[arg-type]
     elif regulatory_only and "BOX" in applicable:
         scores["BOX"] = {"regulatory_stop": 1.0, "total": 1.0}
+    elif wet_crossover_box and "BOX" in applicable:
+        scores["BOX"] = {"wet_crossover": 1.0, "total": 1.0, "box_score_kind": "phase5_wet_crossover"}
     elif critical_tyre and "BOX" in applicable:
         scores["BOX"] = _score_box_critical(current, cfg)
     action, reason = _pick_action(scores, cfg)
@@ -1119,6 +1138,9 @@ def decide(
             "strategy safety BOX "
             f"({strategy.get('call_reason') or 'mandatory/repair'}): no legal stay-out plan"
         )
+    elif action == "BOX" and wet_crossover_box:
+        tyre = strategy.get("recommended_tyre") or strategy.get("recommended_compound") or "wet tyres"
+        reason = f"strategy wet crossover: box this lap for {tyre}"
     elif action == "BOX" and use_strategy:
         reason = f"strategy: box now gains {scores['BOX']['total']:.1f}s over staying out"
         if safety_box:

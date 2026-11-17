@@ -42,6 +42,7 @@ INTENTS = (
     "AIR_TEMPERATURE",
     "RAIN_BEFORE_PIT",
     "WEATHER_STRATEGY",
+    "WET_TYRE_CHOICE",
     "NEXT_COMPOUND",
     "MFD_STATUS",
     "UNKNOWN_INTENT",
@@ -300,7 +301,13 @@ PHRASES: dict[str, tuple[str, ...]] = {
         "how's the weather",
         "hows the weather",
         "weather",
-        "rain",
+    ),
+    "WET_TYRE_CHOICE": (
+        "put on the inters",
+        "box for inters",
+        "pit for wets",
+        "switch to wets",
+        "what if we box for inters",
     ),
 }
 

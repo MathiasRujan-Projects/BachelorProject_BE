@@ -5,7 +5,7 @@ otherwise the window and plans are untouched.
 """
 from __future__ import annotations
 
-import math
+import statistics
 from dataclasses import dataclass, field, replace
 from typing import Any, Mapping, Optional, Sequence
 
@@ -105,6 +105,35 @@ def _best_forecast(
     )
 
 
+def _field_pace_gap_ms(
+    field_tyres: Optional[Mapping[int, tuple[int, int]]],
+    field_laps: Optional[Mapping[int, Sequence[float]]],
+    *,
+    player_index: Optional[int],
+    slick_codes: Sequence[int],
+    wet_code: int,
+) -> Optional[float]:
+    """Positive when slicks on average are slower than cars on ``wet_code`` (measured last laps)."""
+    if not field_tyres or not field_laps:
+        return None
+    slick_times: list[float] = []
+    wet_times: list[float] = []
+    for idx, (compound, _age) in field_tyres.items():
+        if player_index is not None and int(idx) == int(player_index):
+            continue
+        laps = field_laps.get(int(idx))
+        if not laps:
+            continue
+        last = laps[-1]
+        if compound in slick_codes:
+            slick_times.append(float(last))
+        elif compound == wet_code:
+            wet_times.append(float(last))
+    if not slick_times or not wet_times:
+        return None
+    return statistics.median(slick_times) - statistics.median(wet_times)
+
+
 def _pace_trend_ms(
     history: Sequence[Any],
     *,
@@ -142,7 +171,8 @@ def assess(
     weather: Optional[int],
     weather_snapshot: Optional[Mapping[str, Any]],
     field_tyres: Optional[Mapping[int, tuple[int, int]]],
-    player_index: Optional[int],
+    field_laps: Optional[Mapping[int, Sequence[float]]] = None,
+    player_index: Optional[int] = None,
     pace_trend_ms: Optional[float],
     pit_context: Any,
     previous: Optional[Mapping[str, Any]] = None,
@@ -166,6 +196,13 @@ def assess(
         "current_wet": current_wet,
         "field_shares": shares,
         "pace_trend_ms": pace_trend_ms,
+        "field_pace_gap_ms": _field_pace_gap_ms(
+            field_tyres,
+            field_laps,
+            player_index=player_index,
+            slick_codes=DRY_CODES,
+            wet_code=INTER_COMPOUND,
+        ),
         "previous_armed_compound": prev_armed or None,
         "previous_armed_lap": prev_lap,
     }
@@ -212,10 +249,13 @@ def assess(
     if protect_last_laps():
         return trace
 
+    pace_gap = inputs.get("field_pace_gap_ms")
+    field_pace_trigger = isinstance(pace_gap, (int, float)) and float(pace_gap) >= config.field_slick_advantage_ms
     if on_slick and (
         current_wet
         or (eta_min is not None and eta_min <= config.forecast_minutes_max)
         or shares["inters"] >= config.field_inters_share_box
+        or field_pace_trigger
         or (pace_trend_ms is not None and pace_trend_ms >= config.player_pace_loss_ms_per_lap)
     ):
         if shares["wets"] >= config.field_wets_share_box or (weather in WET_WEATHER and weather == 5):
@@ -282,7 +322,8 @@ def maybe_apply_wet_crossover(
     weather: Optional[int],
     weather_snapshot: Optional[Mapping[str, Any]],
     field_tyres: Optional[Mapping[int, tuple[int, int]]],
-    player_index: Optional[int],
+    field_laps: Optional[Mapping[int, Sequence[float]]] = None,
+    player_index: Optional[int] = None,
     history: Sequence[Any],
     baseline_ms: Optional[float],
     pit_context: Any,
@@ -298,6 +339,7 @@ def maybe_apply_wet_crossover(
         weather=weather,
         weather_snapshot=weather_snapshot,
         field_tyres=field_tyres,
+        field_laps=field_laps,
         player_index=player_index,
         pace_trend_ms=pace_trend,
         pit_context=pit_context,
@@ -314,7 +356,11 @@ def maybe_apply_wet_crossover(
         "call": "BOX",
         "reason": "wet_crossover",
         "mandatory_stop": False,
+        "target_lap": box_lap,
     }
+    inner = window.get("window")
+    if isinstance(inner, dict):
+        window["window"] = {**inner, "first_lap": box_lap, "last_lap": box_lap, "laps": [box_lap]}
     stops = [{"lap": box_lap, "compound": target, "compound_name": compound_label(target)}]
     best = replace(best, stops=[(box_lap, target)])
     memory = {

@@ -1,8 +1,9 @@
 """Proactive wet-weather radio lines (one topic at a time via radio memory)."""
 from __future__ import annotations
 
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Mapping, Optional
 
+from telemetry.strategy_sim import INTER_COMPOUND, WET_COMPOUND, compound_label
 from telemetry.wet_crossover import DEFAULT_CONFIG, _field_shares
 
 
@@ -16,6 +17,17 @@ def _fingerprint_forecast(snapshot: Mapping[str, Any]) -> str:
             f"{row.get('minutes_ahead')}:{row.get('weather_code')}:{row.get('rain_percentage')}:{row.get('wet')}"
         )
     return "|".join(bits)
+
+
+def _spoken_compound(name: Optional[str]) -> str:
+    if not name:
+        return "wet tyres"
+    low = str(name).lower()
+    if low in ("inter", "intermediate", "inters"):
+        return "inters"
+    if "wet" in low:
+        return "wets"
+    return low
 
 
 def append_wet_weather_hits(
@@ -54,9 +66,9 @@ def append_wet_weather_hits(
                             "code": "weather:forecast_rain",
                             "line": line,
                             "token": fp,
+                            "memory_commit": {"weather_forecast": {"fingerprint": fp, "armed_lap": live_lap}},
                         }
                     )
-                    topics["weather_forecast"] = {"fingerprint": fp, "armed_lap": live_lap}
 
     if shares["inters"] >= DEFAULT_CONFIG.field_inters_share_box or shares["wets"] >= DEFAULT_CONFIG.field_wets_share_box:
         topic = topics.get("weather_field_tyres") if isinstance(topics.get("weather_field_tyres"), dict) else {}
@@ -71,26 +83,56 @@ def append_wet_weather_hits(
                     "code": "weather:field_crossover",
                     "line": line,
                     "token": token,
+                    "memory_commit": {"weather_field_tyres": {"token": token, "armed_lap": live_lap}},
                 }
             )
-            topics["weather_field_tyres"] = {"token": token, "armed_lap": live_lap}
 
     decision = (crossover_trace or {}).get("decision") if isinstance(crossover_trace, Mapping) else None
     strat_call = str((strategy or {}).get("call") or "").upper()
     if isinstance(decision, dict) and strat_call == "BOX":
-        target = decision.get("target_compound_name") or "wet tyres"
+        target = _spoken_compound(decision.get("target_compound_name") or compound_label(int(decision.get("target_compound") or INTER_COMPOUND)))
         rule = str((crossover_trace or {}).get("rule") or "crossover")
         token = f"{rule}:{target}"
         topic = topics.get("weather_crossover_box") if isinstance(topics.get("weather_crossover_box"), dict) else {}
         if token != topic.get("token"):
-            line = f"Crossover calls box for {target}. Phase 5 BOX."
+            rain_bits = ""
+            wet = next((r for r in (weather_snapshot or {}).get("forecast_samples") or [] if isinstance(r, dict) and r.get("wet")), None)
+            if isinstance(wet, dict):
+                try:
+                    rain_bits = f" Rain is {int(wet.get('rain_percentage') or 0)} percent in {int(wet.get('minutes_ahead'))} minutes."
+                except (TypeError, ValueError):
+                    rain_bits = ""
+            field_bits = ""
+            if shares["inters"] >= DEFAULT_CONFIG.field_inters_share_box:
+                field_bits = " Field is on inters."
+            line = f"Box this lap for {target}.{field_bits}{rain_bits}".strip()
             hits.append(
                 {
                     "score": 5,
                     "code": "weather:crossover_box",
                     "line": line,
                     "token": token,
+                    "memory_commit": {"weather_crossover_box": {"token": token, "armed_lap": live_lap}},
                 }
             )
-            topics["weather_crossover_box"] = {"token": token, "armed_lap": live_lap}
     return hits
+
+
+def commit_wet_weather_memory(
+    memory: dict[str, Any],
+    *,
+    chosen_code: str,
+    hits: list[dict[str, Any]],
+    spoke: bool,
+) -> None:
+    """Arm dedupe topics only when a wet line was actually queued."""
+    if not spoke:
+        return
+    topics = memory.setdefault("topics", {})
+    for hit in hits:
+        if str(hit.get("code") or "") != chosen_code:
+            continue
+        commit = hit.get("memory_commit")
+        if isinstance(commit, dict):
+            topics.update(commit)
+        break

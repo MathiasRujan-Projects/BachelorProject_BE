@@ -99,5 +99,5 @@ class VoiceCrossoverTests(unittest.TestCase):
             action="BOX",
         )
         spoken = answer("WEATHER_STRATEGY", ctx)
-        self.assertIn("crossover", spoken.text.lower())
+        self.assertIn("box this lap", spoken.text.lower())
         self.assertEqual(spoken.authority, "operational")
