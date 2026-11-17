@@ -144,6 +144,14 @@ class RaceContext:
 
 
 def _live_lap(telemetry: Mapping[str, Any]) -> Optional[int]:
+    from telemetry.formation_hold import effective_live_race_lap, in_formation_hold
+
+    tel = dict(telemetry) if isinstance(telemetry, dict) else {}
+    if in_formation_hold(tel):
+        return None
+    mapped = effective_live_race_lap(tel)
+    if mapped is not None:
+        return mapped
     lap = telemetry.get("lap") if isinstance(telemetry.get("lap"), dict) else {}
     race = telemetry.get("race_state") if isinstance(telemetry.get("race_state"), dict) else {}
     for value in (lap.get("current_lap_num"), race.get("lap_number")):
@@ -151,6 +159,15 @@ def _live_lap(telemetry: Mapping[str, Any]) -> Optional[int]:
         if number is not None and number >= 1:
             return number
     return None
+
+
+def _player_context_lap(telemetry: Mapping[str, Any], raw_player_lap: Optional[int]) -> Optional[int]:
+    from telemetry.formation_hold import in_formation_hold
+
+    if in_formation_hold(dict(telemetry) if isinstance(telemetry, dict) else {}):
+        return None
+    live = _live_lap(telemetry)
+    return live if live is not None else raw_player_lap
 
 
 def _player_row(telemetry: Mapping[str, Any]) -> dict[str, Any]:
@@ -385,7 +402,7 @@ def build_context(
     ahead = _gap_fact(
         role="ahead",
         player_position=position if position_source == GAP_OBSERVED else _int(player.get("position")),
-        player_lap=_int(player.get("current_lap_num")) or live,
+        player_lap=_player_context_lap(tel, _int(player.get("current_lap_num"))),
         progress_fresh=progress_fresh,
         player_source=str(player.get("delta_source") or "missing"),
         cars=cars,
@@ -405,7 +422,7 @@ def build_context(
     behind = _gap_fact(
         role="behind",
         player_position=_int(player.get("position")) if progress_fresh else None,
-        player_lap=_int(player.get("current_lap_num")) or live,
+        player_lap=_player_context_lap(tel, _int(player.get("current_lap_num"))),
         progress_fresh=progress_fresh,
         player_source=str(player.get("position_source") or "missing"),
         cars=cars,

@@ -227,7 +227,8 @@ class FormationReplayTableTests(unittest.TestCase):
         REGISTRY.reset()
         steps = [
             _tel(safety=3, lap=1, t=1.0, compound=19, age=0, fuel=100.0),
-            _tel(safety=0, lap=1, t=2.0, compound=19, age=0, fuel=99.5),
+            _tel(safety=0, lap=1, t=2.0, compound=19, age=0, fuel=99.6),
+            _tel(safety=0, lap=1, t=2.4, compound=19, age=0, fuel=99.5),
             _tel(safety=0, lap=2, t=3.0, compound=19, age=1, fuel=98.5),
             _tel(safety=0, lap=3, t=4.0, compound=19, age=2, fuel=97.5),
         ]
@@ -246,7 +247,7 @@ class FormationReplayTableTests(unittest.TestCase):
                     }
                 )
         self.assertTrue(table[0]["hold"])
-        self.assertFalse(table[1].get("hold"))
+        self.assertTrue(any(not r["hold"] for r in table[1:]))
         self.assertTrue(REGISTRY.session(4242).synthetic_lgot_reason)
         self.assertTrue(any(r["db_row"] for r in table if r["race_lap"] is not None))
 

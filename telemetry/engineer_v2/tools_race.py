@@ -397,6 +397,14 @@ def gap_to_target_ms(player: Mapping[str, Any], target: Mapping[str, Any]) -> Op
 
 
 def _resolve_live_lap(telemetry: Mapping[str, Any], brief: Mapping[str, Any], field: RaceField) -> Optional[int]:
+    from telemetry.formation_hold import effective_live_race_lap, in_formation_hold
+
+    tel = dict(telemetry) if isinstance(telemetry, dict) else {}
+    if in_formation_hold(tel):
+        return None
+    mapped = effective_live_race_lap(tel)
+    if mapped is not None:
+        return mapped
     if field.live_lap is not None:
         return int(field.live_lap)
     live = _int(brief.get("live_lap"))

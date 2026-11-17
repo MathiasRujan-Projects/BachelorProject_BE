@@ -20,6 +20,8 @@ from telemetry.track_status import SC_FORMATION, SC_FULL, SC_VSC, live_status
 logger = logging.getLogger("telemetry.formation_hold")
 
 FORMATION_LGOT_TIMEOUT_S = 120.0
+GREEN_DEBOUNCE_S = 1.0
+GREEN_DEBOUNCE_PACKETS = 2
 
 _LAP_TABLES = frozenset(
     {
@@ -138,11 +140,14 @@ class SessionFormation:
     counter_mode: Optional[str] = None  # "shared_one" | "increments"
     formation_game_lap: Optional[int] = None
     formation_started_session_s: Optional[float] = None
+    left_formation_status_s: Optional[float] = None
     last_safety_status: Optional[int] = None
+    green_status_streak: int = 0
+    first_green_session_s: Optional[float] = None
+    pending_synthetic_reason: Optional[str] = None
     diag_logged_race_lap_1: bool = False
     diag_logged_race_lap_2: bool = False
     synthetic_lgot_reason: Optional[str] = None
-    force_count_formation_lap: bool = False
 
     def _commit_lights_out(
         self,
@@ -151,9 +156,14 @@ class SessionFormation:
         *,
         synthetic: bool,
         reason: str,
+        status: int,
     ) -> None:
         if self.lgot_seen:
             return
+        if synthetic and status == SC_FORMATION:
+            self.pending_synthetic_reason = reason
+            return
+        self.pending_synthetic_reason = None
         self.lgot_seen = True
         self.before_lgot = False
         self.lgot_game_lap = game_lap if game_lap is not None else 1
@@ -172,39 +182,77 @@ class SessionFormation:
         if synthetic:
             self.synthetic_lgot_reason = reason
             if "formation_interrupted" in reason:
-                self.force_count_formation_lap = True
+                self.counter_mode = "increments"
+                self.anchor_game_lap = int(self.lgot_game_lap)
             logger.warning(
-                "formation hold ended without LGOT session=%s reason=%s game_lap=%s",
+                "formation hold ended without LGOT session=%s reason=%s game_lap=%s safety=%s",
                 self.session_uid,
                 reason,
                 game_lap,
+                status,
             )
         _log_counter_diagnostic(self, parsed, "LGOT" if not synthetic else f"LGOT_synthetic_{reason}")
+
+    def _green_debounced(self, status: int, parsed: dict[str, Any]) -> bool:
+        if status == 0:
+            self.green_status_streak += 1
+            now_s = _session_time_s(parsed)
+            if self.first_green_session_s is None and now_s is not None:
+                self.first_green_session_s = now_s
+            if self.green_status_streak >= GREEN_DEBOUNCE_PACKETS:
+                return True
+            if (
+                self.first_green_session_s is not None
+                and now_s is not None
+                and (now_s - self.first_green_session_s) >= GREEN_DEBOUNCE_S
+            ):
+                return True
+        else:
+            self.green_status_streak = 0
+            self.first_green_session_s = None
+        return False
 
     def _maybe_end_hold_without_lgot(self, parsed: dict[str, Any], status: int, game_lap: Optional[int]) -> None:
         if not self.formation_seen or self.lgot_seen:
             return
+        if self.pending_synthetic_reason and status != SC_FORMATION:
+            self._commit_lights_out(
+                parsed,
+                game_lap,
+                synthetic=True,
+                reason=self.pending_synthetic_reason,
+                status=status,
+            )
+            return
         if status in (SC_FULL, SC_VSC) or _has_event(parsed, "RDFL"):
             label = "red_flag" if _has_event(parsed, "RDFL") else f"safety_car_{status}"
-            self._commit_lights_out(parsed, game_lap, synthetic=True, reason=f"formation_interrupted_{label}")
+            self._commit_lights_out(
+                parsed,
+                game_lap,
+                synthetic=True,
+                reason=f"formation_interrupted_{label}",
+                status=status,
+            )
+            return
+        if status != 0:
             return
         now_s = _session_time_s(parsed)
         if (
-            self.formation_started_session_s is not None
+            self.left_formation_status_s is not None
             and now_s is not None
-            and (now_s - self.formation_started_session_s) >= FORMATION_LGOT_TIMEOUT_S
+            and (now_s - self.left_formation_status_s) >= FORMATION_LGOT_TIMEOUT_S
         ):
-            self._commit_lights_out(parsed, game_lap, synthetic=True, reason="formation_timeout")
+            self._commit_lights_out(parsed, game_lap, synthetic=True, reason="formation_timeout", status=status)
             return
-        if status != 0:
+        if not self._green_debounced(status, parsed):
             return
         gl = int(game_lap) if game_lap is not None else int(self.formation_game_lap or 1)
         form_gl = int(self.formation_game_lap or gl)
         if self.last_safety_status == SC_FORMATION or self.before_lgot:
-            self._commit_lights_out(parsed, game_lap, synthetic=True, reason="green_without_lgot")
+            self._commit_lights_out(parsed, game_lap, synthetic=True, reason="green_without_lgot", status=status)
             return
         if gl > form_gl:
-            self._commit_lights_out(parsed, game_lap, synthetic=True, reason="green_lap_advanced_without_lgot")
+            self._commit_lights_out(parsed, game_lap, synthetic=True, reason="green_lap_advanced_without_lgot", status=status)
 
     def observe_packet(self, parsed: dict[str, Any]) -> None:
         stype = _session_type(parsed)
@@ -223,9 +271,12 @@ class SessionFormation:
                 self.formation_started_session_s = _session_time_s(parsed)
             if self.last_safety_status != SC_FORMATION:
                 _log_counter_diagnostic(self, parsed, "formation_start")
+        elif self.last_safety_status == SC_FORMATION and status != SC_FORMATION:
+            self.left_formation_status_s = _session_time_s(parsed)
 
         if _event_lgot(parsed) and self.formation_seen and not self.lgot_seen:
-            self._commit_lights_out(parsed, game_lap, synthetic=False, reason="LGOT")
+            self.pending_synthetic_reason = None
+            self._commit_lights_out(parsed, game_lap, synthetic=False, reason="LGOT", status=status)
 
         self._maybe_end_hold_without_lgot(parsed, status, game_lap)
 
@@ -271,8 +322,6 @@ class SessionFormation:
         lgot = int(self.lgot_game_lap or anchor)
         if self.counter_mode == "increments":
             if gl <= lgot:
-                if self.force_count_formation_lap and gl == lgot:
-                    return 1
                 return None
             return gl - lgot
         if self.counter_mode == "shared_one":
@@ -280,8 +329,6 @@ class SessionFormation:
             return mapped if mapped >= 1 else 1
         if gl > lgot:
             return gl - lgot
-        if self.force_count_formation_lap and gl == lgot:
-            return 1
         return None
 
 

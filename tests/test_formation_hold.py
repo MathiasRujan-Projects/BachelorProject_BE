@@ -4,7 +4,7 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from telemetry.formation_hold import FormationHoldRegistry, REGISTRY, in_formation_hold
+from telemetry.formation_hold import REGISTRY, in_formation_hold
 from telemetry.live_race_engineer import InLapPulser
 from telemetry.formation_prerace import DRAFT_STORE, PreRaceDraftStore, _spec_from_live
 from telemetry.red_flag_strategy import decide_under_red_flag
@@ -44,7 +44,8 @@ def _race_tel(*, safety: int, lap: int = 1, compound: int = 19, age: int = 0, ui
 
 class FormationHoldTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.reg = FormationHoldRegistry()
+        REGISTRY.reset()
+        self.reg = REGISTRY
 
     def test_hold_suppresses_lap_rows_until_lgot(self) -> None:
         p1 = self.reg.apply_parsed(_race_tel(safety=3, lap=1, compound=19))
@@ -86,10 +87,21 @@ class FormationHoldTests(unittest.TestCase):
         tel["_formation_hold"] = True
         self.assertTrue(in_formation_hold(tel))
 
+    def test_single_green_glitch_does_not_end_hold(self) -> None:
+        REGISTRY.reset()
+        self.reg.apply_parsed(_race_tel(safety=3, lap=1, uid=66))
+        glitch = self.reg.apply_parsed(_race_tel(safety=0, lap=1, uid=66, t=2.0))
+        back = self.reg.apply_parsed(_race_tel(safety=3, lap=1, uid=66, t=2.1))
+        state = self.reg.session(66)
+        assert state is not None
+        self.assertFalse(state.lgot_seen)
+        self.assertTrue(glitch.get("_formation_hold") or back.get("_formation_hold"))
+
     def test_green_without_lgot_maps_first_race_laps(self) -> None:
         REGISTRY.reset()
         self.reg.apply_parsed(_race_tel(safety=3, lap=1, uid=88, total=44))
-        p_green = self.reg.apply_parsed(_race_tel(safety=0, lap=1, uid=88, total=44, t=2.0))
+        self.reg.apply_parsed(_race_tel(safety=0, lap=1, uid=88, total=44, t=2.0))
+        p_green = self.reg.apply_parsed(_race_tel(safety=0, lap=1, uid=88, total=44, t=2.5))
         self.assertFalse(p_green.get("_formation_hold"))
         state = self.reg.session(88)
         assert state is not None
@@ -102,17 +114,70 @@ class FormationHoldTests(unittest.TestCase):
         )
         self.assertEqual(rows[0][1]["lap_number"], state.race_lap(2))
 
-    def test_rfl_during_formation_ends_hold(self) -> None:
+    def test_rfl_during_formation_deferred_until_not_formation_status(self) -> None:
         REGISTRY.reset()
         self.reg.apply_parsed(_race_tel(safety=3, lap=1, uid=77))
-        p = self.reg.apply_parsed(
+        p_rfl = self.reg.apply_parsed(
             {**_race_tel(safety=3, lap=1, uid=77), "events_recent": [{"event_type": "RDFL", "timestamp": 1.5}]}
         )
         state = self.reg.session(77)
         assert state is not None
+        self.assertFalse(state.lgot_seen)
+        self.assertEqual(state.pending_synthetic_reason, "formation_interrupted_red_flag")
+        self.assertTrue(p_rfl.get("_formation_hold"))
+        p_green = self.reg.apply_parsed(_race_tel(safety=0, lap=1, uid=77, t=2.0))
+        self.reg.apply_parsed(_race_tel(safety=0, lap=1, uid=77, t=2.6))
         self.assertTrue(state.lgot_seen)
         self.assertIn("formation_interrupted", str(state.synthetic_lgot_reason or ""))
-        self.assertFalse(p.get("_formation_hold"))
+        self.assertIsNone(state.race_lap(1))
+        self.reg.apply_parsed(_race_tel(safety=0, lap=2, uid=77, t=3.0))
+        self.assertEqual(state.race_lap(2), 1)
+
+    def test_long_formation_no_false_lgot_real_lgot_freezes_draft(self) -> None:
+        from telemetry.formation_prerace import DRAFT_STORE, PreRaceDraftStore
+
+        REGISTRY.reset()
+        DRAFT_STORE.reset()
+        uid = 901
+        store = PreRaceDraftStore()
+        builds: list[dict] = []
+
+        def build(spec, _prior):
+            builds.append(dict(spec))
+            return {"status": "ready", "recommended": {"stops": 0, "pit_laps": []}}
+
+        def feed(**kw):
+            tel = _race_tel(safety=3, lap=1, uid=uid, **kw)
+            tel["_formation_hold"] = True
+            applied = REGISTRY.apply_parsed(tel)
+            tel.update({k: applied[k] for k in ("_formation_hold",) if k in applied})
+            store.maybe_update(tel, prior=None, packet_age_s=0.0, build=build)
+            return applied
+
+        feed(t=0.0, compound=19)
+        feed(t=200.0, compound=17)
+        self.assertEqual(len(builds), 2)
+        self.assertEqual(builds[-1].get("start_compound"), 17)
+        state = self.reg.session(uid)
+        assert state is not None
+        self.assertFalse(state.lgot_seen)
+        self.reg.apply_parsed(_race_tel(safety=3, lap=1, uid=uid, t=300.0, compound=17))
+        self.assertFalse(state.lgot_seen)
+        self.reg.observe(
+            {**_race_tel(safety=0, lap=1, uid=uid, t=300.5, compound=17), "events": {"event_type": "LGOT", "timestamp": 300.5}}
+        )
+        self.assertTrue(state.lgot_seen)
+        self.assertIsNone(state.synthetic_lgot_reason)
+        store.maybe_update(
+            REGISTRY.apply_parsed(_race_tel(safety=0, lap=1, uid=uid, t=300.6, compound=17)),
+            prior=None,
+            packet_age_s=0.0,
+            build=build,
+        )
+        self.assertGreaterEqual(len(builds), 3)
+        self.assertEqual(builds[-1].get("start_compound"), 17)
+        snap = REGISTRY.lights_out_snapshot(uid)
+        self.assertEqual(snap.get("compound"), 17)
 
     def test_start_cue_only_during_hold_via_inlap_pulser(self) -> None:
         REGISTRY.reset()
