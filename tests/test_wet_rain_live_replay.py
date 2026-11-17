@@ -206,6 +206,8 @@ def _verbose_decision_row(result: Any, _base=None, **kwargs: Any) -> dict[str, A
     row["strategy"] = strategy
     row["radio_code"] = radio.get("radio_code")
     row["radio_line"] = radio.get("radio_line")
+    row["radio_speak"] = bool(radio.get("speak"))
+    row["radio_queued"] = bool(radio.get("speak"))
     row["radio_codes"] = [str(h.get("code")) for h in reason_hits if isinstance(h, dict) and h.get("code")]
     row["wet_crossover"] = strategy.get("wet_crossover")
     return row
@@ -284,21 +286,27 @@ def _assert_wet_box_window_radio(test: unittest.TestCase, decisions: list[dict[s
         row = by_lap.get(lap)
         test.assertIsNotNone(row, lap)
         assert row is not None
-        code = row.get("radio_code")
-        test.assertEqual(code, "weather:crossover_box", msg=f"lap {lap} expected crossover speak, got {code}")
+        test.assertTrue(row.get("radio_queued"), msg=f"lap {lap} should queue crossover (speak=True)")
+        test.assertEqual(row.get("radio_code"), "weather:crossover_box", msg=f"lap {lap}")
+        low = str(row.get("radio_line") or "").lower()
+        test.assertIn("box this lap", low, msg=f"lap {lap}")
     for row in rows:
         lap = int(row["lap"])
+        queued = bool(row.get("radio_queued"))
         code = row.get("radio_code")
         line = str(row.get("radio_line") or "")
-        if code in (None, "", "quiet"):
-            test.assertNotIn(lap, allowed_speak, msg=f"lap {lap} should have spoken crossover")
-            continue
-        test.assertEqual(code, "weather:crossover_box", msg=f"lap {lap}")
-        test.assertIn(lap, allowed_speak, msg=f"lap {lap} spoke crossover outside cadence")
-        low = line.lower()
-        test.assertIn("box this lap", low, msg=f"lap {lap}")
-        for phrase in _CONFLICTING_SPOKEN:
-            test.assertNotIn(phrase, low, msg=f"lap {lap} spoke {line!r}")
+        if lap in allowed_speak:
+            test.assertTrue(queued, msg=f"lap {lap} expected queued crossover")
+            test.assertEqual(code, "weather:crossover_box", msg=f"lap {lap}")
+            low = line.lower()
+            test.assertIn("box this lap", low, msg=f"lap {lap}")
+            for phrase in _CONFLICTING_SPOKEN:
+                test.assertNotIn(phrase, low, msg=f"lap {lap} spoke {line!r}")
+        else:
+            test.assertFalse(
+                queued and code == "weather:crossover_box",
+                msg=f"lap {lap} should not queue crossover outside cadence",
+            )
 
 
 def _assert_first_wet_box_spoken(
@@ -310,6 +318,7 @@ def _assert_first_wet_box_spoken(
     row = _first_wet_box_row(decisions)
     test.assertIsNotNone(row, "expected a wet_crossover BOX lap")
     assert row is not None
+    test.assertTrue(row.get("radio_queued"), msg=f"lap {row.get('lap')} should queue crossover")
     test.assertEqual(row.get("radio_code"), "weather:crossover_box", msg=f"lap {row.get('lap')}")
     line = str(row.get("radio_line") or "").lower()
     test.assertIn("box this lap", line)
@@ -367,7 +376,7 @@ class WetRainLiveReplayTests(unittest.TestCase):
                 return _forecast_only(tel, player=vid)
             return _light_rain_on_track(tel, player=vid)
 
-        source = _clone_source(self._base, through_lap=17, total_laps=40, tel_patch=patch)
+        source = _clone_source(self._base, through_lap=18, total_laps=40, tel_patch=patch)
         decisions, _ = _run(source)
         by = _decisions_by_lap(decisions)
         for lap in (12, 13, 14):

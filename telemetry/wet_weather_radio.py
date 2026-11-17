@@ -121,6 +121,17 @@ def merge_fuel_critical_into_wet_crossover(hits: list[dict[str, Any]]) -> list[d
     return [h for h in hits if str(h.get("code")) != "fuel_critical"]
 
 
+def merge_fuel_critical_into_repair(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Repair beats fuel on priority; fold so the fuel fact is still heard."""
+    repair = next((h for h in hits if str(h.get("code") or "").startswith("repair:")), None)
+    fuel = next((h for h in hits if str(h.get("code")) == "fuel_critical"), None)
+    if repair is None or fuel is None:
+        return hits
+    line = str(repair.get("line") or "").rstrip(".")
+    repair["line"] = f"{line}. {fuel.get('line')}"
+    return [h for h in hits if str(h.get("code")) != "fuel_critical"]
+
+
 def append_wet_weather_hits(
     hits: list[dict[str, Any]],
     memory: dict[str, Any],
@@ -130,6 +141,7 @@ def append_wet_weather_hits(
     field_tyres: Optional[Mapping[int, tuple[int, int]]],
     player_index: Optional[int],
     live_lap: int,
+    schedule_lap: int,
     pitted: bool,
     strategy: Optional[Mapping[str, Any]],
     session_weather: Optional[int] = None,
@@ -164,14 +176,14 @@ def append_wet_weather_hits(
             armed_lap = 0
         first_cross = token != topic.get("token")
         if first_cross:
-            armed_lap = live_lap
-        on_schedule = crossover_reminder_lap(armed_lap=armed_lap, live_lap=live_lap)
-        next_lap_repeat = not first_cross and token == topic.get("token") and live_lap == armed_lap + 1
+            armed_lap = schedule_lap
+        on_schedule = crossover_reminder_lap(armed_lap=armed_lap, live_lap=schedule_lap)
+        next_lap_repeat = not first_cross and token == topic.get("token") and schedule_lap == armed_lap + 1
         cadence_remind = (
             not first_cross
             and token == topic.get("token")
             and on_schedule
-            and live_lap > armed_lap + 1
+            and schedule_lap > armed_lap + 1
         )
         if first_cross or on_schedule:
             parts = [f"Box this lap for {target}."]
@@ -179,7 +191,7 @@ def append_wet_weather_hits(
                 "weather_crossover_box": {
                     "token": token,
                     "armed_lap": armed_lap,
-                    "last_queued_lap": live_lap,
+                    "last_queued_lap": schedule_lap,
                     "armed": True,
                 },
             }

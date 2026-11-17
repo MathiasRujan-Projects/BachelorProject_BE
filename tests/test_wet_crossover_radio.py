@@ -26,7 +26,8 @@ class WetCrossoverRadioTests(unittest.TestCase):
             crossover_trace=trace,
             field_tyres={i: (7, 1) for i in range(1, 10)},
             player_index=0,
-            live_lap=15,
+            live_lap=16,
+            schedule_lap=15,
             pitted=False,
             strategy=strategy,
             session_weather=3,
@@ -56,3 +57,19 @@ class WetCrossoverRadioTests(unittest.TestCase):
         self.assertTrue(speak)
         self.assertEqual(chosen.get("code"), "weather:crossover_box")
         self.assertIn("Fuel is critical", chosen.get("line") or "")
+
+    def test_merge_fuel_into_repair_before_select(self) -> None:
+        from telemetry.radio_importance import select_call
+        from telemetry.wet_weather_radio import merge_fuel_critical_into_repair
+
+        memory: dict = {"topics": {}}
+        hits = [
+            {"score": 5, "code": "repair:wing", "line": "Box this lap. Front wing.", "token": "wing"},
+            {"score": 5, "code": "fuel_critical", "line": "Fuel is critical. Save fuel now.", "token": "critical"},
+        ]
+        hits = merge_fuel_critical_into_repair(hits)
+        chosen, speak = select_call(hits, memory, 20)
+        self.assertTrue(speak)
+        self.assertTrue(str(chosen.get("code") or "").startswith("repair:"))
+        self.assertIn("Fuel is critical", chosen.get("line") or "")
+        self.assertFalse(any(h.get("code") == "fuel_critical" for h in hits))

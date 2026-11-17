@@ -391,6 +391,7 @@ def plan_radio(
         append_wet_weather_hits,
         commit_wet_weather_memory,
         filter_hits_for_wet_box,
+        merge_fuel_critical_into_repair,
         merge_fuel_critical_into_wet_crossover,
     )
 
@@ -448,6 +449,7 @@ def plan_radio(
         field_tyres=field_tyres,
         player_index=player_idx,
         live_lap=int(live_lap),
+        schedule_lap=int(lap),
         pitted=bool(pitted),
         strategy=strategy if isinstance(strategy, dict) else None,
         session_weather=session_weather,
@@ -457,6 +459,7 @@ def plan_radio(
     hits = adjust_fuel_critical_hits(hits, margin_laps=margin, pitted=bool(pitted), memory=memory)
     hits = filter_hits_for_wet_box(hits, strategy=strategy if isinstance(strategy, dict) else None)
     hits = merge_fuel_critical_into_wet_crossover(hits)
+    hits = merge_fuel_critical_into_repair(hits)
     sync_fuel_armed_state(memory, margin_laps=margin, pitted=bool(pitted))
     if pitted:
         pit_topic = memory.setdefault("topics", {}).get("pit_window")
