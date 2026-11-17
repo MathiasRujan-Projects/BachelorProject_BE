@@ -89,7 +89,23 @@ class VoiceLatencyBenchmarkTests(unittest.TestCase):
         base = Path(tempfile.mkdtemp(prefix="voice-bench-before-"))
         self.addCleanup(lambda: shutil.rmtree(base, ignore_errors=True))
         ref = self._resolve_before_ref()
-        subprocess.run(["git", "worktree", "add", "--detach", str(base), ref], cwd=ROOT, check=True)
+        archive = subprocess.Popen(
+            ["git", "archive", ref],
+            cwd=ROOT,
+            stdout=subprocess.PIPE,
+        )
+        extract = subprocess.Popen(
+            ["tar", "-x", "-C", str(base)],
+            stdin=archive.stdout,
+        )
+        archive.stdout.close()
+        archive.wait()
+        extract.wait()
+        if archive.returncode != 0 or extract.returncode != 0:
+            raise subprocess.CalledProcessError(
+                archive.returncode or extract.returncode or 1,
+                "git archive | tar -x",
+            )
         target = base / BENCHMARK.relative_to(ROOT)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(BENCHMARK, target)
