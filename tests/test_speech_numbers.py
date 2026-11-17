@@ -6,7 +6,7 @@ import unittest
 
 os.environ.setdefault("F1_PG_ENABLED", "0")
 
-from telemetry.engineer_v2.speech_numbers import spoken_numeric_values, spoken_numeric_unparsed
+from telemetry.engineer_v2.speech_numbers import spoken_numeric_unparsed, spoken_numeric_values, spoken_values_grounded
 from telemetry.engineer_v2.tool_orchestrator import tool_results_grounded
 
 
@@ -197,6 +197,19 @@ class SpeechNumberParserTests(unittest.TestCase):
         one = [{"name": "t", "basis": {}, "result": {"lap": 5}}]
         self.assertTrue(tool_results_grounded("lap five and six", both))
         self.assertFalse(tool_results_grounded("lap five and six", one))
+
+    def test_delta_rounding_rejects_wear_gap_and_laps(self) -> None:
+        payload = {"delta_s": 9.605}
+        self.assertFalse(spoken_values_grounded("Wear is 10 percent.", payload))
+        self.assertFalse(spoken_values_grounded("The gap is 10 seconds.", payload))
+        self.assertFalse(spoken_values_grounded("About 10 laps.", payload))
+        self.assertTrue(spoken_values_grounded("About 10 seconds slower.", payload))
+
+    def test_delta_half_up_not_both_nine_and_ten_on_nine_point_five(self) -> None:
+        payload = {"delta_s": 9.5}
+        self.assertTrue(spoken_values_grounded("About 10 seconds slower.", payload))
+        self.assertFalse(spoken_values_grounded("About 9 seconds slower.", payload))
+        self.assertFalse(spoken_values_grounded("Nine seconds slower.", payload))
 
 
 if __name__ == "__main__":

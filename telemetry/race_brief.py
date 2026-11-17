@@ -107,6 +107,12 @@ def read_brief(path: Optional[Path] = None, *, session_uid: Any = None) -> dict[
         base["gap_history"] = []
     uid = session_uid if session_uid is not None else base.get("session_uid")
     try:
+        from telemetry.radio_talk_controls import sync_talk_controls_for_session
+
+        base = sync_talk_controls_for_session(base, session_uid=uid)
+    except Exception:
+        pass
+    try:
         from telemetry.voice_talkback.driver_plan import apply_plan_overlay
 
         base = apply_plan_overlay(base, uid)
@@ -145,14 +151,26 @@ def rewind_brief(lap: int, path: Optional[Path] = None) -> dict[str, Any]:
     if lead_since is not None and int(lead_since) > lap:
         lead_since = None
     if brief.get("lap") is not None and int(brief["lap"]) > lap:
-        kept = {k: brief.get(k) for k in ("session_uid", "vehicle_idx", "driver_notes", "driver_controls")}
+        from telemetry.radio_talk_controls import clear_talk_control_stamps
+
+        controls = brief.get("driver_controls") if isinstance(brief.get("driver_controls"), dict) else {}
+        kept = {
+            "session_uid": brief.get("session_uid"),
+            "vehicle_idx": brief.get("vehicle_idx"),
+            "driver_notes": brief.get("driver_notes"),
+            "driver_controls": clear_talk_control_stamps(controls),
+        }
         brief = {**empty_brief(), **kept}
         topics = {}
         lead_since = None
+    from telemetry.radio_talk_controls import clear_talk_control_stamps
+
+    controls = brief.get("driver_controls") if isinstance(brief.get("driver_controls"), dict) else {}
     brief["gap_history"] = history
     brief["last_spoken"] = spoken
     brief["radio_memory"] = {"topics": topics}
     brief["lead_since"] = lead_since
+    brief["driver_controls"] = clear_talk_control_stamps(controls)
     brief["updated_utc"] = _now()
     write_brief(brief, path)
     return brief

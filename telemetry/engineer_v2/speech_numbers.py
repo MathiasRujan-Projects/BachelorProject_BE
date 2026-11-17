@@ -1384,22 +1384,55 @@ def spoken_values_grounded(text: str, allowed: Any) -> bool:
             return False
         if _duration_grounds_on_lap_clock(residual, allowed, value):
             return False
-        if not _measurement_grounds(allowed, value):
+        if not _measurement_grounds(allowed, value, text=residual):
             return False
     return True
 
 
-def _measurement_grounds(allowed: Any, value: float) -> bool:
-    """Numeric values in facts, or whole-second rounding of ``delta_s`` for speech."""
+def _delta_seconds_phrase(text: str, value: float) -> bool:
+    """True when *value* names ``delta_s`` in a seconds comparison clause, not wear/gap/laps."""
+    if value != int(value):
+        return False
+    whole = int(value)
+    lower = " ".join(str(text or "").lower().split())
+    if not re.search(rf"(?<![\d.]){whole}(?![\d.])", lower):
+        return False
+    if re.search(rf"\b{whole}\s*percent\b", lower) or re.search(r"\bpercent\b", lower):
+        return False
+    if re.search(rf"\b(?:about|around|roughly)?\s*{whole}\s+laps?\b", lower):
+        return False
+    if re.search(rf"\blap\s+{whole}\b", lower) and not re.search(r"\bseconds?\b", lower):
+        return False
+    if re.search(r"\bgap\b", lower):
+        return False
+    if re.search(r"\bposition\b", lower):
+        return False
+    if not re.search(r"\bseconds?\b", lower):
+        return False
+    return bool(
+        re.search(
+            r"\b(?:slower|faster|gain|lose|lost|cost|costs|delta|difference)\b",
+            lower,
+        )
+    )
+
+
+def _measurement_grounds(allowed: Any, value: float, *, text: str) -> bool:
+    """Numeric values in facts, or half-up whole-second rounding of ``delta_s`` in a delta clause."""
     if _has_number(allowed, value):
         return True
-    if isinstance(allowed, Mapping) and value == round(value):
-        try:
-            delta = float(allowed["delta_s"])  # type: ignore[index]
-        except (KeyError, TypeError, ValueError):
-            return False
-        return abs(delta - value) <= 0.5
-    return False
+    if not _delta_seconds_phrase(text, value):
+        return False
+    if not isinstance(allowed, Mapping):
+        return False
+    try:
+        delta = float(allowed["delta_s"])  # type: ignore[index]
+    except (KeyError, TypeError, ValueError):
+        return False
+    from decimal import ROUND_HALF_UP, Decimal
+
+    rounded = int(Decimal(str(delta)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    return int(value) == rounded
 
 
 __all__ = ["spoken_numeric_values", "spoken_numeric_unparsed", "spoken_values_grounded"]

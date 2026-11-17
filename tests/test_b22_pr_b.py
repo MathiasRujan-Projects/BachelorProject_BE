@@ -11,6 +11,8 @@ os.environ.setdefault("F1_PG_ENABLED", "0")
 from scripts.eval_driver_questions import build_eval_fixture
 from telemetry.engineer_v2.grounding_enrich import patch_ms_fields
 from telemetry.engineer_v2.speech_numbers import spoken_values_grounded
+from telemetry.radio_talk_controls import clear_talk_control_stamps, sync_talk_controls_for_session
+from telemetry.race_brief import rewind_brief, write_brief, read_brief
 from telemetry.engineer_v2.tool_fallback import scrub_engineer_internals
 from telemetry.engineer_v2.tool_fallback import _speak_counterfactual
 from telemetry.engineer_v2.tool_orchestrator import _enrich_tool_rows_for_grounding, tool_results_grounded
@@ -71,6 +73,44 @@ class DriverPlanTests(unittest.TestCase):
         record_active_driver_plan("42", {"plan_spoken": "lap 20 C4, lap 42 C3"})
         out = apply_plan_overlay(brief, "42")
         self.assertEqual(out["strategy"]["plan"], "lap 20 C4, lap 42 C3")
+
+
+class TalkControlStampTests(unittest.TestCase):
+    def test_session_change_clears_stamps(self) -> None:
+        brief = empty_brief()
+        brief["session_uid"] = "1"
+        brief["driver_controls"] = {
+            "talk_mode": "quiet_lap",
+            "talk_mode_quiet_live_lap": 21,
+            "talk_mode_until_lap": 22,
+        }
+        out = sync_talk_controls_for_session(brief, session_uid="2")
+        self.assertEqual(out["session_uid"], "2")
+        self.assertEqual(out["driver_controls"].get("talk_mode"), "normal")
+        self.assertNotIn("talk_mode_until_lap", out["driver_controls"])
+
+    def test_flashback_clears_stamps(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        path = Path(tempfile.mkdtemp()) / "race_brief.json"
+        write_brief(
+            {
+                **empty_brief(),
+                "session_uid": "9",
+                "lap": 20,
+                "driver_controls": {
+                    "talk_mode": "quiet_lap",
+                    "talk_mode_quiet_live_lap": 21,
+                    "talk_mode_until_lap": 22,
+                },
+            },
+            path,
+        )
+        rewind_brief(15, path)
+        controls = read_brief(path)["driver_controls"]
+        self.assertEqual(controls.get("talk_mode"), "normal")
+        self.assertNotIn("talk_mode_quiet_live_lap", controls)
 
 
 class TalkControlTests(unittest.TestCase):
@@ -174,8 +214,7 @@ class GroundingNitTests(unittest.TestCase):
         self.assertEqual(allowed["model_versions"]["stint"], "phase5_v2")
         self.assertFalse(spoken_values_grounded("About 2 seconds slower.", allowed))
         self.assertTrue(spoken_values_grounded("About 9.6 seconds slower.", allowed))
-        rounded = round(float(evaluation["delta_s"]))
-        self.assertTrue(spoken_values_grounded(f"About {rounded} seconds slower.", allowed))
+        self.assertTrue(spoken_values_grounded("About 10 seconds slower.", allowed))
         self.assertTrue(spoken_values_grounded("Laps 11 and 19.", allowed))
 
 
