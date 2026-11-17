@@ -58,6 +58,21 @@ class WetCrossoverRadioTests(unittest.TestCase):
         self.assertEqual(chosen.get("code"), "weather:crossover_box")
         self.assertIn("Fuel is critical", chosen.get("line") or "")
 
+    def test_merge_fuel_into_repair_crossover_and_repair(self) -> None:
+        from telemetry.wet_weather_radio import merge_fuel_critical_hits
+
+        hits = [
+            {"code": "repair:wing", "line": "Box this lap. Front wing.", "score": 5},
+            {"code": "weather:crossover_box", "line": "Box this lap for inters.", "score": 5, "priority_code": "box"},
+            {"code": "fuel_critical", "line": "Fuel is critical. Save fuel now.", "score": 5},
+        ]
+        merged = merge_fuel_critical_hits(hits)
+        repair = next(h for h in merged if str(h.get("code")).startswith("repair:"))
+        cross = next(h for h in merged if h.get("code") == "weather:crossover_box")
+        self.assertIn("Fuel is critical", repair["line"])
+        self.assertNotIn("Fuel is critical", cross["line"])
+        self.assertFalse(any(h.get("code") == "fuel_critical" for h in merged))
+
     def test_merge_fuel_into_repair_before_select(self) -> None:
         from telemetry.radio_importance import select_call
         from telemetry.wet_weather_radio import merge_fuel_critical_into_repair

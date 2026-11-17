@@ -874,7 +874,7 @@ class PrimeFeedTests(unittest.TestCase):
 
 
 _ACK = {
-    "text": "Copy, give me a second.",
+    "text": "Copy.",
     "clips": [{"message": "PHASE9_ACK_001"}],
 }
 
@@ -928,7 +928,7 @@ class HoldingAckTests(unittest.TestCase):
             answer = turn.ask_text("How's the car behind?")
         acks = self._acks()
         self.assertEqual(len(acks), 1)
-        self.assertEqual(acks[0].text, "Copy, give me a second.")
+        self.assertEqual(acks[0].text, "Copy.")
         self.assertEqual(acks[0].priority, PRIORITY_CONVERSATION)
         feed = read_live_messages(self.feed)
         row = next(item for item in feed["messages"] if item.get("event_id") == acks[0].event_id)

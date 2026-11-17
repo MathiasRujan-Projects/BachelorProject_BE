@@ -37,7 +37,7 @@ TTS_DEFAULT_S = 6.0
 TALKBACK_STREAM_LATENCY = 3
 SPEAK_MAX_AGE_S = 120.0
 SPEAKER_OWNER = "engineer_v2"
-# Kinds the race-control page plays today. ``talkback_ack`` is the holding line.
+# Holding line is ``talkback_ack`` (prerecorded copy) at priority 20 — same feed as talkback.
 # The current page ignores it at priority 20 until that kind is added there.
 FEED_KINDS = frozenset({"lap_radio", "damage", "track", "talkback"})
 ACK_KIND = "talkback_ack"
@@ -126,21 +126,33 @@ def _row_age_s(stamp: str, now: Any) -> Optional[float]:
 
 
 def ack_delay_s() -> float:
-    """How long to wait after the driver stops talking before a holding clip.
+    """How long to wait after STT final before queuing a holding clip.
 
-    ``F1_TALKBACK_ACK_S`` overrides the 1.5 second default. The clip is skipped
-    when the answer audio is already ready.
+    Default is 0 (queue immediately after end-of-speech). ``F1_TALKBACK_ACK_S``
+    may restore a positive delay for A/B testing.
     """
     raw = (os.getenv("F1_TALKBACK_ACK_S") or "").strip()
     if not raw:
-        return 1.5
+        return 0.0
     try:
         value = float(raw)
     except (TypeError, ValueError):
         return 1.5
     if value < 0:
-        return 1.5
+        return 0.0
     return value
+
+
+def ack_skip_if_answer_within_s() -> float:
+    """Drop a queued holding ack when the answer audio is ready within this window."""
+    raw = (os.getenv("F1_TALKBACK_ACK_SKIP_S") or "").strip()
+    if not raw:
+        return 1.2
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return 1.2
+    return max(0.0, value)
 
 
 def talkback_synth_cap_s() -> float:
@@ -171,11 +183,11 @@ def talkback_tts_model() -> str:
 
 def talkback_tts_first_sentence() -> bool:
     """When true, synthesise the first radio sentence before the remainder (talkback only)."""
-    return (os.getenv("F1_TALKBACK_TTS_FIRST_SENTENCE") or "0").strip().lower() in {
-        "1",
-        "true",
-        "yes",
-        "on",
+    return (os.getenv("F1_TALKBACK_TTS_FIRST_SENTENCE") or "1").strip().lower() not in {
+        "0",
+        "false",
+        "no",
+        "off",
     }
 
 

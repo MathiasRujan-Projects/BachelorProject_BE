@@ -106,19 +106,56 @@ CATALOG: tuple[dict[str, Any], ...] = (
     _clip("PHASE9_EMO_NEUTRAL", "All right, let's get a good start.", "[calm] All right, let's get a good start.", group="preview", emotion="neutral", intensity=0, trigger="preview"),
     _clip("PHASE9_EMO_FIRM", "All right, let's get a good start.", "[firm, focused] All right, let's get a good start.", group="preview", emotion="firm", intensity=2, trigger="preview"),
     _clip("PHASE9_EMO_EXCITED", "All right, let's get a good start.", "[excited] All right, let's get a good start.", group="preview", emotion="excited", intensity=3, trigger="preview"),
+    _clip("PHASE9_ACK_001", "Copy.", "[calm] Copy.", group="ack", emotion="calm", intensity=0, trigger="holding_ack"),
     _clip(
-        "PHASE9_ACK_001",
-        "Copy, give me a second.",
-        "[calm] Copy, give me a second.",
+        "PHASE9_ACK_002",
+        "Copy, checking.",
+        "[calm] Copy, checking.",
         group="ack",
         emotion="calm",
         intensity=0,
         trigger="holding_ack",
     ),
     _clip(
-        "PHASE9_ACK_002",
-        "Copy, I'll come back to you.",
-        "[calm] Copy, I'll come back to you.",
+        "PHASE9_ACK_003",
+        "Got that, I'll get back to you.",
+        "[calm] Got that, I'll get back to you.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack",
+    ),
+    _clip(
+        "PHASE9_ACK_004",
+        "We're checking.",
+        "[calm] We're checking.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack",
+    ),
+    _clip(
+        "PHASE9_ACK_005",
+        "Understood, give me a second.",
+        "[calm] Understood, give me a second.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack",
+    ),
+    _clip(
+        "PHASE9_ACK_006",
+        "Copy, stand by.",
+        "[calm] Copy, stand by.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack",
+    ),
+    _clip(
+        "PHASE9_ACK_007",
+        "Roger, looking into it.",
+        "[calm] Roger, looking into it.",
         group="ack",
         emotion="calm",
         intensity=0,
@@ -126,8 +163,16 @@ CATALOG: tuple[dict[str, Any], ...] = (
     ),
 )
 
-# Spoken while a talkback answer is still being prepared. First available file wins.
-HOLDING_ACK_IDS = ("PHASE9_ACK_001", "PHASE9_ACK_002")
+# Spoken while a talkback answer is still being prepared (rotated at runtime).
+HOLDING_ACK_IDS = (
+    "PHASE9_ACK_001",
+    "PHASE9_ACK_002",
+    "PHASE9_ACK_003",
+    "PHASE9_ACK_004",
+    "PHASE9_ACK_005",
+    "PHASE9_ACK_006",
+    "PHASE9_ACK_007",
+)
 
 BY_ID = {row["id"]: row for row in CATALOG}
 _COMPOUND_CLIP = {
@@ -177,25 +222,30 @@ def load_available(root: Optional[Path] = None) -> dict[str, Path]:
 
 
 def holding_ack_clip(root: Optional[Path] = None) -> Optional[dict[str, Any]]:
-    """A prerecorded holding line, or None when that MP3 has not been generated.
+    """Backward-compatible alias for :func:`next_holding_ack_clip`."""
+    return next_holding_ack_clip(root)
 
-    Nothing is synthesized here. The owner records the catalog lines once with
-    ``python -m telemetry.phase9_radio_build``. A missing file skips the ack.
+
+def next_holding_ack_clip(root: Optional[Path] = None) -> Optional[dict[str, Any]]:
+    """Next rotated prerecorded holding line, or None when no ack MP3 exists.
+
+    Nothing is synthesized on the hot path. Clips are cached under the ElevenLabs
+    radio library (``python -m telemetry.phase9_radio_build``).
     """
+    from telemetry.engineer_v2.holding_ack_rotation import clip_payload, pick_holding_ack_id
+
     roots = [root] if root is not None else [radio_root(), pack_root()]
     for candidate in roots:
         try:
             have = load_available(candidate)
         except Exception:
             continue
-        for clip_id in HOLDING_ACK_IDS:
-            if clip_id not in have:
-                continue
-            row = BY_ID.get(clip_id) or {}
-            text = str(row.get("text") or "").strip()
-            if not text:
-                continue
-            return {"id": clip_id, "text": text, "clips": [{"message": clip_id}]}
+        clip_id = pick_holding_ack_id(list(have.keys()))
+        if clip_id is None:
+            continue
+        payload = clip_payload(clip_id)
+        if payload is not None:
+            return payload
     return None
 
 
