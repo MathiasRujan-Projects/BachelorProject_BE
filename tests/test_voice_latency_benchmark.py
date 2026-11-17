@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BENCHMARK = ROOT / "telemetry" / "engineer_v2" / "voice_pipeline_benchmark.py"
 BEFORE_REF = "54c1c59"
+BEFORE_REF_FULL = "54c1c59b6d5eb6ac8151589e3a3f70a7d07d13bd"
 
 
 class VoiceLatencyBenchmarkTests(unittest.TestCase):
@@ -62,19 +63,32 @@ class VoiceLatencyBenchmarkTests(unittest.TestCase):
         )
         return json.loads(proc.stdout)
 
+    def _resolve_before_ref(self) -> str:
+        for candidate in (BEFORE_REF, BEFORE_REF_FULL):
+            try:
+                return subprocess.check_output(
+                    ["git", "rev-parse", candidate],
+                    cwd=ROOT,
+                    text=True,
+                ).strip()
+            except subprocess.CalledProcessError:
+                continue
+        subprocess.run(
+            ["git", "fetch", "--depth", "1", "origin", BEFORE_REF_FULL],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+        )
+        return subprocess.check_output(
+            ["git", "rev-parse", BEFORE_REF_FULL],
+            cwd=ROOT,
+            text=True,
+        ).strip()
+
     def _before_worktree(self) -> Path:
         base = Path(tempfile.mkdtemp(prefix="voice-bench-before-"))
         self.addCleanup(lambda: shutil.rmtree(base, ignore_errors=True))
-        try:
-            ref = subprocess.check_output(["git", "rev-parse", BEFORE_REF], cwd=ROOT, text=True).strip()
-        except subprocess.CalledProcessError:
-            subprocess.run(
-                ["git", "fetch", "origin", BEFORE_REF],
-                cwd=ROOT,
-                check=True,
-                capture_output=True,
-            )
-            ref = subprocess.check_output(["git", "rev-parse", BEFORE_REF], cwd=ROOT, text=True).strip()
+        ref = self._resolve_before_ref()
         subprocess.run(["git", "worktree", "add", "--detach", str(base), ref], cwd=ROOT, check=True)
         target = base / BENCHMARK.relative_to(ROOT)
         target.parent.mkdir(parents=True, exist_ok=True)
