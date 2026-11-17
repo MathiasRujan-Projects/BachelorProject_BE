@@ -262,16 +262,39 @@ def _wet_box_window_rows(decisions: list[dict[str, Any]]) -> list[dict[str, Any]
     ]
 
 
+def _expected_crossover_speak_laps(first_lap: int, last_lap: int) -> set[int]:
+    laps = {first_lap}
+    if first_lap + 1 <= last_lap:
+        laps.add(first_lap + 1)
+    cursor = first_lap + 1 if first_lap + 1 <= last_lap else first_lap
+    while cursor + 2 <= last_lap:
+        cursor += 2
+        laps.add(cursor)
+    return laps
+
+
 def _assert_wet_box_window_radio(test: unittest.TestCase, decisions: list[dict[str, Any]]) -> None:
     rows = _wet_box_window_rows(decisions)
     test.assertTrue(rows, "expected wet_crossover BOX window")
+    first_lap = int(rows[0]["lap"])
+    last_lap = int(rows[-1]["lap"])
+    allowed_speak = _expected_crossover_speak_laps(first_lap, last_lap)
+    by_lap = _decisions_by_lap(decisions)
+    for lap in allowed_speak:
+        row = by_lap.get(lap)
+        test.assertIsNotNone(row, lap)
+        assert row is not None
+        code = row.get("radio_code")
+        test.assertEqual(code, "weather:crossover_box", msg=f"lap {lap} expected crossover speak, got {code}")
     for row in rows:
-        lap = row.get("lap")
+        lap = int(row["lap"])
         code = row.get("radio_code")
         line = str(row.get("radio_line") or "")
         if code in (None, "", "quiet"):
+            test.assertNotIn(lap, allowed_speak, msg=f"lap {lap} should have spoken crossover")
             continue
         test.assertEqual(code, "weather:crossover_box", msg=f"lap {lap}")
+        test.assertIn(lap, allowed_speak, msg=f"lap {lap} spoke crossover outside cadence")
         low = line.lower()
         test.assertIn("box this lap", low, msg=f"lap {lap}")
         for phrase in _CONFLICTING_SPOKEN:
@@ -449,7 +472,36 @@ class WetRainLiveReplayTests(unittest.TestCase):
         line = str(row.get("radio_line") or "")
         if row.get("radio_code") == "weather:forecast_rain":
             self.assertNotIn("Inters ready", line)
-            self.assertIn("Stay on the inters", line)
+            if str(row.get("action")).upper() == "BOX":
+                self.assertIn("Keep inters at the stop", line)
+            else:
+                self.assertIn("Stay on the inters", line)
+
+    def test_drying_inter_window_box_lap_forecast_not_stay_out(self) -> None:
+        vid = int(self._base.vehicle_idx or 0)
+        source = _clone_source(
+            self._base,
+            through_lap=19,
+            total_laps=50,
+            tel_patch=lambda lap, tel: _drying_field_slicks(tel, player=vid, wet_forecast=True) if lap >= 18 else tel,
+            player_compound_from_lap=(18, 7),
+        )
+        decisions, _ = _run(source)
+        by = _decisions_by_lap(decisions)
+        first_box = next(
+            lap
+            for lap in sorted(by)
+            if str(by[lap].get("action")).upper() == "BOX" and int(lap) >= 17
+        )
+        self.assertEqual(first_box, 17)
+        self.assertEqual(by[17].get("radio_code"), "box")
+        self.assertIn("Box", str(by[17].get("radio_line") or ""))
+        row18 = by[18]
+        self.assertEqual(str(row18.get("action")).upper(), "BOX")
+        line18 = str(row18.get("radio_line") or "")
+        self.assertNotIn("Stay on the inters", line18)
+        if row18.get("radio_code") == "weather:forecast_rain":
+            self.assertIn("Keep inters at the stop", line18)
 
     def test_overcast_high_rain_and_field_pace_boxes(self) -> None:
         vid = int(self._base.vehicle_idx or 0)

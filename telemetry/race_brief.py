@@ -452,6 +452,7 @@ def plan_radio(
         strategy=strategy if isinstance(strategy, dict) else None,
         session_weather=session_weather,
         current_compound=current_compound,
+        box_call_lap=not bool(pitted) and str(action or "").upper() == "BOX",
     )
     hits = adjust_fuel_critical_hits(hits, margin_laps=margin, pitted=bool(pitted), memory=memory)
     hits = filter_hits_for_wet_box(hits, strategy=strategy if isinstance(strategy, dict) else None)

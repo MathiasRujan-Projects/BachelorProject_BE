@@ -41,6 +41,20 @@ def _fingerprint_forecast(snapshot: Mapping[str, Any]) -> str:
     return "|".join(bits)
 
 
+def crossover_reminder_lap(*, armed_lap: int, live_lap: int) -> bool:
+    """AiMotor-calm cadence: full line at armed_lap, once on armed_lap+1, then every 2 laps."""
+    if live_lap < armed_lap:
+        return False
+    if live_lap == armed_lap or live_lap == armed_lap + 1:
+        return True
+    cursor = armed_lap + 1
+    while cursor + 2 <= live_lap:
+        cursor += 2
+        if live_lap == cursor:
+            return True
+    return False
+
+
 def _spoken_compound(name: Optional[str], *, rule: Optional[str] = None) -> str:
     if rule == "inters_to_slick":
         return "slicks"
@@ -60,9 +74,14 @@ def _forecast_ready_suffix(
     *,
     track_wet: bool,
     current_compound: Optional[int],
+    box_call_lap: bool = False,
 ) -> str:
     if track_wet:
         return ""
+    if box_call_lap and current_compound == INTER_COMPOUND:
+        return " Keep inters at the stop."
+    if box_call_lap and current_compound == WET_COMPOUND:
+        return " Keep wets at the stop."
     if current_compound == INTER_COMPOUND:
         return " Stay on the inters."
     if current_compound == WET_COMPOUND:
@@ -115,6 +134,7 @@ def append_wet_weather_hits(
     strategy: Optional[Mapping[str, Any]],
     session_weather: Optional[int] = None,
     current_compound: Optional[int] = None,
+    box_call_lap: bool = False,
 ) -> list[dict[str, Any]]:
     if pitted:
         return hits
@@ -139,27 +159,32 @@ def append_wet_weather_hits(
         token = f"{rule}:{target}"
         topic = topics.get("weather_crossover_box") if isinstance(topics.get("weather_crossover_box"), dict) else {}
         try:
-            last_spoke = int(topic.get("last_queued_lap") or topic.get("armed_lap") or 0)
+            armed_lap = int(topic.get("armed_lap") or 0)
         except (TypeError, ValueError):
-            last_spoke = 0
+            armed_lap = 0
         first_cross = token != topic.get("token")
-        next_lap_repeat = (
-            not first_cross
-            and token == topic.get("token")
-            and last_spoke > 0
-            and live_lap == last_spoke + 1
-        )
+        if first_cross:
+            armed_lap = live_lap
+        on_schedule = crossover_reminder_lap(armed_lap=armed_lap, live_lap=live_lap)
+        next_lap_repeat = not first_cross and token == topic.get("token") and live_lap == armed_lap + 1
         cadence_remind = (
             not first_cross
             and token == topic.get("token")
-            and live_lap - last_spoke >= DEFAULT_CONFIG.hysteresis_laps
+            and on_schedule
+            and live_lap > armed_lap + 1
         )
-        if first_cross or next_lap_repeat or cadence_remind:
+        if first_cross or on_schedule:
             parts = [f"Box this lap for {target}."]
             memory_commit: dict[str, Any] = {
-                "weather_crossover_box": {"token": token, "armed_lap": live_lap, "last_queued_lap": live_lap},
+                "weather_crossover_box": {
+                    "token": token,
+                    "armed_lap": armed_lap,
+                    "last_queued_lap": live_lap,
+                    "armed": True,
+                },
             }
-            if isinstance(weather_snapshot, Mapping) and weather_snapshot.get("freshness_status") not in (
+            include_weather_fold = first_cross
+            if isinstance(weather_snapshot, Mapping) and include_weather_fold and weather_snapshot.get("freshness_status") not in (
                 "stale",
                 "unclocked",
             ):
@@ -177,7 +202,11 @@ def append_wet_weather_hits(
                         except (TypeError, ValueError):
                             eta, pct = None, None
                         if eta is not None and pct >= DEFAULT_CONFIG.forecast_rain_min_pct:
-                            ready = _forecast_ready_suffix(track_wet=track_wet, current_compound=current_compound)
+                            ready = _forecast_ready_suffix(
+                                track_wet=track_wet,
+                                current_compound=current_compound,
+                                box_call_lap=True,
+                            )
                             parts.append(f"Rain expected in about {eta} minutes, {pct} percent.{ready}".strip())
                             memory_commit["weather_forecast"] = {"fingerprint": fp, "armed_lap": live_lap}
                 fshare_topic = topics.get("weather_field_tyres") if isinstance(topics.get("weather_field_tyres"), dict) else {}
@@ -188,19 +217,12 @@ def append_wet_weather_hits(
                     elif shares["inters"] >= DEFAULT_CONFIG.field_inters_share_box:
                         parts.append("Cars around you are going to inters.")
                     memory_commit["weather_field_tyres"] = {"token": share_token, "armed_lap": live_lap}
-            elif first_cross or next_lap_repeat:
-                wet = next(
-                    (r for r in (weather_snapshot or {}).get("forecast_samples") or [] if isinstance(r, dict) and r.get("wet")),
-                    None,
-                )
-                if isinstance(wet, dict):
-                    try:
-                        parts.append(
-                            f"Rain is {int(wet.get('rain_percentage') or 0)} percent in {int(wet.get('minutes_ahead'))} minutes."
-                        )
-                    except (TypeError, ValueError):
-                        pass
             line = " ".join(parts)
+            reminder: Optional[str] = None
+            if next_lap_repeat:
+                reminder = "wet_crossover_next"
+            elif cadence_remind:
+                reminder = "wet_crossover_cadence"
             hits.append(
                 {
                     "score": 5,
@@ -209,7 +231,7 @@ def append_wet_weather_hits(
                     "line": line,
                     "token": token,
                     "memory_commit": memory_commit,
-                    "reminder": "wet_crossover" if (next_lap_repeat or cadence_remind) and not first_cross else None,
+                    "reminder": reminder,
                 }
             )
         return hits
@@ -226,7 +248,11 @@ def append_wet_weather_hits(
                 except (TypeError, ValueError):
                     eta, pct = None, None
                 if eta is not None and pct >= DEFAULT_CONFIG.forecast_rain_min_pct:
-                    ready = _forecast_ready_suffix(track_wet=track_wet, current_compound=current_compound)
+                    ready = _forecast_ready_suffix(
+                        track_wet=track_wet,
+                        current_compound=current_compound,
+                        box_call_lap=box_call_lap,
+                    )
                     line = f"Rain expected in about {eta} minutes, {pct} percent.{ready}"
                     hits.append(
                         {
