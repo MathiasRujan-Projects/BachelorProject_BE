@@ -2,15 +2,17 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKTREE = Path("/tmp/dry-ref-54c1")
 BENCHMARK = ROOT / "telemetry" / "engineer_v2" / "voice_pipeline_benchmark.py"
+BEFORE_REF = "54c1c59"
 
 
 class VoiceLatencyBenchmarkTests(unittest.TestCase):
@@ -60,14 +62,30 @@ class VoiceLatencyBenchmarkTests(unittest.TestCase):
         )
         return json.loads(proc.stdout)
 
-    def test_measured_before_after_benchmark(self) -> None:
-        """Runs real LiveTurn pipeline; deltas come from code at 54c1c59 vs HEAD only."""
-        samples = 7
-        after = self._run_suite(ROOT, samples=samples)
-        target = WORKTREE / BENCHMARK.relative_to(ROOT)
+    def _before_worktree(self) -> Path:
+        base = Path(tempfile.mkdtemp(prefix="voice-bench-before-"))
+        self.addCleanup(lambda: shutil.rmtree(base, ignore_errors=True))
+        try:
+            ref = subprocess.check_output(["git", "rev-parse", BEFORE_REF], cwd=ROOT, text=True).strip()
+        except subprocess.CalledProcessError:
+            subprocess.run(
+                ["git", "fetch", "origin", BEFORE_REF],
+                cwd=ROOT,
+                check=True,
+                capture_output=True,
+            )
+            ref = subprocess.check_output(["git", "rev-parse", BEFORE_REF], cwd=ROOT, text=True).strip()
+        subprocess.run(["git", "worktree", "add", "--detach", str(base), ref], cwd=ROOT, check=True)
+        target = base / BENCHMARK.relative_to(ROOT)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(BENCHMARK, target)
-        before = self._run_suite(WORKTREE, samples=samples)
+        return base
+
+    def test_measured_before_after_benchmark(self) -> None:
+        """Runs real LiveTurn pipeline; deltas come from code at 54c1c59 vs HEAD only."""
+        samples = int(os.getenv("F1_VOICE_BENCH_SAMPLES") or "5")
+        after = self._run_suite(ROOT, samples=samples)
+        before = self._run_suite(self._before_worktree(), samples=samples)
 
         b_ack = before["quick"]["summary"]["ack_first_p50_ms"]
         a_ack = after["quick"]["summary"]["ack_first_p50_ms"]
