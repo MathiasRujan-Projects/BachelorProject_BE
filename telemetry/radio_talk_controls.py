@@ -7,7 +7,42 @@ MODE_NORMAL = "normal"
 MODE_QUIET_LAP = "quiet_lap"
 MODE_CRITICAL_ONLY = "critical"
 
+_TALK_STAMP_KEYS = ("talk_mode", "talk_mode_until_lap", "talk_mode_quiet_live_lap")
+
 _CRITICAL_SCORE = 5
+
+
+def clear_talk_control_stamps(controls: Optional[dict[str, Any]]) -> dict[str, Any]:
+    """Remove quiet/critical stamps (session change or flashback)."""
+    base = dict(controls or {})
+    base.pop("talk_mode_until_lap", None)
+    base.pop("talk_mode_quiet_live_lap", None)
+    if str(base.get("talk_mode") or MODE_NORMAL) in (MODE_QUIET_LAP, MODE_CRITICAL_ONLY):
+        base["talk_mode"] = MODE_NORMAL
+    elif "talk_mode" not in base:
+        base["talk_mode"] = MODE_NORMAL
+    return base
+
+
+def sync_talk_controls_for_session(
+    brief: Mapping[str, Any],
+    *,
+    session_uid: Any,
+    write: bool = False,
+    path: Any = None,
+) -> dict[str, Any]:
+    """Drop stale talk-control stamps when the brief belongs to another session."""
+    from telemetry.race_brief import write_brief
+
+    uid = None if session_uid is None else str(session_uid)
+    stored = brief.get("session_uid")
+    if uid is None or stored in (None, uid):
+        return dict(brief)
+    controls = brief.get("driver_controls") if isinstance(brief.get("driver_controls"), dict) else {}
+    out = {**dict(brief), "session_uid": uid, "driver_controls": clear_talk_control_stamps(controls)}
+    if write:
+        write_brief(out, path)
+    return out
 
 
 def parse_talk_control(question: str) -> Optional[str]:

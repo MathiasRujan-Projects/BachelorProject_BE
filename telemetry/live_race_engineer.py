@@ -2012,6 +2012,13 @@ def run_loop(
                 except Exception:
                     logger.exception("could not drop queued radio for the previous session")
             src = (source_factory(uid, vid) if source_factory else DbLapSource(uid, vid))
+            if replaced:
+                try:
+                    from telemetry.radio_talk_controls import sync_talk_controls_for_session
+
+                    sync_talk_controls_for_session(read_brief(), session_uid=uid, write=True)
+                except Exception:
+                    logger.exception("could not clear talk-control stamps for new session")
             orch = LiveOrchestrator(
                 source=src, progress=progress, bundle=bundle, strategy_prior=prior, damage_cost=cost,
                 multistop_trace=True, clock=clock,
