@@ -194,7 +194,15 @@ def pit_window_context_reminder(*, window_radio, strategy, live_lap: int, wear_d
     if int(live_lap) == last - 1 and phase == "open":
         return {"score": 4, "code": "pit_window:closing", "priority_code": "pit_window_now", "line": "Pit window closing. One lap remaining. Recommend boxing soon.", "token": phase, "window_fp": fp, "reminder": "window_last_lap_approach"}
     if phase == "open" and wear_delta is not None and tyre_age is not None and wear_delta >= 1.5 and tyre_age >= 10:
-        return {"score": 4, "code": f"pit_window:{phase}", "priority_code": "pit_window_now", "line": f"Wear is climbing. Target lap {window.get('target')}. Box when ready.", "token": phase, "window_fp": fp, "reminder": "wear_threshold"}
+        return {
+            "score": 4,
+            "code": f"pit_window:{phase}",
+            "priority_code": "pit_window_now",
+            "line": f"Wear is climbing. Box on lap {window.get('target')}. Box when ready.",
+            "token": phase,
+            "window_fp": fp,
+            "reminder": "wear_threshold",
+        }
     return None
 
 def call_is_new(hit, memory, lap, *, mode_gap: int, modes):

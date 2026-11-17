@@ -31,6 +31,30 @@ class DriverIntentRecord:
     trace_module: str = "block4_driver_intent_v1"
 
 
+def record_two_stop_driver_intent(
+    session_uid: Any,
+    *,
+    facts: Mapping[str, Any],
+    question: str,
+    compound: Optional[str],
+    language: str,
+) -> dict[str, Any]:
+    cand = facts.get("candidate") if isinstance(facts.get("candidate"), dict) else {}
+    laps = [int(lap) for lap in (cand.get("pit_laps") or []) if lap is not None]
+    return record_driver_intent(
+        session_uid,
+        {
+            "two_stop": True,
+            "pit_laps": laps,
+            "pit_lap": laps[0] if laps else None,
+            "compound": compound,
+            "counterfactual": dict(facts),
+            "question": question,
+            "language": language,
+        },
+    )
+
+
 def record_driver_intent(session_uid: str, payload: Mapping[str, Any]) -> dict[str, Any]:
     record = {
         **dict(payload),
@@ -196,6 +220,29 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
         shadow=getattr(ctx, "shadow_rejoin", None),
         question=question,
     )
+    if understood.two_stop:
+        from telemetry.voice_talkback.counterfactual import speak_two_stop
+
+        first_lap = int(understood.lap) if understood.lap is not None else None
+        text, facts = speak_two_stop(
+            session.race_context(),
+            first_lap=first_lap,
+            compound=compound,
+        )
+        trace_record = record_two_stop_driver_intent(
+            session_uid,
+            facts=facts,
+            question=question,
+            compound=compound,
+            language="it" if italian else "en",
+        )
+        return Answer(
+            clamp_spoken(text),
+            intent,
+            ["evaluate_stop_counterfactual", "counterfactual"],
+            "informational",
+            details={"counterfactual": facts, "driver_intent_trace": trace_record, "two_stop": True},
+        )
     args: dict[str, Any] = {"pit_lap": pit_lap}
     if compound:
         args["compound"] = compound.replace(" tyres", "").replace("tyres", "").strip()
@@ -260,13 +307,22 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
         else:
             parts.append(f"Best tyre {rec}.")
     if delta_s is not None and (compound is None or legal is not False):
-        sign = "gain" if float(delta_s) < 0 else "cost"
-        if italian:
-            parts.append(f"Verso piano attuale, {abs(float(delta_s)):.1f} s di {sign}.")
+        if abs(float(delta_s)) < 0.05:
+            parts.append(
+                "Verso piano attuale, circa uguale."
+                if italian
+                else "Versus current plan, about the same as the current plan."
+            )
         else:
-            parts.append(f"Versus current plan, {abs(float(delta_s)):.1f} s {sign}.")
+            sign = "gain" if float(delta_s) < 0 else "cost"
+            if italian:
+                parts.append(f"Verso piano attuale, {abs(float(delta_s)):.1f} s di {sign}.")
+            else:
+                parts.append(f"Versus current plan, {abs(float(delta_s)):.1f} s {sign}.")
+    elif compound is None or legal is not False:
+        parts.append("Versus current plan, delta unknown." if not italian else "Verso piano attuale, delta sconosciuto.")
     parts.append(rest)
-    if wear is not None:
+    if wear is not None and float(wear) >= 1.0:
         if italian:
             parts.append(f"Usura fine stint ~{float(wear):.0f}%.")
         else:

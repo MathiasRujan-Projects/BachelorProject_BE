@@ -68,6 +68,16 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         folded = re.sub(r"\btraining\b", "raining", folded)
     if not folded:
         return Understanding("UNKNOWN_INTENT")
+    if re.search(r"\b(quiet for (?:a |one )?lap|only critical calls|critical calls only|normal radio|full radio|radio back to normal)\b", folded):
+        return Understanding("TALK_CONTROL")
+    if re.search(r"\bnext stop\b", folded):
+        return Understanding("NEXT_PLANNED_STOP")
+    if re.search(r"\bback to (your|the|model) plan\b", folded):
+        return Understanding("DRIVER_PLAN_REVERT")
+    if previous is not None and previous.intent in ("DRIVER_PIT_INTENT", "PIT_PROPOSAL") and re.search(
+        r"\b(confirm|confirmed|copy that|that's the plan|that is the plan)\b", folded
+    ):
+        return Understanding("PIT_PLAN_CONFIRM")
     if previous is not None and previous.intent == "PIT_PROPOSAL" and re.search(
         r"\b(why|how much|are you sure|is the difference significant|what do you recommend|so what do you recommend)\b",
         folded,
@@ -105,7 +115,11 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
             return Understanding("PIT_PROPOSAL", extend_laps=count)
     lap_match = _LAP.search(folded)
     lap = int(lap_match.group(1)) if lap_match else None
-    two_stop = bool(re.search(r"\btwo[- ]stops?\b", folded))
+    two_stop = bool(
+        re.search(r"\btwo[- ]stops?\b", folded)
+        or re.search(r"\btwo[- ]stop\s+(plan|strategy)\b", folded)
+        or re.search(r"\b(i want|give me|do a)\b.*\btwo[- ]stops?\b", folded)
+    )
     compound = _compound(folded)
     driver_decl = _maybe_driver_pit_intent(folded, lap, compound)
     if driver_decl is not None:
@@ -340,6 +354,16 @@ def _maybe_driver_pit_intent(
     declared = _DRIVER_DECL.search(folded) or _COMING_IN.search(folded)
     if re.search(r"\b(box next lap|pit next lap|voglio fermarmi|che gomma metto)\b", folded):
         declared = True
+    if re.search(r"\bbox on lap\b", folded) and lap is not None:
+        two = bool(re.search(r"\btwo[- ]stops?\b", folded))
+        return Understanding("DRIVER_PIT_INTENT", lap=lap, compound=comp, pit_now=False, two_stop=two)
+    if re.search(r"\b(two stops?|one stop)\b", folded) and re.search(r"\b(plan|strategy|do|run)\b", folded):
+        return Understanding(
+            "DRIVER_PIT_INTENT",
+            lap=lap,
+            compound=comp,
+            two_stop=bool(re.search(r"\btwo\b", folded)),
+        )
     if declared and (pit_words or comp):
         pit_now = bool(
             _COMING_IN.search(folded)

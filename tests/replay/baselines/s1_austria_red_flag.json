@@ -79,7 +79,7 @@
       "severity": "info"
     }
   ],
-  "code_sha": null,
+  "code_sha": "b10fb7d9004401511ed6bc56763b787f13ef8965",
   "components_bypassed": [
     "socket",
     "parser",
@@ -108,7 +108,7 @@
     "laps 14-21 only",
     "processed: no socket, parser, listener or database writer"
   ],
-  "duration_s": 0.0,
+  "duration_s": 0.041221,
   "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [
@@ -144,12 +144,12 @@
     }
   ],
   "latency_ms": {
-    "count": 0,
-    "max": null,
-    "mean": null,
-    "min": null,
-    "p50": null,
-    "p95": null
+    "count": 7,
+    "max": 26.735,
+    "mean": 4.378,
+    "min": 0.014,
+    "p50": 0.032,
+    "p95": 19.843
   },
   "packets_parsed": 0,
   "packets_sent": 0,
@@ -403,7 +403,7 @@
       "type": "RuntimeError"
     }
   ],
-  "started_unix_ns": 0,
+  "started_unix_ns": 1794869928706599534,
   "synthetic": false,
   "talkback": [
     {

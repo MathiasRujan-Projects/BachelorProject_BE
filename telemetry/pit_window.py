@@ -332,7 +332,7 @@ def callout(window_decision: Optional[dict[str, Any]], *, box_reason: Optional[s
     if not w:
         return "Stay out."
     rng = f"lap {w['first_lap']}" if w["first_lap"] == w["last_lap"] else f"laps {w['first_lap']}-{w['last_lap']}"
-    target = f" Target lap {d['target_lap']}." if d.get("target_lap") is not None else ""
+    target = f" Box on lap {d['target_lap']}." if d.get("target_lap") is not None else ""
     return f"Pit window {rng}.{target} Stay out."
 
 

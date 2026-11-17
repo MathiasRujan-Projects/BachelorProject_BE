@@ -129,10 +129,10 @@ class AustriaRadioReplay(unittest.TestCase):
                 (2, "manage_tyres", "Protect these tyres."),
                 # 0.5 s ahead is a fight, so that closing line is not spoken.
                 # The pit window was the call waiting behind it, so it is said on this lap.
-                (3, "pit_window:approaching", "Pit window approaching. Opens lap 14. Closes lap 14. Target lap 14."),
-                (8, "pit_window:strategy_update", "Strategy update. New target lap 20."),
+                (3, "pit_window:approaching", "Pit window approaching. Opens lap 14. Closes lap 14. Box on lap 14."),
+                (8, "pit_window:strategy_update", "Strategy update. Box on lap 20."),
                 (9, "position_lead", "Manage the gap. No extra push."),
-                (10, "pit_window:strategy_update", "Strategy update. New target lap 14."),
+                (10, "pit_window:strategy_update", "Strategy update. Box on lap 14."),
                 (14, "push", "Push now. Maximum pace."),
                 (15, "position_lead", "Manage the gap. No extra push."),
                 (16, "manage_tyres", "Protect these tyres."),

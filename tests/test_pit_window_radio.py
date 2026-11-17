@@ -9,7 +9,10 @@ BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
-from telemetry.pit_window_radio import advance_window_radio, contiguous_band  # noqa: E402
+from telemetry.pit_window_radio import (  # noqa: E402
+    advance_window_radio,
+    contiguous_band,
+)
 from telemetry.race_brief import plan_radio  # noqa: E402
 from telemetry.radio_clips import window_clips  # noqa: E402
 from telemetry.radio_orchestrator import orchestrate  # noqa: E402
@@ -52,7 +55,7 @@ class PhaseTests(unittest.TestCase):
         event, state = advance_window_radio(state, strategy=_strategy(18, 22, 20), live_lap=16, pitted=False)
         self.assertEqual(event["phase"], "approaching")
         self.assertIn("Opens lap 18", event["line"])
-        self.assertIn("Target lap 20", event["line"])
+        self.assertIn("Box on lap 20", event["line"])
 
         again, state = advance_window_radio(state, strategy=_strategy(18, 22, 20), live_lap=17, pitted=False)
         self.assertIsNone(again)
@@ -105,7 +108,7 @@ class PhaseTests(unittest.TestCase):
         _, state = advance_window_radio({}, strategy=_strategy(18, 22, 20), live_lap=16, pitted=False)
         event, state = advance_window_radio(state, strategy=_strategy(18, 28, 26), live_lap=16, pitted=False)
         self.assertEqual(event["phase"], "strategy_update")
-        self.assertIn("New target lap 26", event["line"])
+        self.assertIn("Box on lap 26", event["line"])
         again, _state = advance_window_radio(state, strategy=_strategy(18, 28, 26), live_lap=17, pitted=False)
         self.assertIsNone(again)
 
@@ -123,7 +126,7 @@ class PhaseTests(unittest.TestCase):
         )
         self.assertIsNotNone(event)
         self.assertEqual(event["phase"], "strategy_update")
-        self.assertIn("New target lap 41", event["line"])
+        self.assertIn("Box on lap 41", event["line"])
 
     def test_compound_change_on_the_same_band_is_spoken(self) -> None:
         state = {

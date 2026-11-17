@@ -95,7 +95,7 @@ class CounterfactualSpeechTests(unittest.TestCase):
         )
         deadline_s = 8.0
         with mock.patch(
-            "telemetry.voice_talkback.counterfactual.evaluate_proposal",
+            "telemetry.voice_talkback.counterfactual.evaluate_two_stop",
             return_value=evaluation,
         ):
             result = run_tool_turn(

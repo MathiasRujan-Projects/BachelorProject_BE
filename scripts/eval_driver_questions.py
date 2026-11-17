@@ -193,14 +193,21 @@ CASES: list[Case] = [
     ),
     Case("Is he training?", "CURRENT_WEATHER"),
     Case(
-        "Can we undercut Verstappen?",
-        "UNDERCUT_OPPORTUNITY",
-        check=lambda r: "verstappen" in str(r.get("text") or "").lower(),
-    ),
-    Case(
         "Give me a two-stop strategy",
         "PIT_PROPOSAL",
-        check=lambda r: "two-stop" in str(r.get("text") or "").lower() or "lap" in str(r.get("text") or "").lower(),
+        check=lambda r: (
+            all(bit in str(r.get("text") or "") for bit in ("11", "19", "9.6"))
+            and "two-stop" in str(r.get("text") or "").lower()
+        ),
+    ),
+    Case("when is the next stop", "NEXT_PLANNED_STOP", check=lambda r: re.search(r"\blap\s+\d+", str(r.get("text") or ""), re.I)),
+    Case("box on lap 20", "DRIVER_PIT_INTENT", check=lambda r: "20" in str(r.get("text") or "")),
+    Case("quiet for a lap", "TALK_CONTROL", fragment="Quiet"),
+    Case(
+        "Can we undercut Verstappen?",
+        "UNDERCUT_OPPORTUNITY",
+        check=lambda r: "verstappen" in str(r.get("text") or "").lower()
+        and re.search(r"\bAn undercut\b", str(r.get("text") or "")),
     ),
 ]
 
@@ -215,6 +222,9 @@ def build_eval_fixture() -> tuple[dict, dict]:
         plan_spoken = ", ".join(f"lap {s['lap']} {s['compound_name']}" for s in stops)
     else:
         plan_spoken = "lap 24 C4, lap 42 C3"
+    basis = dict(sim.get("cost_basis") or {})
+    total_laps = int(basis.get("total_laps") or 53)
+    basis["total_laps"] = total_laps
     brief = {
         **brief,
         "session_uid": telem["session_uid"],
@@ -228,10 +238,12 @@ def build_eval_fixture() -> tuple[dict, dict]:
             "plan": plan_spoken,
             "stops": stops,
             "call": "STAY_OUT",
+            "target_lap": 24,
             "pit_window": {"first_lap": 24, "last_lap": 28},
             "pit_loss": (brief.get("strategy") or {}).get("pit_loss") or {"pit_loss_ms": 18000},
             "best": best,
-            "cost_basis": sim.get("cost_basis"),
+            "cost_basis": basis,
+            "total_laps": total_laps,
         },
         "forecast": {
             "available": True,
@@ -269,7 +281,7 @@ def build_eval_fixture() -> tuple[dict, dict]:
     sess = dict(telem.get("session") or {})
     sess.update(
         {
-            "total_laps": 53,
+            "total_laps": total_laps,
             "session_type": 15,
             "weather": 1,
             "track_temperature": 32,

@@ -363,9 +363,22 @@ def plan_for_pit_tool(session: ToolSession, args: Mapping[str, Any]) -> ToolRepo
 def evaluate_stop_counterfactual(session: ToolSession, args: Mapping[str, Any]) -> ToolReport:
     from telemetry.voice_talkback.counterfactual import evaluate_proposal
 
-    try:
-        lap = int(args.get("lap"))
-    except (TypeError, ValueError):
+    compound = args.get("compound")
+    two_stop = bool(args.get("two_stop"))
+    raw_lap = args.get("lap")
+    first_lap: Optional[int] = None
+    if raw_lap is not None and str(raw_lap).strip() != "":
+        try:
+            first_lap = int(raw_lap)
+        except (TypeError, ValueError):
+            return _orch_report(
+                session,
+                "evaluate_stop_counterfactual",
+                available=False,
+                source="error",
+                error="lap must be an integer",
+            )
+    elif not two_stop:
         return _orch_report(
             session,
             "evaluate_stop_counterfactual",
@@ -373,15 +386,22 @@ def evaluate_stop_counterfactual(session: ToolSession, args: Mapping[str, Any]) 
             source="error",
             error="lap is required",
         )
-    compound = args.get("compound")
-    two_stop = bool(args.get("two_stop"))
     ctx = session.race_context()
-    evaluation = evaluate_proposal(
-        ctx,
-        lap,
-        compound=str(compound) if compound is not None else None,
-        two_stop=two_stop,
-    )
+    from telemetry.voice_talkback.counterfactual import evaluate_proposal, evaluate_two_stop
+
+    if two_stop:
+        evaluation = evaluate_two_stop(
+            ctx,
+            first_lap=first_lap,
+            compound=str(compound) if compound is not None else None,
+        )
+    else:
+        evaluation = evaluate_proposal(
+            ctx,
+            first_lap,
+            compound=str(compound) if compound is not None else None,
+            two_stop=False,
+        )
     if isinstance(evaluation, dict):
         evaluation = dict(evaluation)
         evaluation["two_stop"] = two_stop

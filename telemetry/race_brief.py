@@ -10,6 +10,7 @@ from telemetry.battle_radio import update_battle
 from telemetry.lap_builder import find_backend_dir
 from telemetry.pit_window_radio import advance_window_radio
 from telemetry.radio_importance import (
+    _call_is_new,
     confirmed_close_ms,
     copy_radio_memory,
     observed_driver_controls,
@@ -25,7 +26,6 @@ from telemetry.radio_repeat import (
     sync_fuel_armed_state,
     window_fingerprint,
 )
-
 NOTE_LIMIT = 8
 
 
@@ -89,7 +89,7 @@ def _brief_track_id(
     return None
 
 
-def read_brief(path: Optional[Path] = None) -> dict[str, Any]:
+def read_brief(path: Optional[Path] = None, *, session_uid: Any = None) -> dict[str, Any]:
     target = path or brief_path()
     base = empty_brief()
     if not target.exists():
@@ -105,6 +105,13 @@ def read_brief(path: Optional[Path] = None) -> dict[str, Any]:
         base["driver_notes"] = []
     if not isinstance(base.get("gap_history"), list):
         base["gap_history"] = []
+    uid = session_uid if session_uid is not None else base.get("session_uid")
+    try:
+        from telemetry.voice_talkback.driver_plan import apply_plan_overlay
+
+        base = apply_plan_overlay(base, uid)
+    except Exception:
+        pass
     return base
 
 
@@ -366,6 +373,9 @@ def plan_radio(
                 prev_topic=topics.get("box") if isinstance(topics.get("box"), dict) else None,
                 lap=int(lap),
             )
+    controls = driver_controls if driver_controls is not None else previous.get("driver_controls")
+    if not isinstance(controls, dict):
+        controls = observed_driver_controls(None)
     chosen, speak = select_call(hits, memory, int(lap))
     pit_spoke = speak and str(chosen.get("code") or "").startswith("pit_window:")
     if window_event and not pit_spoke:
@@ -385,9 +395,13 @@ def plan_radio(
     if speak:
         last_spoken = {"code": importance["code"], "score": importance["score"], "lap": int(lap)}
     notes = [n for n in (previous.get("driver_notes") or []) if isinstance(n, dict)]
-    controls = driver_controls if driver_controls is not None else previous.get("driver_controls")
-    if not isinstance(controls, dict):
-        controls = observed_driver_controls(None)
+    mute_identical_pit_window_feed = False
+    if speak and importance["code"] == "pit_window:strategy_update":
+        chosen_hit = next((h for h in hits if h.get("code") == importance["code"]), None)
+        if isinstance(chosen_hit, dict):
+            probe = copy_radio_memory(previous.get("radio_memory"))
+            if not _call_is_new(chosen_hit, probe, int(lap)):
+                mute_identical_pit_window_feed = True
     return {
         "updated_utc": _now(),
         "session_uid": None if session_uid is None else str(session_uid),
@@ -424,6 +438,7 @@ def plan_radio(
         "driver_notes": notes,
         "last_spoken": last_spoken,
         "window_radio": window_radio_out,
+        "mute_identical_pit_window_feed": mute_identical_pit_window_feed,
         "radio_memory": memory,
         "position": end_position,
         "lead_since": lead_since,
@@ -533,5 +548,8 @@ def plan_track_decision(
 
 
 def commit_radio(brief: dict[str, Any], path: Optional[Path] = None) -> dict[str, Any]:
-    write_brief(brief, path)
-    return brief
+    payload = brief
+    if str(brief.get("radio_code") or "") == "strategy:new_plan" and not isinstance(brief.get("strategy"), dict):
+        payload = {**read_brief(path, session_uid=brief.get("session_uid")), **brief}
+    write_brief(payload, path)
+    return payload

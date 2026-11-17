@@ -246,6 +246,16 @@ def _numbers_equal(left: float, right: float) -> bool:
     return abs(left - right) <= 1e-6 * scale
 
 
+def _grounding_skip_metadata_key(key: Any) -> bool:
+    """Keys whose values are labels or trace ids, not measured quantities."""
+    raw = str(key).strip().lower().replace("-", "_")
+    if raw in ("model_versions", "version", "trace_id", "schema"):
+        return True
+    if raw.endswith("_version") or raw.endswith("_id") or raw.endswith("_schema"):
+        return True
+    return False
+
+
 def _has_number(obj: Any, target: float) -> bool:
     if isinstance(obj, bool) or obj is None:
         return False
@@ -254,9 +264,17 @@ def _has_number(obj: Any, target: float) -> bool:
     if isinstance(obj, str):
         return any(_numbers_equal(float(token), target) for token in _NUMBER.findall(obj))
     if isinstance(obj, Mapping):
-        return any(_has_number(value, target) for value in obj.values()) or any(
-            _has_number(key, target) for key in obj
-        )
+        for key, value in obj.items():
+            if _grounding_skip_metadata_key(key):
+                continue
+            if _has_number(value, target):
+                return True
+        for key in obj:
+            if _grounding_skip_metadata_key(key):
+                continue
+            if _has_number(key, target):
+                return True
+        return False
     if isinstance(obj, (list, tuple)):
         return any(_has_number(value, target) for value in obj)
     return False

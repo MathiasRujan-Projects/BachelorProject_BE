@@ -358,7 +358,7 @@ def answer_undercut_named(ctx: Any, question: str, *, over: bool = False) -> Ans
         pace_bit = f"You are about {delta_s:.1f} seconds a lap slower than {name}."
     text = (
         f"{pace_bit} Pit loss is about {pit_s:.1f} seconds. "
-        f"A {mode.lower()} on {name} needs green-flag laps; not a pit call."
+        f"An {mode.lower()} on {name} needs green-flag laps; not a pit call."
     )
     return Answer(text, intent, ["live_udp", "get_driver", "phase5"], "informational", details={"delta_s": delta_s})
 

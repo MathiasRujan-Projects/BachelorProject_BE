@@ -320,6 +320,90 @@ def _should_box(ctx: RaceContext) -> Answer:
     return Answer("No current call. Stand by.", "SHOULD_BOX", ["phase5"], "operational")
 
 
+def _next_planned_stop(ctx: RaceContext) -> Answer:
+    live = int(getattr(ctx, "live_lap", None) or getattr(ctx, "completed_lap", None) or 0)
+    stops = (ctx.strategy or {}).get("stops") if isinstance((ctx.strategy or {}).get("stops"), list) else []
+    if not stops:
+        plan = str((ctx.strategy or {}).get("plan") or "")
+        match = re.search(r"\blap\s+(\d+)\b", plan, re.I)
+        if match and int(match.group(1)) > live:
+            return Answer(
+                f"Next planned stop is lap {int(match.group(1))}.",
+                "NEXT_PLANNED_STOP",
+                ["phase5"],
+                "operational",
+            )
+        return Answer("No further stops in the current plan.", "NEXT_PLANNED_STOP", ["phase5"], "unavailable")
+    future = []
+    for stop in stops:
+        if not isinstance(stop, dict):
+            continue
+        try:
+            lap = int(stop["lap"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if lap > live:
+            future.append(lap)
+    if not future:
+        return Answer("No further stops in the current plan.", "NEXT_PLANNED_STOP", ["phase5"], "operational")
+    next_lap = min(future)
+    return Answer(
+        f"Next planned stop is lap {next_lap}.",
+        "NEXT_PLANNED_STOP",
+        ["phase5"],
+        "operational",
+    )
+
+
+def _talk_control(ctx: RaceContext, question: str) -> Answer:
+    from telemetry.radio_talk_controls import MODE_CRITICAL_ONLY, MODE_NORMAL, MODE_QUIET_LAP, apply_mode, parse_talk_control
+    from telemetry.race_brief import read_brief, write_brief
+
+    mode = parse_talk_control(question)
+    if mode is None:
+        return Answer("Copy.", "TALK_CONTROL", ["driver_controls"], "informational")
+    brief = read_brief(session_uid=ctx.session_uid)
+    live = getattr(ctx, "live_lap", None) or getattr(ctx, "completed_lap", None)
+    updated = apply_mode(brief, mode, live_lap=live)
+    write_brief(updated)
+    if mode == MODE_QUIET_LAP:
+        text = "Quiet this lap. Critical calls still come through."
+    elif mode == MODE_CRITICAL_ONLY:
+        text = "Only critical calls until you say normal radio."
+    elif mode == MODE_NORMAL:
+        text = "Normal radio."
+    else:
+        text = "Copy."
+    return Answer(text, "TALK_CONTROL", ["driver_controls"], "informational")
+
+
+def _pit_plan_confirm(ctx: RaceContext) -> Answer:
+    from telemetry.voice_talkback.driver_intent import latest_driver_intent
+
+    row = latest_driver_intent(getattr(ctx, "session_uid", None))
+    if isinstance(row, dict):
+        laps = row.get("pit_laps") if isinstance(row.get("pit_laps"), list) else []
+        pit_lap = row.get("pit_lap")
+        pf = row.get("plan_for_pit") if isinstance(row.get("plan_for_pit"), dict) else {}
+        compound = (
+            pf.get("requested_compound_name")
+            or pf.get("recommended_compound_name")
+            or row.get("compound")
+        )
+        if row.get("two_stop") and len(laps) >= 2:
+            text = f"Copy. Two stops laps {int(laps[0])} and {int(laps[1])}."
+            if compound:
+                text = f"Copy. Two stops laps {int(laps[0])} and {int(laps[1])}, {compound}."
+            return Answer(text, "PIT_PLAN_CONFIRM", ["driver_intent"], "informational")
+        if pit_lap is not None:
+            if compound:
+                text = f"Copy. Stop lap {int(pit_lap)}, {compound}."
+            else:
+                text = f"Copy. Stop lap {int(pit_lap)}."
+            return Answer(text, "PIT_PLAN_CONFIRM", ["driver_intent"], "informational")
+    return Answer("Copy. Plan noted.", "PIT_PLAN_CONFIRM", ["driver_intent"], "informational")
+
+
 def _current_strategy(ctx: RaceContext) -> Answer:
     gated = _strategy_gate(ctx, "CURRENT_STRATEGY")
     if gated is not None:
@@ -677,12 +761,30 @@ def _proposal(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
         lap = int(completed) + 1 if completed is not None else ctx.live_lap
     if understood.extend_laps and ctx.live_lap is not None:
         lap = ctx.live_lap + int(understood.extend_laps)
-    if lap is None and understood.two_stop:
+    if understood.two_stop:
+        from telemetry.voice_talkback.counterfactual import speak_two_stop
+        from telemetry.voice_talkback.driver_intent import record_two_stop_driver_intent
+
+        text, facts = speak_two_stop(
+            ctx,
+            first_lap=understood.lap,
+            compound=understood.compound,
+            explain=understood.explain,
+            recommend=understood.recommend,
+        )
+        record_two_stop_driver_intent(
+            getattr(ctx, "session_uid", None),
+            facts=facts,
+            question="",
+            compound=understood.compound,
+            language="en",
+        )
         return Answer(
-            "Tell me the first stop lap for a two-stop. The current plan stays as it is.",
+            text,
             "PIT_PROPOSAL",
-            ["missing"],
-            "unavailable",
+            ["strategy_sim", "counterfactual", "evaluate_stop_counterfactual"],
+            "informational",
+            details={"counterfactual": facts},
         )
     if lap is None:
         return Answer(
@@ -695,7 +797,6 @@ def _proposal(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
         ctx,
         int(lap),
         compound=understood.compound,
-        two_stop=understood.two_stop,
         explain=understood.explain,
         recommend=understood.recommend,
     )
@@ -1147,13 +1248,24 @@ def answer(
         from telemetry.voice_talkback import race_answers
 
         return race_answers.answer_gap_trend(ctx, question, intent)
-    if intent == "DRIVER_PIT_INTENT" or intent == "TYRE_CHOICE_NOW":
-        from telemetry.voice_talkback.driver_intent import answer_driver_intent
+    if intent in ("DRIVER_PIT_INTENT", "DRIVER_PLAN_REVERT"):
+        from telemetry.voice_talkback.driver_plan import answer_driver_plan_change
+        from telemetry.voice_talkback.understand import understand as understand_rules
 
+        u = understood or understand_rules(question)
+        return answer_driver_plan_change(ctx, question, u)
+    if intent == "TYRE_CHOICE_NOW":
+        from telemetry.voice_talkback.driver_intent import answer_driver_intent
         from telemetry.voice_talkback.understand import understand as understand_rules
 
         u = understood or understand_rules(question)
         return answer_driver_intent(ctx, question, u)
+    if intent == "NEXT_PLANNED_STOP":
+        return _next_planned_stop(ctx)
+    if intent == "TALK_CONTROL":
+        return _talk_control(ctx, question)
+    if intent == "PIT_PLAN_CONFIRM":
+        return _pit_plan_confirm(ctx)
     if intent == "PLAYER_LAP_HISTORY":
         from telemetry.voice_talkback.player_lap_speech import answer_player_lap_history
 

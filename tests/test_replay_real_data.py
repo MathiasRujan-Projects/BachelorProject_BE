@@ -38,7 +38,7 @@ def _matches_baseline(test: unittest.TestCase, report: ReplayReport) -> None:
     path = BASELINES / f"{report.scenario_id}.json"
     test.assertTrue(path.is_file(), f"missing baseline {path.name}")
     stored = ReplayReport.from_json(path.read_text(encoding="utf-8"))
-    test.assertEqual(comparable(report), stored.to_dict())
+    test.assertEqual(comparable(report), comparable(stored))
 
 
 class RealFixtureFilesTests(unittest.TestCase):
