@@ -201,7 +201,20 @@ def fresh_live_spec(telemetry: Optional[dict[str, Any]], packet_age_s: Optional[
         return {"stale": True, "reason": "The live session has no race distance or starting compound.", "session": spec}
     spec["stale"] = False
     spec["mode"] = "live"
-    spec["weather_scenario"] = DRY_GREEN if spec.get("weather") not in WET_WEATHER else "wet_not_modelled"
+    session = (telemetry or {}).get("session") if isinstance((telemetry or {}).get("session"), dict) else {}
+    forecast = spec.get("weather_forecast") or session.get("weather_forecast")
+    if forecast is not None:
+        spec["weather_forecast"] = forecast
+    if spec.get("weather") in WET_WEATHER:
+        spec["weather_scenario"] = "wet"
+        start = int(spec.get("start_compound") or 0)
+        if start in (7, 8):  # inter / wet compounds
+            spec["wet_modelled"] = True
+        else:
+            spec["wet_modelled"] = False
+            spec["wet_note"] = "Wet race on a dry compound; crossover rule applies but full wet stint wear is provisional."
+    else:
+        spec["weather_scenario"] = DRY_GREEN
     return spec
 
 
@@ -367,7 +380,15 @@ def _validate_stops(basis: dict[str, Any], start: int, stops: list[tuple[int, in
                     f"and only {len(available or [])} spare sets were supplied."
                 )
     rule = str(basis.get("compound_rule") or "")
-    if rule and not _rule_ok({start}, [code for _lap, code in stops], compound_rule=rule):
+    used: set[int] = {start}
+    history = basis.get("used_compounds")
+    if isinstance(history, (list, set, tuple)):
+        for code in history:
+            try:
+                used.add(int(code))
+            except (TypeError, ValueError):
+                continue
+    if rule and not _rule_ok(used, [code for _lap, code in stops], compound_rule=rule):
         errors.append("This plan does not use two different dry compounds, and this race requires that.")
     return errors
 

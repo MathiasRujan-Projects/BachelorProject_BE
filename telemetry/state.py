@@ -271,6 +271,35 @@ class TelemetryState:
                     stored.pop(key, None)
                 self._latest["session_data"] = stored
                 self._latest.pop("weather_session_time", None)
+            try:
+                from telemetry.formation_hold import REGISTRY
+
+                merged = REGISTRY.apply_parsed(dict(self._latest))
+                self._latest["_formation_hold"] = bool(merged.get("_formation_hold"))
+                if not merged.get("_formation_hold"):
+                    for key in ("lap", "race_state"):
+                        if key in merged and isinstance(merged[key], dict):
+                            self._latest[key] = merged[key]
+                try:
+                    from telemetry.formation_prerace import DRAFT_STORE
+
+                    from telemetry.prerace_strategy import build_prerace
+                    from telemetry.strategy_model import load_prior
+
+                    uid = self._latest.get("session_uid")
+                    if uid not in (None, "", 0):
+                        stamp = data.get("session_time")
+                        age = 0.0 if stamp is not None else None
+                        DRAFT_STORE.maybe_update(
+                            dict(self._latest),
+                            prior=load_prior(),
+                            packet_age_s=age,
+                            build=build_prerace,
+                        )
+                except Exception:
+                    logger.exception("formation prerace draft failed")
+            except Exception:
+                logger.exception("formation hold update failed")
             self._record_setup_frame(data)
             position = data.get("position")
             if isinstance(position, dict):
@@ -402,6 +431,16 @@ class TelemetryState:
             out["setup_evidence"] = summarize(list(self._setup_flags))
             out["motion_ex"] = deepcopy(self._motion_ex)
         out["session_lifecycle"] = get_lifecycle().view()
+        uid = out.get("session_uid")
+        try:
+            from telemetry.formation_prerace import DRAFT_STORE
+
+            if uid not in (None, "", 0):
+                draft_view = DRAFT_STORE.view(int(uid))
+                out["prerace_draft"] = draft_view.get("draft")
+                out["prerace_frozen"] = draft_view.get("frozen")
+        except Exception:
+            logger.exception("prerace draft view failed")
         return out
 
 

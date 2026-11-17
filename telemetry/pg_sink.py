@@ -1478,7 +1478,11 @@ class TelemetryPgSink:
                     break
 
             if isinstance(item, dict):
+                from telemetry.formation_hold import REGISTRY as _formation
+
+                item = _formation.apply_parsed(item)
                 rows, meta = parsed_to_pg_rows(item)
+                rows = _formation.filter_pg_rows(item, rows)
                 rows = self._new_tyre_sets(rows)
                 uid = meta.get("session_uid")
                 rows.extend(self.setup_adjust_rows(item, uid))

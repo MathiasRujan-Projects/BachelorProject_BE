@@ -223,6 +223,10 @@ def decide_under_red_flag(
     next_stint: Any = None,
     fresh_pace: Any = None,
     model: Optional[overtake_model.OvertakeModel] = None,
+    session_type: Any = None,
+    track_id: Any = None,
+    weather: Any = None,
+    weather_snapshot: Any = None,
     n_sims: int = N_SIMS,
     seed: int = SEED,
 ) -> dict[str, Any]:
@@ -246,9 +250,24 @@ def decide_under_red_flag(
     if state is None:
         return unavailable("no clean lap in the current stint yet")
 
+    from telemetry.strategy_sim import resolve_compound_rule
+    from telemetry.wet_crossover import wet_candidates_active
+
     used = {int(s.compound_at_start) for s in seen if s.compound_at_start is not None}
-    tyres = tyre_choice(current.compound_at_start, compounds, pit_context)
-    cands = [c for c in tyres["compounds"] if _rule_ok(used, [c])]
+    if current.compound_at_start is not None:
+        used.add(int(current.compound_at_start))
+    include_wet = wet_candidates_active(
+        weather, weather_snapshot, rival_tyres, current_compound=current.compound_at_start
+    )
+    tyres = tyre_choice(current.compound_at_start, compounds, pit_context, include_wet=include_wet)
+    rule = resolve_compound_rule(
+        total_laps=int(total_laps),
+        session_type=session_type,
+        track_id=track_id,
+        weather=weather,
+        current_compound=current.compound_at_start,
+    )
+    cands = [c for c in tyres["compounds"] if _rule_ok(used, [c], compound_rule=str(rule["status"]))]
     if not cands:
         return unavailable("no compound can be fitted (tyre sets or the two-compound rule)")
     stint_models, _source = engineer_stint_models(

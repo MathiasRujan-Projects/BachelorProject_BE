@@ -379,12 +379,20 @@ def build_prerace(spec: dict[str, Any], prior: Optional[StrategyPrior] = None) -
     if spec.get("pit_loss_ms") in (None, ""):
         warnings.append("Pit loss is the fixed default, not a circuit measurement.")
     started = time.perf_counter()
+    used: set[int] = {start}
+    extra = spec.get("used_compounds")
+    if isinstance(extra, (list, set, tuple)):
+        for code in extra:
+            try:
+                used.add(int(code))
+            except (TypeError, ValueError):
+                continue
     plans = search_plans(
         state,
         model,
         total_laps=total,
         compounds=compounds,
-        used_compounds={start},
+        used_compounds=used,
         max_stops=int(spec.get("max_stops") or MAX_SEARCH_STOPS),
         pit_loss_ms=pit_loss,
         set_wear=set_wear,

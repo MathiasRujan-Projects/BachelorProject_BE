@@ -373,8 +373,13 @@ class TelemetryMysqlSink:
                     break
 
             if isinstance(item, dict):
+                from telemetry.formation_hold import REGISTRY as _formation
+
+                item = _formation.apply_parsed(item)
                 fid = item.get("frame_identifier")
-                for table, row in parsed_to_db_rows(item):
+                rows = parsed_to_db_rows(item)
+                rows = _formation.filter_pg_rows(item, rows)
+                for table, row in rows:
                     if self._should_skip_high_rate(table, fid if isinstance(fid, int) else None):
                         continue
                     batches[table].append(row)

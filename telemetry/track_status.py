@@ -246,6 +246,8 @@ class TrackStatusWatcher:
                     if self.phase == PHASE_FORMATION:
                         self.phase = PHASE_GREEN
                     self._emit(out, KIND_RESTART, telemetry)
+                elif self.phase == PHASE_FORMATION:
+                    self.phase = PHASE_GREEN
             elif code == "SCAR":
                 if (
                     _int(details.get("event_type")) == SCAR_RETURNING

@@ -710,8 +710,10 @@ async def api_prerace() -> dict[str, Any]:
     payload = await asyncio.to_thread(load_snapshot)
     current = payload.get("current") if isinstance(payload.get("current"), dict) else {}
     original = payload.get("original") if isinstance(payload.get("original"), dict) else None
-    live = live_spec(telemetry_state.get_latest())
+    latest = telemetry_state.get_latest()
+    live = live_spec(latest)
     lifecycle = get_lifecycle().view()
+    draft = latest.get("prerace_frozen") or latest.get("prerace_draft")
     compared = (
         handoff(current, live, lifecycle=lifecycle)
         if current
@@ -727,6 +729,7 @@ async def api_prerace() -> dict[str, Any]:
         "handoff": compared,
         "live": live,
         "lifecycle": lifecycle,
+        "formation_draft": draft,
         "operational_promoted": False,
     }
 
@@ -773,11 +776,11 @@ async def api_prerace_calculate(payload: dict[str, Any] | None = Body(default=No
             )
         return document
     spec = fresh_live_spec(telemetry_state.get_latest(), _packet_age_s())
-    if spec.get("stale") or spec.get("weather_scenario") == "wet_not_modelled":
+    if spec.get("stale"):
         return {
             "status": "unavailable",
-            "reason": spec.get("reason") or "The live session is wet. This cost model is dry green-flag only.",
-            "stale": bool(spec.get("stale")),
+            "reason": spec.get("reason") or "The live session is not ready for a strategy draft.",
+            "stale": True,
             "operational_promoted": False,
         }
     document = await asyncio.to_thread(build_prerace, spec, prior)
