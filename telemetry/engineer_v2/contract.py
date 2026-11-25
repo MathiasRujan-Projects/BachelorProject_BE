@@ -165,12 +165,14 @@ class SpokenTopic:
     topic: str
     facts: tuple[SpokenFact, ...] = ()
     text: str = ""
+    lap_at_turn: Optional[int] = None
 
     def public(self) -> dict[str, Any]:
         return {
             "topic": self.topic,
             "facts": {item.name: item.value for item in self.facts},
             "text": self.text,
+            "lap_at_turn": self.lap_at_turn,
         }
 
 
@@ -319,9 +321,16 @@ class Dialogue:
         topic: str,
         facts: Optional[tuple[SpokenFact, ...]] = None,
         text: str = "",
+        *,
+        lap_at_turn: Optional[int] = None,
     ) -> None:
         self.recent_spoken.append(
-            SpokenTopic(topic=topic, facts=tuple(facts or ()), text=text)
+            SpokenTopic(
+                topic=topic,
+                facts=tuple(facts or ()),
+                text=text,
+                lap_at_turn=lap_at_turn,
+            )
         )
         del self.recent_spoken[:-RECENT_LIMIT]
         if topic in REFERENTS:
