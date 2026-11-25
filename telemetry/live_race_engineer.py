@@ -118,6 +118,7 @@ from telemetry.strategy_sim import (
     damage_for,
     engineer_model_name,
     fit_damage_cost,
+    is_real_tyre_stop,
     load_lap_wing_damage,
     new_plan_radio_line,
     session_total_laps,
@@ -712,13 +713,17 @@ def publish_radio(
             lines=[{"who": "engineer", "text": spoken}],
             clips=clips,
             planner=plan["planner"],
-            event_id=feed.get("event_id"),
+            event_id=feed.get("event_id") if kind == "strategy" else None,
             context={
                 "radio_code": feed.get("radio_code"),
                 "gap_ahead_ms": (feed.get("gaps") or {}).get("ahead_ms") if isinstance(feed.get("gaps"), dict) else None,
                 "gap_behind_ms": (feed.get("gaps") or {}).get("behind_ms") if isinstance(feed.get("gaps"), dict) else None,
                 "position": feed.get("position"),
-                **(feed.get("context") if isinstance(feed.get("context"), dict) else {}),
+                **(
+                    feed.get("context")
+                    if kind == "strategy" and isinstance(feed.get("context"), dict)
+                    else {}
+                ),
             },
         )
     except Exception:
@@ -1129,6 +1134,7 @@ class LiveOrchestrator:
     snapshot_recorder: SnapshotRecorder = field(default_factory=SnapshotRecorder)
     shadow_worker: Optional[ShadowStrategyWorker] = None
     multistop_trace: bool = False
+    reconcile_in_lap_stops: bool = False
     grid_position: Optional[int] = None
     opening_sent: bool = False
     # Recovery. These do not change a Phase 5 BOX/STAY_OUT rule.
@@ -1275,7 +1281,10 @@ class LiveOrchestrator:
         from telemetry.lap_stint_reconcile import reconcile_snapshots, tyre_stop_completed
 
         raw = self.history_upto(self.source.snapshots(), lap_number)
-        snaps = reconcile_snapshots(raw, telemetry=self.last_telemetry)
+        if self.reconcile_in_lap_stops:
+            snaps = reconcile_snapshots(raw, telemetry=self.last_telemetry)
+        else:
+            snaps = list(raw)
         current = next((s for s in snaps if s.lap_number == lap_number), None)
         if current is None:
             logger.info("lap %s not in snapshots yet; wait", lap_number)
@@ -1313,9 +1322,15 @@ class LiveOrchestrator:
         prev_lap = next((s for s in snaps if s.lap_number == lap_number - 1), None)
         next_lap = next((s for s in snaps if s.lap_number == lap_number + 1), None)
         new_plan_event = None
-        if prev_lap is not None and tyre_stop_completed(
-            prev_lap, current, telemetry=self.last_telemetry, next_lap=next_lap
-        ):
+        stop_detected = False
+        if prev_lap is not None:
+            if self.reconcile_in_lap_stops:
+                stop_detected = tyre_stop_completed(
+                    prev_lap, current, telemetry=self.last_telemetry, next_lap=next_lap
+                )
+            else:
+                stop_detected = is_real_tyre_stop(prev_lap, current)
+        if stop_detected:
             stint = current.stint_id
             if stint is not None and stint != self._announced_new_plan_stint:
                 self._announced_new_plan_stint = int(stint)
@@ -2045,7 +2060,9 @@ def run_loop(
                     logger.exception("could not clear talk-control stamps for new session")
             orch = LiveOrchestrator(
                 source=src, progress=progress, bundle=bundle, strategy_prior=prior, damage_cost=cost,
-                multistop_trace=True, clock=clock,
+                multistop_trace=True,
+                clock=clock,
+                reconcile_in_lap_stops=True,
             )
             from telemetry.lap_builder import connect as pg_connect
 

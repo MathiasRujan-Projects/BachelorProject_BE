@@ -562,10 +562,7 @@ def snapshots_from_db(session_uid: Optional[int] = None) -> list[LapSnapshot]:
     snaps = [LapSnapshot.from_view(v) for v in views]
     if session_uid is not None:
         snaps = [s for s in snaps if s.session_uid == session_uid]
-    from telemetry.lap_stint_reconcile import reconcile_snapshots
-
-    snaps = reconcile_snapshots(mark_standing_starts(snaps, lights_out, lap_end))
-    return snaps
+    return mark_standing_starts(snaps, lights_out, lap_end)
 
 
 def load_start_events(

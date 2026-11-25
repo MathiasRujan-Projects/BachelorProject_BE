@@ -68,9 +68,11 @@ def lap_tyres_effective(
         and live_age is not None
         and int(live_age) < int(previous.tyre_age_at_start)
     )
+    inlap_evidence = current.pit_this_lap or current.is_inlap or wear_reset
     next_stop = (
         next_lap is not None
         and previous is not None
+        and inlap_evidence
         and (
             (
                 next_lap.compound_at_start is not None
@@ -85,9 +87,7 @@ def lap_tyres_effective(
         )
     )
     stop = bool(
-        current.pit_this_lap
-        or current.is_inlap
-        or wear_reset
+        inlap_evidence
         or compound_change
         or age_reset
         or _pit_counter_increased(telemetry, previous)

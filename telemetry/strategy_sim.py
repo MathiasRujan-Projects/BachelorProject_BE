@@ -1575,14 +1575,6 @@ def is_real_tyre_stop(previous: LapSnapshot, current: LapSnapshot) -> bool:
     if previous.tyre_age_at_start is not None and current.tyre_age_at_start is not None:
         if int(current.tyre_age_at_start) < int(previous.tyre_age_at_start):
             return True
-    if (
-        current.wear_delta_avg is not None
-        and float(current.wear_delta_avg) < -1.0
-        and (current.pit_this_lap or current.is_inlap)
-        and previous.tyre_age_at_start is not None
-        and (current.tyre_age_at_start or 0) <= 1
-    ):
-        return True
     return False
 
 
