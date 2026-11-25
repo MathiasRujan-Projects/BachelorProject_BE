@@ -247,7 +247,7 @@ def claim_event(
         current = events.get(ident) if isinstance(events.get(ident), dict) else None
         if current and not repeat:
             blocked = _replay_blocked(current, now)
-            if blocked:
+            if blocked and not _stale_claimed_retry(current, now):
                 log_delivery("duplicate", ident, reason="duplicate_event", prior_state=current.get("state"), owner=current.get("owner"))
                 return {"granted": False, "reason": "duplicate_event", "state": current.get("state"), "owner": current.get("owner")}
         skip_logical = not logical or str(logical).startswith("turn:")
@@ -284,6 +284,18 @@ def claim_event(
         logger.exception("audio event claim failed")
         log_delivery("failed", ident, reason="claim_error")
         return {"granted": False, "reason": "claim_error"}
+
+
+def _stale_claimed_retry(current: dict[str, Any], now: float) -> bool:
+    """Let another player take over a claim that never started playback."""
+    state = str(current.get("state") or "")
+    if state != "claimed":
+        return False
+    try:
+        age = now - float(current.get("at") or now)
+    except (TypeError, ValueError):
+        age = 0.0
+    return age > 8.0
 
 
 def _replay_blocked(current: dict[str, Any], now: float) -> bool:

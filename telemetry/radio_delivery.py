@@ -110,12 +110,16 @@ def delivery_key(message: dict[str, Any]) -> str:
     signature = clip_signature(message.get("clips"))
     identified = bool(code) or _has_authoritative_clips(message.get("clips"))
     if identified:
+        stop_token = ""
+        if code == "strategy:new_plan":
+            stop_token = str(ctx.get("stint_compound") or ctx.get("stop_lap") or "")
         raw = "|".join(
             [
                 str(message.get("session_uid") or ""),
                 str(message.get("lap_number") if message.get("lap_number") is not None else ""),
                 str(message.get("action") or ""),
                 code,
+                stop_token,
                 signature,
             ]
         )

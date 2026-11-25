@@ -118,7 +118,6 @@ from telemetry.strategy_sim import (
     damage_for,
     engineer_model_name,
     fit_damage_cost,
-    is_real_tyre_stop,
     load_lap_wing_damage,
     new_plan_radio_line,
     session_total_laps,
@@ -713,11 +712,13 @@ def publish_radio(
             lines=[{"who": "engineer", "text": spoken}],
             clips=clips,
             planner=plan["planner"],
+            event_id=feed.get("event_id"),
             context={
                 "radio_code": feed.get("radio_code"),
                 "gap_ahead_ms": (feed.get("gaps") or {}).get("ahead_ms") if isinstance(feed.get("gaps"), dict) else None,
                 "gap_behind_ms": (feed.get("gaps") or {}).get("behind_ms") if isinstance(feed.get("gaps"), dict) else None,
                 "position": feed.get("position"),
+                **(feed.get("context") if isinstance(feed.get("context"), dict) else {}),
             },
         )
     except Exception:
@@ -1271,7 +1272,10 @@ class LiveOrchestrator:
         ]
 
     def process_completed_lap(self, lap_number: int) -> Optional[ProcessResult]:
-        snaps = self.history_upto(self.source.snapshots(), lap_number)
+        from telemetry.lap_stint_reconcile import reconcile_snapshots, tyre_stop_completed
+
+        raw = self.history_upto(self.source.snapshots(), lap_number)
+        snaps = reconcile_snapshots(raw, telemetry=self.last_telemetry)
         current = next((s for s in snaps if s.lap_number == lap_number), None)
         if current is None:
             logger.info("lap %s not in snapshots yet; wait", lap_number)
@@ -1307,8 +1311,11 @@ class LiveOrchestrator:
 
         strategy, fc = self.strategy_for(current, snaps)
         prev_lap = next((s for s in snaps if s.lap_number == lap_number - 1), None)
+        next_lap = next((s for s in snaps if s.lap_number == lap_number + 1), None)
         new_plan_event = None
-        if prev_lap is not None and is_real_tyre_stop(prev_lap, current):
+        if prev_lap is not None and tyre_stop_completed(
+            prev_lap, current, telemetry=self.last_telemetry, next_lap=next_lap
+        ):
             stint = current.stint_id
             if stint is not None and stint != self._announced_new_plan_stint:
                 self._announced_new_plan_stint = int(stint)

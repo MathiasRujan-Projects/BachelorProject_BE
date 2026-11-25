@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-_SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?])\s+")
+_SENTENCE_BOUNDARY = re.compile(r"(?<!\d)(?<=[.!?])\s+(?!\d)")
 
 
 def first_complete_sentence(text: str) -> str:

@@ -285,7 +285,9 @@ def is_wear_reset_plausible(s: LapSnapshot) -> bool:
     """Old→new tyre set inside the lap window. Not a degradation sample."""
     if s.wear_delta_avg is None:
         return False
-    return s.wear_delta_avg < WEAR_RESET_THRESHOLD and s.pit_this_lap
+    if s.wear_delta_avg < WEAR_RESET_THRESHOLD and (s.pit_this_lap or s.is_inlap):
+        return True
+    return s.wear_delta_avg < WEAR_RESET_THRESHOLD * 10 and s.is_inlap
 
 
 def is_singleton_pit_stint(members: Sequence[LapSnapshot]) -> bool:
@@ -560,7 +562,10 @@ def snapshots_from_db(session_uid: Optional[int] = None) -> list[LapSnapshot]:
     snaps = [LapSnapshot.from_view(v) for v in views]
     if session_uid is not None:
         snaps = [s for s in snaps if s.session_uid == session_uid]
-    return mark_standing_starts(snaps, lights_out, lap_end)
+    from telemetry.lap_stint_reconcile import reconcile_snapshots
+
+    snaps = reconcile_snapshots(mark_standing_starts(snaps, lights_out, lap_end))
+    return snaps
 
 
 def load_start_events(
