@@ -146,7 +146,8 @@ def publish_live_message(
         )
         from telemetry.voice_talkback.audio_bus import logical_key
 
-        entry["logical_key"] = logical_key(entry)
+        ctx_lk = (context or {}).get("logical_key") if isinstance(context, dict) else None
+        entry["logical_key"] = str(ctx_lk) if ctx_lk else logical_key(entry)
         entry["delivery_key"] = delivery_key(entry)
         entry["priority"] = playback_priority(entry) if priority is None else priority
         supplied_id = bool(event_id)

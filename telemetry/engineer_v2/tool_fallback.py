@@ -196,7 +196,7 @@ def fallback_utterance_for_turn(
 
 
 _CLAUSE_SUBS = (
-    (re.compile(r"\b(highest score among applicable modes[^.!?]*[.!?])", re.I), ""),
+    (re.compile(r"\bhighest score among applicable modes\s*\([^)]*\)[.!?]?", re.I), ""),
     (re.compile(r"\bthe strategy call is not current[.!?]?", re.I), ""),
     (re.compile(r"\bthe last strategy call is not current[.!?]?", re.I), ""),
     (re.compile(r"\bon the sim(?:ulation)?\b[.!?]?", re.I), ""),

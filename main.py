@@ -457,10 +457,25 @@ async def api_radio_status() -> dict[str, Any]:
 
 @app.post("/api/radio/render")
 async def api_radio_render(payload: dict[str, Any] = Body(...)) -> Response:
-    """WAV of recorded radio lines: {"plan": [{"message": "PIT_002"}, {"template": "GAP_AHEAD", "values": {"gap": 2.4}}]}."""
+    """WAV of recorded radio lines: {"plan": [{"message": "PIT_002"}, ...]}.
+
+    When ``event_id`` is omitted (build-1 ``race-radio.js`` ``playRecorded``), render is
+    legacy and not claim-gated. Pass ``event_id`` + ``owner`` to enforce the active grant.
+    """
+    event_id = str(payload.get("event_id") or "").strip()
+    if event_id:
+        from telemetry.voice_talkback.audio_bus import event_claim_block_reason, note_event_render_authorized
+
+        owner = str(payload.get("owner") or "browser")
+        token = str(payload.get("claim_token") or "")
+        refused = await asyncio.to_thread(event_claim_block_reason, event_id, owner, claim_token=token)
+        if refused:
+            raise HTTPException(status_code=409, detail=refused)
     wav = await asyncio.to_thread(render_radio_wav, payload.get("plan"))
     if wav is None:
         raise HTTPException(status_code=404, detail="recorded radio line not available")
+    if event_id:
+        await asyncio.to_thread(note_event_render_authorized, event_id, owner, claim_token=token)
     try:
         from telemetry.voice_talkback.lease import note_playback
 
@@ -508,6 +523,18 @@ async def api_radio_playback(payload: dict[str, Any] = Body(...)) -> dict[str, A
     allowed = {"queued", "playing", "played", "interrupted", "skipped", "failed", "shown"}
     if not event_id or status not in allowed:
         raise HTTPException(status_code=400, detail="event_id and playback required")
+    from telemetry.voice_talkback.audio_bus import finish_event
+
+    audit = await asyncio.to_thread(
+        finish_event,
+        event_id,
+        status,
+        owner=str(payload.get("owner") or "browser"),
+        renderer=str(payload.get("renderer") or ""),
+        claim_token=str(payload.get("claim_token") or ""),
+    )
+    if audit.get("ok") is False:
+        return {"ok": False, "feed_updated": False, "reason": str(audit.get("reason") or "claim_refused")}
     updated = await asyncio.to_thread(update_playback, event_id, status)
     if status == "playing":
         kind = str(payload.get("kind") or "")
@@ -528,12 +555,6 @@ async def api_radio_playback(payload: dict[str, Any] = Body(...)) -> dict[str, A
             note_playback_start(event_id, kind=kind)
         except Exception:
             logger.warning("playback start was not logged for latency")
-    try:
-        from telemetry.voice_talkback.audio_bus import finish_event
-
-        await asyncio.to_thread(finish_event, event_id, status, renderer=str(payload.get("renderer") or ""))
-    except Exception:
-        logger.warning("playback audit was not written")
     return {"ok": updated}
 
 
@@ -558,6 +579,7 @@ async def api_radio_event(payload: dict[str, Any] = Body(...)) -> dict[str, Any]
         producer=str(payload.get("producer") or "browser"),
         renderer=str(payload.get("renderer") or ""),
         repeat=bool(payload.get("repeat")),
+        dynamic_tts=bool(payload.get("dynamic")),
     )
     return result
 
@@ -592,6 +614,18 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
     if blocked:
         _log_speak(event_id, {"tts_ms": 0.0, "tts_chars": len(text), "fallback": blocked, "cache_hit": False})
         raise HTTPException(status_code=409, detail=blocked)
+    if event_id != "speak":
+        from telemetry.voice_talkback.audio_bus import event_claim_block_reason, note_event_speak_authorized
+
+        owner = str(payload.get("owner") or "browser")
+        token = str(payload.get("claim_token") or "")
+        refused = await asyncio.to_thread(event_claim_block_reason, event_id, owner, claim_token=token)
+        if refused:
+            _log_speak(
+                event_id,
+                {"tts_ms": 0.0, "tts_chars": len(text), "fallback": refused, "cache_hit": False},
+            )
+            raise HTTPException(status_code=409, detail=refused)
     if not _api_key() or not _voice_id():
         _log_speak(event_id, {"tts_ms": 0.0, "tts_chars": len(text), "fallback": "voice_unconfigured", "cache_hit": False})
         raise HTTPException(status_code=409, detail="voice_unconfigured")
@@ -613,6 +647,12 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
     _log_speak(event_id, measured)
     if not wav:
         raise HTTPException(status_code=503, detail="engineer voice did not render")
+    if event_id != "speak":
+        from telemetry.voice_talkback.audio_bus import note_event_speak_authorized
+
+        owner = str(payload.get("owner") or "browser")
+        token = str(payload.get("claim_token") or "")
+        await asyncio.to_thread(note_event_speak_authorized, event_id, owner, claim_token=token)
     if _V2_TURN is not None:
         try:
             _V2_TURN.note_answer_audio(event_id)

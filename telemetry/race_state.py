@@ -285,7 +285,9 @@ def is_wear_reset_plausible(s: LapSnapshot) -> bool:
     """Old→new tyre set inside the lap window. Not a degradation sample."""
     if s.wear_delta_avg is None:
         return False
-    return s.wear_delta_avg < WEAR_RESET_THRESHOLD and s.pit_this_lap
+    if s.wear_delta_avg < WEAR_RESET_THRESHOLD and (s.pit_this_lap or s.is_inlap):
+        return True
+    return s.wear_delta_avg < WEAR_RESET_THRESHOLD * 10 and s.is_inlap
 
 
 def is_singleton_pit_stint(members: Sequence[LapSnapshot]) -> bool:
