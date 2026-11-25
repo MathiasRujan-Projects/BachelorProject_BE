@@ -476,4 +476,6 @@ def _observe_packet_identity(data: Dict[str, Any]) -> None:
         track_id,
         track_name=session.get("track_name"),
         session_type=session_data.get("session_type", session.get("session_type")),
+        player_car_index=data.get("player_car_index"),
+        total_laps=session_data.get("total_laps"),
     )

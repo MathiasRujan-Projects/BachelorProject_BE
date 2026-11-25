@@ -23,6 +23,7 @@ logs/engineer_v2/
 recordings/
 # Local Postgres exports. A sanitized schema or a small fixture can be copied out and committed on purpose.
 replay_exports/
+data/userdb/
 .fastf1_cache/
 reports/phase5_forecast_vs_persistence.json
 reports/p6_live_api_eval.json
