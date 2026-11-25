@@ -506,6 +506,42 @@ class RadioFinalizeTests(unittest.TestCase):
 class ConcurrentCriticalOrchestratorTests(unittest.TestCase):
     """Orchestrator-level stale drop; voice arbiter / claims unchanged (PR #90)."""
 
+    def test_lap_tick_alone_does_not_suppress_reply(self) -> None:
+        facts, telemetry, brief, shadow = _facts()
+        start_lap = int(facts.live_lap.value) if facts.live_lap and facts.live_lap.value is not None else 19
+
+        class LapTick(ToolScriptLlm):
+            def complete_round(self, messages, tools, *, timeout_s: float) -> ToolRound:
+                out = super().complete_round(messages, tools, timeout_s=timeout_s)
+                facts.live_lap = Fact(value=start_lap + 1, source="live_udp", fresh=True)
+                return out
+
+        script = LapTick(
+            rounds=[
+                ToolRound(tool_calls=[{"id": "1", "name": "relevant_telemetry", "arguments": {}}]),
+                ToolRound(content="Gap ahead is two point five seconds."),
+            ]
+        )
+        token_start = _turn_stability_token(facts)
+        with mock.patch(
+            "telemetry.engineer_v2.tool_orchestrator._inject_prefetch",
+            return_value=0.0,
+        ):
+            result = run_tool_turn(
+                "gap?",
+                facts,
+                telemetry,
+                brief=brief,
+                shadow=shadow,
+                deadline_s=5.0,
+                controller=script,
+                write_trace=False,
+            )
+        self.assertEqual(token_start, _turn_stability_token(facts))
+        self.assertFalse(result.suppressed)
+        self.assertNotEqual(result.fallback_reason, "stale_critical")
+        self.assertIn("two point five", result.text.lower())
+
     def test_phase5_box_flip_mid_turn_invalidates_reply(self) -> None:
         facts, telemetry, brief, shadow = _facts()
 
@@ -531,8 +567,9 @@ class ConcurrentCriticalOrchestratorTests(unittest.TestCase):
                 controller=script,
                 write_trace=False,
             )
-        if result.fallback_reason == "stale_critical":
-            self.assertNotIn("staying out", result.text.lower())
+        self.assertTrue(result.suppressed)
+        self.assertEqual(result.fallback_reason, "stale_critical")
+        self.assertEqual(result.text.strip(), "")
 
 
 if __name__ == "__main__":

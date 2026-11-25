@@ -413,21 +413,30 @@ class OrchestratorTurnResult:
     suppressed: bool = False
 
 
-def _decision_token(facts: RaceFacts) -> str:
-    action = str(getattr(facts, "action", "") or "")
-    fresh = bool(getattr(facts, "decision_fresh", False))
-    lap = None
-    live = getattr(facts, "live_lap", None)
-    if live is not None and getattr(live, "value", None) is not None:
-        try:
-            lap = int(live.value)
-        except (TypeError, ValueError):
-            lap = None
-    return f"{fresh}|{action}|{lap}"
+def _phase5_stability_token(facts: RaceFacts) -> str:
+    """Phase 5 call identity only (no live lap or telemetry numbers)."""
+    compound = ""
+    tyre = facts.tyre_compound
+    if tyre is not None and getattr(tyre, "fresh", False):
+        compound = str(tyre.value)
+    return "|".join(
+        [
+            str(bool(getattr(facts, "decision_fresh", False))),
+            str(getattr(facts, "action", "") or ""),
+            str(facts.radio_action or ""),
+            str(getattr(facts, "target_lap", "")),
+            str(getattr(facts, "reason", "") or ""),
+            str(getattr(facts, "box_source", "") or ""),
+            compound,
+        ]
+    )
 
 
 def _turn_stability_token(facts: RaceFacts) -> str:
     """Fingerprint race-critical fields; if this changes mid-turn, drop conversational speech.
+
+    Does not include ``live_lap`` or other ticking numbers — grounding covers those.
+    Suppresses when Phase 5 action/compound/window call, SC/VSC/red, damage, or penalties change.
 
     Safety car state uses ``RaceFacts.safety_car`` string codes: ``none``, ``sc``, ``vsc``,
     ``formation``, and ``red`` for red flag (same field as SC/VSC in live UDP).
@@ -450,19 +459,13 @@ def _turn_stability_token(facts: RaceFacts) -> str:
     pen = None
     if facts.penalties is not None and facts.penalties.fresh:
         pen = facts.penalties.value
-    warn = None
-    if facts.warnings is not None and facts.warnings.fresh:
-        warn = facts.warnings.value
-    radio = str(facts.radio_action or "")
     return "|".join(
         [
-            _decision_token(facts),
+            _phase5_stability_token(facts),
             str(sc),
             sc_phase,
             damage_key,
             str(pen),
-            str(warn),
-            radio,
         ]
     )
 
