@@ -27,7 +27,13 @@ from telemetry.lap_stint_reconcile import (  # noqa: E402
 from telemetry.new_plan_radio_publish import stop_confirmation_event_id  # noqa: E402
 from telemetry.pit_window_radio import advance_window_radio  # noqa: E402
 from telemetry.race_state import LapSnapshot  # noqa: E402
-from telemetry.voice_talkback.audio_bus import claim_event, event_claim_owned, finish_event  # noqa: E402
+from telemetry.voice_talkback.audio_bus import (  # noqa: E402
+    claim_event,
+    event_claim_block_reason,
+    event_claim_owned,
+    finish_event,
+    note_event_speak_authorized,
+)
 
 
 def _lap(
@@ -158,6 +164,51 @@ class StopConfirmationDedupTests(unittest.TestCase):
             )
             self.assertFalse(stale_finish.get("ok"))
             self.assertIn(stale_finish.get("reason"), ("different_owner", "superseded", "revoked"))
+            stale_play = finish_event(
+                ident,
+                "playing",
+                owner="browser",
+                claim_token=browser_token,
+                path=path,
+            )
+            self.assertFalse(stale_play.get("ok"))
+            self.assertEqual(
+                event_claim_block_reason(ident, "browser", claim_token=browser_token, path=path),
+                "superseded",
+            )
+            self.assertIsNone(
+                event_claim_block_reason(
+                    ident,
+                    "talkback",
+                    claim_token=str(retry.get("claim_token")),
+                    path=path,
+                ),
+            )
+            talk_play = finish_event(
+                ident,
+                "playing",
+                owner="talkback",
+                claim_token=str(retry.get("claim_token")),
+                path=path,
+            )
+            self.assertTrue(talk_play.get("ok"))
+
+    def test_speak_served_blocks_stale_reclaim(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "claims.json"
+            ident = "evt_speak_hold"
+            with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=100.0):
+                first = claim_event(ident, "logic", "browser", path=path)
+                note_event_speak_authorized(
+                    ident,
+                    "browser",
+                    claim_token=str(first.get("claim_token")),
+                    path=path,
+                )
+            with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=115.0):
+                second = claim_event(ident, "logic", "talkback", path=path)
+            self.assertFalse(second.get("granted"))
+            self.assertEqual(second.get("reason"), "duplicate_event")
 
 
 class Phase5FallbackTextTests(unittest.TestCase):
@@ -180,7 +231,7 @@ class DriverAnswerDedupTests(unittest.TestCase):
             a = make_driver_turn_logical_key("evt_turn_a")
             b = make_driver_turn_logical_key("evt_turn_b")
             self.assertTrue(claim_event("evt_a", a, "browser", path=path)["granted"])
-            finish_event("evt_a", "played", path=path)
+            finish_event("evt_a", "played", owner="browser", path=path)
             second = claim_event("evt_b", b, "browser", path=path)
             self.assertTrue(second.get("granted"), second.get("reason"))
 

@@ -548,6 +548,14 @@ class TalkbackService:
                     )
                     play_here = bool(ticket.get("granted"))
                     if play_here:
+                        from telemetry.voice_talkback.audio_bus import event_claim_owned
+
+                        play_here = event_claim_owned(
+                            ident,
+                            "talkback",
+                            claim_token=str(ticket.get("claim_token") or ""),
+                        )
+                    if play_here:
                         try:
                             wav = self.synthesizer._clips(message.get("clips"))
                         except Exception:

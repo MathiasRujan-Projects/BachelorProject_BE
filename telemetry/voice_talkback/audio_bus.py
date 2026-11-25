@@ -306,9 +306,16 @@ def claim_event(
 
 
 def _stale_claimed_retry(current: dict[str, Any], now: float) -> bool:
-    """Let another player take over a claim that never started playback."""
+    """Let another player take over only when the first claim never started audio.
+
+    A claim that already reported playback or was authorized for /speak is
+    treated as live so we do not revoke while the current FE may still start
+    without sending claim_token (build-1 ``race-radio.js``).
+    """
     state = str(current.get("state") or "")
     if state != "claimed":
+        return False
+    if current.get("playback_touched") or current.get("speak_served"):
         return False
     try:
         age = now - float(current.get("at") or now)
@@ -338,6 +345,59 @@ def _replay_blocked(current: dict[str, Any], now: float) -> bool:
     if state == "claimed":
         return age <= 30
     return False
+
+
+def event_claim_block_reason(
+    event_id: str,
+    owner: str,
+    *,
+    claim_token: str = "",
+    path: Optional[Path] = None,
+) -> Optional[str]:
+    """Return a refusal reason when this owner may not play or report playback."""
+    if not event_claim_owned(event_id, owner, claim_token=claim_token, path=path):
+        target = path or claims_path()
+        ident = str(event_id or "").strip()
+        data = _claims(target)
+        current = data["events"].get(ident) if ident else None
+        if not isinstance(current, dict):
+            return "no_claim"
+        if str(current.get("state") or "") == "revoked":
+            return "revoked"
+        if current.get("owner") != owner:
+            return "superseded"
+        return "superseded"
+    return None
+
+
+def note_event_speak_authorized(
+    event_id: str,
+    owner: str,
+    *,
+    claim_token: str = "",
+    path: Optional[Path] = None,
+) -> None:
+    """Mark that /api/radio/speak was allowed for this grant (blocks stale reclaim)."""
+
+    def action() -> None:
+        data = _claims(path or claims_path())
+        current = data["events"].get(str(event_id or "").strip())
+        if not isinstance(current, dict):
+            return
+        if current.get("owner") != owner:
+            return
+        stored = str(current.get("claim_token") or "")
+        if stored and claim_token and stored != claim_token:
+            return
+        if stored and not claim_token and int(current.get("grant_epoch") or 1) > 1:
+            return
+        current["speak_served"] = True
+        (path or claims_path()).write_text(json.dumps(data), encoding="utf-8")
+
+    try:
+        _locked(path or claims_path(), action)
+    except Exception:
+        logger.exception("speak_served flag was not written")
 
 
 def event_claim_owned(
@@ -384,17 +444,22 @@ def finish_event(
         data = _claims(target)
         current = data["events"].get(ident)
         if not isinstance(current, dict):
-            return {"ok": False}
-        if owner and current.get("owner") not in (owner, "", None):
+            return {"ok": False, "reason": "no_claim"}
+        reporter = str(owner or "").strip()
+        if not reporter:
+            return {"ok": False, "reason": "owner_required"}
+        if current.get("owner") != reporter:
             return {"ok": False, "reason": "different_owner"}
         if str(current.get("state") or "") == "revoked":
             return {"ok": False, "reason": "revoked"}
         stored = str(current.get("claim_token") or "")
         if stored and claim_token and stored != claim_token:
             return {"ok": False, "reason": "superseded"}
-        if stored and owner and not claim_token and int(current.get("grant_epoch") or 1) > 1:
+        if stored and not claim_token and int(current.get("grant_epoch") or 1) > 1:
             return {"ok": False, "reason": "superseded"}
         current["state"] = state
+        if state in {"playing", "played"}:
+            current["playback_touched"] = True
         current["finished_at"] = time.time()
         if renderer:
             current["renderer"] = renderer

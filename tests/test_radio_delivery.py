@@ -167,12 +167,12 @@ class PlaybackClaimTests(unittest.TestCase):
             log = Path(folder) / "delivery.jsonl"
             with delivery_log_to(log):
                 self.assertTrue(claim_event("evt", "logic", "browser", path=claims)["granted"])
-                finish_event("evt", "played", path=claims)
+                finish_event("evt", "played", owner="browser", path=claims)
                 again = claim_event("evt", "logic", "browser", path=claims)
                 self.assertFalse(again["granted"])
                 self.assertEqual(again["reason"], "duplicate_event")
                 self.assertTrue(claim_event("bad", "other", "browser", path=claims)["granted"])
-                finish_event("bad", "failed", path=claims)
+                finish_event("bad", "failed", owner="browser", path=claims)
                 self.assertTrue(claim_event("bad", "other", "talkback", path=claims)["granted"])
                 self.assertTrue(claim_event("next", "fresh", "browser", path=claims)["granted"])
             self.assertIn("started", _states(log))

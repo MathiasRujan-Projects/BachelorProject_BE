@@ -531,7 +531,20 @@ async def api_radio_playback(payload: dict[str, Any] = Body(...)) -> dict[str, A
     try:
         from telemetry.voice_talkback.audio_bus import finish_event
 
-        await asyncio.to_thread(finish_event, event_id, status, renderer=str(payload.get("renderer") or ""))
+        audit = await asyncio.to_thread(
+            finish_event,
+            event_id,
+            status,
+            owner=str(payload.get("owner") or "browser"),
+            renderer=str(payload.get("renderer") or ""),
+            claim_token=str(payload.get("claim_token") or ""),
+        )
+        if audit.get("ok") is False:
+            return {
+                "ok": False,
+                "feed_updated": updated,
+                "reason": str(audit.get("reason") or "claim_refused"),
+            }
     except Exception:
         logger.warning("playback audit was not written")
     return {"ok": updated}
@@ -592,6 +605,19 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
     if blocked:
         _log_speak(event_id, {"tts_ms": 0.0, "tts_chars": len(text), "fallback": blocked, "cache_hit": False})
         raise HTTPException(status_code=409, detail=blocked)
+    if event_id != "speak":
+        from telemetry.voice_talkback.audio_bus import event_claim_block_reason, note_event_speak_authorized
+
+        owner = str(payload.get("owner") or "browser")
+        token = str(payload.get("claim_token") or "")
+        refused = await asyncio.to_thread(event_claim_block_reason, event_id, owner, claim_token=token)
+        if refused:
+            _log_speak(
+                event_id,
+                {"tts_ms": 0.0, "tts_chars": len(text), "fallback": refused, "cache_hit": False},
+            )
+            raise HTTPException(status_code=409, detail=refused)
+        await asyncio.to_thread(note_event_speak_authorized, event_id, owner, claim_token=token)
     if not _api_key() or not _voice_id():
         _log_speak(event_id, {"tts_ms": 0.0, "tts_chars": len(text), "fallback": "voice_unconfigured", "cache_hit": False})
         raise HTTPException(status_code=409, detail="voice_unconfigured")
