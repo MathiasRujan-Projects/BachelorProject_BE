@@ -85,6 +85,54 @@ class RadioClaimApiTests(unittest.TestCase):
         self.assertTrue(body.get("ok"))
         feed.assert_called_once()
 
+    def test_speak_503_then_retry_then_served(self) -> None:
+        ident = "evt_speak_retry"
+        claim_event(ident, "logic", "browser", path=self.claims, dynamic_tts=True)
+        renders = [None, b"RIFF"]
+
+        def fake_render(*_args, **_kwargs):
+            return renders.pop(0), {"tts_ms": 1.0}
+
+        with mock.patch("telemetry.voice_talkback.synth._api_key", return_value="key"):
+            with mock.patch("telemetry.voice_talkback.synth._voice_id", return_value="voice"):
+                with mock.patch(
+                    "telemetry.engineer_v2.voice_orchestrator.render_dynamic",
+                    side_effect=fake_render,
+                ):
+                    with self.assertRaises(HTTPException) as first:
+                        asyncio.run(
+                            main.api_radio_speak(
+                                {"event_id": ident, "text": "Stop confirmed.", "owner": "browser"},
+                            )
+                        )
+                    self.assertEqual(first.exception.status_code, 503)
+                    body = asyncio.run(
+                        main.api_radio_speak(
+                            {"event_id": ident, "text": "Stop confirmed.", "owner": "browser"},
+                        )
+                    )
+                    self.assertEqual(body.body, b"RIFF")
+                    with self.assertRaises(HTTPException) as third:
+                        asyncio.run(
+                            main.api_radio_speak(
+                                {"event_id": ident, "text": "Stop confirmed.", "owner": "browser"},
+                            )
+                        )
+                    self.assertEqual(third.exception.status_code, 409)
+                    self.assertEqual(third.exception.detail, "served")
+
+    def test_recorded_grant_not_handed_to_talkback_after_30s(self) -> None:
+        ident = "evt_box_rec"
+        with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=0.0):
+            claim_event(ident, "logic", "browser", path=self.claims, dynamic_tts=False)
+        with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=9.0):
+            with mock.patch.object(main, "render_radio_wav", return_value=b"RIFF"):
+                asyncio.run(main.api_radio_render({"plan": [{"message": "PIT_002"}]}))
+        with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=40.0):
+            stolen = claim_event(ident, "logic", "talkback", path=self.claims)
+        self.assertFalse(stolen.get("granted"))
+        self.assertEqual(stolen.get("reason"), "duplicate_event")
+
     def test_second_speak_after_served_returns_409(self) -> None:
         from telemetry.voice_talkback.audio_bus import note_event_speak_authorized
 

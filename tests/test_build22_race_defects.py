@@ -279,6 +279,16 @@ class DriverAnswerDedupTests(unittest.TestCase):
 class FeStyleRadioFlowTests(unittest.TestCase):
     """Tokenless browser owner, matching build-1 race-radio.js."""
 
+    def test_recorded_claim_survives_legacy_render_without_render_served(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "claims.json"
+            ident = "evt_legacy_render"
+            with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=1.0):
+                self.assertTrue(claim_event(ident, "logic", "browser", path=path, dynamic_tts=False)["granted"])
+            with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=40.0):
+                talkback = claim_event(ident, "logic", "talkback", path=path)
+                self.assertFalse(talkback.get("granted"))
+
     def test_recorded_line_flow_owner_browser(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "claims.json"

@@ -471,10 +471,11 @@ async def api_radio_render(payload: dict[str, Any] = Body(...)) -> Response:
         refused = await asyncio.to_thread(event_claim_block_reason, event_id, owner, claim_token=token)
         if refused:
             raise HTTPException(status_code=409, detail=refused)
-        await asyncio.to_thread(note_event_render_authorized, event_id, owner, claim_token=token)
     wav = await asyncio.to_thread(render_radio_wav, payload.get("plan"))
     if wav is None:
         raise HTTPException(status_code=404, detail="recorded radio line not available")
+    if event_id:
+        await asyncio.to_thread(note_event_render_authorized, event_id, owner, claim_token=token)
     try:
         from telemetry.voice_talkback.lease import note_playback
 
@@ -625,7 +626,6 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
                 {"tts_ms": 0.0, "tts_chars": len(text), "fallback": refused, "cache_hit": False},
             )
             raise HTTPException(status_code=409, detail=refused)
-        await asyncio.to_thread(note_event_speak_authorized, event_id, owner, claim_token=token)
     if not _api_key() or not _voice_id():
         _log_speak(event_id, {"tts_ms": 0.0, "tts_chars": len(text), "fallback": "voice_unconfigured", "cache_hit": False})
         raise HTTPException(status_code=409, detail="voice_unconfigured")
@@ -647,6 +647,12 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
     _log_speak(event_id, measured)
     if not wav:
         raise HTTPException(status_code=503, detail="engineer voice did not render")
+    if event_id != "speak":
+        from telemetry.voice_talkback.audio_bus import note_event_speak_authorized
+
+        owner = str(payload.get("owner") or "browser")
+        token = str(payload.get("claim_token") or "")
+        await asyncio.to_thread(note_event_speak_authorized, event_id, owner, claim_token=token)
     if _V2_TURN is not None:
         try:
             _V2_TURN.note_answer_audio(event_id)

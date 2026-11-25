@@ -420,6 +420,8 @@ def _replay_blocked(current: dict[str, Any], now: float) -> bool:
     if state == "interrupted":
         return True
     if state == "claimed":
+        if not current.get("dynamic_tts"):
+            return True
         return age <= 30
     return False
 
