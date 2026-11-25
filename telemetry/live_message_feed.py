@@ -227,7 +227,7 @@ def update_playback(event_id: str, playback: str, path: Optional[Path] = None) -
         for message in feed.get("messages") or []:
             if isinstance(message, dict) and message.get("event_id") == event_id:
                 message["playback"] = playback
-                if playback == "interrupted":
+                if playback in ("interrupted", "skipped"):
                     message["speak"] = False
                 found = True
         if not found:

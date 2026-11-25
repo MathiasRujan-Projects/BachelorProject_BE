@@ -357,6 +357,9 @@ def _claims_supported(spoken: str, corpus: str) -> bool:
             return False
     for word in _WEATHER_WORD.findall(spoken):
         if not _word_in(word, corpus):
+            lowered_corpus = corpus.lower()
+            if word.lower() == "rain" and "rain_percentage" in lowered_corpus:
+                continue
             return False
     if "red flag" in lower and "red flag" not in corpus:
         return False

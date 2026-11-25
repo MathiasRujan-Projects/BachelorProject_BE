@@ -59,6 +59,7 @@ _TYRE = re.compile(
     re.I,
 )
 _OPPONENT = re.compile(r"\b(opponent|ahead car|car ahead|davanti|dietro)\b", re.I)
+_TARGET_LAP = re.compile(r"\b(target lap|tempo obiettivo)\b", re.I)
 _COMPOUND = re.compile(
     r"\bcompound|mescol|gomm|soft|medium|hard|inter|wet|morbid|medi|dur|c[0-6]\b",
     re.I,
@@ -87,6 +88,8 @@ def question_hint_tools(question: str) -> tuple[str, ...]:
         hints.extend(["tyre_state", "relevant_telemetry"])
     if _COMPOUND.search(q) and _OPPONENT.search(q):
         hints.append("opponent_recent_laps")
+    if _TARGET_LAP.search(q):
+        hints.append("get_target_lap_time")
     return _dedupe(hints)
 
 

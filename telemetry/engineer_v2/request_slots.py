@@ -64,10 +64,19 @@ def extract_request_slots(question: str) -> tuple[str, ...]:
         slots.append("gap_ahead")
     if _TYRE_WEAR.search(q):
         slots.append("tyre_wear")
-    if _COMPOUND.search(q):
-        if behind or (_OPPONENT.search(q) and not ahead):
+    elif _COMPOUND.search(q) and not _OPPONENT.search(q):
+        slots.append("tyre_wear")
+    opponent_compound = _COMPOUND.search(q) and (
+        _OPPONENT.search(q)
+        or (behind and not _TYRE_WEAR.search(q))
+        or (ahead and not _TYRE_WEAR.search(q) and has_gap)
+    )
+    if opponent_compound:
+        if behind:
             slots.append("opponent_compound_behind")
-        else:
+        elif ahead:
+            slots.append("opponent_compound_ahead")
+        elif _OPPONENT.search(q):
             slots.append("opponent_compound_ahead")
     if _FUEL.search(q):
         slots.append("fuel_margin")
