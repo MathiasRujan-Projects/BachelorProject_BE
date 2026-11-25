@@ -410,6 +410,7 @@ class OrchestratorTurnResult:
     orchestration_ms: float
     timings: OrchestratorTimings = field(default_factory=OrchestratorTimings)
     trace_record: Optional[dict[str, Any]] = None
+    suppressed: bool = False
 
 
 def _decision_token(facts: RaceFacts) -> str:
@@ -426,10 +427,20 @@ def _decision_token(facts: RaceFacts) -> str:
 
 
 def _turn_stability_token(facts: RaceFacts) -> str:
-    """Fingerprint race-critical fields; if this changes mid-turn, drop conversational speech."""
+    """Fingerprint race-critical fields; if this changes mid-turn, drop conversational speech.
+
+    Safety car state uses ``RaceFacts.safety_car`` string codes: ``none``, ``sc``, ``vsc``,
+    ``formation``, and ``red`` for red flag (same field as SC/VSC in live UDP).
+    ``radio_action`` captures the brief's race-control remap when present.
+    """
     sc = None
     if facts.safety_car is not None and facts.safety_car.fresh:
         sc = facts.safety_car.value
+    sc_phase = ""
+    if isinstance(sc, str):
+        low = sc.strip().lower()
+        if low in ("sc", "vsc", "red", "formation", "none"):
+            sc_phase = low
     damage_key = ""
     if facts.damage is not None and facts.damage.fresh and isinstance(facts.damage.value, dict):
         try:
@@ -447,6 +458,7 @@ def _turn_stability_token(facts: RaceFacts) -> str:
         [
             _decision_token(facts),
             str(sc),
+            sc_phase,
             damage_key,
             str(pen),
             str(warn),
@@ -460,7 +472,7 @@ def _polish_final_reply(question: str, spoken: str, facts: RaceFacts) -> str:
     from telemetry.engineer_v2.tool_fallback import polish_driver_speech
 
     polished = polish_driver_speech(spoken, facts)
-    return finalize_radio_reply(question, polished)
+    return finalize_radio_reply(question, polished, facts=facts)
 
 
 def _live_lap_int(facts: RaceFacts) -> Optional[int]:
@@ -911,6 +923,7 @@ def run_tool_turn(
     llm_calls: list[dict[str, Any]] = []
     spoken = ""
     fallback: Optional[str] = None
+    suppressed = False
     timings = OrchestratorTimings()
     llm_rounds: list[float] = []
 
@@ -1043,14 +1056,16 @@ def run_tool_turn(
         if composed and tool_results_grounded(composed, ground_rows, facts=facts_map):
             spoken = composed
             fallback = None if fallback == "timeout" else fallback
-    if _turn_stability_token(facts) != stability_at_start and spoken:
-        fallback = fallback or "stale_critical"
+    if _turn_stability_token(facts) != stability_at_start:
+        fallback = "stale_critical"
         spoken = ""
+        suppressed = True
 
     if not spoken or fallback:
         reason = fallback or "no_speech"
         if reason == "stale_critical":
-            spoken = "Say again?"
+            spoken = ""
+            suppressed = True
         else:
             from telemetry.engineer_v2.tool_fallback import fallback_utterance_for_turn
 
@@ -1069,16 +1084,17 @@ def run_tool_turn(
         if not fallback:
             fallback = reason
 
-    if spoken:
+    if spoken and not suppressed:
         spoken = _polish_final_reply(question, spoken, facts)
 
-    _note_dialogue_turn(
-        dialogue,
-        question,
-        spoken,
-        intent,
-        lap=_live_lap_int(facts),
-    )
+    if not suppressed:
+        _note_dialogue_turn(
+            dialogue,
+            question,
+            spoken,
+            intent,
+            lap=_live_lap_int(facts),
+        )
 
     orchestration_ms = (time.perf_counter() - started) * 1000.0
     timings.orchestration_wall_ms = orchestration_ms
@@ -1101,6 +1117,9 @@ def run_tool_turn(
         except (OSError, ValueError):
             pass
 
+    if suppressed:
+        trace["suppressed"] = True
+
     return OrchestratorTurnResult(
         text=spoken,
         tool_rows=tool_rows,
@@ -1110,6 +1129,7 @@ def run_tool_turn(
         orchestration_ms=orchestration_ms,
         timings=timings,
         trace_record=trace,
+        suppressed=suppressed,
     )
 
 

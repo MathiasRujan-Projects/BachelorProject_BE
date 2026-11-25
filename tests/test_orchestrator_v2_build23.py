@@ -296,6 +296,94 @@ class RegenerationAndFallbackTests(unittest.TestCase):
 
 
 class StaleCriticalTests(unittest.TestCase):
+    def test_red_flag_mid_turn_suppresses_speech(self) -> None:
+        facts, telemetry, brief, shadow = _facts()
+        token_start = _turn_stability_token(facts)
+
+        class RedFlagFlip(ToolScriptLlm):
+            def complete_round(self, messages, tools, *, timeout_s: float) -> ToolRound:
+                out = super().complete_round(messages, tools, timeout_s=timeout_s)
+                facts.safety_car = Fact(value="red", source="live_udp", fresh=True)
+                return out
+
+        script = RedFlagFlip(
+            rounds=[
+                ToolRound(tool_calls=[{"id": "1", "name": "relevant_telemetry", "arguments": {}}]),
+                ToolRound(content="Green track, stay out."),
+            ]
+        )
+        with mock.patch(
+            "telemetry.engineer_v2.tool_orchestrator._inject_prefetch",
+            return_value=0.0,
+        ):
+            result = run_tool_turn(
+                "gap?",
+                facts,
+                telemetry,
+                brief=brief,
+                shadow=shadow,
+                deadline_s=5.0,
+                controller=script,
+                write_trace=False,
+            )
+        token_end = _turn_stability_token(facts)
+        self.assertNotEqual(token_start, token_end)
+        self.assertIn("|red|red|", token_end)
+        self.assertTrue(result.suppressed)
+        self.assertEqual(result.fallback_reason, "stale_critical")
+        self.assertEqual(result.text.strip(), "")
+
+    def test_stale_critical_live_turn_skips_conversational_tts(self) -> None:
+        from telemetry.engineer_v2.turn import LiveTurn
+
+        facts, telemetry, brief, shadow = _facts()
+        builder = RaceContextBuilder()
+        live_holder: dict[str, object] = {"facts": facts}
+
+        class ScDuringTurn(ToolScriptLlm):
+            def complete_round(self, messages, tools, *, timeout_s: float) -> ToolRound:
+                out = super().complete_round(messages, tools, timeout_s=timeout_s)
+                live = live_holder["facts"]
+                assert isinstance(live, type(facts))
+                live.safety_car = Fact(value="sc", source="live_udp", fresh=True)
+                return out
+
+        script = ScDuringTurn(
+            rounds=[
+                ToolRound(tool_calls=[{"id": "1", "name": "relevant_telemetry", "arguments": {}}]),
+                ToolRound(content="Gap ahead is two point five seconds."),
+            ]
+        )
+        synth_log: list[str] = []
+        orch = mock.Mock()
+        orch.submit = mock.Mock(return_value={"granted": False, "event_id": "evt_test"})
+        orch.publish_holding_ack = mock.Mock(return_value=None)
+        orch._tts_allowed = mock.Mock(return_value=False)
+        orch.set_ptt = mock.Mock(return_value=[])
+        orch.suppress_holding_ack_for_answer = mock.Mock()
+
+        def build_live() -> object:
+            live_holder["facts"] = builder.build(telemetry, brief, shadow)
+            return live_holder["facts"]
+
+        turn = LiveTurn(
+            snapshot_provider=lambda: telemetry,
+            brief_provider=lambda: brief,
+            shadow_provider=lambda: shadow,
+            tool_controller=script,
+            orchestrator=orch,
+            answer_synth=synth_log.append,
+        )
+        with mock.patch.object(turn, "_load_facts", side_effect=lambda: (build_live(), telemetry)), mock.patch(
+            "telemetry.engineer_v2.tool_orchestrator._inject_prefetch",
+            return_value=0.0,
+        ), mock.patch.dict(os.environ, {"F1_ENGINEER_V2_TOOLS": "1"}):
+            outcome = turn.ask_text("gap?")
+        self.assertEqual(outcome.text.strip(), "")
+        self.assertEqual(outcome.reason, "stale_critical")
+        self.assertEqual(synth_log, [])
+        orch.submit.assert_not_called()
+
     def test_safety_car_change_drops_conversational_reply(self) -> None:
         facts, telemetry, brief, shadow = _facts()
         token_start = _turn_stability_token(facts)
@@ -328,9 +416,9 @@ class StaleCriticalTests(unittest.TestCase):
                 write_trace=False,
             )
         self.assertNotEqual(_turn_stability_token(facts), token_start)
+        self.assertTrue(result.suppressed)
         self.assertEqual(result.fallback_reason, "stale_critical")
-        self.assertNotIn("two point five", result.text.lower())
-        self.assertIn("say again", result.text.lower())
+        self.assertEqual(result.text.strip(), "")
 
 
 class ReferentFollowUpTests(unittest.TestCase):
@@ -380,13 +468,32 @@ class ReferentFollowUpTests(unittest.TestCase):
 
 
 class RadioFinalizeTests(unittest.TestCase):
-    def test_strips_question_echo_and_caps_one_sentence(self) -> None:
+    def test_gap_to_driver_name_unchanged(self) -> None:
+        answer = "Gap ahead to Verstappen is two point five seconds."
+        out = finalize_radio_reply("Gap ahead to Verstappen?", answer)
+        self.assertEqual(out, answer)
+
+    def test_obvious_echo_clause_stripped(self) -> None:
+        out = finalize_radio_reply("Gap ahead?", "Gap ahead? Two point five seconds.")
+        self.assertEqual(out, "Two point five seconds.")
+
+    def test_caps_one_sentence_for_chatter_only(self) -> None:
         out = finalize_radio_reply(
             "Gap ahead?",
             "Gap ahead is two point five seconds. Tyres look stable.",
         )
-        self.assertNotIn("Gap ahead?", out)
         self.assertLessEqual(out.count("."), 1)
+
+    def test_keeps_operational_box_and_compound(self) -> None:
+        facts, _, _, _ = _facts()
+        out = finalize_radio_reply(
+            "Box?",
+            "Box this lap. Mediums, target lap twelve.",
+            facts=facts,
+        )
+        self.assertIn("box this lap", out.lower())
+        self.assertIn("mediums", out.lower())
+        self.assertIn("twelve", out.lower())
 
     def test_allows_two_sentences_on_why(self) -> None:
         out = finalize_radio_reply(

@@ -23,6 +23,7 @@ from typing import Any, Callable, Optional
 from telemetry.engineer_v2.context import RaceContextBuilder
 from telemetry.engineer_v2.contract import (
     AUDIO_DYNAMIC,
+    AUDIO_NONE,
     PRIORITY_CONVERSATION,
     Dialogue,
     RaceFacts,
@@ -580,6 +581,22 @@ class LiveTurn:
                     facts=facts,
                     provider=provider,
                 )
+            if not utterance.text.strip() and (
+                fallback == "stale_critical" or utterance.topic == "stale_critical_suppressed"
+            ):
+                self._hold.mark_ready(event_id)
+                return self._finish(
+                    text="",
+                    question=question,
+                    playback="suppressed",
+                    reason="stale_critical",
+                    fallback=fallback,
+                    started=started,
+                    stt_ms=stt_ms,
+                    llm_ms=llm_ms,
+                    facts=facts,
+                    provider=provider,
+                )
             if self.answer_synth is not None:
                 self.answer_synth(utterance.text)
         except Exception:
@@ -667,6 +684,17 @@ class LiveTurn:
                 write_trace=trace_on,
             )
             self._last_driver_trace = result.trace_record
+            if result.suppressed or result.fallback_reason == "stale_critical":
+                turn_key = make_driver_turn_logical_key(turn_event_id or "")
+                utterance = Utterance(
+                    text="",
+                    priority=PRIORITY_CONVERSATION,
+                    audio=AUDIO_NONE,
+                    facts_used=(),
+                    topic="stale_critical_suppressed",
+                    logical_key=turn_key,
+                )
+                return utterance, result.orchestration_ms, result.fallback_reason
             text = " ".join(str(result.text or "").split()) or SAY_AGAIN
             topic = result.intent or "conversation"
             turn_key = make_driver_turn_logical_key(turn_event_id or "")
