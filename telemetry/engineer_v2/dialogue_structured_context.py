@@ -7,6 +7,7 @@ the prompt instructs the model to re-call tools for numbers.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Mapping, Optional
 
 from telemetry.engineer_v2.contract import (
@@ -19,16 +20,19 @@ from telemetry.engineer_v2.contract import (
 )
 
 _SCENARIO_HINTS = (
+    ("e se restiamo fuori", "stay_out_what_if"),
+    ("restiamo fuori", "stay_out"),
     ("what if", "what_if"),
     ("what about", "follow_up"),
+    ("and after the stop", "after_stop"),
     ("and after", "after_stop"),
+    ("dopo lo stop", "after_stop"),
     ("stay out", "stay_out"),
     ("e se", "what_if"),
     ("perché", "why"),
     ("perche", "why"),
-    ("dopo lo stop", "after_stop"),
+    ("spiega", "why"),
     ("lui", "rival_pronoun"),
-    ("and after the stop", "after_stop"),
 )
 
 
@@ -64,34 +68,33 @@ def _strategy_plan(facts: Optional[RaceFacts]) -> dict[str, Any]:
         "authority": "phase5",
     }
     if facts.decision_fresh and facts.action:
-        plan["operational_call"] = str(facts.action)
+        plan["operational_call_label"] = str(facts.action)
         if facts.reason:
-            plan["reason"] = str(facts.reason)
-        if facts.pit_window:
-            plan["pit_window"] = dict(facts.pit_window)
-        if facts.target_lap is not None:
-            plan["target_lap"] = facts.target_lap
+            plan["reason_code"] = str(facts.reason).replace(" ", "_").lower()[:48]
     else:
-        plan["operational_call"] = None
+        plan["operational_call_label"] = None
         plan["stale"] = True
+    plan["figures_via_tools_only"] = True
     return plan
 
 
 def _tyres_summary(facts: Optional[RaceFacts]) -> dict[str, Any]:
     if facts is None:
-        return {}
-    out: dict[str, Any] = {"stale_numbers": True}
+        return {"topic": REFERENT_TYRES, "figures_via_tools_only": True}
+    label = None
     if facts.tyre_compound is not None and facts.tyre_compound.fresh:
-        out["compound"] = facts.tyre_compound.value
-    if facts.tyre_wear is not None and facts.tyre_wear.fresh:
-        out["wear_pct"] = facts.tyre_wear.value
-    if facts.tyre_age is not None and facts.tyre_age.fresh:
-        out["age_laps"] = facts.tyre_age.value
-    return out
+        label = str(facts.tyre_compound.value)
+    return {
+        "topic": REFERENT_TYRES,
+        "compound_label": label,
+        "figures_via_tools_only": True,
+    }
 
 
 def _detect_scenario(question: str, dialogue: Dialogue) -> Optional[str]:
     folded = " ".join(str(question or "").lower().split())
+    if re.search(r"\b(?:perch[eé]|perche|spiega|why|explain)\b", folded):
+        return "why"
     for needle, label in _SCENARIO_HINTS:
         if needle in folded:
             return label

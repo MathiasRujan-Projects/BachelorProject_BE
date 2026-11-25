@@ -1,0 +1,24 @@
+{
+  "original": {
+    "status": "ready",
+    "recommended": {
+      "stops": 0,
+      "pit_laps": []
+    }
+  },
+  "current": {
+    "status": "ready",
+    "recommended": {
+      "stops": 0,
+      "pit_laps": []
+    }
+  },
+  "game_plans": [],
+  "evolution": [
+    {
+      "kind": "initial_plan",
+      "utc": "2026-11-25 14:23:41 UTC",
+      "stops": 0
+    }
+  ]
+}

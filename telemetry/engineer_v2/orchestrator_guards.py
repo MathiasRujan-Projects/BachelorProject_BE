@@ -112,13 +112,6 @@ def guard_whatif_no_pit_order(
         return text
     if not tool_rows_include_hypothetical(tool_rows):
         return text
-    operational = any(
-        str(row.get("name") or "") in ("operational_strategy", "pit_window", "get_phase5_brief")
-        and row.get("available")
-        for row in tool_rows
-    )
-    if operational and facts.decision_fresh:
-        return text
     if _IMPERATIVE_PIT.search(text):
         return "That's a what-if on the sim — the operational call is unchanged."
     return text

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
 
 from telemetry.engineer_v2.context import RaceContextBuilder
+from telemetry.engineer_v2.contract import RaceFacts
 from telemetry.engineer_v2.model_facts import merge_beside_race_facts
 from telemetry.lap_builder import find_backend_dir
 from telemetry.voice_talkback.context import build_context
@@ -109,12 +110,18 @@ class ToolSession:
         facts: Any,
     ) -> "ToolSession":
         """One consistent race-state snapshot for every tool in a turn."""
+        if facts is None:
+            frozen_facts = None
+        elif isinstance(facts, RaceFacts):
+            frozen_facts = copy.deepcopy(facts)
+        else:
+            frozen_facts = facts
         return cls(
             snapshot=copy.deepcopy(dict(snapshot)),
             brief=copy.deepcopy(dict(brief)),
             shadow=copy.deepcopy(dict(shadow)) if isinstance(shadow, dict) else None,
             question=question,
-            facts=facts,
+            facts=frozen_facts,
         )
 
 

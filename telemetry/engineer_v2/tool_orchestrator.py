@@ -425,6 +425,44 @@ def _decision_token(facts: RaceFacts) -> str:
     return f"{fresh}|{action}|{lap}"
 
 
+def _turn_stability_token(facts: RaceFacts) -> str:
+    """Fingerprint race-critical fields; if this changes mid-turn, drop conversational speech."""
+    sc = None
+    if facts.safety_car is not None and facts.safety_car.fresh:
+        sc = facts.safety_car.value
+    damage_key = ""
+    if facts.damage is not None and facts.damage.fresh and isinstance(facts.damage.value, dict):
+        try:
+            damage_key = json.dumps(facts.damage.value, sort_keys=True, default=str)
+        except (TypeError, ValueError):
+            damage_key = str(facts.damage.value)
+    pen = None
+    if facts.penalties is not None and facts.penalties.fresh:
+        pen = facts.penalties.value
+    warn = None
+    if facts.warnings is not None and facts.warnings.fresh:
+        warn = facts.warnings.value
+    radio = str(facts.radio_action or "")
+    return "|".join(
+        [
+            _decision_token(facts),
+            str(sc),
+            damage_key,
+            str(pen),
+            str(warn),
+            radio,
+        ]
+    )
+
+
+def _polish_final_reply(question: str, spoken: str, facts: RaceFacts) -> str:
+    from telemetry.engineer_v2.orchestrator_radio_finalize import finalize_radio_reply
+    from telemetry.engineer_v2.tool_fallback import polish_driver_speech
+
+    polished = polish_driver_speech(spoken, facts)
+    return finalize_radio_reply(question, polished)
+
+
 def _live_lap_int(facts: RaceFacts) -> Optional[int]:
     live = getattr(facts, "live_lap", None)
     if live is None or getattr(live, "value", None) is None:
@@ -443,10 +481,21 @@ def _note_dialogue_turn(
     *,
     lap: Optional[int],
 ) -> None:
+    from telemetry.engineer_v2.contract import REFERENT_CAR_AHEAD, REFERENT_CAR_BEHIND, REFERENTS
+    from telemetry.engineer_v2.memory import resolve_reference
+
+    folded = str(question or "").lower()
+    if "behind" in folded and "ahead" not in folded:
+        referent = REFERENT_CAR_BEHIND
+    elif any(token in folded for token in ("ahead", "in front")):
+        referent = REFERENT_CAR_AHEAD
+    else:
+        referent = resolve_reference(question, dialogue).referent
     if not spoken.strip():
+        dialogue.note_question(question, referent)
         return
     dialogue.note_spoken(topic or "conversation", text=spoken, lap_at_turn=lap)
-    dialogue.note_question(question)
+    dialogue.note_question(question, referent)
 
 
 def _validate_spoken_line(
@@ -845,7 +894,7 @@ def run_tool_turn(
         intent = FakeLlm().classify_intent(question, dialogue)
     if rules_intent in {"TARGET_LAP_TIME", "GAP_TARGET", "DRIVER_LOOKUP"}:
         intent = rules_intent
-    decision_at_start = _decision_token(facts)
+    stability_at_start = _turn_stability_token(facts)
     session = ToolSession.for_turn(
         snapshot=snapshot,
         brief=brief,
@@ -984,9 +1033,7 @@ def run_tool_turn(
                 fallback = violation
                 spoken = accepted if accepted else ""
         else:
-            from telemetry.engineer_v2.tool_fallback import polish_driver_speech
-
-            spoken = polish_driver_speech(accepted, facts)
+            spoken = accepted
     if tool_rows and (not spoken or fallback in ("timeout", "grounding", "empty_round")):
         from telemetry.engineer_v2.tool_fallback import compose_tool_fallback, polish_driver_speech
 
@@ -994,30 +1041,36 @@ def run_tool_turn(
             question, intent, tool_rows, snapshot=snapshot, brief=brief
         )
         if composed and tool_results_grounded(composed, ground_rows, facts=facts_map):
-            spoken = polish_driver_speech(composed, facts)
+            spoken = composed
             fallback = None if fallback == "timeout" else fallback
-    if _decision_token(facts) != decision_at_start and spoken:
+    if _turn_stability_token(facts) != stability_at_start and spoken:
         fallback = fallback or "stale_critical"
         spoken = ""
 
     if not spoken or fallback:
         reason = fallback or "no_speech"
-        from telemetry.engineer_v2.tool_fallback import fallback_utterance_for_turn
+        if reason == "stale_critical":
+            spoken = "Say again?"
+        else:
+            from telemetry.engineer_v2.tool_fallback import fallback_utterance_for_turn
 
-        spoken = fallback_utterance_for_turn(
-            question,
-            intent,
-            tool_rows,
-            facts,
-            dialogue,
-            snapshot,
-            brief,
-            shadow,
-            reason,
-            conversation_fallback=_fallback_utterance,
-        )
+            spoken = fallback_utterance_for_turn(
+                question,
+                intent,
+                tool_rows,
+                facts,
+                dialogue,
+                snapshot,
+                brief,
+                shadow,
+                reason,
+                conversation_fallback=_fallback_utterance,
+            )
         if not fallback:
             fallback = reason
+
+    if spoken:
+        spoken = _polish_final_reply(question, spoken, facts)
 
     _note_dialogue_turn(
         dialogue,
@@ -1074,6 +1127,7 @@ __all__ = [
     "ToolScriptLlm",
     "orchestrator_enabled",
     "orchestrator_regen_budget_s",
+    "_turn_stability_token",
     "run_tool_turn",
     "tool_openai_definitions",
     "tool_results_grounded",
