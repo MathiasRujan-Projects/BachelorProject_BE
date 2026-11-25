@@ -1374,9 +1374,32 @@ def _drop_lap_time_fields(obj: Any) -> Any:
     return obj
 
 
+def _strip_lap_clock_literals(text: str, allowed: Any) -> str:
+    literals: list[str] = []
+
+    def walk(obj: Any) -> None:
+        if isinstance(obj, Mapping):
+            for key, value in obj.items():
+                key_s = str(key).lower()
+                if key_s in {"lap_clock", "lap_time_colon"} and isinstance(value, str):
+                    literals.append(value.strip())
+                walk(value)
+        elif isinstance(obj, (list, tuple)):
+            for item in obj:
+                walk(item)
+
+    walk(allowed)
+    residual = str(text or "")
+    for literal in sorted(set(literals), key=len, reverse=True):
+        if literal:
+            residual = re.sub(re.escape(literal), " ", residual, flags=re.I)
+    return " ".join(residual.split())
+
+
 def spoken_values_grounded(text: str, allowed: Any) -> bool:
     phrases = _collect_spoken_phrases(allowed)
-    residual = _strip_spoken_phrases(text, phrases) if phrases else text
+    residual = _strip_lap_clock_literals(text, allowed)
+    residual = _strip_spoken_phrases(residual, phrases) if phrases else residual
     if spoken_numeric_unparsed(residual):
         return False
     for value in spoken_numeric_values(residual):

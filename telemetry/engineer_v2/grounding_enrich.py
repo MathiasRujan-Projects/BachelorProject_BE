@@ -39,7 +39,9 @@ def enrich_lap_ms(ms: int) -> dict[str, Any]:
         "lap_time_s": seconds,
         "lap_time_total_s": seconds,
         "lap_clock": lap_clock,
+        "lap_time_colon": lap_clock,
         "spoken_lap_time": spoken,
+        "spoken_phrases": [spoken, lap_clock],
     }
 
 
@@ -113,6 +115,22 @@ def patch_ms_fields(container: dict[str, Any]) -> None:
             container["spoken_phrases"] = list(dict.fromkeys(phrases))
 
 
+def _enrich_weather_phrases(container: dict[str, Any]) -> None:
+    rain = container.get("rain_percentage")
+    if isinstance(rain, int) and 0 <= rain <= 100:
+        phrases = [
+            f"{rain} percent",
+            f"{rain}%",
+            f"Rain chance {rain} percent.",
+        ]
+        existing = container.get("spoken_phrases")
+        if isinstance(existing, list):
+            container["spoken_phrases"] = list(dict.fromkeys([*existing, *phrases]))
+        else:
+            container["spoken_phrases"] = list(dict.fromkeys(phrases))
+        container["spoken_rain_percent"] = f"{rain} percent"
+
+
 def enrich_tool_row_for_grounding(row: Mapping[str, Any]) -> dict[str, Any]:
     copy = dict(row)
     for part_key in ("result", "basis"):
@@ -120,5 +138,6 @@ def enrich_tool_row_for_grounding(row: Mapping[str, Any]) -> dict[str, Any]:
         if isinstance(part, dict):
             enriched = dict(part)
             patch_ms_fields(enriched)
+            _enrich_weather_phrases(enriched)
             copy[part_key] = enriched
     return copy

@@ -570,12 +570,6 @@ def _inject_prefetch(
     return wall_ms
 
 
-_ORCHESTRATOR_SYSTEM = (
-    "Race engineer controller. Use read-only tool results already provided when enough; "
-    "otherwise call tools. Answer in one short radio sentence; only state tool-backed numbers."
-)
-
-
 def _fallback_utterance(
     question: str,
     facts: RaceFacts,
@@ -705,12 +699,17 @@ def run_tool_turn(
             timings=OrchestratorTimings(),
             trace_record=trace,
         )
+    from telemetry.voice_talkback.understand import understand as v2_understand
+
+    rules_intent = v2_understand(question).intent
     try:
         intent = controller.classify_intent(question, dialogue)
     except Exception:
         from telemetry.engineer_v2.llm import FakeLlm
 
         intent = FakeLlm().classify_intent(question, dialogue)
+    if rules_intent in {"TARGET_LAP_TIME", "GAP_TARGET", "DRIVER_LOOKUP"}:
+        intent = rules_intent
     session = ToolSession(
         snapshot=dict(snapshot),
         brief=dict(brief),
@@ -719,10 +718,9 @@ def run_tool_turn(
         facts=facts,
     )
     deadline = started + max(0.0, float(deadline_s))
-    messages: list[dict[str, Any]] = [
-        {"role": "system", "content": _ORCHESTRATOR_SYSTEM},
-        {"role": "user", "content": " ".join(str(question).split())},
-    ]
+    from telemetry.engineer_v2.orchestrator_prompt import build_orchestrator_messages
+
+    messages = build_orchestrator_messages(question, dialogue=dialogue)
     tools = tool_openai_definitions()
     tool_rows: list[dict[str, Any]] = []
     llm_calls: list[dict[str, Any]] = []
@@ -805,8 +803,11 @@ def run_tool_turn(
             if composed:
                 grounded_rows = _enrich_tool_rows_for_grounding(tool_rows)
                 if tool_results_grounded(composed, grounded_rows, facts=facts_map):
-                    guarded = guard_phase5_text(composed, facts)
-                    if guarded == composed:
+                    from telemetry.engineer_v2.orchestrator_guards import guard_strategy_only
+
+                    scoped = guard_strategy_only(composed)
+                    guarded = guard_phase5_text(scoped, facts)
+                    if guarded == scoped:
                         spoken = composed
                         fallback = None
                     elif not spoken:
@@ -821,16 +822,18 @@ def run_tool_turn(
             fallback = "grounding"
             spoken = ""
         else:
+            from telemetry.engineer_v2.orchestrator_guards import guard_strategy_only
             from telemetry.engineer_v2.tool_fallback import polish_driver_speech, scrub_engineer_internals
 
-            raw = scrub_engineer_internals(spoken)
-            guarded = guard_phase5_text(raw, facts)
-            if guarded != raw or not guarded.strip():
+            cleaned = scrub_engineer_internals(spoken)
+            scoped = guard_strategy_only(cleaned)
+            guarded = guard_phase5_text(scoped, facts)
+            if not guarded.strip() or guarded != scoped:
                 rejected_draft = spoken
                 fallback = "phase5_text"
                 spoken = ""
             else:
-                spoken = polish_driver_speech(spoken, facts)
+                spoken = polish_driver_speech(guarded, facts)
     if tool_rows and (not spoken or fallback in ("timeout", "grounding", "empty_round")):
         from telemetry.engineer_v2.tool_fallback import compose_tool_fallback, polish_driver_speech
 

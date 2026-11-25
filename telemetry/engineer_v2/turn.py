@@ -245,8 +245,19 @@ class HoldingAck:
         self._ack_event_id: Optional[str] = None
 
     def arm(self, answer_event_id: str, speech_ended: float, facts: Any, question: str) -> None:
+        from telemetry.engineer_v2.holding_ack_policy import should_arm_holding_ack
+
+        session_uid = getattr(facts, "session_uid", None) if facts is not None else None
+        if not should_arm_holding_ack(question, facts=facts, session_uid=session_uid):
+            return
         try:
-            clip = self.clip_source()
+            clip = self.clip_source(question)
+        except TypeError:
+            try:
+                clip = self.clip_source()
+            except Exception:
+                logger.warning("holding clip was not looked up")
+                return
         except Exception:
             logger.warning("holding clip was not looked up")
             return
@@ -278,29 +289,37 @@ class HoldingAck:
                 self._timer = timer
             timer.start()
 
-    def mark_ready(self, event_id: Optional[str] = None) -> None:
-        from telemetry.engineer_v2.voice_orchestrator import ack_skip_if_answer_within_s
+    def cancel_pending_if_fast(self, speech_ended: float, event_id: Optional[str] = None) -> None:
+        """Drop a timer that has not fired when orchestration finished before the ack delay."""
+        from telemetry.engineer_v2.voice_orchestrator import ack_delay_s
 
+        if (time.perf_counter() - float(speech_ended)) >= ack_delay_s():
+            return
+        with self._lock:
+            if event_id and self._answer_id and event_id != self._answer_id:
+                return
+            if self._started:
+                return
+            self._ready = True
+            timer = self._timer
+        if timer is not None:
+            timer.cancel()
+
+    def mark_ready(self, event_id: Optional[str] = None) -> None:
+        """Answer audio exists — suppress any holding line for this turn."""
         with self._lock:
             if event_id and self._answer_id and event_id != self._answer_id:
                 return
             self._ready = True
             timer = self._timer
-            ack_event = self._ack_event_id
-            speech_ended = self._speech_ended
+            answer_id = self._answer_id
         if timer is not None:
             timer.cancel()
-        if (
-            ack_event
-            and speech_ended > 0
-            and (time.perf_counter() - speech_ended) < ack_skip_if_answer_within_s()
-        ):
+        if answer_id:
             try:
-                from telemetry.live_message_feed import update_playback
-
-                update_playback(ack_event, "interrupted")
+                self.orchestrator.suppress_holding_ack_for_answer(answer_id)
             except Exception:
-                logger.warning("holding ack was not interrupted for fast answer")
+                logger.warning("holding ack was not suppressed for a ready answer")
 
     def _fire(self, answer_id: str) -> None:
         with self._lock:
@@ -392,11 +411,11 @@ class LiveTurn:
         self._ack_clip = ack_clip
         self._hold = HoldingAck(self.orchestrator, self._ack_clip_now)
 
-    def _ack_clip_now(self) -> Any:
+    def _ack_clip_now(self, question: str = "") -> Any:
         if self._ack_clip is _USE_DISK:
             from telemetry.phase9_radio import next_holding_ack_clip
 
-            return next_holding_ack_clip()
+            return next_holding_ack_clip(question=question)
         return self._ack_clip
 
     def note_answer_audio(self, event_id: str) -> None:
@@ -563,11 +582,11 @@ class LiveTurn:
                 )
             if self.answer_synth is not None:
                 self.answer_synth(utterance.text)
-                self._hold.mark_ready(event_id)
         except Exception:
             self._hold.mark_ready(event_id)
             raise
         reasons = [part for part in (early_fallback, fallback) if part]
+        self._hold.mark_ready(event_id)
         played = self.orchestrator.submit(
             utterance,
             facts=facts,
@@ -576,6 +595,8 @@ class LiveTurn:
             fallback=",".join(reasons) if reasons else None,
             event_id=event_id,
         )
+        if not played.get("granted"):
+            self._hold.mark_ready(event_id)
         if played.get("fallback"):
             reasons.append(str(played["fallback"]))
         speech_end_ms = request_start_ms

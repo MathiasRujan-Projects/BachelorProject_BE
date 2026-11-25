@@ -530,6 +530,13 @@ async def api_radio_event(payload: dict[str, Any] = Body(...)) -> dict[str, Any]
         renderer=str(payload.get("renderer") or ""),
         repeat=bool(payload.get("repeat")),
     )
+    if result.get("granted") and str(message.get("kind") or "") in ("talkback", "talkback_ack"):
+        try:
+            from telemetry.engineer_v2.voice_latency import note_playback_start
+
+            note_playback_start(event_id)
+        except Exception:
+            logger.warning("playback start was not logged for latency")
     return result
 
 

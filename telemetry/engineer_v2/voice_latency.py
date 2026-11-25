@@ -25,6 +25,7 @@ from telemetry.lap_builder import find_backend_dir
 
 _LOCK = threading.Lock()
 _PENDING: dict[str, dict[str, Any]] = {}
+_PLAYBACK_STARTED_MS: dict[str, float] = {}
 
 
 def default_path() -> Path:
@@ -68,6 +69,15 @@ def register_driver_turn(
         _PENDING[ident] = row
 
 
+def note_playback_start(event_id: str, *, at_ms: Optional[float] = None) -> None:
+    """Browser claimed the event — treat as playback-start time for latency rows."""
+    ident = str(event_id or "").strip()
+    if not ident:
+        return
+    with _LOCK:
+        _PLAYBACK_STARTED_MS[ident] = float(at_ms if at_ms is not None else _now_ms())
+
+
 def complete_driver_turn(
     event_id: str,
     *,
@@ -83,7 +93,14 @@ def complete_driver_turn(
         return None
     audio_ready_ms = _now_ms()
     speech_end = float(pending.get("speech_end_ms") or audio_ready_ms)
+    with _LOCK:
+        playback_start_ms = _PLAYBACK_STARTED_MS.pop(ident, None)
     e2e_ms = round(audio_ready_ms - speech_end, 2)
+    playback_start_latency = (
+        round(float(playback_start_ms) - speech_end, 2)
+        if playback_start_ms is not None
+        else None
+    )
     stt = pending.get("stt_ms")
     orchestration = pending.get("orchestration_ms")
     tts_val = round(float(tts_ms), 2) if isinstance(tts_ms, (int, float)) else None
@@ -101,7 +118,8 @@ def complete_driver_turn(
             "llm_total_ms": pending.get("llm_total_ms"),
             "talk_wall_ms": pending.get("talk_wall_ms"),
             "tts_ms": tts_val,
-            "speech_end_to_audio_ms": e2e_ms,
+            "speech_end_to_audio_ms": playback_start_latency if playback_start_latency is not None else e2e_ms,
+            "speech_end_to_audio_ready_ms": e2e_ms,
         },
         "stages_ms": {
             "stt_final": stt_val,
@@ -109,7 +127,8 @@ def complete_driver_turn(
             "tools": pending.get("tool_exec_ms"),
             "llm": pending.get("llm_total_ms"),
             "tts_first_byte": pending.get("tts_first_byte_ms"),
-            "playback_start": e2e_ms,
+            "playback_start": playback_start_latency if playback_start_latency is not None else e2e_ms,
+            "audio_ready": e2e_ms,
         },
         "completed_at_ms": round(audio_ready_ms, 2),
     }
@@ -148,6 +167,7 @@ __all__ = [
     "complete_driver_turn",
     "default_path",
     "extract_client_timing",
+    "note_playback_start",
     "pending_count",
     "register_driver_turn",
 ]
