@@ -182,10 +182,20 @@ class PlaybackClaimTests(unittest.TestCase):
     def test_two_players_cannot_both_claim_one_event(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "claims.json"
+            self.assertTrue(claim_event("same", "same-logical", "browser", path=path)["granted"])
+            denied = claim_event("same", "same-logical", "talkback", path=path)
+            self.assertFalse(denied["granted"])
+            self.assertEqual(denied["reason"], "duplicate_event")
+
+    def test_same_owner_concurrent_claim_is_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "claims.json"
             results: list[bool] = []
             gate = threading.Lock()
+            ready = threading.Barrier(8)
 
             def grab() -> None:
+                ready.wait(timeout=5)
                 granted = bool(claim_event("same", "same-logical", "browser", path=path)["granted"])
                 with gate:
                     results.append(granted)
@@ -195,7 +205,10 @@ class PlaybackClaimTests(unittest.TestCase):
                 thread.start()
             for thread in threads:
                 thread.join(5)
-            self.assertEqual(sum(1 for granted in results if granted), 1)
+            self.assertTrue(all(results))
+            import json
+
+            self.assertEqual(len(json.loads(path.read_text())["events"]), 1)
 
     def test_equal_priority_does_not_start_a_second_player(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

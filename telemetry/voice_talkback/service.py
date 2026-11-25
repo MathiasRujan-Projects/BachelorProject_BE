@@ -546,21 +546,21 @@ class TalkbackService:
                         producer="talkback",
                         renderer="recorded-clips",
                     )
+                    claim_token = str(ticket.get("claim_token") or "")
                     play_here = bool(ticket.get("granted"))
                     if play_here:
                         from telemetry.voice_talkback.audio_bus import event_claim_owned
 
-                        play_here = event_claim_owned(
-                            ident,
-                            "talkback",
-                            claim_token=str(ticket.get("claim_token") or ""),
-                        )
+                        play_here = event_claim_owned(ident, "talkback", claim_token=claim_token)
                     if play_here:
                         try:
                             wav = self.synthesizer._clips(message.get("clips"))
                         except Exception:
                             logger.warning("critical radio clip could not be rendered")
                             wav = None
+                        if not event_claim_owned(ident, "talkback", claim_token=claim_token):
+                            wav = None
+                            play_here = False
                     else:
                         logger.info("critical radio already owned elsewhere: %s", ticket.get("reason"))
                 if self.arbiter is not None:

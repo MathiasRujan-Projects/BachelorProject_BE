@@ -28,6 +28,13 @@ CRITICAL = 40
 URGENT = 30
 CUE = 25
 TALKBACK = 20
+
+CLAIM_STUCK_EXPIRE_S = 8.0
+SYSTEM_EVENT_OWNERS = frozenset({"talkback", "engineer_v2"})
+
+
+def is_system_event_owner(owner: str) -> bool:
+    return str(owner or "") in SYSTEM_EVENT_OWNERS
 COMMENTARY = 15
 INFO = 10
 
@@ -223,6 +230,52 @@ def _audit(record: dict[str, Any], folder: Path) -> None:
         return
 
 
+def _claim_age(current: dict[str, Any], now: float) -> float:
+    try:
+        return now - float(current.get("at") or now)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _claim_never_started(current: dict[str, Any]) -> bool:
+    return not (
+        current.get("speak_served")
+        or current.get("render_served")
+        or current.get("playback_touched")
+    )
+
+
+def _maybe_expire_stuck_claim(
+    events: dict[str, Any],
+    ident: str,
+    current: dict[str, Any],
+    now: float,
+) -> dict[str, Any]:
+    state = str(current.get("state") or "")
+    if state != "claimed" or not _claim_never_started(current):
+        return current
+    if _claim_age(current, now) <= CLAIM_STUCK_EXPIRE_S:
+        return current
+    expired = dict(current)
+    expired["state"] = "expired"
+    expired["expired_at"] = now
+    events[ident] = expired
+    log_delivery("failed", ident, reason="claim_expired", owner=current.get("owner"))
+    return expired
+
+
+def _grant_response(ident: str, row: dict[str, Any], *, idempotent: bool = False) -> dict[str, Any]:
+    return {
+        "granted": True,
+        "event_id": ident,
+        "state": row.get("state"),
+        "claim_token": row.get("claim_token"),
+        "grant_epoch": row.get("grant_epoch") or 1,
+        "owner": row.get("owner"),
+        "idempotent": idempotent,
+    }
+
+
 def claim_event(
     event_id: str,
     logical: str,
@@ -233,7 +286,7 @@ def claim_event(
     repeat: bool = False,
     path: Optional[Path] = None,
 ) -> dict[str, Any]:
-    """First player for an event wins. A replay requires an explicit repeat."""
+    """One active grant per event. Same-owner reclaim is idempotent; stuck claims expire for system rescue."""
     target = path or claims_path()
     ident = str(event_id or "").strip()
     if not ident:
@@ -245,20 +298,56 @@ def claim_event(
         events = data["events"]
         logicals = data["logical"]
         current = events.get(ident) if isinstance(events.get(ident), dict) else None
-        superseded = False
-        prior_epoch = 0
         if current and not repeat:
-            blocked = _replay_blocked(current, now)
-            superseded = bool(blocked and _stale_claimed_retry(current, now))
-            if blocked and not superseded:
-                log_delivery("duplicate", ident, reason="duplicate_event", prior_state=current.get("state"), owner=current.get("owner"))
-                return {"granted": False, "reason": "duplicate_event", "state": current.get("state"), "owner": current.get("owner")}
-            if superseded:
-                prior_epoch = int(current.get("grant_epoch") or 1)
-                revoked = dict(current)
-                revoked["state"] = "revoked"
-                revoked["revoked_at"] = now
-                events[ident] = revoked
+            current = _maybe_expire_stuck_claim(events, ident, current, now)
+            state = str(current.get("state") or "")
+            if owner == current.get("owner") and state in {"claimed", "playing"}:
+                return _grant_response(ident, current, idempotent=True)
+            if state == "expired":
+                data["events"] = events
+                target.write_text(json.dumps(data), encoding="utf-8")
+                if is_system_event_owner(owner) and not current.get("system_rescued"):
+                    claim_token = uuid.uuid4().hex
+                    rescued = {
+                        "logical": logical,
+                        "owner": owner,
+                        "state": "claimed",
+                        "at": now,
+                        "producer": producer or owner,
+                        "renderer": renderer,
+                        "claim_token": claim_token,
+                        "grant_epoch": 1,
+                        "system_rescued": True,
+                        "rescued_from": current.get("owner"),
+                    }
+                    events[ident] = rescued
+                    data["events"] = events
+                    target.write_text(json.dumps(data), encoding="utf-8")
+                    log_delivery("started", ident, owner=owner, producer=producer, renderer=renderer)
+                    return _grant_response(ident, rescued)
+                log_delivery("duplicate", ident, reason="duplicate_event", prior_state=state, owner=current.get("owner"))
+                return {
+                    "granted": False,
+                    "reason": "duplicate_event",
+                    "state": state,
+                    "owner": current.get("owner"),
+                }
+            if _replay_blocked(current, now):
+                if owner == current.get("owner") and state in {"claimed", "playing"}:
+                    return _grant_response(ident, current, idempotent=True)
+                log_delivery(
+                    "duplicate",
+                    ident,
+                    reason="duplicate_event",
+                    prior_state=current.get("state"),
+                    owner=current.get("owner"),
+                )
+                return {
+                    "granted": False,
+                    "reason": "duplicate_event",
+                    "state": current.get("state"),
+                    "owner": current.get("owner"),
+                }
         skip_logical = not logical or str(logical).startswith("turn:")
         other = None if skip_logical else logicals.get(logical)
         if other and other != ident and not repeat:
@@ -266,7 +355,6 @@ def claim_event(
             if _replay_blocked(previous, now):
                 log_delivery("duplicate", ident, reason="duplicate_logical", other_event_id=other, prior_state=previous.get("state"))
                 return {"granted": False, "reason": "duplicate_logical", "event_id": other, "state": previous.get("state")}
-        grant_epoch = prior_epoch + 1 if superseded else 1
         claim_token = uuid.uuid4().hex
         events[ident] = {
             "logical": logical,
@@ -276,7 +364,7 @@ def claim_event(
             "producer": producer,
             "renderer": renderer,
             "claim_token": claim_token,
-            "grant_epoch": grant_epoch,
+            "grant_epoch": 1,
         }
         if logical:
             logicals[logical] = ident
@@ -289,13 +377,7 @@ def claim_event(
         target.write_text(json.dumps(data), encoding="utf-8")
         _audit({"utc": now, "event_id": ident, "logical": logical, "owner": owner, "producer": producer, "renderer": renderer, "state": "claimed"}, target.parent)
         log_delivery("started", ident, owner=owner, producer=producer, renderer=renderer)
-        return {
-            "granted": True,
-            "event_id": ident,
-            "state": "claimed",
-            "claim_token": claim_token,
-            "grant_epoch": grant_epoch,
-        }
+        return _grant_response(ident, events[ident])
 
     try:
         return _locked(target, action)
@@ -303,25 +385,6 @@ def claim_event(
         logger.exception("audio event claim failed")
         log_delivery("failed", ident, reason="claim_error")
         return {"granted": False, "reason": "claim_error"}
-
-
-def _stale_claimed_retry(current: dict[str, Any], now: float) -> bool:
-    """Let another player take over only when the first claim never started audio.
-
-    A claim that already reported playback or was authorized for /speak is
-    treated as live so we do not revoke while the current FE may still start
-    without sending claim_token (build-1 ``race-radio.js``).
-    """
-    state = str(current.get("state") or "")
-    if state != "claimed":
-        return False
-    if current.get("playback_touched") or current.get("speak_served"):
-        return False
-    try:
-        age = now - float(current.get("at") or now)
-    except (TypeError, ValueError):
-        age = 0.0
-    return age > 8.0
 
 
 def _replay_blocked(current: dict[str, Any], now: float) -> bool:
@@ -336,7 +399,7 @@ def _replay_blocked(current: dict[str, Any], now: float) -> bool:
         age = now - float(current.get("at") or now)
     except (TypeError, ValueError):
         age = 0.0
-    if state == "played":
+    if state in {"played", "expired"}:
         return True
     if state == "playing":
         return age <= MAX_HOLD_S
@@ -355,19 +418,62 @@ def event_claim_block_reason(
     path: Optional[Path] = None,
 ) -> Optional[str]:
     """Return a refusal reason when this owner may not play or report playback."""
+    target = path or claims_path()
+    ident = str(event_id or "").strip()
+    data = _claims(target)
+    events = data["events"]
+    current = events.get(ident) if ident else None
+    if not isinstance(current, dict):
+        return "no_claim"
+    now = time.time()
+    before = str(current.get("state") or "")
+    current = _maybe_expire_stuck_claim(events, ident, current, now)
+    state = str(current.get("state") or "")
+    if state == "expired" and before != "expired":
+        data["events"] = events
+        try:
+            target.write_text(json.dumps(data), encoding="utf-8")
+        except Exception:
+            logger.exception("expired claim was not persisted")
+    if state == "expired":
+        return "expired"
+    if state == "played":
+        return "played"
+    if current.get("owner") != owner:
+        return "not_owner"
     if not event_claim_owned(event_id, owner, claim_token=claim_token, path=path):
-        target = path or claims_path()
-        ident = str(event_id or "").strip()
-        data = _claims(target)
-        current = data["events"].get(ident) if ident else None
-        if not isinstance(current, dict):
-            return "no_claim"
-        if str(current.get("state") or "") == "revoked":
-            return "revoked"
-        if current.get("owner") != owner:
-            return "superseded"
-        return "superseded"
+        if claim_token:
+            return "wrong_token"
+        return "not_owner"
     return None
+
+
+def note_event_render_authorized(
+    event_id: str,
+    owner: str,
+    *,
+    claim_token: str = "",
+    path: Optional[Path] = None,
+) -> None:
+    """Mark that /api/radio/render was allowed for this grant."""
+
+    def action() -> None:
+        data = _claims(path or claims_path())
+        current = data["events"].get(str(event_id or "").strip())
+        if not isinstance(current, dict):
+            return
+        if current.get("owner") != owner:
+            return
+        stored = str(current.get("claim_token") or "")
+        if stored and claim_token and stored != claim_token:
+            return
+        current["render_served"] = True
+        (path or claims_path()).write_text(json.dumps(data), encoding="utf-8")
+
+    try:
+        _locked(path or claims_path(), action)
+    except Exception:
+        logger.exception("render_served flag was not written")
 
 
 def note_event_speak_authorized(
@@ -388,8 +494,6 @@ def note_event_speak_authorized(
             return
         stored = str(current.get("claim_token") or "")
         if stored and claim_token and stored != claim_token:
-            return
-        if stored and not claim_token and int(current.get("grant_epoch") or 1) > 1:
             return
         current["speak_served"] = True
         (path or claims_path()).write_text(json.dumps(data), encoding="utf-8")
@@ -416,7 +520,7 @@ def event_claim_owned(
     current = data["events"].get(ident)
     if not isinstance(current, dict):
         return False
-    if str(current.get("state") or "") in {"revoked", "played"}:
+    if str(current.get("state") or "") in {"played", "expired"}:
         return False
     if current.get("owner") != owner:
         return False
@@ -450,13 +554,11 @@ def finish_event(
             return {"ok": False, "reason": "owner_required"}
         if current.get("owner") != reporter:
             return {"ok": False, "reason": "different_owner"}
-        if str(current.get("state") or "") == "revoked":
-            return {"ok": False, "reason": "revoked"}
+        if str(current.get("state") or "") == "expired":
+            return {"ok": False, "reason": "expired"}
         stored = str(current.get("claim_token") or "")
         if stored and claim_token and stored != claim_token:
-            return {"ok": False, "reason": "superseded"}
-        if stored and not claim_token and int(current.get("grant_epoch") or 1) > 1:
-            return {"ok": False, "reason": "superseded"}
+            return {"ok": False, "reason": "wrong_token"}
         current["state"] = state
         if state in {"playing", "played"}:
             current["playback_touched"] = True

@@ -27,55 +27,63 @@ class RadioClaimApiTests(unittest.TestCase):
         self._patch.stop()
         self._tmpdir.cleanup()
 
-    def test_stale_browser_playback_refused_after_reclaim(self) -> None:
-        ident = "evt_api_playback"
+    def test_refused_playback_does_not_update_feed(self) -> None:
+        ident = "evt_feed_order"
         with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=100.0):
             claim_event(ident, "logic", "browser", path=self.claims)
-        with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=108.1):
-            talkback = claim_event(ident, "logic", "talkback", path=self.claims)
-        self.assertTrue(talkback.get("granted"))
-
-        with mock.patch("telemetry.live_message_feed.update_playback", return_value=True):
+        with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=109.0):
+            claim_event(ident, "logic", "talkback", path=self.claims)
+        with mock.patch("telemetry.live_message_feed.update_playback", return_value=True) as feed:
             body = asyncio.run(
                 main.api_radio_playback(
                     {"event_id": ident, "playback": "playing", "owner": "browser"},
                 )
             )
         self.assertFalse(body.get("ok"))
-        self.assertEqual(body.get("reason"), "different_owner")
+        feed.assert_not_called()
 
-    def test_active_owner_playback_accepted(self) -> None:
-        ident = "evt_api_active"
-        claim_event(ident, "logic", "talkback", path=self.claims)
-        with mock.patch("telemetry.live_message_feed.update_playback", return_value=True):
-            body = asyncio.run(
-                main.api_radio_playback(
-                    {"event_id": ident, "playback": "playing", "owner": "talkback"},
-                )
-            )
-        self.assertTrue(body.get("ok"))
-
-    def test_stale_browser_speak_refused_after_reclaim(self) -> None:
+    def test_browser_speak_refused_after_expiry(self) -> None:
         ident = "evt_api_speak"
         with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=100.0):
             claim_event(ident, "logic", "browser", path=self.claims)
-        with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=108.1):
-            claim_event(ident, "logic", "talkback", path=self.claims)
-
+        with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=109.0):
+            claim_event(ident, "logic", "browser", path=self.claims)
         with mock.patch("telemetry.voice_talkback.synth._api_key", return_value="key"):
             with mock.patch("telemetry.voice_talkback.synth._voice_id", return_value="voice"):
-                with mock.patch(
-                    "telemetry.engineer_v2.voice_orchestrator.render_dynamic",
-                    return_value=(b"RIFF", {"tts_ms": 1.0}),
-                ):
-                    with self.assertRaises(HTTPException) as ctx:
-                        asyncio.run(
-                            main.api_radio_speak(
-                                {"event_id": ident, "text": "Copy.", "owner": "browser"},
-                            )
+                with self.assertRaises(HTTPException) as ctx:
+                    asyncio.run(
+                        main.api_radio_speak(
+                            {"event_id": ident, "text": "Copy.", "owner": "browser"},
                         )
+                    )
         self.assertEqual(ctx.exception.status_code, 409)
-        self.assertEqual(ctx.exception.detail, "superseded")
+        self.assertEqual(ctx.exception.detail, "expired")
+
+    def test_render_gated_when_event_id_present(self) -> None:
+        ident = "evt_render"
+        with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=100.0):
+            claim_event(ident, "logic", "browser", path=self.claims)
+        with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=109.0):
+            claim_event(ident, "logic", "browser", path=self.claims)
+        with mock.patch.object(main, "render_radio_wav", return_value=b"RIFF"):
+            with self.assertRaises(HTTPException) as ctx:
+                asyncio.run(
+                    main.api_radio_render(
+                        {"plan": [], "event_id": ident, "owner": "browser"},
+                    )
+                )
+        self.assertEqual(ctx.exception.status_code, 409)
+        self.assertEqual(ctx.exception.detail, "expired")
+
+    def test_active_browser_render_and_playback(self) -> None:
+        ident = "evt_ok"
+        claim_event(ident, "logic", "browser", path=self.claims)
+        with mock.patch("telemetry.live_message_feed.update_playback", return_value=True) as feed:
+            body = asyncio.run(
+                main.api_radio_playback({"event_id": ident, "playback": "playing", "owner": "browser"}),
+            )
+        self.assertTrue(body.get("ok"))
+        feed.assert_called_once()
 
 
 if __name__ == "__main__":
