@@ -699,6 +699,8 @@ def publish_radio(
             clips.extend(supplement_box_clips(feed))
         except Exception:
             logger.exception("phase 9 pit clips were not added")
+        # Clipless speak rows must be dynamic so the browser TTS path runs (build-1 race-radio.js).
+        dynamic_tts = kind == "strategy" or not clips
         publish_live_message(
             lap_number=lap,
             live_lap=int(feed.get("live_lap") or lap),
@@ -712,6 +714,7 @@ def publish_radio(
             speak=True,
             lines=[{"who": "engineer", "text": spoken}],
             clips=clips,
+            dynamic=dynamic_tts,
             planner=plan["planner"],
             event_id=feed.get("event_id") if kind == "strategy" else None,
             context={

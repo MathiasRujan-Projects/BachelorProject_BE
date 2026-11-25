@@ -457,7 +457,11 @@ async def api_radio_status() -> dict[str, Any]:
 
 @app.post("/api/radio/render")
 async def api_radio_render(payload: dict[str, Any] = Body(...)) -> Response:
-    """WAV of recorded radio lines: {"plan": [{"message": "PIT_002"}, {"template": "GAP_AHEAD", "values": {"gap": 2.4}}]}."""
+    """WAV of recorded radio lines: {"plan": [{"message": "PIT_002"}, ...]}.
+
+    When ``event_id`` is omitted (build-1 ``race-radio.js`` ``playRecorded``), render is
+    legacy and not claim-gated. Pass ``event_id`` + ``owner`` to enforce the active grant.
+    """
     event_id = str(payload.get("event_id") or "").strip()
     if event_id:
         from telemetry.voice_talkback.audio_bus import event_claim_block_reason, note_event_render_authorized
@@ -574,6 +578,7 @@ async def api_radio_event(payload: dict[str, Any] = Body(...)) -> dict[str, Any]
         producer=str(payload.get("producer") or "browser"),
         renderer=str(payload.get("renderer") or ""),
         repeat=bool(payload.get("repeat")),
+        dynamic_tts=bool(payload.get("dynamic")),
     )
     return result
 

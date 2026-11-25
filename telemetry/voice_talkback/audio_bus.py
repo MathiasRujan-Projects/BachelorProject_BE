@@ -252,7 +252,7 @@ def _maybe_expire_stuck_claim(
     now: float,
 ) -> dict[str, Any]:
     state = str(current.get("state") or "")
-    if state != "claimed" or not _claim_never_started(current):
+    if state != "claimed" or not current.get("dynamic_tts") or not _claim_never_started(current):
         return current
     if _claim_age(current, now) <= CLAIM_STUCK_EXPIRE_S:
         return current
@@ -284,6 +284,7 @@ def claim_event(
     producer: str = "",
     renderer: str = "",
     repeat: bool = False,
+    dynamic_tts: bool = False,
     path: Optional[Path] = None,
 ) -> dict[str, Any]:
     """One active grant per event. Same-owner reclaim is idempotent; stuck claims expire for system rescue."""
@@ -301,7 +302,11 @@ def claim_event(
         if current and not repeat:
             current = _maybe_expire_stuck_claim(events, ident, current, now)
             state = str(current.get("state") or "")
-            if owner == current.get("owner") and state in {"claimed", "playing"}:
+            if (
+                owner == current.get("owner")
+                and state in {"claimed", "playing"}
+                and not (current.get("speak_served") or current.get("render_served"))
+            ):
                 return _grant_response(ident, current, idempotent=True)
             if state == "expired":
                 data["events"] = events
@@ -319,6 +324,7 @@ def claim_event(
                         "grant_epoch": 1,
                         "system_rescued": True,
                         "rescued_from": current.get("owner"),
+                        "dynamic_tts": bool(current.get("dynamic_tts")),
                     }
                     events[ident] = rescued
                     data["events"] = events
@@ -333,7 +339,11 @@ def claim_event(
                     "owner": current.get("owner"),
                 }
             if _replay_blocked(current, now):
-                if owner == current.get("owner") and state in {"claimed", "playing"}:
+                if (
+                    owner == current.get("owner")
+                    and state in {"claimed", "playing"}
+                    and not (current.get("speak_served") or current.get("render_served"))
+                ):
                     return _grant_response(ident, current, idempotent=True)
                 log_delivery(
                     "duplicate",
@@ -365,6 +375,7 @@ def claim_event(
             "renderer": renderer,
             "claim_token": claim_token,
             "grant_epoch": 1,
+            "dynamic_tts": bool(dynamic_tts),
         }
         if logical:
             logicals[logical] = ident
@@ -393,7 +404,10 @@ def _replay_blocked(current: dict[str, Any], now: float) -> bool:
     ``played`` never plays again. ``failed`` and a stale ``claimed`` can be
     retried so one audio error does not drop the line. A stuck ``playing``
     older than the hold window is treated as a dead player and can be retried.
+    Once speak or render was served for this grant, it is never re-granted.
     """
+    if current.get("speak_served") or current.get("render_served"):
+        return True
     state = str(current.get("state") or "")
     try:
         age = now - float(current.get("at") or now)
@@ -439,6 +453,8 @@ def event_claim_block_reason(
         return "expired"
     if state == "played":
         return "played"
+    if current.get("speak_served") or current.get("render_served"):
+        return "served"
     if current.get("owner") != owner:
         return "not_owner"
     if not event_claim_owned(event_id, owner, claim_token=claim_token, path=path):

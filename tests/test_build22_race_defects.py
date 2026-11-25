@@ -24,6 +24,7 @@ from telemetry.lap_stint_reconcile import (  # noqa: E402
     reconcile_snapshots,
     tyre_stop_completed,
 )
+from telemetry.live_race_engineer import publish_radio  # noqa: E402
 from telemetry.new_plan_radio_publish import stop_confirmation_event_id  # noqa: E402
 from telemetry.pit_window_radio import advance_window_radio  # noqa: E402
 from telemetry.race_state import LapSnapshot  # noqa: E402
@@ -152,13 +153,13 @@ class StopConfirmationDedupTests(unittest.TestCase):
             path = Path(folder) / "claims.json"
             ident = "evt_expire"
             with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=100.0):
-                browser = claim_event(ident, "logic", "browser", path=path)
+                browser = claim_event(ident, "logic", "browser", path=path, dynamic_tts=True)
                 self.assertTrue(browser["granted"])
             with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=109.0):
-                retry = claim_event(ident, "logic", "browser", path=path)
+                retry = claim_event(ident, "logic", "browser", path=path, dynamic_tts=True)
                 self.assertFalse(retry.get("granted"))
                 self.assertEqual(event_claim_block_reason(ident, "browser", path=path), "expired")
-                rescue = claim_event(ident, "logic", "talkback", path=path)
+                rescue = claim_event(ident, "logic", "talkback", path=path, dynamic_tts=True)
                 self.assertTrue(rescue.get("granted"))
                 self.assertNotEqual(rescue["claim_token"], browser["claim_token"])
             with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=109.5):
@@ -173,10 +174,63 @@ class StopConfirmationDedupTests(unittest.TestCase):
             path = Path(folder) / "claims.json"
             ident = "evt_media"
             with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=100.0):
-                claim_event(ident, "logic", "browser", path=path)
+                claim_event(ident, "logic", "browser", path=path, dynamic_tts=True)
             with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=109.0):
-                claim_event(ident, "logic", "browser", path=path)
+                claim_event(ident, "logic", "browser", path=path, dynamic_tts=True)
             self.assertEqual(event_claim_block_reason(ident, "browser", path=path), "expired")
+
+    def test_recorded_stuck_claim_is_not_expired_for_system(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "claims.json"
+            ident = "evt_rec_stuck"
+            with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=100.0):
+                claim_event(ident, "logic", "browser", path=path, dynamic_tts=False)
+            with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=109.0):
+                rescue = claim_event(ident, "logic", "talkback", path=path)
+                self.assertFalse(rescue.get("granted"))
+            self.assertIsNone(event_claim_block_reason(ident, "browser", path=path))
+
+    def test_speak_served_blocks_regrant_and_second_speak(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "claims.json"
+            ident = "evt_served"
+            with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=50.0):
+                claim_event(ident, "logic", "browser", path=path, dynamic_tts=True)
+                note_event_speak_authorized(ident, "browser", path=path)
+            with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=100.0):
+                again = claim_event(ident, "logic", "browser", path=path, dynamic_tts=True)
+                self.assertFalse(again.get("granted"))
+                self.assertEqual(event_claim_block_reason(ident, "browser", path=path), "served")
+
+    def test_stop_confirmation_feed_row_playable_for_fe(self) -> None:
+        from telemetry.live_message_feed import read_live_messages
+
+        ident = stop_confirmation_event_id(session_uid=7, lap=10, compound=19)
+        with tempfile.TemporaryDirectory() as folder:
+            feed = Path(folder) / "live_messages.json"
+            with mock.patch("telemetry.live_message_feed.live_messages_path", return_value=feed):
+                with mock.patch(
+                    "telemetry.live_race_engineer.orchestrate",
+                    return_value={"text": "Stop confirmed.", "planner": "rules", "clips": []},
+                ):
+                    publish_radio(
+                        {
+                            "lap": 10,
+                            "live_lap": 11,
+                            "speak": True,
+                            "radio_line": "Stop confirmed. Mediums, lap 11.",
+                            "importance": 85,
+                            "radio_code": "strategy:new_plan",
+                            "session_uid": 7,
+                            "event_id": ident,
+                            "context": {"stint_compound": 19, "stop_lap": 10},
+                        },
+                        kind="strategy",
+                        commit_brief=False,
+                    )
+            row = read_live_messages(feed)["messages"][-1]
+            self.assertTrue(row.get("speak"))
+            self.assertTrue(row.get("dynamic") or row.get("clips"), row)
 
 
 class Phase5FallbackTextTests(unittest.TestCase):
@@ -240,9 +294,10 @@ class FeStyleRadioFlowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "claims.json"
             ident = "evt_dyn"
-            claim_event(ident, "logic", "browser", path=path)
+            claim_event(ident, "logic", "browser", path=path, dynamic_tts=True)
             self.assertIsNone(event_claim_block_reason(ident, "browser", path=path))
             note_event_speak_authorized(ident, "browser", path=path)
+            self.assertEqual(event_claim_block_reason(ident, "browser", path=path), "served")
             self.assertTrue(finish_event(ident, "played", owner="browser", path=path).get("ok"))
 
 
