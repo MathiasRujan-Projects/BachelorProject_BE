@@ -245,11 +245,20 @@ def claim_event(
         events = data["events"]
         logicals = data["logical"]
         current = events.get(ident) if isinstance(events.get(ident), dict) else None
+        superseded = False
+        prior_epoch = 0
         if current and not repeat:
             blocked = _replay_blocked(current, now)
-            if blocked and not _stale_claimed_retry(current, now):
+            superseded = bool(blocked and _stale_claimed_retry(current, now))
+            if blocked and not superseded:
                 log_delivery("duplicate", ident, reason="duplicate_event", prior_state=current.get("state"), owner=current.get("owner"))
                 return {"granted": False, "reason": "duplicate_event", "state": current.get("state"), "owner": current.get("owner")}
+            if superseded:
+                prior_epoch = int(current.get("grant_epoch") or 1)
+                revoked = dict(current)
+                revoked["state"] = "revoked"
+                revoked["revoked_at"] = now
+                events[ident] = revoked
         skip_logical = not logical or str(logical).startswith("turn:")
         other = None if skip_logical else logicals.get(logical)
         if other and other != ident and not repeat:
@@ -257,6 +266,8 @@ def claim_event(
             if _replay_blocked(previous, now):
                 log_delivery("duplicate", ident, reason="duplicate_logical", other_event_id=other, prior_state=previous.get("state"))
                 return {"granted": False, "reason": "duplicate_logical", "event_id": other, "state": previous.get("state")}
+        grant_epoch = prior_epoch + 1 if superseded else 1
+        claim_token = uuid.uuid4().hex
         events[ident] = {
             "logical": logical,
             "owner": owner,
@@ -264,6 +275,8 @@ def claim_event(
             "at": now,
             "producer": producer,
             "renderer": renderer,
+            "claim_token": claim_token,
+            "grant_epoch": grant_epoch,
         }
         if logical:
             logicals[logical] = ident
@@ -276,7 +289,13 @@ def claim_event(
         target.write_text(json.dumps(data), encoding="utf-8")
         _audit({"utc": now, "event_id": ident, "logical": logical, "owner": owner, "producer": producer, "renderer": renderer, "state": "claimed"}, target.parent)
         log_delivery("started", ident, owner=owner, producer=producer, renderer=renderer)
-        return {"granted": True, "event_id": ident, "state": "claimed"}
+        return {
+            "granted": True,
+            "event_id": ident,
+            "state": "claimed",
+            "claim_token": claim_token,
+            "grant_epoch": grant_epoch,
+        }
 
     try:
         return _locked(target, action)
@@ -321,12 +340,39 @@ def _replay_blocked(current: dict[str, Any], now: float) -> bool:
     return False
 
 
+def event_claim_owned(
+    event_id: str,
+    owner: str,
+    *,
+    claim_token: str = "",
+    path: Optional[Path] = None,
+) -> bool:
+    """True when this owner still holds the active grant (not superseded)."""
+    target = path or claims_path()
+    ident = str(event_id or "").strip()
+    if not ident or not owner:
+        return False
+    data = _claims(target)
+    current = data["events"].get(ident)
+    if not isinstance(current, dict):
+        return False
+    if str(current.get("state") or "") in {"revoked", "played"}:
+        return False
+    if current.get("owner") != owner:
+        return False
+    token = str(current.get("claim_token") or "")
+    if token and claim_token and token != claim_token:
+        return False
+    return str(current.get("state") or "") in {"claimed", "playing"}
+
+
 def finish_event(
     event_id: str,
     state: str,
     *,
     owner: str = "",
     renderer: str = "",
+    claim_token: str = "",
     path: Optional[Path] = None,
 ) -> dict[str, Any]:
     target = path or claims_path()
@@ -341,6 +387,13 @@ def finish_event(
             return {"ok": False}
         if owner and current.get("owner") not in (owner, "", None):
             return {"ok": False, "reason": "different_owner"}
+        if str(current.get("state") or "") == "revoked":
+            return {"ok": False, "reason": "revoked"}
+        stored = str(current.get("claim_token") or "")
+        if stored and claim_token and stored != claim_token:
+            return {"ok": False, "reason": "superseded"}
+        if stored and owner and not claim_token and int(current.get("grant_epoch") or 1) > 1:
+            return {"ok": False, "reason": "superseded"}
         current["state"] = state
         current["finished_at"] = time.time()
         if renderer:

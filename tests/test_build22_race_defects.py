@@ -27,7 +27,7 @@ from telemetry.lap_stint_reconcile import (  # noqa: E402
 from telemetry.new_plan_radio_publish import stop_confirmation_event_id  # noqa: E402
 from telemetry.pit_window_radio import advance_window_radio  # noqa: E402
 from telemetry.race_state import LapSnapshot  # noqa: E402
-from telemetry.voice_talkback.audio_bus import claim_event, finish_event  # noqa: E402
+from telemetry.voice_talkback.audio_bus import claim_event, event_claim_owned, finish_event  # noqa: E402
 
 
 def _lap(
@@ -38,6 +38,8 @@ def _lap(
     wear_delta: float,
     pit: bool = False,
     inlap: bool = False,
+    had_safety_car: bool = False,
+    standing_start: bool = False,
 ) -> LapSnapshot:
     return LapSnapshot(
         session_uid=1,
@@ -50,10 +52,43 @@ def _lap(
         is_inlap=inlap,
         stint_id=1,
         lap_in_stint=n,
+        had_safety_car=had_safety_car,
+        standing_start=standing_start,
     )
 
 
 class InLapPitDetectionTests(unittest.TestCase):
+    def test_wear_dip_alone_does_not_create_stop(self) -> None:
+        prev = _lap(5, compound=18, age=6, wear_delta=2.0)
+        cur = _lap(6, compound=18, age=7, wear_delta=-1.1)
+        fixed = lap_tyres_effective(cur, prev)
+        self.assertFalse(fixed.pit_this_lap)
+        self.assertEqual(fixed.compound_at_start, 18)
+        self.assertFalse(tyre_stop_completed(prev, fixed))
+
+    def test_moderate_wear_without_pit_not_a_stop(self) -> None:
+        prev = _lap(5, compound=18, age=6, wear_delta=2.0)
+        cur = _lap(6, compound=18, age=7, wear_delta=-6.0)
+        fixed = lap_tyres_effective(cur, prev)
+        self.assertFalse(fixed.pit_this_lap)
+
+    def test_safety_car_wear_dip_without_pit_signal_ignored(self) -> None:
+        prev = _lap(12, compound=18, age=4, wear_delta=1.0)
+        cur = _lap(13, compound=18, age=5, wear_delta=-1.1, had_safety_car=True)
+        fixed = lap_tyres_effective(cur, prev)
+        self.assertFalse(fixed.pit_this_lap)
+
+    def test_standing_start_wear_dip_ignored(self) -> None:
+        prev = _lap(0, compound=18, age=0, wear_delta=0.0)
+        cur = _lap(1, compound=18, age=1, wear_delta=-1.5, standing_start=True)
+        fixed = lap_tyres_effective(cur, prev)
+        self.assertFalse(fixed.pit_this_lap)
+
+    def test_pit_flag_without_compound_or_age_change_not_completed(self) -> None:
+        prev = _lap(9, compound=18, age=8, wear_delta=2.0)
+        cur = _lap(10, compound=18, age=9, wear_delta=-1.0, pit=True)
+        self.assertFalse(tyre_stop_completed(prev, cur))
+
     def test_spa_style_in_lap_stop_on_same_lap_record(self) -> None:
         """L10 still shows C3 at lap start but wear reset and live UDP show C2."""
         prev = _lap(9, compound=18, age=8, wear_delta=3.0)
@@ -91,15 +126,38 @@ class StopConfirmationDedupTests(unittest.TestCase):
         b = stop_confirmation_event_id(session_uid="sess", lap=20, compound=17)
         self.assertNotEqual(a, b)
 
-    def test_stale_claim_can_retry(self) -> None:
+    def test_stale_claim_can_retry_and_revokes_first_owner(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "claims.json"
             ident = "evt_stop_confirm"
             with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=100.0):
-                self.assertTrue(claim_event(ident, "logic-a", "browser", path=path)["granted"])
-            with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=115.0):
+                first = claim_event(ident, "logic-a", "browser", path=path)
+                self.assertTrue(first["granted"])
+                browser_token = first["claim_token"]
+            with mock.patch("telemetry.voice_talkback.audio_bus.time.time", return_value=108.1):
                 retry = claim_event(ident, "logic-a", "talkback", path=path)
             self.assertTrue(retry.get("granted"), retry.get("reason"))
+            self.assertNotEqual(retry.get("claim_token"), browser_token)
+            self.assertFalse(
+                event_claim_owned(ident, "browser", claim_token=browser_token, path=path),
+            )
+            self.assertTrue(
+                event_claim_owned(
+                    ident,
+                    "talkback",
+                    claim_token=str(retry.get("claim_token")),
+                    path=path,
+                ),
+            )
+            stale_finish = finish_event(
+                ident,
+                "played",
+                owner="browser",
+                claim_token=browser_token,
+                path=path,
+            )
+            self.assertFalse(stale_finish.get("ok"))
+            self.assertIn(stale_finish.get("reason"), ("different_owner", "superseded", "revoked"))
 
 
 class Phase5FallbackTextTests(unittest.TestCase):
