@@ -14,6 +14,7 @@ from telemetry.state import TelemetryState
 if TYPE_CHECKING:
     from telemetry.mysql_sink import TelemetryMysqlSink
     from telemetry.pg_sink import TelemetryPgSink
+    from telemetry.userdb.recorder import UserdbRecorder
 
 
 logger = logging.getLogger("telemetry.udp")
@@ -27,11 +28,13 @@ class UdpTelemetryListener:
         port: int = 20777,
         pg_sink: Optional["TelemetryPgSink"] = None,
         mysql_sink: Optional["TelemetryMysqlSink"] = None,
+        userdb_recorder: Optional["UserdbRecorder"] = None,
         recorder: object | None = None,
     ) -> None:
         self._state = state
         self._mysql_sink = mysql_sink
         self._pg_sink = pg_sink
+        self._userdb_recorder = userdb_recorder
         self._host = host
         self._port = port
         self._recorder = recorder
@@ -49,6 +52,18 @@ class UdpTelemetryListener:
         self._last_by_id: dict[int, tuple[float, bytes]] = {}
         motion_log = JsonlLog(default_log_root()) if diagnostics_enabled() else None
         self._motion_ex = MotionExProbe(motion_log)
+
+    def _fan_out_telemetry(self, telemetry: dict) -> None:
+        """Non-blocking sink offers; user DB failures must never break the UDP thread."""
+        if self._mysql_sink is not None:
+            self._mysql_sink.offer(telemetry)
+        if self._pg_sink is not None:
+            self._pg_sink.offer(telemetry)
+        if self._userdb_recorder is not None:
+            try:
+                self._userdb_recorder.offer(telemetry)
+            except Exception:
+                logger.exception("userdb offer failed")
 
     def get_status(self) -> dict[str, object]:
         src = self._last_source
@@ -167,7 +182,4 @@ class UdpTelemetryListener:
             if telemetry is not None:
                 self._parsed_counter += 1
                 self._state.update(telemetry)
-                if self._mysql_sink is not None:
-                    self._mysql_sink.offer(telemetry)
-                if self._pg_sink is not None:
-                    self._pg_sink.offer(telemetry)
+                self._fan_out_telemetry(telemetry)
