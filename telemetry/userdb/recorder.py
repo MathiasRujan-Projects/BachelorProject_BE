@@ -679,8 +679,3 @@ def create_userdb_recorder_from_env() -> Optional[UserdbRecorder]:
         rec.start()
     return rec
 
-
-def on_lifecycle_for_userdb(event: str, payload: dict[str, Any], recorder: Optional[UserdbRecorder]) -> None:
-    if recorder is None:
-        return
-    recorder._on_lifecycle_event(event, payload)
