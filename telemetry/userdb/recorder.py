@@ -299,22 +299,52 @@ class UserdbRecorder:
         track_name: Optional[str],
         session_type: Optional[int],
         player_idx: int,
+        total_laps: Optional[int] = None,
     ) -> str:
         row = conn.execute(
-            "SELECT id, player_car_idx FROM race_sessions WHERE user_id = ? AND session_uid = ?",
+            "SELECT id, player_car_idx, outcome, ended_at FROM race_sessions WHERE user_id = ? AND session_uid = ?",
             (self._user_id, session_uid),
         ).fetchone()
         if row is not None:
             sid = str(row["id"])
-            self._set_binding(_RaceBinding(sid, session_uid, int(row["player_car_idx"] or player_idx)))
+            stored_idx = int(row["player_car_idx"] or player_idx)
+            if row["ended_at"] is not None or str(row["outcome"] or "") in ("ended", "interrupted"):
+                conn.execute(
+                    """
+                    UPDATE race_sessions
+                    SET outcome = 'live', ended_at = NULL,
+                        track_id = COALESCE(?, track_id),
+                        track_name = COALESCE(?, track_name),
+                        session_type = COALESCE(?, session_type),
+                        player_car_idx = ?,
+                        total_laps = COALESCE(?, total_laps)
+                    WHERE id = ?
+                    """,
+                    (track_id, track_name, session_type, player_idx, total_laps, sid),
+                )
+            else:
+                conn.execute(
+                    """
+                    UPDATE race_sessions
+                    SET track_id = COALESCE(?, track_id),
+                        track_name = COALESCE(?, track_name),
+                        session_type = COALESCE(?, session_type),
+                        player_car_idx = ?,
+                        total_laps = COALESCE(?, total_laps)
+                    WHERE id = ?
+                    """,
+                    (track_id, track_name, session_type, player_idx, total_laps, sid),
+                )
+            conn.commit()
+            self._set_binding(_RaceBinding(sid, session_uid, player_idx))
             return sid
         sid = str(uuid.uuid4())
         conn.execute(
             """
             INSERT INTO race_sessions (
                 id, user_id, session_uid, track_id, track_name, session_type,
-                started_at, player_car_idx, build_tag, outcome
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                started_at, player_car_idx, build_tag, outcome, total_laps
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 sid,
@@ -327,6 +357,7 @@ class UserdbRecorder:
                 player_idx,
                 self._build_tag,
                 "live",
+                total_laps,
             ),
         )
         conn.commit()
@@ -360,6 +391,11 @@ class UserdbRecorder:
             if not uid:
                 return
             player_idx = int(payload.get("player_car_idx") or 0)
+            tl = payload.get("total_laps")
+            try:
+                total_laps = int(tl) if tl is not None else None
+            except (TypeError, ValueError):
+                total_laps = None
             self._ensure_session_row(
                 conn,
                 uid,
@@ -367,11 +403,15 @@ class UserdbRecorder:
                 track_name=payload.get("track_name"),
                 session_type=payload.get("session_type"),
                 player_idx=player_idx,
+                total_laps=total_laps,
             )
         elif event in ("session_ended", "session_interrupted"):
             uid = str(payload.get("session_uid") or payload.get("live_session_uid") or "")
             if uid:
-                self._finalize_session(conn, uid, "ended" if event == "session_ended" else "interrupted")
+                outcome = "ended" if event == "session_ended" else "interrupted"
+                if payload.get("reason") == "superseded_session_uid":
+                    outcome = "interrupted"
+                self._finalize_session(conn, uid, outcome)
 
     def _handle_udp(self, conn: sqlite3.Connection, parsed: dict[str, Any]) -> tuple[list, list, dict]:
         uid = parsed.get("session_uid")
@@ -430,12 +470,16 @@ class UserdbRecorder:
         summary["sectors"] = sectors
         summary["stints"] = stints
 
-        rs = parsed.get("race_state")
-        if isinstance(rs, dict) and rs.get("lap_number") is not None:
-            conn.execute(
-                "UPDATE race_sessions SET total_laps = ? WHERE id = ? AND (total_laps IS NULL OR total_laps < ?)",
-                (int(rs["lap_number"]), session_id, int(rs["lap_number"])),
-            )
+        sd = parsed.get("session_data")
+        if isinstance(sd, dict) and sd.get("total_laps") is not None:
+            try:
+                race_distance_laps = int(sd["total_laps"])
+                conn.execute(
+                    "UPDATE race_sessions SET total_laps = ? WHERE id = ?",
+                    (race_distance_laps, session_id),
+                )
+            except (TypeError, ValueError):
+                pass
         if isinstance(parsed.get("final_classification"), dict):
             fc = parsed["final_classification"]
             for car in fc.get("cars") or []:
@@ -443,8 +487,8 @@ class UserdbRecorder:
                     pos = car.get("position")
                     if pos is not None:
                         conn.execute(
-                            "UPDATE race_sessions SET result_position = ?, total_laps = COALESCE(total_laps, ?) WHERE id = ?",
-                            (int(pos), car.get("num_laps"), session_id),
+                            "UPDATE race_sessions SET result_position = ? WHERE id = ?",
+                            (int(pos), session_id),
                         )
                     break
         return player_batch, opponent_batch, summary

@@ -33,3 +33,9 @@ WAL mode is enabled; keep a single API process writing.
 `F1_USERDB_ENABLED` is **0** in cloud and CI. Turn it on only on the gaming PC after seeding.
 
 To disable: `F1_USERDB_ENABLED=0` (or remove the variable). Delete the SQLite file anytime without affecting telemetry DBs.
+
+## Disk size and retention
+
+At the default **20 Hz player + 5 Hz opponents** (19 other cars), expect roughly **~340 MB per 45‑minute race** (~1.5–2 GB for five such races). Indexes are included in that estimate.
+
+Phase 1 has **no retention or auto-delete**: every race you record stays in the file until you remove it manually. Plan disk space accordingly on the gaming PC SSD.

@@ -240,11 +240,13 @@ class SessionLifecycle:
             kind = None
         with self._lock:
             existing = self._sessions.get(key)
+            interrupted_prior_uid: Optional[str] = None
             if existing is None:
                 if self._live_key and self._live_key != key:
                     previous = self._sessions.get(self._live_key)
                     if previous is not None and previous.outcome == "live":
                         previous.outcome = "interrupted"
+                        interrupted_prior_uid = self._live_key
                 self._sessions[key] = _SessionRecord(
                     session_uid=key,
                     track_id=tid,
@@ -259,7 +261,10 @@ class SessionLifecycle:
                 self._live_session_type = kind
                 self._track_conflict = None
                 self._reconcile(tid, catalog_name, key, "authoritative_session_packet")
-                return self._ok(created=True, reason="session_created")
+                out = self._ok(created=True, reason="session_created")
+                if interrupted_prior_uid is not None:
+                    out["interrupted_prior_uid"] = interrupted_prior_uid
+                return out
             existing.observations += 1
             if existing.track_id != tid:
                 self._track_conflict = {
@@ -499,6 +504,8 @@ def note_authoritative_udp_session(
     *,
     track_name: Any = None,
     session_type: Any = None,
+    player_car_index: Any = None,
+    total_laps: Any = None,
 ) -> dict[str, Any]:
     """Record one authoritative UDP session packet. Idempotent on session_uid.
 
@@ -515,9 +522,19 @@ def note_authoritative_udp_session(
         session_type=session_type,
     )
     try:
-        from telemetry.userdb.hooks import notify_session_confirmed
+        from telemetry.userdb.hooks import notify_prior_session_interrupted, notify_session_confirmed
 
-        notify_session_confirmed(result, session_uid=session_uid, track_id=track_id, session_type=session_type)
+        prior = result.get("interrupted_prior_uid")
+        if prior:
+            notify_prior_session_interrupted(prior, reason="superseded_session_uid")
+        notify_session_confirmed(
+            result,
+            session_uid=session_uid,
+            track_id=track_id,
+            session_type=session_type,
+            player_car_index=player_car_index,
+            total_laps=total_laps,
+        )
     except Exception:
         _lifecycle_logger.debug("userdb confirm hook skipped", exc_info=True)
     return result
