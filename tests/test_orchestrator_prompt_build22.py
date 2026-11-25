@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import unittest
+from unittest import mock
 
 os.environ.setdefault("F1_RADIO_PLANNER", "rules")
 os.environ.setdefault("F1_PG_ENABLED", "0")
@@ -58,6 +59,17 @@ class OrchestratorGuardTests(unittest.TestCase):
         self.assertIn("strategy", out.lower())
         self.assertNotIn("trail", out.lower())
 
+    def test_strips_push_harder_but_keeps_stay_out(self) -> None:
+        out = guard_strategy_only("Push harder on the straights, stay out.")
+        self.assertIn("stay out", out.lower())
+        self.assertNotIn("push harder", out.lower())
+
+    def test_strips_back_off_but_keeps_undercut_stay_out(self) -> None:
+        out = guard_strategy_only("Back off the undercut and stay out.")
+        self.assertIn("undercut", out.lower())
+        self.assertIn("stay out", out.lower())
+        self.assertNotIn("back off", out.lower())
+
     def test_allows_strategy_wording(self) -> None:
         text = "Tyre wear is twenty-seven percent, stay out."
         self.assertEqual(guard_strategy_only(text), text)
@@ -87,6 +99,18 @@ class OrchestratorGuardTests(unittest.TestCase):
 
 
 class HoldingAckSuppressionTests(unittest.TestCase):
+    def test_suppress_wins_race_before_feed_publish(self) -> None:
+        from telemetry.engineer_v2.voice_orchestrator import VoiceOrchestrator
+
+        orch = VoiceOrchestrator(player=None)
+        clip = {"text": "Copy.", "clips": [{"message": "PHASE9_ACK_001"}]}
+        answer_id = "evt_answer_race"
+        orch.suppress_holding_ack_for_answer(answer_id)
+        self.assertIsNone(
+            orch.publish_holding_ack(answer_event_id=answer_id, clip=clip, question="strategy?")
+        )
+        self.assertNotIn(answer_id, orch._holding_ack_by_answer)
+
     def test_suppress_skips_ack_feed_row(self) -> None:
         from telemetry.engineer_v2.voice_orchestrator import VoiceOrchestrator
 
@@ -103,7 +127,7 @@ class HoldingAckPolicyTests(unittest.TestCase):
         self.assertEqual(ack_delay_s(), 1.5)
 
     def test_rules_fast_gap_skips_ack_arm(self) -> None:
-        with unittest.mock.patch.dict(os.environ, {"F1_ENGINEER_V2_RULES_FAST": "1"}):
+        with mock.patch.dict(os.environ, {"F1_ENGINEER_V2_RULES_FAST": "1"}):
             self.assertFalse(should_arm_holding_ack("gap ahead"))
 
     def test_compound_question_arms_ack(self) -> None:
@@ -148,6 +172,18 @@ class LapClockGroundingTests(unittest.TestCase):
         allowed = {"tools": rows, **rows[0].get("result", {})}
         text = "Last lap one fifty-three point four four nine."
         self.assertTrue(spoken_values_grounded(text, allowed))
+
+    def test_lap_clock_trailing_zero_variant(self) -> None:
+        from telemetry.engineer_v2.grounding_enrich import enrich_tool_row_for_grounding
+        from telemetry.engineer_v2.speech_numbers import spoken_values_grounded
+
+        rows = [
+            enrich_tool_row_for_grounding(
+                {"name": "get_player_lap_history", "result": {"last_lap_time_ms": 112_000}}
+            )
+        ]
+        allowed = {"tools": rows, **rows[0].get("result", {})}
+        self.assertTrue(spoken_values_grounded("Last lap 1:52.", allowed))
 
 
 if __name__ == "__main__":

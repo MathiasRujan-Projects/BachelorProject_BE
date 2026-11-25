@@ -23,6 +23,21 @@ def enrich_gap_ms(ms: int) -> dict[str, Any]:
     }
 
 
+def lap_clock_aliases(lap_clock: str) -> list[str]:
+    forms = [lap_clock]
+    if "." in lap_clock:
+        short_ms = lap_clock.rstrip("0").rstrip(".")
+        if short_ms and short_ms not in forms:
+            forms.append(short_ms)
+        if ":" in lap_clock:
+            head, tail = lap_clock.split(":", 1)
+            if tail.endswith("000"):
+                coarse = f"{head}:{tail[:-3].rstrip('.') or '0'}"
+                if coarse not in forms:
+                    forms.append(coarse)
+    return list(dict.fromkeys(forms))
+
+
 def enrich_lap_ms(ms: int) -> dict[str, Any]:
     from telemetry.voice_talkback.query import speak_lap_time
 
@@ -33,6 +48,8 @@ def enrich_lap_ms(ms: int) -> dict[str, Any]:
     sec_whole = rem // 1000
     milli = rem % 1000
     lap_clock = f"{minute}:{sec_whole:02d}.{milli:03d}" if minute else f"{sec_whole}.{milli:03d}"
+    phrases = lap_clock_aliases(lap_clock)
+    phrases = list(dict.fromkeys([*phrases, spoken]))
     return {
         "ms": ms,
         "s": seconds,
@@ -41,7 +58,7 @@ def enrich_lap_ms(ms: int) -> dict[str, Any]:
         "lap_clock": lap_clock,
         "lap_time_colon": lap_clock,
         "spoken_lap_time": spoken,
-        "spoken_phrases": [spoken, lap_clock],
+        "spoken_phrases": phrases,
     }
 
 

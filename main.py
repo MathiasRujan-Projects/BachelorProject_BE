@@ -499,6 +499,25 @@ async def api_radio_playback(payload: dict[str, Any] = Body(...)) -> dict[str, A
     if not event_id or status not in allowed:
         raise HTTPException(status_code=400, detail="event_id and playback required")
     updated = await asyncio.to_thread(update_playback, event_id, status)
+    if status == "playing":
+        kind = str(payload.get("kind") or "")
+        if not kind and event_id:
+            try:
+                from telemetry.live_message_feed import read_live_messages
+
+                feed = await asyncio.to_thread(read_live_messages)
+                for row in feed.get("messages") or []:
+                    if isinstance(row, dict) and row.get("event_id") == event_id:
+                        kind = str(row.get("kind") or "")
+                        break
+            except Exception:
+                kind = ""
+        try:
+            from telemetry.engineer_v2.voice_latency import note_playback_start
+
+            note_playback_start(event_id, kind=kind)
+        except Exception:
+            logger.warning("playback start was not logged for latency")
     try:
         from telemetry.voice_talkback.audio_bus import finish_event
 
@@ -530,13 +549,6 @@ async def api_radio_event(payload: dict[str, Any] = Body(...)) -> dict[str, Any]
         renderer=str(payload.get("renderer") or ""),
         repeat=bool(payload.get("repeat")),
     )
-    if result.get("granted") and str(message.get("kind") or "") in ("talkback", "talkback_ack"):
-        try:
-            from telemetry.engineer_v2.voice_latency import note_playback_start
-
-            note_playback_start(event_id)
-        except Exception:
-            logger.warning("playback start was not logged for latency")
     return result
 
 
@@ -600,7 +612,7 @@ async def api_radio_speak(payload: dict[str, Any] = Body(...)) -> Response:
         from telemetry.engineer_v2.voice_latency import complete_driver_turn
 
         tts_ms = measured.get("tts_ms") if isinstance(measured, dict) else None
-        complete_driver_turn(event_id, tts_ms=tts_ms)
+        complete_driver_turn(event_id, tts_ms=tts_ms, playback_start_proxy=False)
     except Exception:
         logger.warning("voice latency row was not written")
     return Response(content=wav, media_type="audio/wav")

@@ -11,11 +11,16 @@ from pathlib import Path
 from telemetry.engineer_v2.voice_latency import (
     complete_driver_turn,
     extract_client_timing,
+    note_playback_start,
     register_driver_turn,
+    reset_latency_state_for_tests,
 )
 
 
 class VoiceLatencyTests(unittest.TestCase):
+    def setUp(self) -> None:
+        reset_latency_state_for_tests()
+
     def test_register_and_complete_writes_row(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "voice_latency.jsonl"
@@ -27,7 +32,12 @@ class VoiceLatencyTests(unittest.TestCase):
                 stt_ms=120.0,
                 orchestration_ms=800.0,
             )
-            row = complete_driver_turn("evt_test_latency", tts_ms=450.0, path=path)
+            row = complete_driver_turn(
+                "evt_test_latency",
+                tts_ms=450.0,
+                path=path,
+                playback_start_proxy=True,
+            )
             self.assertIsNotNone(row)
             self.assertEqual(row["event_id"], "evt_test_latency")
             self.assertEqual(row["latencies_ms"]["stt_ms"], 120.0)
@@ -44,6 +54,28 @@ class VoiceLatencyTests(unittest.TestCase):
             row = complete_driver_turn("evt_no_register", tts_ms=1.0, path=path)
             self.assertIsNone(row)
             self.assertFalse(path.exists())
+
+    def test_playback_start_before_speak_complete(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "voice_latency.jsonl"
+            register_driver_turn("evt_early_play", speech_end_ms=0.0, orchestration_ms=50.0)
+            self.assertTrue(note_playback_start("evt_early_play", at_ms=200.0, kind="talkback"))
+            row = complete_driver_turn(
+                "evt_early_play",
+                tts_ms=400.0,
+                path=path,
+                playback_start_proxy=False,
+            )
+            self.assertIsNotNone(row)
+            self.assertEqual(row["latencies_ms"]["speech_end_to_audio_ms"], 200.0)
+            self.assertGreater(row["latencies_ms"]["speech_end_to_audio_ready_ms"], 200.0)
+
+    def test_playback_start_ignores_holding_ack_id(self) -> None:
+        register_driver_turn("evt_answer", speech_end_ms=0.0)
+        self.assertFalse(note_playback_start("evt_ack_clip", at_ms=150.0, kind="talkback_ack"))
+        note_playback_start("evt_answer", at_ms=250.0, kind="talkback")
+        row = complete_driver_turn("evt_answer", tts_ms=100.0, playback_start_proxy=False)
+        self.assertEqual(row["latencies_ms"]["speech_end_to_audio_ms"], 250.0)
 
     def test_extract_client_timing(self) -> None:
         payload = {"text": "hi", "timing": {"stt_ms": 50, "speech_end_unix_ms": 99}}

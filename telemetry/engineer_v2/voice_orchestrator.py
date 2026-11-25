@@ -422,6 +422,7 @@ class VoiceOrchestrator:
         self._played: set[str] = set()
         self._acked_turns: set[str] = set()
         self._holding_ack_by_answer: dict[str, str] = {}
+        self._holding_ack_suppressed: set[str] = set()
 
     def set_ptt(self, down: bool) -> list[dict[str, Any]]:
         """Hold non-critical lines while the driver is talking. Release drains one queued line."""
@@ -519,8 +520,14 @@ class VoiceOrchestrator:
         if clips and isinstance(clips[0], dict):
             clip_id = str(clips[0].get("message") or clips[0].get("clip_id") or "")
         category = holding_ack_category(question)
+        if ident in self._holding_ack_suppressed:
+            return None
         self._acked_turns.add(ident)
         event_id = "evt_" + uuid.uuid4().hex[:24]
+        self._holding_ack_by_answer[ident] = event_id
+        if ident in self._holding_ack_suppressed:
+            self._holding_ack_by_answer.pop(ident, None)
+            return None
         utterance = Utterance(
             text=text,
             priority=PRIORITY_CONVERSATION,
@@ -528,6 +535,9 @@ class VoiceOrchestrator:
             topic="talkback_ack",
             logical_key=make_logical_key(topic="talkback_ack", text=ident),
         )
+        if ident in self._holding_ack_suppressed:
+            self._holding_ack_by_answer.pop(ident, None)
+            return None
         self._publish(
             utterance,
             event_id=event_id,
@@ -547,7 +557,6 @@ class VoiceOrchestrator:
                 "radio_code": clip_id or None,
             },
         )
-        self._holding_ack_by_answer[ident] = event_id
         self._active_event = event_id
         self._active_logical = utterance.logical_key
         if self.player is not None:
@@ -568,9 +577,10 @@ class VoiceOrchestrator:
         ident = str(answer_event_id or "").strip()
         if not ident:
             return False
+        self._holding_ack_suppressed.add(ident)
         ack_id = self._holding_ack_by_answer.pop(ident, None)
         if not ack_id:
-            return False
+            return True
         if ack_id == self._active_event:
             self._active_event = None
         self._preempted.add(ack_id)

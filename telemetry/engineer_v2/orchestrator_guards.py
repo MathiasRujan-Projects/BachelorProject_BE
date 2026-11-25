@@ -27,20 +27,55 @@ _COACHING = re.compile(
     re.I,
 )
 
+_STRATEGY_HINT = re.compile(
+    r"\b("
+    r"stay\s+out|"
+    r"box(?:ing)?|"
+    r"pit|"
+    r"tyre|tire|"
+    r"compound|"
+    r"undercut|"
+    r"overcut|"
+    r"gap|"
+    r"fuel|"
+    r"window|"
+    r"strategy|"
+    r"position|"
+    r"lap|"
+    r"wear|"
+    r"weather|"
+    r"rain"
+    r")\b",
+    re.I,
+)
+
 _STRATEGY_REDIRECT = (
     "That's driving — I stick to strategy and race info. "
     "What do you need on tyres, gaps, or the plan?"
 )
 
 
+def _tidy_after_strip(text: str) -> str:
+    out = re.sub(r"\s+([.!?,;:])", r"\1", text)
+    out = re.sub(r"^[,\s]+", "", out)
+    out = re.sub(r"\s+and\s+and\b", " and", out, flags=re.I)
+    return " ".join(out.split())
+
+
 def guard_strategy_only(text: str) -> str:
-    """Drop corner/driving coaching; keep strategy speech."""
+    """Remove driving-coaching phrases; keep pit/strategy content."""
     cleaned = " ".join(str(text or "").split())
     if not cleaned:
         return cleaned
-    if _COACHING.search(cleaned):
+    if not _COACHING.search(cleaned):
+        return cleaned
+    stripped = _COACHING.sub(" ", cleaned)
+    stripped = _tidy_after_strip(stripped)
+    if stripped and _STRATEGY_HINT.search(stripped):
+        return stripped
+    if not stripped:
         return _STRATEGY_REDIRECT
-    return cleaned
+    return _STRATEGY_REDIRECT
 
 
 def apply_orchestrator_guards(text: str, facts: RaceFacts) -> str:
