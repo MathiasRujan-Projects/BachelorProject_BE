@@ -188,6 +188,16 @@ def publish_live_message(
             return target
         messages.append(entry)
         appended = True
+        try:
+            from telemetry.userdb.hooks import on_live_message_published
+
+            on_live_message_published(
+                dict(entry),
+                session_uid=session_uid if session_uid is not None else feed.get("session_uid"),
+                strategy=(kind == "strategy"),
+            )
+        except Exception:
+            logger.debug("userdb live message hook skipped", exc_info=True)
         payload = {
             "updated_utc": now,
             "session_uid": feed.get("session_uid") if session_uid is None else str(session_uid),
@@ -218,7 +228,7 @@ def update_playback(event_id: str, playback: str, path: Optional[Path] = None) -
         for message in feed.get("messages") or []:
             if isinstance(message, dict) and message.get("event_id") == event_id:
                 message["playback"] = playback
-                if playback == "interrupted":
+                if playback in ("interrupted", "skipped"):
                     message["speak"] = False
                 found = True
         if not found:

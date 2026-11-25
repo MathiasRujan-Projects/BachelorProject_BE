@@ -1,0 +1,303 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+from telemetry.mysql_sink import parsed_to_db_rows
+
+_UDP_FIELD_MAP = {
+    "vehicle_idx": "car_idx",
+    "delta_to_car_in_front": "delta_to_car_in_front",
+    "delta_to_leader": "delta_to_leader",
+    "tyre_age_laps": "tyre_age_laps",
+    "tyre_compound_actual": "tyre_compound_actual",
+    "tyre_compound_visual": "tyre_compound_visual",
+}
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _session_uid_str(parsed: dict[str, Any]) -> str:
+    uid = parsed.get("session_uid")
+    if uid is None:
+        return ""
+    return str(uid)
+
+
+def _merge_mysql_rows(parsed: dict[str, Any]) -> dict[str, Any]:
+    merged: dict[str, Any] = {}
+    for table, row in parsed_to_db_rows(parsed):
+        if table == "participants":
+            continue
+        for key, value in row.items():
+            if key in ("session_uid",):
+                continue
+            target = _UDP_FIELD_MAP.get(key, key)
+            if value is not None:
+                merged[target] = value
+    rs = parsed.get("race_state")
+    if isinstance(rs, dict):
+        for key, value in rs.items():
+            if value is not None and key not in merged:
+                merged[key] = value
+    merged.setdefault("frame_id", parsed.get("frame_identifier"))
+    merged.setdefault("session_time", parsed.get("session_time"))
+    return merged
+
+
+def player_udp_row(
+    parsed: dict[str, Any],
+    *,
+    user_id: str,
+    session_id: str,
+    player_idx: int,
+) -> Optional[dict[str, Any]]:
+    """One combined row for the player car from the current parse."""
+    if not session_id:
+        return None
+    merged = _merge_mysql_rows(parsed)
+    car = merged.get("car_idx", merged.get("vehicle_idx"))
+    if car is not None and int(car) != int(player_idx):
+        return None
+    if "race_state" not in parsed and "driver_inputs" not in parsed and "lap" not in parsed:
+        if "car_motion" not in parsed and "tyre_data" not in parsed:
+            return None
+    merged["car_idx"] = int(player_idx)
+    row = {
+        "user_id": user_id,
+        "session_id": session_id,
+        "session_uid": _session_uid_str(parsed),
+        "received_at": _utc_now(),
+    }
+    colnames = (
+        "car_idx",
+        "frame_id",
+        "session_time",
+        "lap_number",
+        "sector",
+        "lap_distance",
+        "total_distance",
+        "current_lap_time",
+        "last_lap_time",
+        "delta_to_car_in_front",
+        "delta_to_leader",
+        "pit_status",
+        "num_pit_stops",
+        "penalties",
+        "warnings",
+        "driver_status",
+        "result_status",
+        "speed",
+        "throttle",
+        "brake",
+        "steer",
+        "clutch",
+        "gear",
+        "engine_rpm",
+        "drs",
+        "fuel_in_tank",
+        "fuel_remaining_laps",
+        "ers_energy",
+        "tyre_wear_fl",
+        "tyre_wear_fr",
+        "tyre_wear_rl",
+        "tyre_wear_rr",
+        "tyre_temp_surface_fl",
+        "tyre_temp_surface_fr",
+        "tyre_temp_surface_rl",
+        "tyre_temp_surface_rr",
+        "tyre_pressure_fl",
+        "tyre_pressure_fr",
+        "tyre_pressure_rl",
+        "tyre_pressure_rr",
+        "tyre_age_laps",
+        "tyre_compound_actual",
+        "tyre_compound_visual",
+        "front_wing_damage",
+        "rear_wing_damage",
+        "pos_x",
+        "pos_y",
+        "pos_z",
+        "g_force_lat",
+        "g_force_long",
+        "g_force_vert",
+        "position",
+    )
+    for col in colnames:
+        row[col] = merged.get(col)
+    if row.get("frame_id") is None and row.get("session_time") is None:
+        return None
+    extras = {k: v for k, v in parsed.items() if k not in ("participants", "cars_progress")}
+    row["extra_json"] = json.dumps(extras, default=str) if extras else None
+    return row
+
+
+def opponent_udp_rows(
+    parsed: dict[str, Any],
+    *,
+    user_id: str,
+    session_id: str,
+    player_idx: int,
+) -> list[dict[str, Any]]:
+    """Per-car rows from ``cars_progress`` (lap data packet)."""
+    cars = parsed.get("cars_progress")
+    if not isinstance(cars, list) or not session_id:
+        return []
+    compounds: dict[int, dict[str, Any]] = {}
+    for entry in parsed.get("cars_compounds") or []:
+        if isinstance(entry, dict) and entry.get("index") is not None:
+            compounds[int(entry["index"])] = entry
+    frame_id = parsed.get("frame_identifier")
+    session_time = parsed.get("session_time")
+    received = _utc_now()
+    uid = _session_uid_str(parsed)
+    out: list[dict[str, Any]] = []
+    for car in cars:
+        if not isinstance(car, dict):
+            continue
+        idx = car.get("index")
+        if idx is None or int(idx) == int(player_idx):
+            continue
+        if int(car.get("result_status") or 0) < 2:
+            continue
+        comp = compounds.get(int(idx), {})
+        row = {
+            "user_id": user_id,
+            "session_id": session_id,
+            "session_uid": uid,
+            "car_idx": int(idx),
+            "frame_id": frame_id,
+            "session_time": session_time,
+            "received_at": received,
+            "lap_number": car.get("current_lap_num"),
+            "sector": None,
+            "lap_distance": car.get("lap_distance_m"),
+            "total_distance": car.get("total_distance_m"),
+            "current_lap_time": None,
+            "last_lap_time": car.get("last_lap_time_ms"),
+            "delta_to_car_in_front": car.get("delta_to_car_in_front_ms"),
+            "delta_to_leader": car.get("delta_to_leader_ms"),
+            "pit_status": car.get("pit_status"),
+            "num_pit_stops": car.get("num_pit_stops"),
+            "penalties": car.get("penalties"),
+            "warnings": None,
+            "driver_status": car.get("driver_status"),
+            "result_status": car.get("result_status"),
+            "position": car.get("position"),
+            "tyre_compound_actual": comp.get("tyre_compound_actual"),
+            "tyre_compound_visual": comp.get("tyre_compound_visual"),
+            "tyre_age_laps": comp.get("tyres_age_laps"),
+            "extra_json": None,
+        }
+        out.append(row)
+    return out
+
+
+def participant_car_rows(
+    parsed: dict[str, Any],
+    *,
+    session_id: str,
+    player_idx: int,
+) -> list[dict[str, Any]]:
+    participants = parsed.get("participants")
+    if not isinstance(participants, list):
+        return []
+    rows: list[dict[str, Any]] = []
+    for pr in participants:
+        if not isinstance(pr, dict):
+            continue
+        idx = pr.get("vehicle_idx", pr.get("index"))
+        if idx is None:
+            continue
+        idx = int(idx)
+        rows.append(
+            {
+                "session_id": session_id,
+                "car_idx": idx,
+                "driver_id": pr.get("driver_id"),
+                "name": (pr.get("name") or "")[:64] or None,
+                "team_id": pr.get("team_id"),
+                "is_player": 1 if idx == player_idx else 0,
+            }
+        )
+    return rows
+
+
+def summary_rows_from_parsed(
+    parsed: dict[str, Any],
+    *,
+    session_id: str,
+    player_idx: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Lap, sector, and stint summaries from session history / classification."""
+    laps: list[dict[str, Any]] = []
+    sectors: list[dict[str, Any]] = []
+    stints: list[dict[str, Any]] = []
+    history = parsed.get("session_history")
+    if isinstance(history, dict):
+        car_idx = int(history.get("car_idx", player_idx))
+        for lap in history.get("laps") or []:
+            if not isinstance(lap, dict):
+                continue
+            ln = int(lap.get("lap_number") or 0)
+            laps.append(
+                {
+                    "session_id": session_id,
+                    "car_idx": car_idx,
+                    "lap_number": ln,
+                    "lap_time_ms": lap.get("lap_time_ms"),
+                    "sector1_ms": lap.get("sector1_ms"),
+                    "sector2_ms": lap.get("sector2_ms"),
+                    "sector3_ms": lap.get("sector3_ms"),
+                    "lap_valid_flags": lap.get("lap_valid_flags"),
+                }
+            )
+            for sec, key in ((1, "sector1_ms"), (2, "sector2_ms"), (3, "sector3_ms")):
+                ms = lap.get(key)
+                if ms is not None:
+                    sectors.append(
+                        {
+                            "session_id": session_id,
+                            "car_idx": car_idx,
+                            "lap_number": ln,
+                            "sector": sec,
+                            "sector_time_ms": ms,
+                        }
+                    )
+        for stint in history.get("stints") or []:
+            if not isinstance(stint, dict):
+                continue
+            stints.append(
+                {
+                    "session_id": session_id,
+                    "car_idx": car_idx,
+                    "stint_idx": int(stint.get("stint_idx") or 0),
+                    "start_lap": None,
+                    "end_lap": stint.get("end_lap"),
+                    "compound_actual": stint.get("compound_actual"),
+                    "compound_visual": stint.get("compound_visual"),
+                    "source": "history",
+                }
+            )
+    fc = parsed.get("final_classification")
+    if isinstance(fc, dict):
+        for car in fc.get("cars") or []:
+            if not isinstance(car, dict):
+                continue
+            idx = car.get("index")
+            if idx is None:
+                continue
+            laps.append(
+                {
+                    "session_id": session_id,
+                    "car_idx": int(idx),
+                    "lap_number": int(car.get("num_laps") or 0),
+                    "lap_time_ms": car.get("best_lap_time_ms"),
+                    "position_end": car.get("position"),
+                    "pitted": None,
+                }
+            )
+    return laps, sectors, stints

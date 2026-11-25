@@ -128,12 +128,12 @@ def _row_age_s(stamp: str, now: Any) -> Optional[float]:
 def ack_delay_s() -> float:
     """How long to wait after STT final before queuing a holding clip.
 
-    Default is 0 (queue immediately after end-of-speech). ``F1_TALKBACK_ACK_S``
-    may restore a positive delay for A/B testing.
+    Default is 1.5 s so quick answers skip the ack. Set ``F1_TALKBACK_ACK_S=0``
+    for immediate ack (A/B only).
     """
     raw = (os.getenv("F1_TALKBACK_ACK_S") or "").strip()
     if not raw:
-        return 0.0
+        return 1.5
     try:
         value = float(raw)
     except (TypeError, ValueError):
@@ -421,6 +421,8 @@ class VoiceOrchestrator:
         self._preempted: set[str] = set()
         self._played: set[str] = set()
         self._acked_turns: set[str] = set()
+        self._holding_ack_by_answer: dict[str, str] = {}
+        self._holding_ack_suppressed: set[str] = set()
 
     def set_ptt(self, down: bool) -> list[dict[str, Any]]:
         """Hold non-critical lines while the driver is talking. Release drains one queued line."""
@@ -512,8 +514,20 @@ class VoiceOrchestrator:
         clips = clip.get("clips") if isinstance(clip.get("clips"), list) else []
         if not ident or not text or not clips or ident in self._acked_turns:
             return None
+        from telemetry.engineer_v2.holding_ack_context import holding_ack_category
+
+        clip_id = ""
+        if clips and isinstance(clips[0], dict):
+            clip_id = str(clips[0].get("message") or clips[0].get("clip_id") or "")
+        category = holding_ack_category(question)
+        if ident in self._holding_ack_suppressed:
+            return None
         self._acked_turns.add(ident)
         event_id = "evt_" + uuid.uuid4().hex[:24]
+        self._holding_ack_by_answer[ident] = event_id
+        if ident in self._holding_ack_suppressed:
+            self._holding_ack_by_answer.pop(ident, None)
+            return None
         utterance = Utterance(
             text=text,
             priority=PRIORITY_CONVERSATION,
@@ -521,6 +535,9 @@ class VoiceOrchestrator:
             topic="talkback_ack",
             logical_key=make_logical_key(topic="talkback_ack", text=ident),
         )
+        if ident in self._holding_ack_suppressed:
+            self._holding_ack_by_answer.pop(ident, None)
+            return None
         self._publish(
             utterance,
             event_id=event_id,
@@ -532,7 +549,13 @@ class VoiceOrchestrator:
             playback="queued",
             kind=ACK_KIND,
             clips=clips,
-            extra_context={"holding_ack": True, "answer_event_id": ident},
+            extra_context={
+                "holding_ack": True,
+                "answer_event_id": ident,
+                "holding_ack_clip_id": clip_id or None,
+                "holding_ack_category": category,
+                "radio_code": clip_id or None,
+            },
         )
         self._active_event = event_id
         self._active_logical = utterance.logical_key
@@ -548,6 +571,22 @@ class VoiceOrchestrator:
                 )
             )
         return event_id
+
+    def suppress_holding_ack_for_answer(self, answer_event_id: str) -> bool:
+        """Cancel a queued or playing holding line once the answer exists."""
+        ident = str(answer_event_id or "").strip()
+        if not ident:
+            return False
+        self._holding_ack_suppressed.add(ident)
+        ack_id = self._holding_ack_by_answer.pop(ident, None)
+        if not ack_id:
+            return True
+        if ack_id == self._active_event:
+            self._active_event = None
+        self._preempted.add(ack_id)
+        self._stop_player(ack_id)
+        self._mark_feed(ack_id, "interrupted")
+        return True
 
     def announce(self, facts: Any, *, source: str = "engineer_v2") -> Optional[dict[str, Any]]:
         utterance = self.intro.maybe_intro(facts, self.intro_state, ptt_down=bool(self.arbiter.ptt_down))
@@ -567,6 +606,7 @@ class VoiceOrchestrator:
         event_id: Optional[str] = None,
     ) -> dict[str, Any]:
         event_id = event_id or ("evt_" + uuid.uuid4().hex[:24])
+        self.suppress_holding_ack_for_answer(event_id)
         allowed = self._tts_allowed()
         audio = AUDIO_DYNAMIC if allowed else AUDIO_NONE
         reasons = _reasons(fallback)

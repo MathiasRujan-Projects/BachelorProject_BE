@@ -91,6 +91,8 @@ When `F1_ENGINEER_V2_TOOLS` is unset/`0`, keep the current `ConversationLayer` p
 
 Uses the **existing Chat Completions client** in `llm_openai.py` extended with `tools[]` / tool-choice (same HTTP surface as `classify_intent` / `phrase`, not a new SDK).
 
+**Build 2.2 (fb65253+):** the controller system text lives in `telemetry/engineer_v2/orchestrator_prompt.py` (`ORCHESTRATOR_PROMPT_VERSION`, `build_orchestrator_messages`). Post-speak enforcement adds `orchestrator_guards.guard_strategy_only` (no driving coaching) on top of existing `tool_results_grounded` and `guard_phase5_text`. Holding acks arm only when `holding_ack_policy.should_arm_holding_ack` predicts a slow path; default delay `ack_delay_s()` is **1.5 s**; contextual clip pools in `holding_ack_context.py` + six new `PHASE9_ACK_*` catalog lines (generate via `python -m telemetry.phase9_radio_build`, fall back to generic acks).
+
 ```
 DriverQuestion
   → STT completes → arm holding ack (`turn.py:486`, `turn.py:251`)

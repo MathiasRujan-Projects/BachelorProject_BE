@@ -161,6 +161,60 @@ CATALOG: tuple[dict[str, Any], ...] = (
         intensity=0,
         trigger="holding_ack",
     ),
+    _clip(
+        "PHASE9_ACK_GAP_001",
+        "Copy, checking gaps.",
+        "[calm] Copy, checking gaps.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack_gap",
+    ),
+    _clip(
+        "PHASE9_ACK_GAP_002",
+        "On it, pulling gap data.",
+        "[calm] On it, pulling gap data.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack_gap",
+    ),
+    _clip(
+        "PHASE9_ACK_WEATHER_001",
+        "Copy, checking weather.",
+        "[calm] Copy, checking weather.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack_weather",
+    ),
+    _clip(
+        "PHASE9_ACK_WEATHER_002",
+        "Roger, looking at the forecast.",
+        "[calm] Roger, looking at the forecast.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack_weather",
+    ),
+    _clip(
+        "PHASE9_ACK_STRAT_001",
+        "Copy, running strategy.",
+        "[calm] Copy, running strategy.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack_strategy",
+    ),
+    _clip(
+        "PHASE9_ACK_STRAT_002",
+        "On it, checking tyres and pit window.",
+        "[calm] On it, checking tyres and pit window.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack_strategy",
+    ),
 )
 
 # Spoken while a talkback answer is still being prepared (rotated at runtime).
@@ -226,21 +280,33 @@ def holding_ack_clip(root: Optional[Path] = None) -> Optional[dict[str, Any]]:
     return next_holding_ack_clip(root)
 
 
-def next_holding_ack_clip(root: Optional[Path] = None) -> Optional[dict[str, Any]]:
+def next_holding_ack_clip(
+    root: Optional[Path] = None,
+    *,
+    question: str = "",
+) -> Optional[dict[str, Any]]:
     """Next rotated prerecorded holding line, or None when no ack MP3 exists.
 
     Nothing is synthesized on the hot path. Clips are cached under the ElevenLabs
-    radio library (``python -m telemetry.phase9_radio_build``).
+    radio library (``python -m telemetry.phase9_radio_build``). Contextual pools
+    (gap, weather, strategy) fall back to generic ``PHASE9_ACK_*`` clips.
     """
-    from telemetry.engineer_v2.holding_ack_rotation import clip_payload, pick_holding_ack_id
+    from telemetry.engineer_v2.holding_ack_context import (
+        holding_ack_category,
+        holding_ack_pool,
+        pick_from_pool,
+    )
+    from telemetry.engineer_v2.holding_ack_rotation import clip_payload
 
+    category = holding_ack_category(question)
+    pool = holding_ack_pool(category)
     roots = [root] if root is not None else [radio_root(), pack_root()]
     for candidate in roots:
         try:
             have = load_available(candidate)
         except Exception:
             continue
-        clip_id = pick_holding_ack_id(list(have.keys()))
+        clip_id = pick_from_pool(list(have.keys()), pool)
         if clip_id is None:
             continue
         payload = clip_payload(clip_id)
