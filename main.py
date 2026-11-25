@@ -63,6 +63,7 @@ from telemetry.test_race import commit_test_lap, public_test_race
 from telemetry.mysql_sink import TelemetryMysqlSink, create_mysql_sink_from_env
 from telemetry.pg_pool import close_pool
 from telemetry.pg_sink import TelemetryPgSink, create_pg_sink_from_env
+from telemetry.userdb import UserdbRecorder, create_userdb_recorder_from_env
 from telemetry.parser import session_uid_to_pg
 from telemetry.replay.capture import (
     CaptureRecorder,
@@ -101,7 +102,14 @@ app.add_middleware(
 telemetry_state = TelemetryState()
 mysql_sink: TelemetryMysqlSink | None = create_mysql_sink_from_env()
 pg_sink: TelemetryPgSink | None = create_pg_sink_from_env()
-udp_listener = UdpTelemetryListener(telemetry_state, port=20777, mysql_sink=mysql_sink, pg_sink=pg_sink)
+userdb_recorder: UserdbRecorder | None = create_userdb_recorder_from_env()
+udp_listener = UdpTelemetryListener(
+    telemetry_state,
+    port=20777,
+    mysql_sink=mysql_sink,
+    pg_sink=pg_sink,
+    userdb_recorder=userdb_recorder,
+)
 udp_recorder: CaptureRecorder | None = None
 
 
@@ -164,6 +172,8 @@ async def on_shutdown() -> None:
         mysql_sink.stop()
     if pg_sink is not None:
         pg_sink.stop()
+    if userdb_recorder is not None:
+        userdb_recorder.stop()
     close_pool()
 
 

@@ -31,9 +31,12 @@ schema.
 """
 from __future__ import annotations
 
+import logging
 import threading
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, Callable, Optional
+
+_lifecycle_logger = logging.getLogger("telemetry.session_lifecycle")
 
 from telemetry.parser import TRACK_ID_TO_NAME
 
@@ -457,6 +460,7 @@ class SessionLifecycle:
 
 _GUARD = threading.Lock()
 _LIFECYCLE: Optional[SessionLifecycle] = None
+_LIFECYCLE_OBSERVERS: list[Callable[[str, dict[str, Any]], None]] = []
 
 
 def get_lifecycle() -> SessionLifecycle:
@@ -475,6 +479,20 @@ def reset_lifecycle() -> SessionLifecycle:
         return _LIFECYCLE
 
 
+def register_lifecycle_observer(callback: Callable[[str, dict[str, Any]], None]) -> None:
+    """Optional hooks (e.g. user DB) invoked after lifecycle transitions. Never raises."""
+    if callback not in _LIFECYCLE_OBSERVERS:
+        _LIFECYCLE_OBSERVERS.append(callback)
+
+
+def _emit_lifecycle(event: str, payload: dict[str, Any]) -> None:
+    for observer in _LIFECYCLE_OBSERVERS:
+        try:
+            observer(event, payload)
+        except Exception:
+            _lifecycle_logger.exception("lifecycle observer failed for %s", event)
+
+
 def note_authoritative_udp_session(
     session_uid: Any,
     track_id: Any,
@@ -490,20 +508,41 @@ def note_authoritative_udp_session(
     would miss the driver's provisional choice. The engineer reads
     ``session_lifecycle`` from the ``/telemetry`` payload instead.
     """
-    return get_lifecycle().observe_session(
+    result = get_lifecycle().observe_session(
         session_uid,
         track_id,
         track_name=track_name,
         session_type=session_type,
     )
+    try:
+        from telemetry.userdb.hooks import notify_session_confirmed
+
+        notify_session_confirmed(result, session_uid=session_uid, track_id=track_id, session_type=session_type)
+    except Exception:
+        _lifecycle_logger.debug("userdb confirm hook skipped", exc_info=True)
+    return result
 
 
 def note_session_ended(session_uid: Any, *, reason: str = "session_ended") -> dict[str, Any]:
-    return get_lifecycle().note_ended(session_uid, reason=reason)
+    result = get_lifecycle().note_ended(session_uid, reason=reason)
+    try:
+        from telemetry.userdb.hooks import notify_session_ended
+
+        notify_session_ended(session_uid, reason=reason)
+    except Exception:
+        _lifecycle_logger.debug("userdb ended hook skipped", exc_info=True)
+    return result
 
 
 def note_race_interrupted(*, reason: str = "interrupted") -> dict[str, Any]:
-    return get_lifecycle().note_interrupted(reason=reason)
+    result = get_lifecycle().note_interrupted(reason=reason)
+    try:
+        from telemetry.userdb.hooks import notify_session_interrupted
+
+        notify_session_interrupted(reason=reason)
+    except Exception:
+        _lifecycle_logger.debug("userdb interrupted hook skipped", exc_info=True)
+    return result
 
 
 def select_provisional_circuit(

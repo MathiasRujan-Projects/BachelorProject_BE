@@ -14,6 +14,7 @@ from telemetry.state import TelemetryState
 if TYPE_CHECKING:
     from telemetry.mysql_sink import TelemetryMysqlSink
     from telemetry.pg_sink import TelemetryPgSink
+    from telemetry.userdb.recorder import UserdbRecorder
 
 
 logger = logging.getLogger("telemetry.udp")
@@ -27,11 +28,13 @@ class UdpTelemetryListener:
         port: int = 20777,
         pg_sink: Optional["TelemetryPgSink"] = None,
         mysql_sink: Optional["TelemetryMysqlSink"] = None,
+        userdb_recorder: Optional["UserdbRecorder"] = None,
         recorder: object | None = None,
     ) -> None:
         self._state = state
         self._mysql_sink = mysql_sink
         self._pg_sink = pg_sink
+        self._userdb_recorder = userdb_recorder
         self._host = host
         self._port = port
         self._recorder = recorder
@@ -171,3 +174,5 @@ class UdpTelemetryListener:
                     self._mysql_sink.offer(telemetry)
                 if self._pg_sink is not None:
                     self._pg_sink.offer(telemetry)
+                if self._userdb_recorder is not None:
+                    self._userdb_recorder.offer(telemetry)
