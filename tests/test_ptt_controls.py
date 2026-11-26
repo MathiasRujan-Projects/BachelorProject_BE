@@ -103,9 +103,10 @@ class ModeTests(unittest.TestCase):
 
     def test_toggle_timeout_closes(self) -> None:
         machine = PttMachine("toggle", timeout_s=5)
+        self.assertEqual(machine.timeout_s, 15.0)
         self.assertEqual(machine.poll(True, 1.0), "open")
         self.assertIsNone(machine.poll(False, 1.2))
-        self.assertEqual(machine.poll(False, 6.1), "timeout")
+        self.assertEqual(machine.poll(False, 16.1), "timeout")
         self.assertFalse(machine.open)
 
 
