@@ -414,6 +414,8 @@ def _replay_blocked(current: dict[str, Any], now: float) -> bool:
     except (TypeError, ValueError):
         age = 0.0
     if state in {"played", "expired"}:
+        if state == "played" and age > 5.0:
+            return False
         return True
     if state == "playing":
         return age <= MAX_HOLD_S

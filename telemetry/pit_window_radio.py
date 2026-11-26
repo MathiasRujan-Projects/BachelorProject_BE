@@ -125,17 +125,29 @@ def _little_shift(old: dict[str, Any], window: dict[str, Any]) -> bool:
         return False
 
 
-def _line(phase: str, window: Optional[dict[str, Any]]) -> str:
+def _wing_suffix(strategy: Optional[dict[str, Any]]) -> str:
+    if not isinstance(strategy, dict):
+        return ""
+    if strategy.get("repair_front_wing"):
+        return " New front wing."
+    plan = strategy.get("plan") if isinstance(strategy.get("plan"), dict) else {}
+    if plan.get("repair_front_wing"):
+        return " New front wing."
+    return ""
+
+
+def _line(phase: str, window: Optional[dict[str, Any]], *, strategy: Optional[dict[str, Any]] = None) -> str:
     window = window or {}
     first, last, target = window.get("first"), window.get("last"), window.get("target")
     compound = window.get("compound")
     tyre = f" {compound[:1].upper()}{compound[1:]}." if compound else ""
+    wing = _wing_suffix(strategy)
     if phase == "approaching":
         return f"Pit window approaching. Opens lap {first}. Closes lap {last}. Box on lap {target}."
     if phase == "open":
         return f"Pit window open. Box on lap {target}.{tyre} Box when ready."
     if phase == "target":
-        return f"Box on lap {target}. We can stop this lap.{tyre}"
+        return f"Box on lap {target}. We can stop this lap.{tyre}{wing}"
     if phase == "closing":
         return "Pit window closing. One lap remaining. Recommend boxing soon."
     if phase == "expired":
@@ -179,7 +191,11 @@ def advance_window_radio(
             and previous.get("first") is not None
             and live_lap > int(previous.get("last") or 0)
         ):
-            return {"phase": "expired", "line": _line("expired", window or previous), "window": None}, {}
+            return {
+                "phase": "expired",
+                "line": _line("expired", window or previous, strategy=strategy),
+                "window": None,
+            }, {}
         return None, previous
     phase = _phase(live_lap, window)
     announced = previous.get("announced")
@@ -223,9 +239,9 @@ def advance_window_radio(
     if event_phase is None:
         return None, new_state
     if event_phase == "expired":
-        return {"phase": "expired", "line": _line("expired", window), "window": None}, {}
+            return {"phase": "expired", "line": _line("expired", window, strategy=strategy), "window": None}, {}
     return {
         "phase": event_phase,
-        "line": _line(event_phase, window),
+        "line": _line(event_phase, window, strategy=strategy),
         "window": window,
     }, new_state

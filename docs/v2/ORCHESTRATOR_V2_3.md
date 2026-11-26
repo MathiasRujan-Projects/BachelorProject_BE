@@ -25,6 +25,18 @@ Build 2.3 makes the GPT tool-orchestrator behave like a race engineer on radio r
 - `tests/test_orchestrator_v2_build23.py` — frozen turn state, Italian/English scenarios, what-if + prefetch, data_kind, regen/fallback, stale critical, referent follow-ups, radio finalize.
 - Existing Build 2.2 / P6 tests unchanged apart from version string.
 
+## Bahrain fixes
+
+Live race 26 Nov 2026 (Sakhir, PR #92 baseline `e5ab243`): intent routing, gap grounding, follow-ups, wing radio, user DB.
+
+1. **Intent before driver lookup** — Wing/stop/strategy phrases route to `DAMAGE_STATUS` / `OPPONENT_LAP` / `GAP_TARGET` instead of forced `DRIVER_LOOKUP`. Leader, car number, position, and fuzzy names use `resolve_driver` on the fast path.
+2. **Gap grounding** — `tool_results_grounded` scopes numbers to the matching `get_gap` row (leader vs named rival vs ahead). Fallback prefers `get_gap` for gap questions.
+3. **Follow-ups** — `follow_up_expand.py` plus gate allowlist for `Why?` / `what about mine?` / `him`. `memory.resolve_reference` expands mine/lap follow-ups.
+4. **Wing damage radio** — Pit window target lines and box reminders mention a new front wing when `repair_front_wing` is set; damage info call reflects imminent Phase 5 stops instead of “stay out” only.
+5. **User DB** — Live engineer registers recorder hooks; signed/unsigned `session_uid` aliases; live `cars_progress` lap summaries; car-status/damage UDP rows; session `ended_at` without final classification when `result_status=3`.
+
+Tests: `tests/test_bahrain_build23_fixes.py` (unit + stubbed replay for transcript regressions).
+
 ## Live-only
 
 Formation lap, wet circuit nuance, real GPT phrasing quality/latency, and penalty radio (not implemented).
