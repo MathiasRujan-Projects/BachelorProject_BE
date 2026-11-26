@@ -66,6 +66,14 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         r"\b(is it|is he|gonna|going to|weather|rain|soon)\b", folded
     ):
         folded = re.sub(r"\btraining\b", "raining", folded)
+    if re.fullmatch(r"why\??", folded.strip(" ?.!")) or re.fullmatch(r"perch[eé]?\??", folded.strip(" ?.!")):
+        return Understanding("SHOULD_BOX", explain=True, follow_up=True)
+    if re.search(r"^\s*(with who|with whom|con chi)\s*\??\s*$", folded):
+        return Understanding("RIVAL_INFO", follow_up=True)
+    if re.search(r"^\s*(what about mine|and mine|how about mine)\s*\??\s*$", folded):
+        return Understanding("PLAYER_LAP_HISTORY", follow_up=True)
+    if re.search(r"^\s*(and )?(him|her|lui|lei)\s*\??\s*$", folded):
+        return Understanding("OPPONENT_LAP", follow_up=True)
     if not folded:
         return Understanding("UNKNOWN_INTENT")
     if re.search(r"\b(quiet for (?:a |one )?lap|only critical calls|critical calls only|normal radio|full radio|radio back to normal)\b", folded):
@@ -196,6 +204,8 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("TYRE_STATUS")
     if re.search(r"\bweather forecast\b", folded):
         return Understanding("WEATHER_FORECAST")
+    if re.search(r"\bhow far\b", folded) and re.search(r"\b(lead|leader)\b", folded):
+        return Understanding("GAP_LEADER")
     if _DISTACCO.search(folded) and re.search(r"\b(leader|in testa|dal leader)\b", folded):
         return Understanding("GAP_LEADER")
     if (
@@ -237,8 +247,17 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         r"\b(broke|broken|damage|damaged|lost)\b", folded
     ) and re.search(r"\b(my|our|i|me)\b", folded):
         return Understanding("DAMAGE_STATUS")
-    if re.search(r"\b(wing|ala)\b", folded) and re.search(r"\b(change|changed|damage|broken)\b", folded):
-        return Understanding("DRIVER_LOOKUP")
+    if re.search(r"\b(wing|ala|front wing)\b", folded) and re.search(
+        r"\b(change|changed|damage|broken|repair|should i|shall we|also)\b", folded
+    ):
+        if re.search(r"\b(my|our|me|i|should i|shall we|also)\b", folded) and not re.search(
+            r"\b(has|did|verstappen|hamilton|leclerc|sainz|norris|stroll|russell)\b", folded
+        ):
+            return Understanding("DAMAGE_STATUS")
+        if re.search(r"\b(has|did)\b", folded) and re.search(
+            r"\b(verstappen|hamilton|leclerc|sainz|norris|stroll|russell|alonso|piastri)\b", folded
+        ):
+            return Understanding("DRIVER_LOOKUP")
     if re.search(r"\b(pitted|pit stop|boxed)\b", folded) and re.search(r"\b(has|did|how long)\b", folded):
         return Understanding("DRIVER_LOOKUP")
     if re.search(r"\b(wait|should we).*(rain).*(before).*(pit|box)\b", folded) or re.search(
@@ -251,9 +270,17 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("OVERTAKE_STRATEGY")
     if re.search(r"\b(mi fermo ora|pit now)\b", folded) and re.search(r"\b(posizione|position|esco|rejoin)\b", folded):
         return Understanding("PIT_REJOIN")
+    if re.search(r"\b(last lap|previous lap|lap time|pace)\b", folded) and re.search(
+        r"\b(leader|race leader|in testa|il leader)\b", folded
+    ):
+        return Understanding("OPPONENT_LAP")
     if re.search(r"\b(last lap|previous lap)\b", folded) and not re.search(r"\b(my|our)\b", folded):
         if _AHEAD.search(folded):
             return Understanding("LAP_TIME_AHEAD")
+        return Understanding("OPPONENT_LAP")
+    if re.search(r"\b(car\s+(?:number\s*)?\d{1,2}|number\s+\d{1,2})\b", folded) and re.search(
+        r"\b(last lap|lap time|pace)\b", folded
+    ):
         return Understanding("OPPONENT_LAP")
     if re.search(r"\b(tyres|tires|compound)\b", folded) and (_AHEAD.search(folded) or _BEHIND.search(folded)):
         return Understanding("TYRE_RIVAL")
@@ -269,6 +296,15 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("LAP_TIME_AHEAD")
     if re.search(r"\b(losing|lose)\b", folded) and _AHEAD.search(folded):
         return Understanding("GAP_AHEAD")
+    if _DISTACCO.search(folded) and re.search(
+        r"\b(p\s*\d{1,2}|position\s+\d{1,2}|on\s+p\s*\d{1,2})\b", folded
+    ):
+        return Understanding("GAP_TARGET")
+    if _DISTACCO.search(folded) and re.search(
+        r"\b(hamilton|verstappen|leclerc|norris|sainz|russell|piastri|alonso|stroll|albon|gasly|bottas|ocon|hadjar|tsunoda)\b",
+        folded,
+    ) and not _AHEAD.search(folded) and not _BEHIND.search(folded):
+        return Understanding("GAP_TARGET")
     if re.search(r"\bgap\b", folded) and re.search(r"\bin front\b", folded):
         return Understanding("GAP_AHEAD")
     if re.search(r"\bgap\b", folded) and _BEHIND.search(folded) and "ahead" not in folded:

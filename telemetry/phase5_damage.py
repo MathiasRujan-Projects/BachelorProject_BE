@@ -134,11 +134,30 @@ def clear_damage_ack(session_uid: Any, vehicle_idx: Any) -> None:
     damage_pulse_state(session_uid, vehicle_idx).clear_incident()
 
 
-def damage_information_line(repairs: list[str], strategy: Optional[Mapping[str, Any]]) -> Optional[str]:
+def damage_information_line(
+    repairs: list[str],
+    strategy: Optional[Mapping[str, Any]],
+    *,
+    live_lap: Optional[int] = None,
+) -> Optional[str]:
     if not repairs:
         return None
     st = strategy if isinstance(strategy, Mapping) else {}
-    call = str(st.get("call") or "STAY_OUT").replace("_", " ").lower()
+    raw_call = str(st.get("call") or "STAY_OUT").upper()
+    target = st.get("target_lap")
+    try:
+        target_i = int(target) if target is not None else None
+    except (TypeError, ValueError):
+        target_i = None
+    if raw_call == "BOX" or (
+        st.get("repair_front_wing")
+        and target_i is not None
+        and live_lap is not None
+        and target_i <= int(live_lap) + 1
+    ):
+        call = "box this lap" if raw_call == "BOX" else f"stop on lap {target_i}"
+    else:
+        call = raw_call.replace("_", " ").lower()
     cost_ms: Optional[float] = None
     basis = st.get("cost_basis") if isinstance(st.get("cost_basis"), Mapping) else {}
     if isinstance(basis, Mapping) and basis.get("damage_unrepaired_ms") is not None:

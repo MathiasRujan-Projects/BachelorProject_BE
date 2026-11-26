@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
@@ -109,11 +110,56 @@ def _counterfactual_row_requires_numbers(tool_rows: Sequence[Mapping[str, Any]])
     return False
 
 
+def _scoped_grounding_payload(
+    tool_rows: Sequence[Mapping[str, Any]],
+    *,
+    question: str = "",
+    intent: str = "",
+) -> dict[str, Any]:
+    """Prefer the tool row that matches the asked car/metric (gap leader vs ahead, named rival)."""
+    enriched = _enrich_tool_rows_for_grounding(tool_rows)
+    folded = " ".join(str(question or "").lower().split())
+    intent_u = str(intent or "").upper()
+    gap_row = None
+    for row in enriched:
+        if str(row.get("name") or "") != "get_gap":
+            continue
+        res = row.get("result") if isinstance(row.get("result"), dict) else {}
+        to = str(res.get("to") or "")
+        if intent_u == "GAP_LEADER" or re.search(r"\b(leader|in testa|from the lead)\b", folded):
+            if to == "leader":
+                gap_row = row
+                break
+        elif intent_u == "GAP_TARGET" or re.search(
+            r"\b(hamilton|verstappen|leclerc|albon|p\s*\d{1,2}|position\s+\d{1,2})\b", folded
+        ):
+            if to not in ("ahead", "behind", "leader", ""):
+                gap_row = row
+                break
+        elif intent_u in ("GAP_BEHIND", "CAR_BEHIND") or re.search(r"\b(behind|dietro)\b", folded):
+            if to == "behind":
+                gap_row = row
+                break
+        elif intent_u in ("GAP_AHEAD", "CAR_AHEAD", "LAP_TIME_AHEAD") or re.search(
+            r"\b(ahead|in front|davanti)\b", folded
+        ):
+            if to == "ahead":
+                gap_row = row
+                break
+    if gap_row is not None:
+        merged = _flatten_tool_payloads([gap_row])
+        merged["grounding_scope"] = "get_gap"
+        return merged
+    return _flatten_tool_payloads(tool_rows)
+
+
 def tool_results_grounded(
     spoken: str,
     tool_rows: Sequence[Mapping[str, Any]],
     *,
     facts: Optional[Mapping[str, Any]] = None,
+    question: str = "",
+    intent: str = "",
 ) -> bool:
     """Every spoken number must appear in a tool basis/result for this turn."""
     text = " ".join(str(spoken or "").split())
@@ -121,7 +167,7 @@ def tool_results_grounded(
         return False
     if _counterfactual_row_requires_numbers(tool_rows) and not spoken_numeric_values(text):
         return False
-    allowed = _flatten_tool_payloads(tool_rows)
+    allowed = _scoped_grounding_payload(tool_rows, question=question, intent=intent)
     try:
         corpus = json.dumps(allowed, default=str, ensure_ascii=True).lower()
     except (TypeError, ValueError):
@@ -520,13 +566,17 @@ def _validate_spoken_line(
     facts_map: dict[str, Any],
     facts: RaceFacts,
     tool_rows: list[dict[str, Any]],
+    question: str = "",
+    intent: str = "",
 ) -> tuple[str, Optional[str]]:
     """Return (accepted_text, violation_reason)."""
     from telemetry.engineer_v2.orchestrator_guards import apply_orchestrator_guards
 
     if not spoken.strip():
         return "", "empty"
-    if not tool_results_grounded(spoken, ground_rows, facts=facts_map):
+    if not tool_results_grounded(
+        spoken, ground_rows, facts=facts_map, question=question, intent=intent
+    ):
         return "", "grounding"
     from telemetry.engineer_v2.tool_fallback import scrub_engineer_internals
 
@@ -812,6 +862,9 @@ def run_tool_turn(
     from telemetry.voice_talkback.fast_path import try_rules_fast_answer
 
     ctx = build_context(snapshot, brief, shadow)
+    from telemetry.engineer_v2.follow_up_expand import expand_follow_up_question
+
+    question = expand_follow_up_question(question, dialogue)
     rules_fast_on = (os.getenv("F1_ENGINEER_V2_RULES_FAST") or "1").strip().lower() in {
         "1",
         "true",
@@ -907,7 +960,11 @@ def run_tool_turn(
         from telemetry.engineer_v2.llm import FakeLlm
 
         intent = FakeLlm().classify_intent(question, dialogue)
-    if rules_intent in {"TARGET_LAP_TIME", "GAP_TARGET", "DRIVER_LOOKUP"}:
+    if rules_intent in {"TARGET_LAP_TIME", "GAP_TARGET"}:
+        intent = rules_intent
+    elif rules_intent == "DRIVER_LOOKUP" and re.search(
+        r"\b(where is|dove)\b", str(question or ""), re.I
+    ):
         intent = rules_intent
     stability_at_start = _turn_stability_token(facts)
     session = ToolSession.for_turn(
@@ -1003,7 +1060,9 @@ def run_tool_turn(
             composed = compose_multipart_answer(requested_slots, tool_rows, language=language)
             if composed:
                 grounded_rows = _enrich_tool_rows_for_grounding(tool_rows)
-                if tool_results_grounded(composed, grounded_rows, facts=facts_map):
+                if tool_results_grounded(
+                    composed, grounded_rows, facts=facts_map, question=question, intent=intent
+                ):
                     from telemetry.engineer_v2.orchestrator_guards import apply_orchestrator_guards
 
                     scoped = apply_orchestrator_guards(composed, facts, tool_rows=tool_rows)
@@ -1023,6 +1082,8 @@ def run_tool_turn(
             facts_map=facts_map,
             facts=facts,
             tool_rows=tool_rows,
+            question=question,
+            intent=intent,
         )
         if violation:
             rejected_draft = spoken
@@ -1042,6 +1103,8 @@ def run_tool_turn(
                     facts_map=facts_map,
                     facts=facts,
                     tool_rows=tool_rows,
+                    question=question,
+                    intent=intent,
                 )
                 if not violation:
                     spoken = regen
@@ -1056,7 +1119,9 @@ def run_tool_turn(
         composed = compose_tool_fallback(
             question, intent, tool_rows, snapshot=snapshot, brief=brief
         )
-        if composed and tool_results_grounded(composed, ground_rows, facts=facts_map):
+        if composed and tool_results_grounded(
+            composed, ground_rows, facts=facts_map, question=question, intent=intent
+        ):
             spoken = composed
             fallback = None if fallback == "timeout" else fallback
     if _turn_stability_token(facts) != stability_at_start:

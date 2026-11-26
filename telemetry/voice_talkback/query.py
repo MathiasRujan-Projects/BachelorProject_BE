@@ -939,8 +939,30 @@ def _rival(ctx: RaceContext, ahead: bool) -> Optional[dict]:
 
 
 def _opponent_lap(ctx: RaceContext, question: str) -> Answer:
-    car, status = _match_name(_cars(ctx), question)
-    if status == "ambiguous":
+    from telemetry.engineer_v2.tools_race import build_race_field, resolve_driver
+
+    brief = {
+        "strategy": ctx.strategy if isinstance(ctx.strategy, dict) else {},
+        "total_laps": ctx.total_laps,
+    }
+    field = build_race_field(ctx.telemetry_snapshot or {}, brief)
+    if not field.cars and ctx.field_cars:
+        from telemetry.engineer_v2.tools_race import RaceField
+
+        player = next((c for c in ctx.field_cars if c.get("player")), None)
+        field = RaceField(
+            snapshot={},
+            player_index=player.get("vehicle_idx") if isinstance(player, dict) else None,
+            player_row={},
+            participants={},
+            cars=[dict(c) for c in ctx.field_cars if isinstance(c, dict)],
+            progress_fresh=True,
+            freshness_s=None,
+            live_lap=ctx.live_lap,
+            leader_ms=None,
+        )
+    car, kind, _trace = resolve_driver(question, field)
+    if kind == "ambiguous" or kind == "team_ambiguous":
         return Answer("More than one driver matches that name.", "OPPONENT_LAP", ["live_udp"], "unavailable")
     if car is None:
         return Answer("That driver is not in this session.", "OPPONENT_LAP", ["live_udp"], "unavailable")
@@ -1306,11 +1328,25 @@ def answer(
     if intent == "DRIVER_LOOKUP":
         from telemetry.voice_talkback import race_answers
 
-        if re.search(r"\bwing\b", question, re.I) or (
-            re.search(r"\bhow long\b", question, re.I) and re.search(r"\b(stop|pit)\b", question, re.I)
-        ):
+        folded_q = question.lower()
+        rival_wing = re.search(r"\b(wing|front wing)\b", folded_q) and re.search(
+            r"\b(has|did)\b", folded_q
+        ) and re.search(
+            r"\b(verstappen|hamilton|leclerc|sainz|norris|stroll|russell|alonso|piastri|gasly|albon|bearman|hulkenberg|ocon|bottas)\b",
+            folded_q,
+        )
+        player_wing = re.search(r"\b(wing|front wing)\b", folded_q) and not rival_wing
+        if player_wing:
+            return race_answers.answer_wing_repair_question(ctx, question, intent)
+        if re.search(r"\bhow long\b", question, re.I) and re.search(r"\b(stop|pit)\b", question, re.I):
             return race_answers.answer_pit_damage_question(ctx, question, intent)
         return race_answers.answer_driver_lookup(ctx, question, intent)
+    if intent == "DAMAGE_STATUS" and re.search(r"\b(wing|front wing)\b", question, re.I):
+        from telemetry.voice_talkback import race_answers
+
+        folded_dmg = question.lower()
+        if re.search(r"\b(change|repair|should i|shall we|also|box.*wing)\b", folded_dmg):
+            return race_answers.answer_wing_repair_question(ctx, question, intent)
     if intent == "GAP_TREND":
         from telemetry.voice_talkback import race_answers
 

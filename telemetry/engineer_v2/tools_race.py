@@ -281,7 +281,11 @@ def resolve_driver(
     player = next((c for c in field.cars if c.get("player")), None)
     player_pos = _int(player.get("position")) if player else None
 
-    if to_fold in ("leader", "p1", "first") or re.search(r"\b(gap|distanz|distacco).*\b(leader|in testa)\b", q):
+    if to_fold in ("leader", "p1", "first") or re.search(
+        r"\b(leader|race leader|in testa|il leader)\b", q
+    ) or (
+        re.search(r"\b(leader|race leader)\b", q) and re.search(r"\b(last lap|lap time|pace)\b", q)
+    ):
         lead = next((c for c in field.cars if _int(c.get("position")) == 1), None)
         return lead, "leader", {**trace, "resolved": "leader"}
 
@@ -299,7 +303,11 @@ def resolve_driver(
         car = next((c for c in field.cars if _int(c.get("position")) == target), None)
         return car, "behind", {**trace, "resolved": "behind", "position": target}
 
-    pos_match = re.search(r"\b(?:p|position)\s*(\d{1,2})\b", q)
+    pos_match = (
+        re.search(r"\b(?:p|position)\s*(\d{1,2})\b", q)
+        or re.search(r"\bon\s+p\s*(\d{1,2})\b", q)
+        or re.search(r"\bdriver\s+on\s+p\s*(\d{1,2})\b", q)
+    )
     if pos_match:
         pos = int(pos_match.group(1))
         matches = [c for c in field.cars if _int(c.get("position")) == pos]
@@ -367,9 +375,20 @@ def resolve_driver(
 
 
 def _usable_gap_ms(car: Optional[Mapping[str, Any]]) -> Optional[int]:
-    if not car or not car.get("gap_usable"):
+    if not car:
         return None
-    return _int(car.get("delta_to_leader_ms"))
+    ms = _int(car.get("delta_to_leader_ms"))
+    if ms is None:
+        return None
+    if car.get("gap_usable"):
+        return ms
+    if str(car.get("delta_source") or car.get("gap_source") or "") in (
+        GAP_OBSERVED,
+        "observed_udp",
+        "observed",
+    ):
+        return ms
+    return None
 
 
 def _interval_ms(player: Mapping[str, Any], other: Mapping[str, Any]) -> Optional[int]:

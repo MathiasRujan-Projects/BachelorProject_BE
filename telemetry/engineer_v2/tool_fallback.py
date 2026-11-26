@@ -71,6 +71,33 @@ def _speak_counterfactual(row: Mapping[str, Any]) -> Optional[str]:
     )
 
 
+def _speak_get_gap(row: Mapping[str, Any], *, question: str, intent: str) -> Optional[str]:
+    if not row.get("available"):
+        return None
+    res = _result(row)
+    ms = res.get("gap_ms")
+    if ms is None:
+        return None
+    from telemetry.voice_talkback.query import gap_words
+
+    seconds = gap_words(int(ms))
+    to = str(res.get("to") or "")
+    name = res.get("target_name")
+    folded = question.lower()
+    if intent == "GAP_LEADER" or to == "leader" or "leader" in folded:
+        return _finish(f"Gap to the leader, {seconds}.")
+    if name:
+        return _finish(f"Gap to {name}, {seconds}.")
+    if to == "behind":
+        return _finish(f"Gap behind is {seconds}.")
+    if to == "ahead":
+        return _finish(f"Gap ahead is {seconds}.")
+    pos = res.get("target_position")
+    if pos:
+        return _finish(f"Gap to P{pos}, {seconds}.")
+    return _finish(f"Gap is {seconds}.")
+
+
 def _speak_player_lap(row: Mapping[str, Any], question: str) -> Optional[str]:
     if not row.get("available"):
         return None
@@ -98,6 +125,11 @@ def compose_tool_fallback(
 ) -> Optional[str]:
     if intent in _FALLBACK_SKIP_INTENTS:
         return None
+    gap_row = _row(tool_rows, "get_gap")
+    if gap_row:
+        spoken = _speak_get_gap(gap_row, question=question, intent=intent)
+        if spoken:
+            return spoken
     for name, speaker in (
         ("get_driver", _speak_driver_row),
         ("evaluate_stop_counterfactual", _speak_counterfactual),
@@ -162,14 +194,18 @@ def fallback_utterance_for_turn(
         if multipart:
             ground = _enrich_tool_rows_for_grounding(tool_rows)
             facts_map = facts.public() if hasattr(facts, "public") else {}
-            if tool_results_grounded(multipart, ground, facts=facts_map):
+            if tool_results_grounded(
+                multipart, ground, facts=facts_map, question=question, intent=intent
+            ):
                 return polish_driver_speech(multipart, facts)
 
     composed = compose_tool_fallback(question, intent, tool_rows, snapshot=snapshot, brief=brief)
     if composed and tool_rows:
         ground = _enrich_tool_rows_for_grounding(tool_rows)
         facts_map = facts.public() if hasattr(facts, "public") else {}
-        if tool_results_grounded(composed, ground, facts=facts_map):
+        if tool_results_grounded(
+            composed, ground, facts=facts_map, question=question, intent=intent
+        ):
             return polish_driver_speech(composed, facts)
 
     try:

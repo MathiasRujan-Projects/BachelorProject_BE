@@ -112,8 +112,15 @@ def answer_driver_lookup(ctx: Any, question: str, intent: str = "DRIVER_LOOKUP")
     if ctx.finished:
         return Answer("The session is not live.", intent, ["session"], "unavailable")
     folded = question.lower()
-    if re.search(r"\b(wing|ala)\b", folded):
-        return answer_pit_damage_question(ctx, question, intent)
+    if re.search(r"\b(wing|ala)\b", folded) and not (
+        re.search(r"\b(has|did)\b", folded)
+        and re.search(
+            r"\b(verstappen|hamilton|leclerc|sainz|norris|stroll|russell|alonso|piastri)\b",
+            folded,
+        )
+    ):
+        if re.search(r"\b(my|our|should i|shall we|also)\b", folded) or not re.search(r"\b(has|did)\b", folded):
+            return answer_wing_repair_question(ctx, question, intent)
     if re.search(r"\b(pitted|pit stop|box)\b", folded) and re.search(r"\b(how long|has|did)\b", folded):
         return answer_pit_damage_question(ctx, question, intent)
     field = build_race_field(_telemetry(ctx), _brief(ctx))
@@ -272,6 +279,53 @@ def answer_overtake_wait(ctx: Any, intent: str = "OVERTAKE_STRATEGY") -> Answer:
     else:
         text = "No cars ahead to pass."
     return Answer(text, intent, ["live_udp", "phase5"], "informational", details=payload)
+
+
+def answer_wing_repair_question(ctx: Any, question: str, intent: str = "DAMAGE_STATUS") -> Answer:
+    """Player wing repair vs Phase 5 plan — never a DRIVER_LOOKUP dead end."""
+    if ctx.finished:
+        return Answer("The session is not live.", intent, ["session"], "unavailable")
+    damage = ctx.damage if isinstance(ctx.damage, dict) else {}
+    try:
+        fw = int(damage.get("front_wing_damage") or 0)
+    except (TypeError, ValueError):
+        fw = 0
+    strategy = ctx.strategy if isinstance(ctx.strategy, dict) else {}
+    repair = bool(strategy.get("repair_front_wing"))
+    call = str(strategy.get("call") or ctx.action or "").upper()
+    target = strategy.get("target_lap")
+    live = ctx.live_lap
+    stop_soon = call == "BOX" or (
+        target is not None
+        and live is not None
+        and int(target) <= int(live) + 1
+    )
+    if fw <= 0 and not repair:
+        return Answer("No front wing damage reported.", intent, ["live_udp", "phase5"], "informational")
+    if repair and stop_soon:
+        return Answer(
+            "Yes, change the front wing at this stop — that is in the Phase 5 plan.",
+            intent,
+            ["live_udp", "phase5"],
+            "informational",
+            details={"repair_front_wing": True, "front_wing_damage": fw},
+        )
+    if repair:
+        lap_bit = f" on lap {int(target)}" if target is not None else ""
+        return Answer(
+            f"Front wing repair is planned{lap_bit}; keep running until that stop.",
+            intent,
+            ["live_udp", "phase5"],
+            "informational",
+        )
+    if fw > 0:
+        return Answer(
+            f"Front wing is at {fw} percent — no wing change in the current plan.",
+            intent,
+            ["live_udp", "phase5"],
+            "informational",
+        )
+    return Answer("No wing change planned.", intent, ["phase5"], "informational")
 
 
 def answer_pit_damage_question(ctx: Any, question: str, intent: str = "DRIVER_LOOKUP") -> Answer:
