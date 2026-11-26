@@ -211,6 +211,8 @@ class UserdbRecorder:
         )
 
     def start(self) -> None:
+        if self._worker is not None and self._worker.is_alive():
+            return
         self._stop.clear()
         try:
             self._conn = open_connection(self._db_path)

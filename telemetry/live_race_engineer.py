@@ -2227,7 +2227,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
         userdb = create_userdb_recorder_from_env()
         if userdb is not None:
-            userdb.start()
             logger.info("User DB recorder hooks active in live engineer process")
     except Exception:
         logger.exception("User DB hook startup failed")

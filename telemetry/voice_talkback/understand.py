@@ -22,6 +22,34 @@ _COPY = re.compile(
     r"\b(do you copy|you hear me|can you hear me|radio check|copy that|mi senti)\b", re.I
 )
 _NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+_RIVAL_NAMES = re.compile(
+    r"\b(verstappen|hamilton|leclerc|norris|sainz|russell|piastri|alonso|stroll|albon|gasly|bottas|ocon|hadjar|tsunoda)\b",
+    re.I,
+)
+
+
+def _rival_multi_lap_delta_question(folded: str) -> bool:
+    """Gain/loss vs a named or relative rival over multiple completed laps."""
+    has_compare = bool(
+        re.search(r"\b(gain(?:ed|ing)?|gained|losing time|guadagn\w*|delta chang\w*|closing on)\b", folded)
+        or re.search(r"\bbetween me and\b", folded)
+        or re.search(r"\btra me e\b", folded)
+    )
+    has_window = bool(
+        re.search(r"\blast\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2})\s*(?:laps?|giri?)\b", folded)
+        or re.search(r"\b(?:ultimi|negli ultimi)\s+(?:uno|un|una|due|tre|quattro|\d{1,2})\s*giri?\b", folded)
+        or re.search(r"\bover the last\b", folded)
+        or (
+            re.search(r"\blast lap\b", folded)
+            and has_compare
+            and (_RIVAL_NAMES.search(folded) or _AHEAD.search(folded) or _BEHIND.search(folded))
+        )
+    )
+    if not has_compare or not has_window:
+        return False
+    if _RIVAL_NAMES.search(folded) or _AHEAD.search(folded) or _BEHIND.search(folded):
+        return True
+    return bool(re.search(r"\b(?:on|over|against|su|con)\s+\w+", folded))
 
 
 @dataclass
@@ -142,6 +170,8 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     if re.search(r"\btime difference\b", folded) and re.search(r"\blast lap\b", folded) and _BEHIND.search(
         folded
     ):
+        return Understanding("RIVAL_LAP_DELTA")
+    if _rival_multi_lap_delta_question(folded):
         return Understanding("RIVAL_LAP_DELTA")
     if re.search(
         r"\b(my last lap|my previous lap|what was my last|how was my last lap|previous lap time|giro precedente|tempo giro precedente)\b",

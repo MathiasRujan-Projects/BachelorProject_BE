@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 import unittest
 from unittest import mock
 
@@ -26,7 +27,8 @@ from telemetry.userdb.recorder import _session_uid_aliases
 from telemetry.voice_talkback.conversation_gate import evaluate_transcript_gate, reset_gate_state
 from telemetry.voice_talkback.context import build_context
 from telemetry.voice_talkback.fast_path import try_rules_fast_answer
-from telemetry.voice_talkback.understand import understand
+from telemetry.voice_talkback.player_lap_speech import answer_rival_lap_delta
+from telemetry.voice_talkback.understand import Understanding, understand
 
 
 def _bahrain_field_frame():
@@ -182,6 +184,96 @@ class BahrainFixTests(unittest.TestCase):
             strategy={"repair_front_wing": True},
         )
         self.assertIn("front wing", line.lower())
+
+    def test_rival_multi_lap_intent_english_and_italian(self) -> None:
+        cases = [
+            "How much have I gained on Albon in the last three laps?",
+            "Did I gain time on Verstappen over the last three laps?",
+            "How much is the delta changing between me and Verstappen over the last lap?",
+            "Quanto ho guadagnato su Verstappen negli ultimi tre giri?",
+        ]
+        for q in cases:
+            with self.subTest(q=q):
+                intent = understand(q).intent
+                self.assertEqual(intent, "RIVAL_LAP_DELTA", q)
+                self.assertNotIn(intent, ("PLAYER_PACE", "OPPONENT_LAP"))
+
+    def test_bahrain_laps_26_28_verstappen_net_gain(self) -> None:
+        player_idx = 20
+        verstappen_idx = 2
+        laps_player = [
+            {"lap_number": 26, "lap_time_ms": 94586},
+            {"lap_number": 27, "lap_time_ms": 94192},
+            {"lap_number": 28, "lap_time_ms": 94764},
+        ]
+        laps_rival = [
+            {"lap_number": 26, "lap_time_ms": 94352},
+            {"lap_number": 27, "lap_time_ms": 94027},
+            {"lap_number": 28, "lap_time_ms": 95275},
+        ]
+        frame = _bahrain_field_frame()
+        frame["telemetry"]["session_history_by_car"] = {
+            player_idx: {"laps": laps_player, "stints": []},
+            verstappen_idx: {"laps": laps_rival, "stints": []},
+        }
+        frame["telemetry"]["cars_progress"].append(
+            {
+                "index": verstappen_idx,
+                "position": 4,
+                "delta_to_leader_ms": 12000,
+                "last_lap_time_ms": 95275,
+                "result_status": 2,
+                "name": "VERSTAPPEN",
+                "race_number": 1,
+                "delta_source": "observed_udp",
+            }
+        )
+        frame["telemetry"]["participants"].append({"vehicle_idx": verstappen_idx, "name": "VERSTAPPEN"})
+        ctx = build_context(frame["telemetry"], frame["brief"], frame["shadow"])
+        ans = answer_rival_lap_delta(
+            ctx,
+            "How much have I gained on Verstappen in the last three laps?",
+            Understanding("RIVAL_LAP_DELTA"),
+        )
+        low = ans.text.lower()
+        self.assertIn("gained", low)
+        self.assertIn("verstappen", low)
+        self.assertIn("26", ans.text)
+        self.assertIn("28", ans.text)
+        net_ms = ans.details.get("net_ms")
+        self.assertIsInstance(net_ms, int)
+        assert isinstance(net_ms, int)
+        self.assertAlmostEqual(net_ms, -112, delta=5)
+
+    def test_rival_multi_lap_grounding_no_invented_numbers(self) -> None:
+        albon_idx = 7
+        player_laps = [
+            {"lap_number": 10, "lap_time_ms": 93100},
+            {"lap_number": 11, "lap_time_ms": 93200},
+        ]
+        rival_laps = [
+            {"lap_number": 10, "lap_time_ms": 93050},
+            {"lap_number": 11, "lap_time_ms": 93350},
+        ]
+        frame = _bahrain_field_frame()
+        frame["telemetry"]["session_history_by_car"] = {
+            20: {"laps": player_laps, "stints": []},
+            albon_idx: {"laps": rival_laps, "stints": []},
+        }
+        ctx = build_context(frame["telemetry"], frame["brief"], frame["shadow"])
+        ans = answer_rival_lap_delta(
+            ctx,
+            "How much have I gained on Albon in the last two laps?",
+            Understanding("RIVAL_LAP_DELTA"),
+        )
+        corpus = (
+            ans.text
+            + str(player_laps)
+            + str(rival_laps)
+            + "10 11 one two albon"
+        ).lower()
+        for tok in re.findall(r"\d+", ans.text):
+            self.assertIn(tok, corpus, msg=f"grounding: {tok} not in data ({ans.text!r})")
 
     def test_bahrain_replay_stub_hadjar_and_leader(self) -> None:
         """Stub LLM: Bahrain #10 and #58-style questions."""
