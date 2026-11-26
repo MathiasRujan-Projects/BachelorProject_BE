@@ -130,8 +130,19 @@ def player_udp_row(
         row[col] = merged.get(col)
     if row.get("frame_id") is None and row.get("session_time") is None:
         return None
-    extras = {k: v for k, v in parsed.items() if k not in ("participants", "cars_progress")}
-    row["extra_json"] = json.dumps(extras, default=str) if extras else None
+    from telemetry.userdb.config import store_full_extra_json
+
+    if store_full_extra_json():
+        extras = {k: v for k, v in parsed.items() if k not in ("participants", "cars_progress")}
+        row["extra_json"] = json.dumps(extras, default=str) if extras else None
+    else:
+        row["extra_json"] = json.dumps(
+            {
+                "packet_types": sorted(k for k in parsed if k not in ("participants", "cars_progress")),
+                "frame_id": merged.get("frame_id"),
+            },
+            default=str,
+        )
     return row
 
 

@@ -21,6 +21,76 @@ VISUAL_TYRE = {
     8: "wets",
 }
 COMPOUND_INDEX = {name: i for i, name in enumerate(("softs", "mediums", "hards", "inters", "wets"))}
+COMPOUND_STABLE_LAPS = 2
+
+
+def _int_lap(value: Any) -> Optional[int]:
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def operational_stop_lap(strategy: Optional[dict[str, Any]]) -> Optional[int]:
+    """Phase 5 plan stop lap — not the optimiser's inner ``target_lap`` alone."""
+    if not isinstance(strategy, dict):
+        return None
+    stops = strategy.get("stops")
+    if isinstance(stops, list) and stops:
+        head = stops[0]
+        if isinstance(head, dict):
+            lap = _int_lap(head.get("lap"))
+            if lap is not None:
+                return lap
+    return _int_lap(strategy.get("target_lap"))
+
+
+def operational_compound(strategy: Optional[dict[str, Any]]) -> Optional[str]:
+    if not isinstance(strategy, dict):
+        return None
+    compound = strategy.get("recommended_tyre")
+    if compound in COMPOUND_INDEX:
+        return str(compound)
+    name = strategy.get("recommended_compound")
+    if isinstance(name, str):
+        aliases = {
+            "C1": "hards",
+            "C2": "mediums",
+            "C3": "softs",
+            "C4": "mediums",
+            "C5": "softs",
+        }
+        mapped = aliases.get(name.upper().strip())
+        if mapped in COMPOUND_INDEX:
+            return mapped
+    stops = strategy.get("stops")
+    if isinstance(stops, list) and stops:
+        head = stops[0]
+        if isinstance(head, dict):
+            spoken = head.get("compound_name")
+            if isinstance(spoken, str) and spoken.lower() in COMPOUND_INDEX:
+                return spoken.lower()
+    return None
+
+
+def _skip_auto_staying_out(
+    strategy: Optional[dict[str, Any]],
+    live_lap: int,
+    previous: dict[str, Any],
+) -> bool:
+    """Do not say the driver stayed out before the spoken target lap or while still before a planned stop."""
+    if not isinstance(strategy, dict):
+        return True
+    if str(strategy.get("call") or "").upper() == "BOX":
+        return True
+    prev_target = _int_lap(previous.get("target"))
+    if prev_target is not None and int(live_lap) <= int(prev_target):
+        stop = operational_stop_lap(strategy)
+        if stop is not None and int(live_lap) < int(stop):
+            return True
+    return False
 
 
 def tyre_label(visual_compound: Any) -> Optional[str]:
@@ -71,21 +141,21 @@ def _window_from_strategy(strategy: Optional[dict[str, Any]]) -> Optional[dict[s
             parsed = list(range(first, last + 1))
     else:
         parsed = list(range(first, last + 1))
-    target = strategy.get("target_lap")
-    try:
-        target_i = int(target) if target is not None else None
-    except (TypeError, ValueError):
-        target_i = None
-    band = contiguous_band(parsed, target_i)
+    stop_lap = operational_stop_lap(strategy)
+    band_anchor = stop_lap
+    if band_anchor is None:
+        band_anchor = _int_lap(strategy.get("target_lap"))
+    band = contiguous_band(parsed, band_anchor)
     if band is None:
         return None
-    compound = strategy.get("recommended_tyre")
-    if compound not in COMPOUND_INDEX:
-        compound = None
+    compound = operational_compound(strategy)
+    spoken_stop = stop_lap if stop_lap is not None else band_anchor
+    if spoken_stop is None:
+        spoken_stop = band[0]
     return {
         "first": band[0],
         "last": band[1],
-        "target": target_i if target_i is not None else band[0],
+        "target": int(spoken_stop),
         "compound": compound,
         "compound_index": None if compound is None else COMPOUND_INDEX[compound],
     }
@@ -119,7 +189,6 @@ def _little_shift(old: dict[str, Any], window: dict[str, Any]) -> bool:
             abs(int(window["first"]) - int(old["first"])) <= 1
             and abs(int(window["last"]) - int(old["last"])) <= 1
             and abs(int(window["target"]) - int(old.get("target") or 0)) <= 1
-            and window.get("compound") == old.get("compound")
         )
     except (TypeError, ValueError):
         return False
@@ -194,6 +263,7 @@ def advance_window_radio(
         and previous.get("target") is not None
         and live_lap > int(previous["target"])
         and not previous.get("said_stay")
+        and not _skip_auto_staying_out(strategy, live_lap, previous)
     )
     event_phase: Optional[str] = None
     if stayed:
@@ -203,7 +273,14 @@ def advance_window_radio(
         # A wider band, a compound change, or a real target move still falls through.
         event_phase = None
     elif announced == phase and _little_shift(previous, window):
-        event_phase = None
+        if window.get("compound") != previous.get("compound"):
+            try:
+                stable = int(previous.get("compound_stable") or 0) + 1
+            except (TypeError, ValueError):
+                stable = 1
+            event_phase = "strategy_update" if stable >= COMPOUND_STABLE_LAPS else None
+        else:
+            event_phase = None
     elif announced and announced not in ("expired", "staying_out") and announced == phase and not _little_shift(previous, window):
         event_phase = "strategy_update"
     elif announced != phase:
@@ -211,6 +288,14 @@ def advance_window_radio(
     # A strategy update is news about the phase we are already in. Remember that
     # phase, otherwise the next lap hears the same window a second time.
     remembered = phase if event_phase == "strategy_update" else (event_phase or announced)
+    compound_stable = previous.get("compound_stable", 0)
+    if window.get("compound") != previous.get("compound"):
+        try:
+            compound_stable = int(compound_stable or 0) + 1
+        except (TypeError, ValueError):
+            compound_stable = 1
+    else:
+        compound_stable = 0
     new_state = {
         "first": window["first"],
         "last": window["last"],
@@ -219,6 +304,7 @@ def advance_window_radio(
         "compound_index": window.get("compound_index"),
         "announced": remembered,
         "said_stay": bool(stayed or previous.get("said_stay")),
+        "compound_stable": compound_stable,
     }
     if event_phase is None:
         return None, new_state

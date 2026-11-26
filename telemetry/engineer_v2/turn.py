@@ -307,20 +307,23 @@ class HoldingAck:
             timer.cancel()
 
     def mark_ready(self, event_id: Optional[str] = None) -> None:
-        """Answer audio exists — suppress any holding line for this turn."""
+        """Answer is ready — cancel a pending ack timer only; an ack already playing finishes naturally."""
         with self._lock:
             if event_id and self._answer_id and event_id != self._answer_id:
                 return
             self._ready = True
             timer = self._timer
-            answer_id = self._answer_id
+            started = self._started
         if timer is not None:
             timer.cancel()
-        if answer_id:
+        if started:
+            return
+        ident = str(event_id or self._answer_id or "").strip()
+        if ident:
             try:
-                self.orchestrator.suppress_holding_ack_for_answer(answer_id)
+                self.orchestrator.suppress_holding_ack_for_answer(ident)
             except Exception:
-                logger.warning("holding ack was not suppressed for a ready answer")
+                logger.warning("holding ack was not suppressed for a fast answer")
 
     def _fire(self, answer_id: str) -> None:
         with self._lock:
@@ -408,6 +411,10 @@ class LiveTurn:
         )
         self._builder = RaceContextBuilder()
         self._llm_calls = 0
+        if answer_synth is None:
+            from telemetry.engineer_v2.tts_warm import default_answer_synth
+
+            answer_synth = default_answer_synth
         self.answer_synth = answer_synth
         self._ack_clip = ack_clip
         self._hold = HoldingAck(self.orchestrator, self._ack_clip_now)

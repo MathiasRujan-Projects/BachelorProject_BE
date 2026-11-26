@@ -606,7 +606,6 @@ class VoiceOrchestrator:
         event_id: Optional[str] = None,
     ) -> dict[str, Any]:
         event_id = event_id or ("evt_" + uuid.uuid4().hex[:24])
-        self.suppress_holding_ack_for_answer(event_id)
         allowed = self._tts_allowed()
         audio = AUDIO_DYNAMIC if allowed else AUDIO_NONE
         reasons = _reasons(fallback)

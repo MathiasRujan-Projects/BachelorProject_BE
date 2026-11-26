@@ -13,6 +13,10 @@ from typing import Callable, Optional
 from telemetry.voice_talkback.intents import classify
 
 _LAP = re.compile(r"\blap\s+(\d{1,3})\b", re.I)
+_LAP_WORD = re.compile(
+    r"\blap\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty|thirty|forty|fifty)(?:\s|$|\?)",
+    re.I,
+)
 _BARE_LAP = re.compile(r"^(?:what about|how about|and|instead)?\s*lap\s+(\d{1,3})\??$", re.I)
 _PIT = re.compile(r"\b(pit|pitting|box|boxing|stop|stopping)\b", re.I)
 _AHEAD = re.compile(r"\b(ahead|in front|car ahead|davanti|quello davanti|macchina davanti)\b", re.I)
@@ -22,6 +26,18 @@ _COPY = re.compile(
     r"\b(do you copy|you hear me|can you hear me|radio check|copy that|mi senti)\b", re.I
 )
 _NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+_WORD_LAPS = {
+    **{k: v for k, v in _NUMBERS.items()},
+    "eleven": 11,
+    "twelve": 12,
+    "thirteen": 13,
+    "fourteen": 14,
+    "fifteen": 15,
+    "twenty": 20,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+}
 
 
 @dataclass
@@ -115,6 +131,10 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
             return Understanding("PIT_PROPOSAL", extend_laps=count)
     lap_match = _LAP.search(folded)
     lap = int(lap_match.group(1)) if lap_match else None
+    if lap is None:
+        word_match = _LAP_WORD.search(folded)
+        if word_match:
+            lap = _WORD_LAPS.get(word_match.group(1).lower())
     two_stop = bool(
         re.search(r"\btwo[- ]stops?\b", folded)
         or re.search(r"\btwo[- ]stop\s+(plan|strategy)\b", folded)

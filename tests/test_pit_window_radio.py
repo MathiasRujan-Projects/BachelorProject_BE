@@ -135,10 +135,16 @@ class PhaseTests(unittest.TestCase):
             "last": 42,
             "target": 40,
             "compound": "softs",
+            "compound_stable": 1,
+        }
+        strat = {
+            **_strategy(38, 42, 40, compound="C4"),
+            "stops": [{"lap": 40, "compound_name": "mediums"}],
+            "recommended_tyre": "mediums",
         }
         event, _state = advance_window_radio(
             state,
-            strategy=_strategy(38, 42, 40, compound="C4"),
+            strategy=strat,
             live_lap=40,
             pitted=False,
         )

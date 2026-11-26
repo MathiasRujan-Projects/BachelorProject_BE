@@ -424,8 +424,10 @@ def _recent_lap_times_ms(telemetry: Mapping[str, Any], vehicle_idx: int, *, fall
     if isinstance(block, dict):
         for row in block.get("laps") or []:
             if isinstance(row, dict):
+                if row.get("pit") or row.get("is_inlap") or row.get("is_outlap"):
+                    continue
                 val = _valid_lap_ms(row.get("lap_time_ms"))
-                if val is not None:
+                if val is not None and val < 115_000:
                     laps_ms.append(val)
     if laps_ms:
         recent = laps_ms[-3:]
