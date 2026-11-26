@@ -40,3 +40,30 @@ Tests: `tests/test_bahrain_build23_fixes.py` (unit + stubbed replay for transcri
 ## Live-only
 
 Formation lap, wet circuit nuance, real GPT phrasing quality/latency, and penalty radio (not implemented).
+
+## Bahrain second-tier fixes
+
+Build 2.3 Bahrain live race (26 Nov 2026) — defect-only follow-ups on `feature/v2-orchestrator` (post PR #92).
+
+| # | Area | Fix |
+|---|------|-----|
+| 1 | Answer latency | Background `warm_talkback_tts` while the holding ack plays; holding ack no longer cut when the answer queues; `F1_RADIO_FEED_POLL_MS` default 250; on-disk TTS cache unchanged |
+| 2 | Pit window radio | Spoken stop lap from Phase 5 `stops[0].lap`; compound debounce (`COMPOUND_STABLE_LAPS`); no unprompted `staying_out` while a stop is still ahead |
+| 3 | `tyres_limit` | `adjust_tyres_limit_hits` drops repeats when no future stop remains |
+| 4 | `DRIVER_PIT_INTENT` | Word lap numbers (`lap nine`); `Best tyre` from Phase 5 stop compound when the driver did not name one |
+| 5 | Target lap time | Pit / slow laps excluded from `opponent_recent_lap_ms` |
+| 6 | P6 shadow | Pace-behind wording capped; damage dict rendered as percents; `sim_min_magnitude_s` default 1.0 s (still shadow-only vs Phase 5) |
+| 7 | Green lap L13 | `lap_stint_reconcile._resume_green_flags` clears stale in/out flags after pit exit |
+| 8 | PTT toggle | Toggle mode recording floor 15 s (avoids spurious 10 s cut-offs) |
+| 9 | Ack drops | `update_playback` logs `dropped` for skipped/interrupted rows (incl. ack clip id) |
+| 10 | User DB size | Default sample 10 Hz player / 4 Hz opponents; `F1_USERDB_EXTRA_JSON=0` stores packet types only (not full parse blobs) |
+
+Tests: `tests/test_build23_bahrain_second_tier.py` plus existing orchestrator, formation, pit-window, and latency suites.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `F1_RADIO_FEED_POLL_MS` | `250` | Hint for browser live-message polling |
+| `F1_TALKBACK_TTS_WARM` | `1` | Background answer TTS cache warm |
+| `F1_USERDB_EXTRA_JSON` | `0` | Full per-packet JSON in `player_udp_entries.extra_json` when `1` |
+| `F1_USERDB_PLAYER_HZ` | `10` | Player UDP sampling |
+| `F1_USERDB_OPPONENT_HZ` | `4` | Opponent UDP sampling |

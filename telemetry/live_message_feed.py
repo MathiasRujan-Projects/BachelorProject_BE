@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -16,10 +17,21 @@ from telemetry.lap_builder import find_backend_dir
 logger = logging.getLogger("telemetry.live_message_feed")
 
 KEEP_MESSAGES = 40
+DEFAULT_FEED_POLL_MS = 250
 
 
 def live_messages_path() -> Path:
     return find_backend_dir() / "models" / "phase4" / "live_messages.json"
+
+
+def feed_poll_interval_ms() -> int:
+    raw = (os.getenv("F1_RADIO_FEED_POLL_MS") or "").strip()
+    if raw:
+        try:
+            return max(100, min(2000, int(float(raw))))
+        except (TypeError, ValueError):
+            pass
+    return DEFAULT_FEED_POLL_MS
 
 
 def empty_feed() -> dict[str, Any]:
@@ -28,6 +40,7 @@ def empty_feed() -> dict[str, Any]:
         "session_uid": None,
         "vehicle_idx": None,
         "messages": [],
+        "poll_interval_ms": feed_poll_interval_ms(),
     }
 
 
@@ -240,6 +253,23 @@ def update_playback(event_id: str, playback: str, path: Optional[Path] = None) -
         mapped = {"playing": "started", "played": "completed", "failed": "failed"}.get(playback)
         if mapped:
             log_delivery(mapped, event_id, playback=playback, via="feed")
+        elif playback in {"skipped", "interrupted"}:
+            kind = ""
+            code = ""
+            for message in feed.get("messages") or []:
+                if isinstance(message, dict) and message.get("event_id") == event_id:
+                    kind = str(message.get("kind") or "")
+                    ctx = message.get("context") if isinstance(message.get("context"), dict) else {}
+                    code = str(ctx.get("holding_ack_clip_id") or ctx.get("radio_code") or "")
+                    break
+            log_delivery(
+                "dropped",
+                event_id,
+                playback=playback,
+                via="feed",
+                kind=kind or None,
+                code=code or None,
+            )
         return True
 
     return _locked_feed(target, action)

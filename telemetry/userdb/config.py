@@ -8,8 +8,8 @@ from telemetry.lap_builder import find_backend_dir
 SCHEMA_VERSION = 1
 
 DEFAULT_USERNAME = "mathias"
-DEFAULT_PLAYER_HZ = 20
-DEFAULT_OPPONENT_HZ = 5
+DEFAULT_PLAYER_HZ = 10
+DEFAULT_OPPONENT_HZ = 4
 DEFAULT_QUEUE_MAX = 8000
 DEFAULT_BATCH_MS = 50.0
 DEFAULT_BATCH_ROWS = 400
@@ -54,6 +54,11 @@ def sample_every_n(target_hz: int) -> int:
     return n
 
 
+def store_full_extra_json() -> bool:
+    raw = (os.getenv("F1_USERDB_EXTRA_JSON") or "0").strip().lower()
+    return raw in {"1", "true", "yes", "on"}
+
+
 def load_settings() -> dict:
     player_hz = int(os.getenv("F1_USERDB_PLAYER_HZ", str(DEFAULT_PLAYER_HZ)))
     opponent_hz = int(os.getenv("F1_USERDB_OPPONENT_HZ", str(DEFAULT_OPPONENT_HZ)))
@@ -67,4 +72,5 @@ def load_settings() -> dict:
         "batch_ms": float(os.getenv("F1_USERDB_BATCH_MS", str(DEFAULT_BATCH_MS))),
         "batch_rows": int(os.getenv("F1_USERDB_BATCH_ROWS", str(DEFAULT_BATCH_ROWS))),
         "build_tag": os.getenv("F1_BUILD_TAG") or os.getenv("BUILD_TAG"),
+        "extra_json": store_full_extra_json(),
     }

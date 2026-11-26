@@ -155,6 +155,31 @@ def _age_reset(
     return False
 
 
+def _resume_green_flags(
+    current: LapSnapshot,
+    *,
+    telemetry: Optional[Mapping[str, Any]] = None,
+) -> LapSnapshot:
+    """Clear stale in/out-lap flags once the car is back on track after a stop."""
+    if not isinstance(telemetry, dict):
+        return current
+    rs = telemetry.get("race_state")
+    if not isinstance(rs, dict):
+        return current
+    try:
+        pit_status = int(rs.get("pit_status") or 0)
+        driver_status = int(rs.get("driver_status") or 0)
+    except (TypeError, ValueError):
+        return current
+    if pit_status != 0 or driver_status not in (3, 4):
+        return current
+    if not (current.is_inlap or current.is_outlap) or current.pit_this_lap:
+        return current
+    if current.lap_time_ms is None:
+        return current
+    return replace(current, is_inlap=False, is_outlap=False)
+
+
 def lap_tyres_effective(
     current: LapSnapshot,
     previous: Optional[LapSnapshot],
@@ -163,6 +188,7 @@ def lap_tyres_effective(
     next_lap: Optional[LapSnapshot] = None,
 ) -> LapSnapshot:
     """Apply pit evidence to the completed lap before strategy and radio run."""
+    current = _resume_green_flags(current, telemetry=telemetry)
     live_compound, live_age = _live_tyre(telemetry)
     pit_signal = _pit_lap_signal(current, telemetry=telemetry)
     if _race_context_blocks_wear_stop(current) and not pit_signal:

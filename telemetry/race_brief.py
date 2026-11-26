@@ -22,6 +22,7 @@ from telemetry.radio_importance import (
 )
 from telemetry.radio_repeat import (
     adjust_fuel_critical_hits,
+    adjust_tyres_limit_hits,
     enrich_box_hit,
     pit_window_context_reminder,
     sync_fuel_armed_state,
@@ -456,6 +457,19 @@ def plan_radio(
         session_weather=session_weather,
         current_compound=current_compound,
         box_call_lap=not bool(pitted) and str(action or "").upper() == "BOX",
+    )
+    total_laps = None
+    if isinstance(strategy, dict):
+        try:
+            total_laps = int(strategy.get("total_laps"))
+        except (TypeError, ValueError):
+            total_laps = None
+    hits = adjust_tyres_limit_hits(
+        hits,
+        strategy=strategy if isinstance(strategy, dict) else None,
+        live_lap=int(live_lap),
+        total_laps=total_laps,
+        pitted=bool(pitted),
     )
     hits = adjust_fuel_critical_hits(hits, margin_laps=margin, pitted=bool(pitted), memory=memory)
     hits = filter_hits_for_wet_box(hits, strategy=strategy if isinstance(strategy, dict) else None)

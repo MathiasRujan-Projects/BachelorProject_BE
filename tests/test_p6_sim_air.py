@@ -48,8 +48,8 @@ class P6SimAirTests(unittest.TestCase):
     def test_below_min_magnitude_never_airs(self) -> None:
         gate = SimAlternativeAirGate()
         facts = self._facts()
-        rows = _tool_rows(_undercut_session(alternative_loss_s=1.2))
-        text = "Alternative plan is about 1.2 seconds slower on the sim."
+        rows = _tool_rows(_undercut_session(alternative_loss_s=0.8))
+        text = "Alternative plan is about 0.8 seconds slower on the sim."
         self.assertEqual(
             gate.block_reason(session_uid="s1", facts=facts, tool_rows=rows, spoken_text=text),
             "below_minimum",

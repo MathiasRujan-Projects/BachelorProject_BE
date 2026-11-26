@@ -363,8 +363,11 @@ def _pace_behind_jump(
     gb = _fact_float(facts.gap_behind_s)
     if gb is not None and gb * 1000.0 <= BATTLE_ENTER_MS:
         return None
-    tenths = delta / 100.0
-    text = f"Car behind is gaining about {tenths:.1f} tenths a lap."
+    tenths = min(50.0, max(0.0, float(delta) / 100.0))
+    if tenths < 0.5:
+        return None
+    unit = "tenth" if abs(tenths - 1.0) < 0.05 else "tenths"
+    text = f"Car behind is gaining about {tenths:.1f} {unit} a lap."
     return _make_utterance(
         text,
         topic=_TOPIC_PACE_BEHIND,
@@ -441,7 +444,24 @@ def _new_damage(prev: RaceFacts, facts: RaceFacts, dialogue: Dialogue) -> Option
         return None
     if pd is not None and pd.fresh and str(pd.value) == str(dmg.value):
         return None
-    text = f"Damage reported: {dmg.value}."
+    raw = dmg.value
+    if isinstance(raw, dict):
+        wings = []
+        try:
+            fw = raw.get("front_wing_damage")
+            if fw not in (None, 0):
+                wings.append(f"front wing {int(fw)} percent")
+        except (TypeError, ValueError):
+            pass
+        try:
+            rw = raw.get("rear_wing_damage")
+            if rw not in (None, 0):
+                wings.append(f"rear wing {int(rw)} percent")
+        except (TypeError, ValueError):
+            pass
+        text = "Damage reported: " + ", ".join(wings) + "." if wings else "Damage reported."
+    else:
+        text = f"Damage reported: {raw}."
     return _make_utterance(
         text,
         topic=_TOPIC_DAMAGE,

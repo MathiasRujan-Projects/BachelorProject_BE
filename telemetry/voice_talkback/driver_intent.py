@@ -269,7 +269,14 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
             details={**result, "driver_intent_trace": trace_record},
         )
     legal = result.get("legal")
-    rec = result.get("recommended_compound_name") or result.get("recommended_compound")
+    phase5_compound = None
+    strat = _brief(ctx).get("strategy") if isinstance(_brief(ctx).get("strategy"), dict) else {}
+    stops = strat.get("stops") if isinstance(strat.get("stops"), list) else []
+    if stops and isinstance(stops[0], dict):
+        phase5_compound = stops[0].get("compound_name") or strat.get("recommended_compound")
+    rec = phase5_compound or result.get("recommended_compound_name") or result.get("recommended_compound")
+    if compound is None and phase5_compound:
+        rec = phase5_compound
     req_name = result.get("requested_compound_name") or _compound_label(compound)
     if not req_name and compound:
         req_name = _compound_label(compound)

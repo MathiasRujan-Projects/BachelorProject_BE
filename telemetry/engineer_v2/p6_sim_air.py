@@ -17,7 +17,7 @@ from telemetry.engineer_v2.undercut_speech import sim_seconds_from_rows
 
 _DEFAULT_MATERIAL_DELTA_S = 0.5
 _DEFAULT_STINT_CAP = 2
-_DEFAULT_MIN_MAG_S = 1.5
+_DEFAULT_MIN_MAG_S = 1.0
 
 
 def _env_float(name: str, default: float) -> float:

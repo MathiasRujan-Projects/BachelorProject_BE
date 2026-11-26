@@ -13,7 +13,8 @@ class PttMachine:
     def __init__(self, mode: str = "hold", debounce_s: float = 0.18, timeout_s: float = 20.0) -> None:
         self.mode = mode if mode in MODES else "hold"
         self.debounce_s = max(0.0, float(debounce_s))
-        self.timeout_s = max(1.0, float(timeout_s))
+        floor = 15.0 if self.mode == "toggle" else 1.0
+        self.timeout_s = max(floor, float(timeout_s))
         self.open = False
         self.ignore_until_release = False
         self._down = False

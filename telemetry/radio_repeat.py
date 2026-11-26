@@ -58,6 +58,47 @@ def sync_fuel_armed_state(memory: dict[str, Any], *, margin_laps: Optional[float
     if float(margin_laps) > FUEL_CRITICAL_CLEAR_LAPS:
         _disarm_fuel(memory)
 
+def adjust_tyres_limit_hits(
+    hits: list[dict[str, Any]],
+    *,
+    strategy: Optional[dict[str, Any]],
+    live_lap: Optional[int],
+    total_laps: Optional[int],
+    pitted: bool,
+) -> list[dict[str, Any]]:
+    """Suppress ``tyres_limit`` when Phase 5 has no remaining stop before the flag."""
+    if pitted or not any(h.get("code") == "tyres_limit" for h in hits):
+        return hits
+    if not isinstance(strategy, dict) or not strategy.get("available"):
+        return hits
+    kept = [h for h in hits if h.get("code") != "tyres_limit"]
+    live = live_lap
+    if live is None:
+        try:
+            live = int(strategy.get("lap"))
+        except (TypeError, ValueError):
+            live = None
+    stops = strategy.get("stops")
+    if isinstance(stops, list):
+        if not stops:
+            return kept
+        future = []
+        for item in stops:
+            if not isinstance(item, dict):
+                continue
+            try:
+                lap = int(item.get("lap"))
+            except (TypeError, ValueError):
+                continue
+            if live is None or lap > int(live):
+                future.append(lap)
+        if not future:
+            return kept
+    if total_laps is not None and live is not None and int(total_laps) - int(live) <= 2:
+        return kept
+    return hits
+
+
 def adjust_fuel_critical_hits(hits: list[dict[str, Any]], *, margin_laps: Optional[float], pitted: bool, memory: dict[str, Any]) -> list[dict[str, Any]]:
     kept = [h for h in hits if h.get("code") != "fuel_critical"]
     if pitted or margin_laps is None:
