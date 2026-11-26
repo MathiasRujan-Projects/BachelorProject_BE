@@ -306,7 +306,9 @@ def plan_radio(
     phase5_call = str(strategy.get("call") or action or "").upper() if isinstance(strategy, dict) else (action or "")
     brief_action = (action or "").upper()
     damage_line = (
-        damage_information_line(repairs, strategy)
+        damage_information_line(
+            repairs, strategy, live_lap=int(lap) if lap is not None else None
+        )
         if repairs
         and phase5_call == "STAY_OUT"
         and brief_action != "BOX"

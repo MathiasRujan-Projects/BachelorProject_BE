@@ -6,6 +6,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from telemetry.parser import PACKET_ID_SESSION, TRACK_ID_TO_NAME
 from telemetry.session_lifecycle import reset_lifecycle
@@ -180,6 +181,33 @@ class UserdbLifecycleTests(unittest.TestCase):
             ).fetchone()
             self.assertEqual(row["total_laps"], 52)
             conn.close()
+
+    def test_second_start_is_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "user.sqlite"
+            _seed(path)
+            conn = open_connection(path)
+            apply_schema(conn)
+            user_id = conn.execute("SELECT id FROM users WHERE username = 'mathias'").fetchone()["id"]
+            conn.close()
+            rec = UserdbRecorder(
+                db_path=path,
+                user_id=user_id,
+                username="mathias",
+                player_every_n=1,
+                opponent_every_n=1,
+                queue_max=500,
+                batch_ms=10,
+                batch_rows=10,
+            )
+            with mock.patch("telemetry.userdb.hooks.register_recorder") as reg:
+                rec.start()
+                worker = rec._worker
+                rec.start()
+                self.assertEqual(reg.call_count, 1)
+            self.assertIs(rec._worker, worker)
+            self.assertTrue(worker.is_alive())
+            rec.stop()
 
 
 if __name__ == "__main__":

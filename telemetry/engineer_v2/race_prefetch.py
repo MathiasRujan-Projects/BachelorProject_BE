@@ -28,8 +28,10 @@ def infer_gap_trend_target(question: str) -> Optional[str]:
 
 def infer_get_gap_args(question: str) -> Optional[dict[str, Any]]:
     q = _fold(question)
-    if re.search(r"\b(leader|in testa|dal leader)\b", q) and re.search(r"\b(gap|distacco|distanza)\b", q):
+    if re.search(r"\b(leader|in testa|dal leader)\b", q) and re.search(r"\b(gap|distacco|distanza|far)\b", q):
         return {"to": "leader", "query": question}
+    if re.search(r"\bgap\b", q) and re.search(r"\bp\s*(\d{1,2})\b", q):
+        return {"to": "driver", "query": question}
     if re.search(r"\b(davanti|ahead|in front)\b", q) and re.search(r"\b(gap|distacco|distanza)\b", q):
         return {"to": "ahead", "query": question}
     if re.search(r"\b(dietro|behind)\b", q) and re.search(r"\b(gap|distacco|distanza)\b", q):

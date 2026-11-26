@@ -378,6 +378,11 @@ def resolve_reference(text: str, dialogue: Dialogue, last_proposal: Any = None) 
         return Resolution(REFERENT_CAR_BEHIND, "explicit", "car behind", text, False)
     if _AHEAD.search(folded):
         return Resolution(REFERENT_CAR_AHEAD, "explicit", "car ahead", text, False)
+    if re.search(r"^\s*(what about mine|and mine|how about mine)\s*\??\s*$", folded):
+        prior = dialogue.recent_questions[-1] if dialogue.recent_questions else text
+        if re.search(r"\blast lap\b", str(prior), re.I):
+            return Resolution(None, "mine", "mine", "What was my last lap time?", False)
+        return Resolution(None, "mine", "mine", "What was my last lap time?", False)
     if _PIT_WORD.search(folded):
         return Resolution(REFERENT_PIT, "explicit", "box", text, False)
     he = _HE.search(text)

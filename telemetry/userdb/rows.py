@@ -62,9 +62,21 @@ def player_udp_row(
     car = merged.get("car_idx", merged.get("vehicle_idx"))
     if car is not None and int(car) != int(player_idx):
         return None
-    if "race_state" not in parsed and "driver_inputs" not in parsed and "lap" not in parsed:
-        if "car_motion" not in parsed and "tyre_data" not in parsed:
-            return None
+    has_core = any(
+        key in parsed
+        for key in (
+            "race_state",
+            "driver_inputs",
+            "lap",
+            "car_motion",
+            "tyre_data",
+            "car_status",
+            "car_damage",
+            "tyre_wear_partial",
+        )
+    )
+    if not has_core:
+        return None
     merged["car_idx"] = int(player_idx)
     row = {
         "user_id": user_id,
@@ -286,11 +298,38 @@ def summary_rows_from_parsed(
                     "session_id": session_id,
                     "car_idx": car_idx,
                     "stint_idx": int(stint.get("stint_idx") or 0),
-                    "start_lap": None,
+                    "start_lap": stint.get("start_lap"),
                     "end_lap": stint.get("end_lap"),
                     "compound_actual": stint.get("compound_actual"),
                     "compound_visual": stint.get("compound_visual"),
                     "source": "history",
+                }
+            )
+    progress = parsed.get("cars_progress")
+    compounds: dict[int, dict[str, Any]] = {}
+    for entry in parsed.get("cars_compounds") or []:
+        if isinstance(entry, dict) and entry.get("index") is not None:
+            compounds[int(entry["index"])] = entry
+    if isinstance(progress, list):
+        for car in progress:
+            if not isinstance(car, dict):
+                continue
+            idx = car.get("index")
+            ln = car.get("current_lap_num")
+            if idx is None or ln is None:
+                continue
+            comp = compounds.get(int(idx), {})
+            laps.append(
+                {
+                    "session_id": session_id,
+                    "car_idx": int(idx),
+                    "lap_number": int(ln),
+                    "position_end": car.get("position"),
+                    "compound_actual": comp.get("tyre_compound_actual"),
+                    "compound_visual": comp.get("tyre_compound_visual"),
+                    "tyre_age_end": comp.get("tyres_age_laps") or car.get("tyre_age_laps"),
+                    "pitted": 1 if int(car.get("pit_status") or 0) > 0 else 0,
+                    "source": "live_progress",
                 }
             )
     fc = parsed.get("final_classification")

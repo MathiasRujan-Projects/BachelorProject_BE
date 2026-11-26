@@ -2222,6 +2222,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     )
+    try:
+        from telemetry.userdb import create_userdb_recorder_from_env
+
+        userdb = create_userdb_recorder_from_env()
+        if userdb is not None:
+            logger.info("User DB recorder hooks active in live engineer process")
+    except Exception:
+        logger.exception("User DB hook startup failed")
     path = Path(args.state_file) if args.state_file else default_progress_path()
     progress = JsonFileProgress(path)
     logger.info("progress file %s", path)

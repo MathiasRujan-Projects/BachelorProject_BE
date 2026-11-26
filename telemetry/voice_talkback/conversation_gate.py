@@ -94,6 +94,23 @@ def evaluate_transcript_gate(
     """Return spoken line when gated (may be '' for silent gate). None means pass through."""
     raw = str(question or "").strip()
     key = str(session_uid or "default")
+    short_ok = {
+        "why",
+        "why?",
+        "perche",
+        "perché",
+        "perche?",
+        "perché?",
+        "him",
+        "her",
+        "lui",
+        "lei",
+        "mine",
+        "with who",
+        "with whom",
+    }
+    if re.fullmatch(r"why\??", _fold(raw)) or _fold(raw) in short_ok:
+        return None
     if not raw or real_word_count(raw) < 2:
         return _rate_limited_playful(key)
     if is_whisper_prompt_leak(raw):

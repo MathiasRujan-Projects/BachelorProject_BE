@@ -28,6 +28,28 @@ logger = logging.getLogger("telemetry.userdb")
 
 _SKIP = object()
 
+
+def _session_uid_aliases(session_uid: Any) -> list[str]:
+    text = str(session_uid or "").strip()
+    if not text:
+        return []
+    out = [text]
+    try:
+        n = int(text)
+    except (TypeError, ValueError):
+        return out
+    if n < 0:
+        unsigned = n % (1 << 64)
+        alt = str(unsigned)
+        if alt not in out:
+            out.append(alt)
+    elif n >= (1 << 63):
+        signed = n - (1 << 64)
+        alt = str(signed)
+        if alt not in out:
+            out.append(alt)
+    return out
+
 _PLAYER_INSERT_COLS = (
     "user_id",
     "session_id",
@@ -189,6 +211,8 @@ class UserdbRecorder:
         )
 
     def start(self) -> None:
+        if self._worker is not None and self._worker.is_alive():
+            return
         self._stop.clear()
         try:
             self._conn = open_connection(self._db_path)
@@ -273,11 +297,16 @@ class UserdbRecorder:
 
     def _binding_for_uid(self, session_uid: str) -> Optional[_RaceBinding]:
         with self._lock:
-            return self._bindings.get(session_uid)
+            for alias in _session_uid_aliases(session_uid):
+                hit = self._bindings.get(alias)
+                if hit is not None:
+                    return hit
+            return None
 
     def _set_binding(self, binding: _RaceBinding) -> None:
         with self._lock:
-            self._bindings[binding.session_uid] = binding
+            for alias in _session_uid_aliases(binding.session_uid):
+                self._bindings[alias] = binding
 
     def _should_keep(self, frame_id: Any, every_n: int) -> bool:
         if every_n <= 1:
@@ -456,6 +485,22 @@ class UserdbRecorder:
             prow = player_udp_row(parsed, user_id=self._user_id, session_id=session_id, player_idx=player_idx)
             if prow:
                 player_batch.append(prow)
+                try:
+                    if int(prow.get("result_status") or 0) == 3:
+                        pos = prow.get("position")
+                        conn.execute(
+                            """
+                            UPDATE race_sessions
+                            SET result_position = COALESCE(?, result_position),
+                                ended_at = COALESCE(ended_at, ?),
+                                outcome = 'ended',
+                                build_tag = COALESCE(?, build_tag)
+                            WHERE id = ?
+                            """,
+                            (pos, _utc_now(), self._build_tag, session_id),
+                        )
+                except (TypeError, ValueError):
+                    pass
 
         if isinstance(parsed.get("cars_progress"), list) and self._should_keep(
             parsed.get("frame_identifier"), self._opponent_every_n
@@ -500,7 +545,12 @@ class UserdbRecorder:
         entry: dict[str, Any],
         session_uid: Any,
     ) -> None:
-        binding = self._binding_for_uid(str(session_uid)) if session_uid is not None else None
+        aliases = _session_uid_aliases(session_uid)
+        binding = None
+        for alias in aliases:
+            binding = self._binding_for_uid(alias)
+            if binding is not None:
+                break
         if binding is None:
             return
         text = str(entry.get("text") or "")
@@ -603,6 +653,7 @@ class UserdbRecorder:
                 INSERT INTO race_stints (session_id, car_idx, stint_idx, start_lap, end_lap, compound_actual, compound_visual, source)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(session_id, car_idx, stint_idx) DO UPDATE SET
+                    start_lap = COALESCE(excluded.start_lap, race_stints.start_lap),
                     end_lap = excluded.end_lap,
                     compound_actual = excluded.compound_actual,
                     compound_visual = excluded.compound_visual,
