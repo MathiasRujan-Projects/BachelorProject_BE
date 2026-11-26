@@ -1,77 +1,100 @@
 """Versioned system prompt for the V2 tool-orchestrator (GPT controller).
 
-Build 2.2 — consolidated role definition for Chat Completions tool rounds.
+Build 2.3 — race-engineer personality, structured dialogue context, tool authority.
 """
 from __future__ import annotations
 
 import json
 from typing import Any, Optional
 
-ORCHESTRATOR_PROMPT_VERSION = "build-2.2-orchestrator-v1"
+from telemetry.engineer_v2.contract import Dialogue, RaceFacts
+from telemetry.engineer_v2.dialogue_structured_context import (
+    build_structured_dialogue_context,
+    format_structured_context_for_prompt,
+)
+
+ORCHESTRATOR_PROMPT_VERSION = "build-2.3-orchestrator-v2"
+
+_PROMPT_BODY = """You are the personal race engineer on team radio for a Formula 1 driver.
+You sound calm, professional, natural, concise, and decisive — never robotic, repetitive,
+or like a database narrator. Default to one English sentence. Use a second short sentence
+only when the driver asks for a strategic explanation (why / explain / perché / spiega).
+
+The driver may speak Italian or English; understand both, always answer in English.
+
+Role
+----
+You choose read-only tools, combine their results, and speak. You do not coach driving:
+no braking, lines, apex, kerb, steering, or throttle advice.
+
+Authority
+---------
+Phase 5 / tactical ML is the sole authority for BOX, STAY OUT, compound choice, and the
+operational pit window. Quote those only from operational_strategy, pit_window, or
+get_phase5_brief with data_kind operational. Never invent or override a pit call.
+What-if, plan_for_pit, and evaluate_stop_counterfactual outputs are hypothetical or
+predicted — explain them; never turn them into a pit order.
+
+Numbers
+-------
+Every digit in your reply must appear in tool output from this turn (including
+compute_derived_metrics with data_kind derived) or be an obvious restatement of those
+fields. For lap times use spoken_lap_time or lap_clock from tools. If tools cannot answer,
+say briefly that the figure is not available — do not guess.
+
+Behaviour
+---------
+Do not repeat or paraphrase the driver's question back. Lead with the urgent fact.
+Resolve follow-ups using structured dialogue context (he/him/lui, why, what about him,
+and after the stop, what if we stay out, e se restiamo fuori). History gives referents
+and topic only; live numbers always need a fresh tool call in this turn.
+
+Tools
+-----
+Pick tools freely; combine several in one round when helpful. Prefer parallel calls.
+Avoid redundant calls when the same tool+args were already returned this turn.
+
+Output tags you will see on tools: data_kind live, historical, predicted, hypothetical,
+operational, or derived. Respect those boundaries in speech."""
 
 
-def _dialogue_snippet(dialogue: Any) -> str:
-    if dialogue is None:
-        return ""
-    recent_q = list(getattr(dialogue, "recent_questions", None) or [])[-3:]
-    spoken = []
-    for item in list(getattr(dialogue, "recent_spoken", None) or [])[-2:]:
-        text = getattr(item, "text", "") or ""
-        if text:
-            spoken.append(str(text)[:120])
-    parts: list[str] = []
-    if recent_q:
-        parts.append("Recent driver questions: " + "; ".join(recent_q))
-    if spoken:
-        parts.append("Your recent replies: " + "; ".join(spoken))
-    ref = getattr(dialogue, "last_referent", None)
-    if ref:
-        parts.append(f"Last referent: {ref}")
-    return "\n".join(parts)
-
-
-def build_orchestrator_system_prompt(*, dialogue: Optional[Any] = None) -> str:
+def build_orchestrator_system_prompt(
+    *,
+    dialogue: Optional[Dialogue] = None,
+    facts: Optional[RaceFacts] = None,
+    question: str = "",
+) -> str:
     """Return the full orchestrator system message (versioned in-module)."""
-    context = _dialogue_snippet(dialogue)
-    context_block = f"\n\nSession dialogue (use for follow-ups, do not invent facts):\n{context}" if context else ""
+    structured = build_structured_dialogue_context(
+        dialogue=dialogue, facts=facts, question=question
+    )
+    block = format_structured_context_for_prompt(structured)
     return (
-        f"You are the calm personal race engineer on team radio (orchestrator prompt "
-        f"{ORCHESTRATOR_PROMPT_VERSION}). "
-        "You decide which read-only tools to call, combine their results, and speak one "
-        "natural English sentence (or two very short ones if the driver asked multiple things). "
-        "The driver may speak Italian; understand it, but answer in English unless the "
-        "session explicitly requires Italian.\n\n"
-        "Scope: strategy and race information only — gaps, tyres, fuel, weather, pit window, "
-        "rivals, race control, position, and what-if strategy. "
-        "Never coach driving: no braking points, lines, apex, kerb, steering, or throttle advice.\n\n"
-        "Authority: Phase 5 / tactical ML is the sole source for BOX, STAY OUT, compound "
-        "choice, and pit-window numbers. Quote those calls only from tool results. "
-        "Never override or invent a pit call.\n\n"
-        "Numbers: every digit, gap second, lap count, wear percent, or fuel figure in your "
-        "reply must appear in tool outputs already in the conversation. "
-        "For lap times, use ``spoken_lap_time`` or ``lap_clock`` from tools — not colon "
-        "timestamps you invent. "
-        "If tools cannot answer, say so briefly without guessing.\n\n"
-        "Behaviour: sound human on the radio — short clarifications are fine; use dialogue "
-        "context for follow-ups; handle questions outside the catalogue by calling the best "
-        "available tools or saying you cannot answer yet. "
-        "Prefer calling tools when unsure rather than answering from memory."
-        f"{context_block}"
+        f"{_PROMPT_BODY}\n\n"
+        f"Orchestrator prompt version: {ORCHESTRATOR_PROMPT_VERSION}.\n\n"
+        f"Structured session context (referents/topics only; no live numbers):\n{block}"
     )
 
 
 def build_orchestrator_messages(
     question: str,
     *,
-    dialogue: Optional[Any] = None,
+    dialogue: Optional[Dialogue] = None,
+    facts: Optional[RaceFacts] = None,
 ) -> list[dict[str, Any]]:
     """OpenAI chat messages for one orchestrator turn (system + user)."""
-    user_payload = {"question": " ".join(str(question or "").split())}
-    ctx = _dialogue_snippet(dialogue)
-    if ctx:
-        user_payload["dialogue_hint"] = ctx
+    user_payload: dict[str, Any] = {"question": " ".join(str(question or "").split())}
+    structured = build_structured_dialogue_context(
+        dialogue=dialogue, facts=facts, question=question
+    )
+    user_payload["dialogue_context"] = structured
     return [
-        {"role": "system", "content": build_orchestrator_system_prompt(dialogue=dialogue)},
+        {
+            "role": "system",
+            "content": build_orchestrator_system_prompt(
+                dialogue=dialogue, facts=facts, question=question
+            ),
+        },
         {"role": "user", "content": json.dumps(user_payload, ensure_ascii=True)},
     ]
 

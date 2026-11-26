@@ -484,7 +484,17 @@ def _dialogue_from_public(data: Mapping[str, Any]) -> Dialogue:
         facts = tuple(
             SpokenFact(str(name), value) for name, value in (item.get("facts") or {}).items()
         )
-        dialogue.note_spoken(str(item.get("topic") or ""), facts, str(item.get("text") or ""))
+        lap_at = item.get("lap_at_turn")
+        try:
+            lap_at_turn = int(lap_at) if lap_at is not None else None
+        except (TypeError, ValueError):
+            lap_at_turn = None
+        dialogue.note_spoken(
+            str(item.get("topic") or ""),
+            facts,
+            str(item.get("text") or ""),
+            lap_at_turn=lap_at_turn,
+        )
     referent = data.get("last_referent")
     dialogue.last_referent = referent if referent in REFERENTS else None
     return dialogue

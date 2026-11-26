@@ -40,6 +40,17 @@ from telemetry.engineer_v2.trace import append_trace_record, new_trace_id, utc_n
 
 MAX_MODEL_ROUNDS = 2
 _TOOL_SPEAK_MAX_TOKENS_ENV = "F1_ENGINEER_V2_TOOL_MAX_TOKENS"
+_REGEN_BUDGET_ENV = "F1_ORCHESTRATOR_REGEN_BUDGET_S"
+
+
+def orchestrator_regen_budget_s() -> float:
+    raw = (os.getenv(_REGEN_BUDGET_ENV) or "").strip()
+    if raw:
+        try:
+            return max(0.3, min(3.0, float(raw)))
+        except (TypeError, ValueError):
+            pass
+    return 1.25
 
 
 def tool_speak_max_tokens() -> int:
@@ -158,6 +169,28 @@ def tool_openai_definitions(*, compact: Optional[bool] = None) -> list[dict[str,
                     },
                 },
                 "required": ["pit_lap"],
+                "additionalProperties": False,
+            }
+        elif name == "compute_derived_metrics":
+            parameters = {
+                "type": "object",
+                "properties": {
+                    "operation": {
+                        "type": "string",
+                        "enum": [
+                            "gap_trend_per_lap",
+                            "laps_to_catch",
+                            "lap_time_delta",
+                            "stint_laps_remaining",
+                            "race_laps_remaining",
+                        ],
+                    },
+                    "side": {"type": "string", "enum": ["ahead", "behind"]},
+                    "gap_s": {"type": "number"},
+                    "gap_trend_per_lap_s": {"type": "number"},
+                    "pace_delta_ms": {"type": "number"},
+                },
+                "required": ["operation"],
                 "additionalProperties": False,
             }
         elif name == "set_damage_ack":
@@ -377,6 +410,172 @@ class OrchestratorTurnResult:
     orchestration_ms: float
     timings: OrchestratorTimings = field(default_factory=OrchestratorTimings)
     trace_record: Optional[dict[str, Any]] = None
+    suppressed: bool = False
+
+
+def _phase5_stability_token(facts: RaceFacts) -> str:
+    """Phase 5 call identity only (no live lap or telemetry numbers)."""
+    compound = ""
+    tyre = facts.tyre_compound
+    if tyre is not None and getattr(tyre, "fresh", False):
+        compound = str(tyre.value)
+    return "|".join(
+        [
+            str(bool(getattr(facts, "decision_fresh", False))),
+            str(getattr(facts, "action", "") or ""),
+            str(facts.radio_action or ""),
+            str(getattr(facts, "target_lap", "")),
+            str(getattr(facts, "reason", "") or ""),
+            str(getattr(facts, "box_source", "") or ""),
+            compound,
+        ]
+    )
+
+
+def _turn_stability_token(facts: RaceFacts) -> str:
+    """Fingerprint race-critical fields; if this changes mid-turn, drop conversational speech.
+
+    Does not include ``live_lap`` or other ticking numbers — grounding covers those.
+    Suppresses when Phase 5 action/compound/window call, SC/VSC/red, damage, or penalties change.
+
+    Safety car state uses ``RaceFacts.safety_car`` string codes: ``none``, ``sc``, ``vsc``,
+    ``formation``, and ``red`` for red flag (same field as SC/VSC in live UDP).
+    ``radio_action`` captures the brief's race-control remap when present.
+    """
+    sc = None
+    if facts.safety_car is not None and facts.safety_car.fresh:
+        sc = facts.safety_car.value
+    sc_phase = ""
+    if isinstance(sc, str):
+        low = sc.strip().lower()
+        if low in ("sc", "vsc", "red", "formation", "none"):
+            sc_phase = low
+    damage_key = ""
+    if facts.damage is not None and facts.damage.fresh and isinstance(facts.damage.value, dict):
+        try:
+            damage_key = json.dumps(facts.damage.value, sort_keys=True, default=str)
+        except (TypeError, ValueError):
+            damage_key = str(facts.damage.value)
+    pen = None
+    if facts.penalties is not None and facts.penalties.fresh:
+        pen = facts.penalties.value
+    return "|".join(
+        [
+            _phase5_stability_token(facts),
+            str(sc),
+            sc_phase,
+            damage_key,
+            str(pen),
+        ]
+    )
+
+
+def _polish_final_reply(question: str, spoken: str, facts: RaceFacts) -> str:
+    from telemetry.engineer_v2.orchestrator_radio_finalize import finalize_radio_reply
+    from telemetry.engineer_v2.tool_fallback import polish_driver_speech
+
+    polished = polish_driver_speech(spoken, facts)
+    return finalize_radio_reply(question, polished, facts=facts)
+
+
+def _live_lap_int(facts: RaceFacts) -> Optional[int]:
+    live = getattr(facts, "live_lap", None)
+    if live is None or getattr(live, "value", None) is None:
+        return None
+    try:
+        return int(live.value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _note_dialogue_turn(
+    dialogue: Dialogue,
+    question: str,
+    spoken: str,
+    topic: str,
+    *,
+    lap: Optional[int],
+) -> None:
+    from telemetry.engineer_v2.contract import REFERENT_CAR_AHEAD, REFERENT_CAR_BEHIND, REFERENTS
+    from telemetry.engineer_v2.memory import resolve_reference
+
+    folded = str(question or "").lower()
+    if "behind" in folded and "ahead" not in folded:
+        referent = REFERENT_CAR_BEHIND
+    elif any(token in folded for token in ("ahead", "in front")):
+        referent = REFERENT_CAR_AHEAD
+    else:
+        referent = resolve_reference(question, dialogue).referent
+    if not spoken.strip():
+        dialogue.note_question(question, referent)
+        return
+    dialogue.note_spoken(topic or "conversation", text=spoken, lap_at_turn=lap)
+    dialogue.note_question(question, referent)
+
+
+def _validate_spoken_line(
+    spoken: str,
+    *,
+    ground_rows: list[dict[str, Any]],
+    facts_map: dict[str, Any],
+    facts: RaceFacts,
+    tool_rows: list[dict[str, Any]],
+) -> tuple[str, Optional[str]]:
+    """Return (accepted_text, violation_reason)."""
+    from telemetry.engineer_v2.orchestrator_guards import apply_orchestrator_guards
+
+    if not spoken.strip():
+        return "", "empty"
+    if not tool_results_grounded(spoken, ground_rows, facts=facts_map):
+        return "", "grounding"
+    from telemetry.engineer_v2.tool_fallback import scrub_engineer_internals
+
+    scoped = apply_orchestrator_guards(scrub_engineer_internals(spoken), facts, tool_rows=tool_rows)
+    if not scoped.strip():
+        return "", "phase5_text"
+    if scoped.startswith("The call isn't current"):
+        return "", "phase5_text"
+    return scoped, None
+
+
+def _regenerate_spoken(
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]],
+    *,
+    violation: str,
+    controller: ToolController,
+    deadline: float,
+    llm_calls: list[dict[str, Any]],
+    llm_rounds: list[float],
+) -> str:
+    regen_budget = orchestrator_regen_budget_s()
+    if time.perf_counter() + regen_budget > deadline:
+        return ""
+    messages.append(
+        {
+            "role": "user",
+            "content": json.dumps(
+                {
+                    "regeneration": True,
+                    "violation": violation,
+                    "instruction": "Rewrite one grounded English radio sentence fixing the violation.",
+                },
+                ensure_ascii=True,
+            ),
+        }
+    )
+    round_started = time.perf_counter()
+    try:
+        model_round = controller.complete_round(
+            messages, tools, timeout_s=min(regen_budget, deadline - time.perf_counter())
+        )
+    except Exception:
+        return ""
+    llm_round_ms = (time.perf_counter() - round_started) * 1000.0
+    llm_rounds.append(llm_round_ms)
+    if model_round.usage:
+        llm_calls.append({**model_round.usage, "role": "regen"})
+    return " ".join(str(model_round.content or "").split())
 
 
 def _facts_mapping(facts: Any) -> dict[str, Any]:
@@ -710,22 +909,24 @@ def run_tool_turn(
         intent = FakeLlm().classify_intent(question, dialogue)
     if rules_intent in {"TARGET_LAP_TIME", "GAP_TARGET", "DRIVER_LOOKUP"}:
         intent = rules_intent
-    session = ToolSession(
-        snapshot=dict(snapshot),
-        brief=dict(brief),
-        shadow=dict(shadow) if isinstance(shadow, dict) else None,
+    stability_at_start = _turn_stability_token(facts)
+    session = ToolSession.for_turn(
+        snapshot=snapshot,
+        brief=brief,
+        shadow=shadow if isinstance(shadow, dict) else None,
         question=question,
         facts=facts,
     )
     deadline = started + max(0.0, float(deadline_s))
     from telemetry.engineer_v2.orchestrator_prompt import build_orchestrator_messages
 
-    messages = build_orchestrator_messages(question, dialogue=dialogue)
+    messages = build_orchestrator_messages(question, dialogue=dialogue, facts=facts)
     tools = tool_openai_definitions()
     tool_rows: list[dict[str, Any]] = []
     llm_calls: list[dict[str, Any]] = []
     spoken = ""
     fallback: Optional[str] = None
+    suppressed = False
     timings = OrchestratorTimings()
     llm_rounds: list[float] = []
 
@@ -803,12 +1004,11 @@ def run_tool_turn(
             if composed:
                 grounded_rows = _enrich_tool_rows_for_grounding(tool_rows)
                 if tool_results_grounded(composed, grounded_rows, facts=facts_map):
-                    from telemetry.engineer_v2.orchestrator_guards import guard_strategy_only
+                    from telemetry.engineer_v2.orchestrator_guards import apply_orchestrator_guards
 
-                    scoped = guard_strategy_only(composed)
-                    guarded = guard_phase5_text(scoped, facts)
-                    if guarded == scoped:
-                        spoken = composed
+                    scoped = apply_orchestrator_guards(composed, facts, tool_rows=tool_rows)
+                    if scoped and not scoped.startswith("The call isn't current"):
+                        spoken = scoped
                         fallback = None
                     elif not spoken:
                         fallback = fallback or "phase5_text"
@@ -817,23 +1017,39 @@ def run_tool_turn(
     ground_rows = _enrich_tool_rows_for_grounding(tool_rows)
     rejected_draft: Optional[str] = None
     if not fallback and spoken:
-        if not tool_results_grounded(spoken, ground_rows, facts=facts_map):
+        accepted, violation = _validate_spoken_line(
+            spoken,
+            ground_rows=ground_rows,
+            facts_map=facts_map,
+            facts=facts,
+            tool_rows=tool_rows,
+        )
+        if violation:
             rejected_draft = spoken
-            fallback = "grounding"
-            spoken = ""
+            regen = _regenerate_spoken(
+                messages,
+                tools,
+                violation=violation,
+                controller=controller,
+                deadline=deadline,
+                llm_calls=llm_calls,
+                llm_rounds=llm_rounds,
+            )
+            if regen:
+                accepted, violation = _validate_spoken_line(
+                    regen,
+                    ground_rows=ground_rows,
+                    facts_map=facts_map,
+                    facts=facts,
+                    tool_rows=tool_rows,
+                )
+                if not violation:
+                    spoken = regen
+            if violation:
+                fallback = violation
+                spoken = accepted if accepted else ""
         else:
-            from telemetry.engineer_v2.orchestrator_guards import guard_strategy_only
-            from telemetry.engineer_v2.tool_fallback import polish_driver_speech, scrub_engineer_internals
-
-            cleaned = scrub_engineer_internals(spoken)
-            scoped = guard_strategy_only(cleaned)
-            guarded = guard_phase5_text(scoped, facts)
-            if not guarded.strip() or guarded != scoped:
-                rejected_draft = spoken
-                fallback = "phase5_text"
-                spoken = ""
-            else:
-                spoken = polish_driver_speech(guarded, facts)
+            spoken = accepted
     if tool_rows and (not spoken or fallback in ("timeout", "grounding", "empty_round")):
         from telemetry.engineer_v2.tool_fallback import compose_tool_fallback, polish_driver_speech
 
@@ -841,26 +1057,47 @@ def run_tool_turn(
             question, intent, tool_rows, snapshot=snapshot, brief=brief
         )
         if composed and tool_results_grounded(composed, ground_rows, facts=facts_map):
-            spoken = polish_driver_speech(composed, facts)
+            spoken = composed
             fallback = None if fallback == "timeout" else fallback
+    if _turn_stability_token(facts) != stability_at_start:
+        fallback = "stale_critical"
+        spoken = ""
+        suppressed = True
+
     if not spoken or fallback:
         reason = fallback or "no_speech"
-        from telemetry.engineer_v2.tool_fallback import fallback_utterance_for_turn
+        if reason == "stale_critical":
+            spoken = ""
+            suppressed = True
+        else:
+            from telemetry.engineer_v2.tool_fallback import fallback_utterance_for_turn
 
-        spoken = fallback_utterance_for_turn(
-            question,
-            intent,
-            tool_rows,
-            facts,
-            dialogue,
-            snapshot,
-            brief,
-            shadow,
-            reason,
-            conversation_fallback=_fallback_utterance,
-        )
+            spoken = fallback_utterance_for_turn(
+                question,
+                intent,
+                tool_rows,
+                facts,
+                dialogue,
+                snapshot,
+                brief,
+                shadow,
+                reason,
+                conversation_fallback=_fallback_utterance,
+            )
         if not fallback:
             fallback = reason
+
+    if spoken and not suppressed:
+        spoken = _polish_final_reply(question, spoken, facts)
+
+    if not suppressed:
+        _note_dialogue_turn(
+            dialogue,
+            question,
+            spoken,
+            intent,
+            lap=_live_lap_int(facts),
+        )
 
     orchestration_ms = (time.perf_counter() - started) * 1000.0
     timings.orchestration_wall_ms = orchestration_ms
@@ -883,6 +1120,9 @@ def run_tool_turn(
         except (OSError, ValueError):
             pass
 
+    if suppressed:
+        trace["suppressed"] = True
+
     return OrchestratorTurnResult(
         text=spoken,
         tool_rows=tool_rows,
@@ -892,6 +1132,7 @@ def run_tool_turn(
         orchestration_ms=orchestration_ms,
         timings=timings,
         trace_record=trace,
+        suppressed=suppressed,
     )
 
 
@@ -908,6 +1149,8 @@ __all__ = [
     "ToolRound",
     "ToolScriptLlm",
     "orchestrator_enabled",
+    "orchestrator_regen_budget_s",
+    "_turn_stability_token",
     "run_tool_turn",
     "tool_openai_definitions",
     "tool_results_grounded",

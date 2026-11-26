@@ -6,6 +6,7 @@ Enabled only when callers use this registry behind ``F1_ENGINEER_V2_TOOLS=1``.
 """
 from __future__ import annotations
 
+import copy
 import inspect
 import json
 import os
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
 
 from telemetry.engineer_v2.context import RaceContextBuilder
+from telemetry.engineer_v2.contract import RaceFacts
 from telemetry.engineer_v2.model_facts import merge_beside_race_facts
 from telemetry.lap_builder import find_backend_dir
 from telemetry.voice_talkback.context import build_context
@@ -49,11 +51,29 @@ _ORCHESTRATOR_TOOL_NAMES = frozenset(
         "next_lap_predictions",
         "evaluate_stop_counterfactual",
         "plan_for_pit",
+        "compute_derived_metrics",
         "set_damage_ack",
         "weather_speech_bundle",
         "v1_bridge_answer",
     }
 )
+
+_TOOL_DEFAULT_DATA_KIND: dict[str, str] = {
+    "operational_strategy": "operational",
+    "pit_window": "operational",
+    "get_phase5_brief": "operational",
+    "forecast_outlook": "predicted",
+    "next_lap_predictions": "predicted",
+    "degradation_estimate": "predicted",
+    "evaluate_stop_counterfactual": "hypothetical",
+    "plan_for_pit": "hypothetical",
+    "strategy_alternatives": "hypothetical",
+    "shadow_strategy_evidence": "historical",
+    "prerace_strategy_snapshot": "historical",
+    "player_recent_laps": "historical",
+    "opponent_recent_laps": "historical",
+    "compute_derived_metrics": "derived",
+}
 
 _RACE_TOOL_NAMES = tools_race.RACE_TOOL_NAMES | tools_player_laps.PLAYER_LAP_TOOL_NAMES
 
@@ -74,9 +94,58 @@ class ToolSession:
     question: str = ""
     facts: Any = None
     bridge_timeout_s: Optional[float] = None
+    call_cache: dict[str, ToolReport] = field(default_factory=dict)
 
     def race_context(self) -> Any:
         return build_context(self.snapshot, self.brief, self.shadow)
+
+    @classmethod
+    def for_turn(
+        cls,
+        *,
+        snapshot: Mapping[str, Any],
+        brief: Mapping[str, Any],
+        shadow: Optional[Mapping[str, Any]],
+        question: str,
+        facts: Any,
+    ) -> "ToolSession":
+        """One consistent race-state snapshot for every tool in a turn."""
+        if facts is None:
+            frozen_facts = None
+        elif isinstance(facts, RaceFacts):
+            frozen_facts = copy.deepcopy(facts)
+        else:
+            frozen_facts = facts
+        return cls(
+            snapshot=copy.deepcopy(dict(snapshot)),
+            brief=copy.deepcopy(dict(brief)),
+            shadow=copy.deepcopy(dict(shadow)) if isinstance(shadow, dict) else None,
+            question=question,
+            facts=frozen_facts,
+        )
+
+
+def _cache_key(name: str, args: Mapping[str, Any]) -> str:
+    try:
+        blob = json.dumps(dict(args or {}), sort_keys=True, ensure_ascii=True, default=str)
+    except (TypeError, ValueError):
+        blob = str(args)
+    return f"{name}:{blob}"
+
+
+def _stamp_data_kind(report: ToolReport) -> ToolReport:
+    result = dict(report.result or {})
+    if "data_kind" not in result:
+        result["data_kind"] = _TOOL_DEFAULT_DATA_KIND.get(report.name, "live")
+    return ToolReport(
+        name=report.name,
+        available=report.available,
+        source=report.source,
+        session_uid=report.session_uid,
+        basis=dict(report.basis or {}),
+        result=result,
+        error=report.error,
+    )
 
 
 def e0_forecast_report_path() -> Path:
@@ -480,6 +549,24 @@ def v1_bridge_answer(session: ToolSession, args: Mapping[str, Any]) -> ToolRepor
     )
 
 
+def compute_derived_metrics_tool(session: ToolSession, args: Mapping[str, Any]) -> ToolReport:
+    from telemetry.engineer_v2.derived_metrics import compute_from_args
+
+    facts = session.facts
+    if facts is None:
+        builder = RaceContextBuilder()
+        facts = builder.build(session.snapshot, session.brief, session.shadow)
+    payload = compute_from_args(facts, args)
+    return _orch_report(
+        session,
+        "compute_derived_metrics",
+        available=bool(payload.get("available")),
+        source="calc:derived_metrics",
+        result=payload,
+        error=None if payload.get("available") else "derived_unavailable",
+    )
+
+
 _V2_HANDLERS: dict[str, Callable[[Any], ToolReport]] = {
     "current_race_state": v2_tools.current_race_state,
     "operational_strategy": v2_tools.operational_strategy,
@@ -503,6 +590,7 @@ _ORCH_HANDLERS: dict[str, Callable[..., ToolReport]] = {
     "next_lap_predictions": next_lap_predictions,
     "evaluate_stop_counterfactual": evaluate_stop_counterfactual,
     "plan_for_pit": plan_for_pit_tool,
+    "compute_derived_metrics": compute_derived_metrics_tool,
     "set_damage_ack": set_damage_ack_tool,
     "weather_speech_bundle": weather_speech_bundle,
     "v1_bridge_answer": v1_bridge_answer,
@@ -515,6 +603,11 @@ def invoke_tool(name: str, session: ToolSession, args: Optional[Mapping[str, Any
     """Run one tool and return ``(report, latency_ms)``."""
     started = time.perf_counter()
     params = dict(args or {})
+    key = _cache_key(name, params)
+    cached = session.call_cache.get(key)
+    if cached is not None:
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+        return cached, elapsed_ms
     if name in _V2_HANDLERS:
         ctx = session.race_context()
         report = _V2_HANDLERS[name](ctx)
@@ -538,6 +631,8 @@ def invoke_tool(name: str, session: ToolSession, args: Optional[Mapping[str, Any
             result={},
             error="unknown_tool",
         )
+    report = _stamp_data_kind(report)
+    session.call_cache[key] = report
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     return report, elapsed_ms
 
