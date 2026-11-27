@@ -54,17 +54,16 @@ def operational_compound(strategy: Optional[dict[str, Any]]) -> Optional[str]:
     if compound in COMPOUND_INDEX:
         return str(compound)
     name = strategy.get("recommended_compound")
-    if isinstance(name, str):
-        aliases = {
-            "C1": "hards",
-            "C2": "mediums",
-            "C3": "softs",
-            "C4": "mediums",
-            "C5": "softs",
-        }
-        mapped = aliases.get(name.upper().strip())
-        if mapped in COMPOUND_INDEX:
-            return mapped
+    if isinstance(name, str) and name.upper().strip().startswith("C"):
+        from telemetry.driver_tyre_speech import actual_from_c_label, resolve_map
+
+        basis = strategy.get("cost_basis") if isinstance(strategy.get("cost_basis"), dict) else {}
+        tyre_map = resolve_map(strategy=strategy)
+        tyre_map.ingest_labels(basis.get("tyre_labels"))
+        actual = actual_from_c_label(name)
+        slot = tyre_map.slot_for_actual(actual) if actual is not None else None
+        if slot in COMPOUND_INDEX:
+            return slot
     stops = strategy.get("stops")
     if isinstance(stops, list) and stops:
         head = stops[0]

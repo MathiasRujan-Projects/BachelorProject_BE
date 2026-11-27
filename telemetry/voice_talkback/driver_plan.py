@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any, Mapping, Optional
 
+from telemetry.driver_tyre_speech import driver_plan_text
 from telemetry.strategy_sim import plan_text
 from telemetry.voice_talkback.driver_intent import (
     answer_driver_intent,
@@ -15,6 +16,16 @@ from telemetry.voice_talkback.query import Answer
 from telemetry.voice_talkback.understand import Understanding
 
 _STORE: dict[str, dict[str, Any]] = {}
+
+
+def _brief_strategy(ctx: Any) -> dict[str, Any]:
+    snap = getattr(ctx, "brief_snapshot", None)
+    if isinstance(snap, dict) and snap:
+        brief = dict(snap)
+    else:
+        brief = getattr(ctx, "brief", None)
+        brief = dict(brief) if isinstance(brief, dict) else {}
+    return dict(brief.get("strategy") or {})
 
 
 def record_active_driver_plan(session_uid: str, payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -47,7 +58,8 @@ def apply_plan_overlay(brief: dict[str, Any], session_uid: Any) -> dict[str, Any
         strategy = {**strategy, "driver_plan_overlay": spoken.strip(), "plan": spoken.strip()}
     pf = row.get("plan_for_pit")
     if isinstance(pf, dict) and isinstance(pf.get("plan"), dict):
-        text = plan_text(pf["plan"])
+        basis = strategy.get("cost_basis") if isinstance(strategy.get("cost_basis"), dict) else {}
+        text = driver_plan_text(pf["plan"], labels=basis.get("tyre_labels"), strategy=strategy) or plan_text(pf["plan"])
         if text:
             strategy = {**strategy, "driver_plan_overlay": text, "plan": text}
     out["strategy"] = strategy
@@ -84,7 +96,9 @@ def answer_driver_plan_change(ctx: Any, question: str, understood: Understanding
         pf = {}
     spoken = ans.details.get("plan_spoken") if isinstance(ans.details, dict) else None
     if not spoken and isinstance(pf.get("plan"), dict):
-        spoken = plan_text(pf["plan"])
+        strategy = _brief_strategy(ctx)
+        basis = strategy.get("cost_basis") if isinstance(strategy.get("cost_basis"), dict) else {}
+        spoken = driver_plan_text(pf["plan"], labels=basis.get("tyre_labels"), strategy=strategy) or plan_text(pf["plan"])
     active = record_active_driver_plan(
         session_uid,
         {

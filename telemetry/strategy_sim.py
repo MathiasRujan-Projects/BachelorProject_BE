@@ -1243,6 +1243,11 @@ _COMPOUND_TOKEN_PATTERNS: dict[str, int] = {
     "bagnato": 8,
     "bagnate": 8,
 }
+# Global C-codes and wet compounds only; soft/medium/hard names are session-specific (tyre_labels).
+_C_TOKEN_TO_ACTUAL_NAMES = frozenset(
+    {f"c{i}" for i in range(7)}
+    | {"inter", "intermediate", "inters", "intermediates", "intermedia", "intermedie", "wet", "wets", "bagnata", "bagnato", "bagnate"}
+)
 
 
 def parse_compound_token(
@@ -1259,9 +1264,15 @@ def parse_compound_token(
     except (TypeError, ValueError):
         pass
     raw = str(token).strip().lower().replace(" tyres", "").replace("tyres", "")
-    if raw in _COMPOUND_TOKEN_PATTERNS:
-        return _COMPOUND_TOKEN_PATTERNS[raw]
     labels = dict(tyre_labels or basis.get("tyre_labels") or {})
+    from telemetry.driver_tyre_speech import map_from_labels
+
+    session_map = map_from_labels(labels)
+    spoken_actual = session_map.actual_for_spoken(raw)
+    if spoken_actual is not None:
+        return spoken_actual
+    if raw in _COMPOUND_TOKEN_PATTERNS and raw in _C_TOKEN_TO_ACTUAL_NAMES:
+        return _COMPOUND_TOKEN_PATTERNS[raw]
     for code, name in labels.items():
         if str(name).lower().rstrip("s") == raw.rstrip("s") or str(name).lower() == raw:
             try:
@@ -1382,6 +1393,18 @@ def _effective_prior(state: PlanForPitState):
     return _fit_prior([])
 
 
+def _ordinal_tyre_labels(compounds: Sequence[int]) -> dict[str, str]:
+    from telemetry.driver_tyre_speech import SessionTyreMap
+
+    tyre_map = SessionTyreMap()
+    tyre_map.dry_actuals.update(int(c) for c in compounds)
+    return {
+        str(code): slot
+        for code in compounds
+        if (slot := tyre_map.slot_for_actual(int(code))) is not None
+    }
+
+
 def plan_for_pit(
     state: PlanForPitState,
     pit_lap: int,
@@ -1392,6 +1415,7 @@ def plan_for_pit(
 
     started = time.perf_counter()
     trace_id = f"pfp-{state.lap_number}-{pit_lap}-{int(started * 1000)}"
+    tyre_labels = _ordinal_tyre_labels(state.compounds)
     out: dict[str, Any] = {
         "available": False,
         "pit_lap": int(pit_lap),
@@ -1420,6 +1444,7 @@ def plan_for_pit(
             "model_version": state.prior.model_version if state.prior else "no_prior",
             "prior_source": state.prior_source,
         },
+        "tyre_labels": tyre_labels,
     }
     if state.prior_source == "no_prior":
         out["uncertainty_ms"] = float(os.getenv("F1_PLAN_FOR_PIT_NO_PRIOR_UNCERTAINTY_MS", "2500"))
@@ -1603,12 +1628,14 @@ def build_new_plan_event(
                 wear_end = float(best_wear[-1])
             except (TypeError, ValueError):
                 wear_end = None
+    labels = (sim or {}).get("tyre_labels") if isinstance(sim, dict) else {}
     return to_jsonable(
         {
             "kind": "phase5_new_plan",
             "lap": lap_number,
             "compound": compound_at_start,
             "compound_name": compound_label(compound_at_start),
+            "tyre_labels": labels,
             "provisional": bool((sim or {}).get("provisional")),
             "plan_text": plan or plan_text(best),
             "target_lap": strategy.get("target_lap"),
@@ -1632,15 +1659,40 @@ def _manage_notes_from_brief(strategy: Mapping[str, Any], sim: Optional[Mapping[
     return notes
 
 
-def new_plan_radio_line(event: Mapping[str, Any]) -> str:
+def new_plan_radio_line(event: Mapping[str, Any], *, labels: Optional[Mapping[Any, Any]] = None) -> str:
+    from telemetry.driver_tyre_speech import driver_compound_name, driver_facing_plan_line, resolve_map
     from telemetry.voice_talkback.fast_path import clamp_spoken
 
-    name = event.get("compound_name") or compound_label(event.get("compound"))
-    plan = event.get("plan_text") or "updated plan"
+    tyre_map = resolve_map(strategy={"cost_basis": {"tyre_labels": labels or {}}})
+    if labels:
+        tyre_map.ingest_labels(labels)
+    actual = event.get("compound")
+    try:
+        actual_int = int(actual) if actual is not None else None
+    except (TypeError, ValueError):
+        actual_int = None
+    name = driver_compound_name(actual_int, labels=labels, style="title")
+    if not name:
+        legacy = event.get("compound_name") or compound_label(event.get("compound"))
+        from telemetry.driver_tyre_speech import actual_from_c_label, driver_compound_name as _dcn
+
+        legacy_actual = actual_from_c_label(str(legacy or "")) if legacy else None
+        name = _dcn(legacy_actual, labels=labels, style="title") if legacy_actual else None
+    plan_raw = event.get("plan_text") or "updated plan"
+    plan = driver_facing_plan_line(plan_raw, labels=labels) if plan_raw != "updated plan" else plan_raw
     prov = " Provisional." if event.get("provisional") else ""
     stops = event.get("stops_remaining")
     wear = event.get("wear_projection_end_pct")
-    wanted = event.get("driver_intent_compound")
+    wanted_raw = event.get("driver_intent_compound")
+    wanted = wanted_raw
+    if wanted_raw:
+        from telemetry.driver_tyre_speech import actual_from_c_label, driver_compound_name as _driver_name
+
+        wanted_actual = actual_from_c_label(str(wanted_raw))
+        wanted_name = _driver_name(wanted_actual, labels=labels, style="title") if wanted_actual else None
+        if not wanted_name and str(wanted_raw).lower() in ("soft", "medium", "hard", "softs", "mediums", "hards"):
+            wanted_name = str(wanted_raw).rstrip("s").capitalize()
+        wanted = wanted_name or wanted_raw
     parts = ["Stop confirmed."]
     if wanted and name:
         parts.append(f"As you wanted, {wanted}.")
@@ -1687,7 +1739,9 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
     box_vs = sim.get("box_now_vs_stay_ms")
     w = sim.get("pit_window") or {}
     basis = sim.get("cost_basis") if isinstance(sim.get("cost_basis"), dict) else {}
+    from telemetry.driver_tyre_speech import driver_plan_text
     from telemetry.prerace_strategy import describe_stints
+    label_map = labels if isinstance(labels, dict) else {}
 
     try:
         remaining: Optional[list[dict[str, Any]]] = describe_stints(
@@ -1722,6 +1776,7 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
         "box_threshold_s": None if w.get("box_threshold_ms") is None else round(w["box_threshold_ms"] / 1000.0, 2),
         "box_threshold_source": w.get("box_threshold_source"),
         "plan": plan_text(best),
+        "driver_plan": driver_plan_text(best, labels=label_map),
         "stops": [
             {"lap": s["lap"], "compound": s.get("compound"), "compound_name": s["compound_name"]} for s in best["stops"]
         ],
@@ -1729,6 +1784,7 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
         "stints": remaining,
         "repair_front_wing": best.get("repair_front_wing", False),
         "alternative": plan_text(alt),
+        "driver_alternative": driver_plan_text(alt, labels=label_map) if alt else None,
         "alternative_loss_s": None if margin is None else round(margin / 1000.0, 1),
         "box_now_vs_stay_s": None if box_vs is None else round(box_vs / 1000.0, 1),
         "compound_rule": sim.get("compound_rule"),

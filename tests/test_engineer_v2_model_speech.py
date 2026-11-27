@@ -88,7 +88,7 @@ class ModelSpeechTests(unittest.TestCase):
             decision_fresh=True,
             action="STAY_OUT",
             reason="early_stint",
-            tyre_compound=Fact("C4", "observed_udp", True),
+            tyre_compound=Fact("medium", "observed_udp", True),
             tyre_wear=Fact(27.5, "observed_udp", True, "pct"),
             tyre_age=Fact(12, "observed_udp", True, "laps"),
         )
@@ -100,7 +100,7 @@ class ModelSpeechTests(unittest.TestCase):
         )
         spoken = ConversationLayer().reply("How are the tyres?", facts, Dialogue())
         low = spoken.text.lower()
-        self.assertIn("c4s", low)
+        self.assertIn("medium", low)
         self.assertIn("percent wear", low)
         self.assertIn("laps in", low)
         self.assertNotIn("not available", low)

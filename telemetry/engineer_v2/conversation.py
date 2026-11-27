@@ -543,10 +543,15 @@ def _spoken_number(value: float) -> str:
 
 
 def _compound_radio(raw: str) -> str:
-    """Short compound name for the radio. C4 becomes C4s. Soft becomes softs."""
+    """Short compound name for the radio. Internal C-codes must not reach the driver."""
     label = " ".join(str(raw or "").split()).strip().rstrip(".")
     if re.fullmatch(r"C\d", label, re.I):
-        return label.upper() + "s"
+        from telemetry.driver_tyre_speech import actual_from_c_label, driver_compound_name
+
+        spoken = driver_compound_name(actual_from_c_label(label), style="radio_short")
+        if spoken:
+            return spoken + "s" if not spoken.endswith("s") else spoken
+        return "tyres"
     low = label.lower()
     if low in {"soft", "medium", "hard", "inter", "wet"}:
         return low + "s"

@@ -7,6 +7,7 @@ from typing import Any, Mapping, Optional
 
 from telemetry.engineer_v2.request_slots import answer_language, detect_radio_language
 from telemetry.engineer_v2.tools_registry import ToolSession, invoke_tool
+from telemetry.driver_tyre_speech import driver_compound_name, driver_plan_text, resolve_map
 from telemetry.strategy_sim import plan_text
 from telemetry.voice_talkback.fast_path import clamp_spoken
 from telemetry.voice_talkback.query import Answer
@@ -113,7 +114,54 @@ def _brief(ctx: Any) -> dict:
     return dict(brief) if isinstance(brief, dict) else {}
 
 
-def _rest_plan_phrase(result: Mapping[str, Any], *, italian: bool) -> str:
+def _labels_from_ctx(ctx: Any) -> Optional[dict]:
+    strat = _brief(ctx).get("strategy") if isinstance(_brief(ctx).get("strategy"), dict) else {}
+    basis = strat.get("cost_basis") if isinstance(strat.get("cost_basis"), dict) else {}
+    labels = basis.get("tyre_labels")
+    return labels if isinstance(labels, dict) else None
+
+
+def _spoken_compound_name(
+    code_or_name: Any,
+    *,
+    ctx: Any,
+    compound_token: Optional[str] = None,
+) -> Optional[str]:
+    labels = _labels_from_ctx(ctx)
+    strategy = _brief(ctx).get("strategy")
+    session_uid = getattr(ctx, "session_uid", None)
+    if compound_token:
+        actual = resolve_map(session_uid=session_uid, strategy=strategy if isinstance(strategy, dict) else None).actual_for_spoken(
+            compound_token.replace(" tyres", "")
+        )
+        if actual is not None:
+            return driver_compound_name(actual, labels=labels, strategy=strategy if isinstance(strategy, dict) else None, style="title")
+    from telemetry.driver_tyre_speech import actual_from_c_label
+
+    actual = actual_from_c_label(str(code_or_name or ""))
+    if actual is None:
+        try:
+            actual = int(code_or_name)
+        except (TypeError, ValueError):
+            actual = None
+    if actual is not None:
+        spoken = driver_compound_name(
+            actual, labels=labels, strategy=strategy if isinstance(strategy, dict) else None, style="title"
+        )
+        if spoken:
+            return spoken
+    raw = str(code_or_name or "").strip()
+    if raw.upper().startswith("C"):
+        slot = None
+        if isinstance(strategy, dict):
+            slot = strategy.get("recommended_tyre")
+        if slot:
+            return _compound_label(str(slot))
+        return None
+    return _compound_label(raw) or raw
+
+
+def _rest_plan_phrase(result: Mapping[str, Any], *, italian: bool, ctx: Any) -> str:
     plan = result.get("plan")
     if not isinstance(plan, dict):
         alt = result.get("best_alternative_plan")
@@ -125,10 +173,22 @@ def _rest_plan_phrase(result: Mapping[str, Any], *, italian: bool) -> str:
         return "Poi fino alla fine" if italian else "Then to the end"
     tail = stops[1:]
     bits = []
+    labels = _labels_from_ctx(ctx)
+    strategy = _brief(ctx).get("strategy")
     for stop in tail:
         lap = stop.get("lap")
-        cname = stop.get("compound_name") or stop.get("compound")
-        if lap is None or not cname:
+        if lap is None:
+            continue
+        actual = stop.get("compound")
+        cname = driver_compound_name(
+            int(actual) if actual is not None else None,
+            labels=labels,
+            strategy=strategy if isinstance(strategy, dict) else None,
+            style="plan",
+        )
+        if not cname:
+            cname = _spoken_compound_name(stop.get("compound_name") or stop.get("compound"), ctx=ctx)
+        if not cname:
             continue
         if italian:
             bits.append(f"poi {cname} giro {lap}")
@@ -274,30 +334,69 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
     stops = strat.get("stops") if isinstance(strat.get("stops"), list) else []
     if stops and isinstance(stops[0], dict):
         phase5_compound = stops[0].get("compound_name") or strat.get("recommended_compound")
-    rec = phase5_compound or result.get("recommended_compound_name") or result.get("recommended_compound")
+    rec_raw = phase5_compound or result.get("recommended_compound_name") or result.get("recommended_compound")
     if compound is None and phase5_compound:
-        rec = phase5_compound
-    req_name = result.get("requested_compound_name") or _compound_label(compound)
+        rec_raw = phase5_compound
+    labels = dict(_labels_from_ctx(ctx) or {})
+    pf_labels = result.get("tyre_labels")
+    if isinstance(pf_labels, dict):
+        labels.update(pf_labels)
+    strategy = _brief(ctx).get("strategy")
+    rec_code = result.get("recommended_compound")
+    try:
+        rec_int = int(rec_code) if rec_code is not None else None
+    except (TypeError, ValueError):
+        rec_int = None
+    rec = (
+        driver_compound_name(
+            rec_int,
+            labels=labels,
+            strategy=strategy if isinstance(strategy, dict) else None,
+            style="title",
+        )
+        if rec_int is not None
+        else _spoken_compound_name(rec_raw, ctx=ctx)
+    ) or _spoken_compound_name(rec_raw, ctx=ctx) or rec_raw
+    req_name = _spoken_compound_name(
+        result.get("requested_compound") or result.get("requested_compound_name"),
+        ctx=ctx,
+        compound_token=compound,
+    )
     if not req_name and compound:
-        req_name = _compound_label(compound)
+        req_name = _spoken_compound_name(compound, ctx=ctx, compound_token=compound)
     delta_s = result.get("delta_vs_baseline_s")
     if delta_s is None and result.get("delta_vs_baseline_ms") is not None:
         delta_s = float(result["delta_vs_baseline_ms"]) / 1000.0
     refused_compound = bool(compound and legal is False)
     wear = _alt_wear_pct(result, refused=refused_compound)
-    rest = _rest_plan_phrase(result, italian=italian)
+    rest = _rest_plan_phrase(result, italian=italian, ctx=ctx)
     parts: list[str] = []
     if italian:
         parts.append(f"Fermata giro {pit_lap}.")
     else:
         parts.append(f"Stop lap {pit_lap}.")
     if compound and legal is False:
-        alt = result.get("best_alternative_compound_name") or rec
+        alt_raw = result.get("best_alternative_compound_name") or rec_raw
+        alt_code = result.get("best_alternative_compound")
+        try:
+            alt_int = int(alt_code) if alt_code is not None else None
+        except (TypeError, ValueError):
+            alt_int = None
+        alt = (
+            driver_compound_name(
+                alt_int,
+                labels=labels,
+                strategy=strategy if isinstance(strategy, dict) else None,
+                style="title",
+            )
+            if alt_int is not None
+            else _spoken_compound_name(alt_raw, ctx=ctx)
+        ) or _spoken_compound_name(alt_raw, ctx=ctx) or alt_raw
         alt_delta_ms = result.get("best_alternative_delta_ms")
         d_s = float(alt_delta_ms) / 1000.0 if alt_delta_ms is not None else delta_s
         reason = str(result.get("explanation") or "not legal here").split(" Best alternative")[0].strip()
         reason = re.sub(r"\s+", " ", reason).rstrip(".")
-        label = _compound_label(compound) or str(compound)
+        label = _spoken_compound_name(compound, ctx=ctx, compound_token=compound) or _compound_label(compound) or str(compound)
         if italian:
             parts.append(f"{label} non va: {reason}. Meglio {alt}, {d_s:+.1f} s.")
         else:
@@ -334,7 +433,17 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
             parts.append(f"Usura fine stint ~{float(wear):.0f}%.")
         else:
             parts.append(f"Projected stint end wear {float(wear):.0f}%.")
-    spoken_plan = plan_text(result.get("plan")) if isinstance(result.get("plan"), dict) else None
+    labels = _labels_from_ctx(ctx)
+    strategy = _brief(ctx).get("strategy")
+    spoken_plan = (
+        driver_plan_text(
+            result.get("plan"),
+            labels=labels,
+            strategy=strategy if isinstance(strategy, dict) else None,
+        )
+        if isinstance(result.get("plan"), dict)
+        else None
+    )
     text = clamp_spoken(_spoken_sentences(parts))
     return Answer(
         text,

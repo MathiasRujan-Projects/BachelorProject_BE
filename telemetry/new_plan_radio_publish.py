@@ -42,7 +42,7 @@ def maybe_publish_new_plan_radio(
     wanted = driver_intent_wanted_compound(session_uid)
     if wanted:
         payload["driver_intent_compound"] = wanted
-    line = new_plan_radio_line(payload)
+    line = new_plan_radio_line(payload, labels=payload.get("tyre_labels"))
     overlap = v1_recent_overlap(line, detector_id="unannounced_stop", session_uid=session_uid)
     if not overlap:
         compound = payload.get("compound")

@@ -10,6 +10,11 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from telemetry.opponent_field import GAP_OBSERVED
+from telemetry.driver_tyre_speech import (
+    actual_from_c_label,
+    driver_compound_name,
+    driver_facing_plan_line,
+)
 from telemetry.pit_instruction import box_reminder, visual_tyre_name
 from telemetry.voice_talkback.context import RaceContext
 from telemetry.voice_talkback.counterfactual import speak_plan, speak_proposal
@@ -377,6 +382,39 @@ def _talk_control(ctx: RaceContext, question: str) -> Answer:
     return Answer(text, "TALK_CONTROL", ["driver_controls"], "informational")
 
 
+def _spoken_compound(name: Any, strategy: Optional[dict]) -> Optional[str]:
+    if name is None:
+        return None
+    raw = str(name).strip()
+    if not raw:
+        return None
+    labels = None
+    if isinstance(strategy, dict):
+        basis = strategy.get("cost_basis") if isinstance(strategy.get("cost_basis"), dict) else {}
+        labels = basis.get("tyre_labels")
+    actual = actual_from_c_label(raw)
+    if actual is None:
+        try:
+            actual = int(raw)
+        except (TypeError, ValueError):
+            actual = None
+    spoken = driver_compound_name(actual, labels=labels, strategy=strategy, style="title") if actual is not None else None
+    if spoken:
+        return spoken
+    if raw.upper().startswith("C"):
+        return None
+    return raw.rstrip("s").capitalize() if raw.lower() in ("soft", "medium", "hard", "softs", "mediums", "hards") else raw
+
+
+def _driver_plan_line(strategy: Optional[dict]) -> str:
+    if not isinstance(strategy, dict):
+        return ""
+    plan = strategy.get("driver_plan") or strategy.get("plan")
+    if not plan:
+        return ""
+    return driver_facing_plan_line(plan, strategy=strategy)
+
+
 def _pit_plan_confirm(ctx: RaceContext) -> Answer:
     from telemetry.voice_talkback.driver_intent import latest_driver_intent
 
@@ -390,14 +428,15 @@ def _pit_plan_confirm(ctx: RaceContext) -> Answer:
             or pf.get("recommended_compound_name")
             or row.get("compound")
         )
+        spoken_compound = _spoken_compound(compound, ctx.strategy)
         if row.get("two_stop") and len(laps) >= 2:
             text = f"Copy. Two stops laps {int(laps[0])} and {int(laps[1])}."
-            if compound:
-                text = f"Copy. Two stops laps {int(laps[0])} and {int(laps[1])}, {compound}."
+            if spoken_compound:
+                text = f"Copy. Two stops laps {int(laps[0])} and {int(laps[1])}, {spoken_compound}."
             return Answer(text, "PIT_PLAN_CONFIRM", ["driver_intent"], "informational")
         if pit_lap is not None:
-            if compound:
-                text = f"Copy. Stop lap {int(pit_lap)}, {compound}."
+            if spoken_compound:
+                text = f"Copy. Stop lap {int(pit_lap)}, {spoken_compound}."
             else:
                 text = f"Copy. Stop lap {int(pit_lap)}."
             return Answer(text, "PIT_PLAN_CONFIRM", ["driver_intent"], "informational")
@@ -410,7 +449,7 @@ def _current_strategy(ctx: RaceContext) -> Answer:
         return gated
     if ctx.action == "BOX":
         boxed = _box_answer(ctx, "CURRENT_STRATEGY")
-        plan = (ctx.strategy or {}).get("plan")
+        plan = _driver_plan_line(ctx.strategy)
         if plan and plan != "no stop":
             boxed.text = f"{boxed.text} Plan is {plan}."
         return boxed
@@ -420,7 +459,8 @@ def _current_strategy(ctx: RaceContext) -> Answer:
     stops = (ctx.strategy or {}).get("stops")
     if (ctx.strategy or {}).get("available") and plan:
         spoken_plan = speak_plan(plan, ctx.strategy)
-        text = spoken_plan if spoken_plan else f"Plan is {plan}."
+        driver_line = _driver_plan_line(ctx.strategy)
+        text = spoken_plan if spoken_plan else f"Plan is {driver_line or plan}."
         if isinstance(stops, list):
             words = {0: "zero", 1: "one", 2: "two", 3: "three", 4: "four"}
             noun = "stop" if len(stops) == 1 else "stops"
@@ -693,10 +733,11 @@ def _wet_tyre_phrase(ctx: RaceContext, *, compound: Optional[str] = None) -> Opt
     wet = next((row for row in snap.get("forecast_samples") or [] if isinstance(row, dict) and row.get("wet")), None)
     target = None
     if isinstance(decision, dict):
-        name = str(decision.get("target_compound_name") or "").lower()
-        if "inter" in name:
+        raw_name = decision.get("target_compound_name")
+        name = _spoken_compound(raw_name, ctx.strategy) or str(raw_name or "").lower()
+        if "inter" in str(name).lower():
             target = "inters"
-        elif "wet" in name:
+        elif "wet" in str(name).lower():
             target = "wets"
     if compound == "intermediates":
         target = "inters"
@@ -741,11 +782,11 @@ def _weather_strategy(ctx: RaceContext) -> Answer:
     crossover = ctx.strategy.get("wet_crossover") if isinstance(ctx.strategy, dict) else None
     decision = crossover.get("decision") if isinstance(crossover, dict) else None
     if isinstance(decision, dict):
-        target = decision.get("target_compound_name") or "wet tyres"
+        target = _spoken_compound(decision.get("target_compound_name"), ctx.strategy) or "wet tyres"
         call = str(ctx.strategy.get("call") or ctx.action or "").upper()
         if call == "BOX":
             return Answer(
-                f"Box this lap for {target.lower()}.",
+                f"Box this lap for {str(target).lower()}.",
                 "WEATHER_STRATEGY",
                 ["phase5", "wet_crossover"],
                 "operational",
@@ -1134,9 +1175,13 @@ def _tyre_rival(ctx: RaceContext, question: str) -> Answer:
     if car is None:
         return Answer("I can't identify that car from the live order.", "TYRE_RIVAL", ["missing"], "unavailable")
     compound = car.get("compound_actual")
-    from telemetry.strategy_sim import compound_label
-
-    name = compound_label(compound) if compound is not None else None
+    visual = car.get("compound_visual")
+    name = driver_compound_name(
+        int(compound) if compound is not None else None,
+        visual=int(visual) if visual is not None else None,
+        strategy=ctx.strategy,
+        style="title",
+    )
     who = car.get("name") or ("the car ahead" if ahead else "the car behind")
     if not name:
         return Answer(f"I don't have a tyre compound for {who}.", "TYRE_RIVAL", ["live_udp"], "unavailable")

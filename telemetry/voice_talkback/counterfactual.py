@@ -11,6 +11,7 @@ import itertools
 import re
 from typing import Any, Optional
 
+from telemetry.driver_tyre_speech import speak_plan_line
 from telemetry.strategy_sim import cost_explicit_stops, compound_label
 from telemetry.voice_talkback.context import RaceContext
 
@@ -483,10 +484,14 @@ def _format_two_stop_text(facts: dict[str, Any], *, explain: bool, factor_name: 
     cand = facts.get("candidate") if isinstance(facts.get("candidate"), dict) else {}
     laps = [int(lap) for lap in (cand.get("pit_laps") or []) if lap is not None]
     codes = cand.get("compounds") or []
-    names = [compound_label(c) for c in codes if c is not None]
+    from telemetry.driver_tyre_speech import driver_compound_name
+
+    names = [
+        driver_compound_name(int(c), style="title") if c is not None else None for c in codes if c is not None
+    ]
     laps_bit = " and ".join(str(l) for l in laps) if laps else "the proposed stops"
     compound_bit = ""
-    spoken_names = [str(n) for n in names if n and not re.match(r"^C\d+$", str(n).strip(), re.I)]
+    spoken_names = [str(n) for n in names if n]
     if spoken_names:
         compound_bit = (
             f" on {spoken_names[0]}"
@@ -594,22 +599,7 @@ def speak_proposal(
 
 
 def speak_plan(plan: Any, strategy: Optional[dict] = None) -> str:
-    text = str(plan or "").strip()
-    if not text or text == "no stop":
-        return text
-    if not _CODE.search(text):
-        return text
-    from telemetry.pit_instruction import visual_tyre_name
-
-    name = visual_tyre_name(strategy)
-    lap = _LAP.search(text)
-    lap_bit = f" on lap {lap.group(1)}" if lap else ""
-    if name:
-        spoken = {"softs": "soft tyres", "mediums": "medium tyres", "hards": "hard tyres", "inters": "intermediates", "wets": "wets"}.get(
-            str(strategy.get("recommended_tyre") or "").strip().lower(), name.lower()
-        )
-        return f"The plan stops{lap_bit} for {spoken}."
-    return f"The plan stops{lap_bit}. This session has no soft, medium, or hard name for the next compound."
+    return speak_plan_line(plan, strategy)
 
 
 def _factors(base: dict[str, Any], cand: dict[str, Any]) -> list[dict[str, Any]]:

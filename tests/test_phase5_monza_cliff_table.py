@@ -170,10 +170,10 @@ class PlanForPitCompoundTests(unittest.TestCase):
     def test_parse_compound_tokens(self) -> None:
         basis = {"tyre_labels": {"17": "softs", "18": "mediums"}, "models": {"17": {}, "18": {}}}
         self.assertEqual(parse_compound_token("C5", basis), 16)
-        self.assertEqual(parse_compound_token("soft", basis), 16)
-        self.assertEqual(parse_compound_token("morbida", basis), 16)
+        self.assertEqual(parse_compound_token("soft", basis), 17)
+        self.assertEqual(parse_compound_token("morbida", basis), 17)
         self.assertEqual(parse_compound_token("16", basis), 16)
-        self.assertEqual(parse_compound_token("mediums", basis), 17)
+        self.assertEqual(parse_compound_token("mediums", basis), 18)
 
     def test_illegal_c5_returns_explanation(self) -> None:
         with (
