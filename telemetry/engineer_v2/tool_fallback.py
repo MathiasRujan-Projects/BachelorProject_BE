@@ -98,6 +98,26 @@ def _speak_get_gap(row: Mapping[str, Any], *, question: str, intent: str) -> Opt
     return _finish(f"Gap is {seconds}.")
 
 
+def _speak_compare_lap(row: Mapping[str, Any]) -> Optional[str]:
+    if not row.get("available"):
+        return None
+    res = _result(row)
+    player_ms = (res.get("player") or {}).get("last_lap_time_ms")
+    rival_ms = (res.get("rival") or {}).get("last_lap_time_ms")
+    who = (res.get("rival") or {}).get("name") or "that car"
+    if not isinstance(player_ms, int) or not isinstance(rival_ms, int):
+        return None
+    player_bit = f"{player_ms / 1000.0:.1f}"
+    rival_bit = f"{rival_ms / 1000.0:.1f}"
+    if abs(player_ms - rival_ms) < 50:
+        return _finish(f"You were {player_bit}, {who} {rival_bit}, matched on that lap.")
+    delta_s = abs(player_ms - rival_ms) / 1000.0
+    slower_faster = "slower" if player_ms > rival_ms else "faster"
+    return _finish(
+        f"You were {player_bit}, {who} {rival_bit}, so {delta_s:.1f} seconds {slower_faster}."
+    )
+
+
 def _speak_player_lap(row: Mapping[str, Any], question: str) -> Optional[str]:
     if not row.get("available"):
         return None
@@ -151,6 +171,10 @@ def compose_tool_fallback(
     if intent in _FALLBACK_SKIP_INTENTS:
         return None
     if intent in ("RIVAL_LAP_DELTA", "OPPONENT_LAP", "LAP_TIME_AHEAD", "PACE_AHEAD"):
+        compare_row = _row(tool_rows, "compare_lap_times")
+        spoken_compare = _speak_compare_lap(compare_row)
+        if spoken_compare and intent == "RIVAL_LAP_DELTA":
+            return spoken_compare
         row = _row(tool_rows, "opponent_recent_laps")
         if row.get("available"):
             res = _result(row)

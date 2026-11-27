@@ -42,7 +42,7 @@ _INTENT_FIRST_TOOLS: dict[str, tuple[str, ...]] = {
     "RIVAL_INFO": ("get_driver", "opponent_recent_laps", "get_gap"),
     "OTHER_DRIVER": ("get_driver", "get_standings"),
     "OPPONENT_LAP": ("get_driver", "opponent_recent_laps"),
-    "RIVAL_LAP_DELTA": ("get_player_lap_history", "opponent_recent_laps"),
+    "RIVAL_LAP_DELTA": ("compare_lap_times", "get_player_lap_history", "opponent_recent_laps"),
     "FASTEST_LAP": ("get_standings", "opponent_recent_laps"),
     "GAP_TREND": ("get_gap_trend", "get_gap"),
     "TARGET_LAP_TIME": ("get_target_lap_time", "get_gap"),

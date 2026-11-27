@@ -105,7 +105,16 @@ def patch_ms_fields(container: dict[str, Any]) -> None:
         if not key_l.endswith("_ms"):
             continue
         ms = _int(value)
-        if ms is None or ms < 0:
+        if ms is None:
+            continue
+        if ms < 0:
+            if "delta" in key_l and str(key).lower().endswith("_ms"):
+                seconds = round(ms / 1000.0, 3)
+                container["delta_s"] = seconds
+                container.update(enrich_seconds_value(seconds))
+                abs_ms = abs(ms)
+                container["delta_abs_ms"] = abs_ms
+                container["delta_abs_s"] = round(abs_ms / 1000.0, 3)
             continue
         base = str(key)[:-3]
         is_lap_key = key_l.endswith("lap_time_ms") or (
@@ -181,6 +190,12 @@ def _attach_grounding_label(copy: dict[str, Any]) -> None:
             copy["grounding_label"] = f"laps_{dname}"
     elif name == "get_player_lap_history":
         copy["grounding_label"] = "player_laps"
+    elif name == "compare_lap_times":
+        copy["grounding_label"] = "compare_laps"
+        result = copy.get("result") if isinstance(copy.get("result"), dict) else {}
+        dname = (result.get("rival") or {}).get("name") if isinstance(result.get("rival"), dict) else None
+        if dname:
+            copy["grounding_label"] = f"compare_laps_{dname}"
     elif name == "get_gap_trend":
         target = str(result.get("target") or "ahead")
         copy["grounding_label"] = f"gap_trend_{target}"

@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
-from telemetry.engineer_v2.tools_player_laps import player_lap_history
+from telemetry.engineer_v2.tools_player_laps import compare_lap_times, player_lap_history
 from telemetry.engineer_v2.tools_registry import ToolSession
 from telemetry.engineer_v2.tools_race import build_race_field, resolve_driver
 from telemetry.voice_talkback.context import _int
@@ -121,6 +121,21 @@ def _multi_lap_rival_question(question: str, count: int) -> bool:
     return False
 
 
+def _lap_decimal_s(ms: int) -> str:
+    return f"{ms / 1000.0:.1f}"
+
+
+def _single_lap_compare_text(player_ms: int, rival_ms: int, who: str) -> str:
+    player_bit = _lap_decimal_s(player_ms)
+    rival_bit = _lap_decimal_s(rival_ms)
+    name = str(who or "that car").strip()
+    if abs(player_ms - rival_ms) < 50:
+        return f"You were {player_bit}, {name} {rival_bit}, matched on that lap."
+    delta_s = abs(player_ms - rival_ms) / 1000.0
+    slower_faster = "slower" if player_ms > rival_ms else "faster"
+    return f"You were {player_bit}, {name} {rival_bit}, so {delta_s:.1f} seconds {slower_faster}."
+
+
 def _resolve_rival(question: str, field: Any, dialogue: Any = None) -> tuple[Optional[dict], str]:
     folded = question.lower()
     from telemetry.engineer_v2.tools_race import resolve_driver_with_dialogue
@@ -209,17 +224,32 @@ def answer_rival_lap_delta(ctx: Any, question: str, understood: Understanding) -
     if _multi_lap_rival_question(question, count):
         return _answer_multi_lap_rival_delta(ctx, question, count)
     session = ToolSession(snapshot=_telemetry(ctx), brief=_brief(ctx), question=question)
-    report = player_lap_history(session, {"mode": "last", "count": 1})
+    compare = compare_lap_times(session, {"mode": "last", "query": question})
     field = build_race_field(_telemetry(ctx), _brief(ctx))
     rival, kind = _resolve_rival(question, field)
+    if compare.available:
+        res = compare.result or {}
+        player_ms = (res.get("player") or {}).get("last_lap_time_ms")
+        rival_ms = (res.get("rival") or {}).get("last_lap_time_ms")
+        who = (res.get("rival") or {}).get("name") or "that car"
+        if isinstance(player_ms, int) and isinstance(rival_ms, int):
+            text = _single_lap_compare_text(player_ms, rival_ms, who)
+            return Answer(
+                clamp_spoken(text),
+                "RIVAL_LAP_DELTA",
+                ["live_udp", "compare_lap_times", "get_driver"],
+                "informational",
+                details=res,
+            )
     behind = rival
     if behind is None or kind in ("missing", "ambiguous", "team_ambiguous"):
         return Answer(
-            "I don't have the car behind's last lap yet.",
+            "I don't have that rival's last lap yet.",
             "RIVAL_LAP_DELTA",
             ["missing"],
             "unavailable",
         )
+    report = player_lap_history(session, {"mode": "last", "count": 1})
     player_ms = None
     if report.available:
         laps = (report.result or {}).get("laps") or []
@@ -233,24 +263,12 @@ def answer_rival_lap_delta(ctx: Any, question: str, understood: Understanding) -
             ["missing"],
             "unavailable",
         )
-    delta = (player_ms - opp_ms) / 1000.0
     who = behind.get("name") or ("the car ahead" if _AHEAD.search(question.lower()) else "that car")
-    if abs(delta) < 0.05:
-        text = f"Your last lap matched {who}, {speak_lap_time(player_ms)}."
-    elif delta < 0:
-        text = (
-            f"Your last lap was {speak_lap_time(player_ms)}, "
-            f"about {abs(delta):.1f} seconds faster than {who}."
-        )
-    else:
-        text = (
-            f"Your last lap was {speak_lap_time(player_ms)}, "
-            f"about {delta:.1f} seconds slower than {who}."
-        )
+    text = _single_lap_compare_text(player_ms, opp_ms, who)
     return Answer(
         clamp_spoken(text),
         "RIVAL_LAP_DELTA",
-        ["live_udp", "get_player_lap_history", "get_driver"],
+        ["live_udp", "get_player_lap_history", "get_driver", "compare_lap_times"],
         "informational",
     )
 

@@ -68,6 +68,55 @@ def _rival_multi_lap_delta_question(folded: str) -> bool:
     return bool(re.search(r"\b(?:on|over|against|su|con)\s+\w+", folded))
 
 
+def _player_rival_lap_compare_question(folded: str) -> bool:
+    """Player lap vs another car (leader, number, name, ahead/behind) — not solo lap history."""
+    if re.search(r"\bcompare\b", folded) and re.search(r"\b(two|2)\s+before\b", folded):
+        if not (
+            _RIVAL_NAMES.search(folded)
+            or re.search(r"\b(leader|race leader|car\s+(?:number\s*)?\d{1,2}|number\s+\d{1,2})\b", folded)
+            or _AHEAD.search(folded)
+            or _BEHIND.search(folded)
+        ):
+            return False
+    rival = bool(
+        _RIVAL_NAMES.search(folded)
+        or re.search(r"\b(leader|race leader|in testa|il leader)\b", folded)
+        or re.search(r"\b(car\s+(?:number\s*)?\d{1,2}|number\s+\d{1,2})\b", folded)
+        or re.search(r"\b(?:p|on p|position)\s*(\d{1,2})\b", folded)
+        or _AHEAD.search(folded)
+        or _BEHIND.search(folded)
+    )
+    if not rival:
+        return False
+    player_lap = bool(
+        re.search(r"\b(my|our)\b", folded) and re.search(r"\b(last|previous|lap|pace)\b", folded)
+    ) or re.search(r"\bmy\s+lap\b", folded)
+    compare = bool(
+        re.search(r"\b(compare|comparison|versus|vs\.?|difference|delta|between)\b", folded)
+        or re.search(r"\b(faster|slower|quicker)\s+than\b", folded)
+        or re.search(r"\b(am i|are we)\s+(faster|slower|quicker)\b", folded)
+    )
+    if compare and (player_lap or re.search(r"\bmy\s+lap\b", folded)):
+        return True
+    if re.search(r"\bcompare\b", folded) and re.search(r"\bmy\s+(last\s+)?lap\b", folded):
+        return True
+    if re.search(r"\b(difference|delta|between)\b", folded) and player_lap:
+        return True
+    if re.search(r"\b(am i|are we)\s+(faster|slower|quicker)\b", folded):
+        return True
+    if re.search(r"\b(last lap|previous lap|lap time|pace)\b", folded) and re.search(
+        r"\b(leader|race leader)\b", folded
+    ):
+        if re.search(r"\b(my|our|difference|delta|compare|between|vs)\b", folded):
+            return True
+    if re.search(r"\b(car\s+(?:number\s*)?\d{1,2}|number\s+\d{1,2})\b", folded) and re.search(
+        r"\b(last lap|lap time|pace)\b", folded
+    ):
+        if re.search(r"\b(my|our|difference|delta|compare|between)\b", folded):
+            return True
+    return False
+
+
 @dataclass
 class Understanding:
     intent: str
@@ -193,6 +242,8 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("RIVAL_LAP_DELTA")
     if _rival_multi_lap_delta_question(folded):
         return Understanding("RIVAL_LAP_DELTA")
+    if _player_rival_lap_compare_question(folded):
+        return Understanding("RIVAL_LAP_DELTA")
     if re.search(r"\b(gain|gained|gaining|lost|losing|guadagn\w*)\b", folded) and re.search(
         r"\b(him|her|lui|lei)\b", folded
     ):
@@ -205,7 +256,8 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     if re.search(r"\bcompare\b", folded) and re.search(
         r"\b(last lap|my lap|two before|the 2 before|due prima)\b", folded
     ):
-        return Understanding("PLAYER_LAP_HISTORY")
+        if not _player_rival_lap_compare_question(folded):
+            return Understanding("PLAYER_LAP_HISTORY")
     if re.search(r"\b(my best lap|fastest lap)\b", folded) and re.search(r"\b(my|our)\b", folded):
         return Understanding("PLAYER_LAP_HISTORY")
     if re.search(r"\b(my last lap|my previous lap|what was my last|how was my last lap)\b", folded):
@@ -352,6 +404,8 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     if re.search(r"\b(last lap|previous lap|lap time|pace)\b", folded) and re.search(
         r"\b(leader|race leader|in testa|il leader)\b", folded
     ):
+        if _player_rival_lap_compare_question(folded):
+            return Understanding("RIVAL_LAP_DELTA")
         return Understanding("OPPONENT_LAP")
     if re.search(r"\b(last lap|previous lap)\b", folded) and not re.search(r"\b(my|our)\b", folded):
         if _AHEAD.search(folded):
@@ -360,6 +414,8 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     if re.search(r"\b(car\s+(?:number\s*)?\d{1,2}|number\s+\d{1,2})\b", folded) and re.search(
         r"\b(last lap|lap time|pace)\b", folded
     ):
+        if _player_rival_lap_compare_question(folded):
+            return Understanding("RIVAL_LAP_DELTA")
         return Understanding("OPPONENT_LAP")
     if re.search(r"\b(tyres|tires|compound)\b", folded) and (_AHEAD.search(folded) or _BEHIND.search(folded)):
         return Understanding("TYRE_RIVAL")

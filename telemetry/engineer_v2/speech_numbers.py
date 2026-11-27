@@ -1442,9 +1442,24 @@ def _delta_seconds_phrase(text: str, value: float) -> bool:
     )
 
 
+def _ms_seconds_equivalent(allowed: Any, value: float) -> bool:
+    from telemetry.engineer_v2.llm import _has_number
+
+    if value <= 0 or value > 180:
+        return False
+    for ms in (int(round(value * 1000)), int(round(-value * 1000))):
+        if _has_number(allowed, float(ms)):
+            return True
+        if _has_number(allowed, ms / 1000.0):
+            return True
+    return False
+
+
 def _measurement_grounds(allowed: Any, value: float, *, text: str) -> bool:
     """Numeric values in facts, or half-up whole-second rounding of ``delta_s`` in a delta clause."""
     if _has_number(allowed, value):
+        return True
+    if _ms_seconds_equivalent(allowed, value):
         return True
     if not _delta_seconds_phrase(text, value):
         return False

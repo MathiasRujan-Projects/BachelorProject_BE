@@ -61,7 +61,7 @@ def tool_speak_max_tokens() -> int:
             return max(32, min(256, int(raw)))
         except (TypeError, ValueError):
             pass
-    return 72
+    return 120
 
 
 def _compact_tool_descriptions() -> bool:
@@ -168,6 +168,10 @@ def tool_results_grounded(
     if _counterfactual_row_requires_numbers(tool_rows) and not spoken_numeric_values(text):
         return False
     allowed = _scoped_grounding_payload(tool_rows, question=question, intent=intent)
+    if question.strip():
+        q_vals = spoken_numeric_values(question)
+        if q_vals:
+            allowed = {**allowed, "driver_question_numbers": q_vals, "question_text": question.strip()}
     try:
         corpus = json.dumps(allowed, default=str, ensure_ascii=True).lower()
     except (TypeError, ValueError):
