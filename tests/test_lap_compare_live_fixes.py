@@ -7,6 +7,7 @@ import unittest
 os.environ.setdefault("F1_RADIO_PLANNER", "rules")
 os.environ.setdefault("F1_PG_ENABLED", "0")
 os.environ["F1_USERDB_ENABLED"] = "0"
+os.environ["F1_ENGINEER_V2_RULES_FAST"] = "1"
 
 from telemetry.engineer_v2.context import RaceContextBuilder
 from telemetry.engineer_v2.contract import Dialogue
@@ -84,6 +85,9 @@ def _compare_frame():
 
 
 class LapCompareLiveFixes(unittest.TestCase):
+    def setUp(self) -> None:
+        os.environ["F1_ENGINEER_V2_RULES_FAST"] = "1"
+
     def test_live_turn_previous_lap_car_81_opponent_only(self) -> None:
         q = "previous lap time of car number 81"
         self.assertEqual(understand(q).intent, "OPPONENT_LAP")
@@ -210,6 +214,31 @@ class LapCompareLiveFixes(unittest.TestCase):
             )
         )
 
+    def test_grounding_rejects_llm_invented_two_seconds_unquoted_question(self) -> None:
+        row = {
+            "name": "compare_lap_times",
+            "result": {
+                "delta_s": 1.214,
+                "delta_ms": 1214,
+                "position": 2,
+                "rival": {"position": 2, "race_number": 2, "last_lap_s": 82.5},
+            },
+        }
+        enriched = enrich_tool_row_for_grounding(row)
+        allowed = enriched["result"]
+        question = "is it faster or slower than my last lap"
+        self.assertFalse(spoken_values_grounded("2 seconds slower.", allowed))
+        self.assertTrue(spoken_values_grounded("1.2 seconds slower.", allowed))
+        self.assertFalse(
+            tool_results_grounded("2 seconds slower.", [enriched], question=question)
+        )
+        self.assertTrue(
+            spoken_values_grounded(
+                "You were 81.9 on that lap.",
+                {"player": {"last_lap_s": 81.903}, "spoken_phrases": ["81.9"]},
+            )
+        )
+
     def test_grounding_rejects_driver_wrong_second_guess(self) -> None:
         row = {
             "name": "compare_lap_times",
@@ -307,6 +336,54 @@ class LapCompareLiveFixes(unittest.TestCase):
         self.assertIn("82.5", second.text)
         self.assertIn("0.6", second.text)
         self.assertIn("slower", low)
+
+    def test_orchestrator_weather_clears_lap_rival_memory(self) -> None:
+        frame = _compare_frame()
+        frame["shadow"] = {"weather_forecast_minutes": 5, "weather_rain_pct": 18}
+        frame["telemetry"]["mWeatherForecastSamples"] = [
+            {"time_offset": 300, "rain_percentage": 18},
+        ]
+        facts = RaceContextBuilder().build(frame["telemetry"], frame["brief"], frame["shadow"])
+        dlg = Dialogue()
+        run_tool_turn(
+            "previous lap time of car number 81",
+            facts,
+            frame["telemetry"],
+            brief=frame["brief"],
+            shadow=frame["shadow"],
+            dialogue=dlg,
+            deadline_s=4.0,
+            controller=EmptyToolController(),
+            write_trace=False,
+        )
+        self.assertIsNotNone(dlg.last_lap_rival)
+        run_tool_turn(
+            "how's the weather",
+            facts,
+            frame["telemetry"],
+            brief=frame["brief"],
+            shadow=frame["shadow"],
+            dialogue=dlg,
+            deadline_s=4.0,
+            controller=EmptyToolController(),
+            write_trace=False,
+        )
+        self.assertIsNone(dlg.last_lap_rival)
+        self.assertIsNone(dlg.last_understood_intent)
+        third = run_tool_turn(
+            "was it faster or slower",
+            facts,
+            frame["telemetry"],
+            brief=frame["brief"],
+            shadow=frame["shadow"],
+            dialogue=dlg,
+            deadline_s=4.0,
+            controller=EmptyToolController(),
+            write_trace=False,
+        )
+        low = third.text.lower()
+        self.assertNotIn("verstappen", low)
+        self.assertNotIn("0.6", third.text)
 
 
 if __name__ == "__main__":

@@ -1428,7 +1428,9 @@ def _delta_seconds_phrase(text: str, value: float) -> bool:
         return False
     if re.search(rf"\b(?:about|around|roughly)?\s*{whole}\s+laps?\b", lower):
         return False
-    if re.search(rf"\blap\s+{whole}\b", lower):
+    if re.search(rf"\blaps?\s+{whole}\b", lower):
+        return False
+    if re.search(r"\blaps?\b", lower) and re.search(rf"\band\s+{whole}\b", lower):
         return False
     if re.search(r"\b(?:last\s+lap|lap\s+time|your\s+lap)\b", lower):
         return False
@@ -1459,12 +1461,18 @@ def _ms_seconds_equivalent(allowed: Any, value: float) -> bool:
 
 def _measurement_grounds(allowed: Any, value: float, *, text: str) -> bool:
     """Numeric values in facts, or half-up whole-second rounding of ``delta_s`` in a delta clause."""
-    if _has_number(allowed, value):
-        return True
-    if _ms_seconds_equivalent(allowed, value):
+    from telemetry.engineer_v2.llm import _has_position
+
+    if _has_measured_number(allowed, value):
         return True
     if not _delta_seconds_phrase(text, value):
+        if value == int(value) and 1 <= int(value) <= 30 and _has_position(allowed, int(value)):
+            return True
+        if _has_number(allowed, value):
+            return True
         return False
+    if _ms_seconds_equivalent(allowed, value):
+        return True
     if not isinstance(allowed, Mapping):
         return False
     try:

@@ -944,6 +944,7 @@ def run_tool_turn(
     dialogue = dialogue or Dialogue()
     import os
 
+    dialogue.refresh_lap_rival_context(_live_lap_int(facts))
     from telemetry.voice_talkback.context import build_context
     from telemetry.voice_talkback.conversation_gate import evaluate_transcript_gate
     from telemetry.voice_talkback.fast_path import try_rules_fast_answer
@@ -1040,7 +1041,9 @@ def run_tool_turn(
             intent,
             lap=_live_lap_int(facts),
         )
-        dialogue.note_lap_turn(intent, question, rival=rival_ref)
+        dialogue.note_turn_context(
+            intent, question, rival=rival_ref, live_lap=_live_lap_int(facts)
+        )
         return OrchestratorTurnResult(
             text=fast.text,
             tool_rows=trace.get("tools_called") or [],
@@ -1290,6 +1293,11 @@ def run_tool_turn(
             spoken,
             intent,
             lap=_live_lap_int(facts),
+        )
+        dialogue.note_turn_context(
+            intent,
+            question,
+            live_lap=_live_lap_int(facts),
         )
 
     orchestration_ms = (time.perf_counter() - started) * 1000.0
