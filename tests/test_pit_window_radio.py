@@ -10,6 +10,7 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from telemetry.pit_window_radio import (  # noqa: E402
+    PLAN_COMMIT_LAPS,
     advance_window_radio,
     contiguous_band,
 )
@@ -105,11 +106,18 @@ class PhaseTests(unittest.TestCase):
         self.assertIsNone(event)
 
     def test_a_large_move_is_a_strategy_update(self) -> None:
-        _, state = advance_window_radio({}, strategy=_strategy(18, 22, 20), live_lap=16, pitted=False)
-        event, state = advance_window_radio(state, strategy=_strategy(18, 28, 26), live_lap=16, pitted=False)
+        state: dict = {}
+        for lap in (16, 17, 18):
+            _, state = advance_window_radio(state, strategy=_strategy(18, 22, 20), live_lap=lap, pitted=False)
+        event = None
+        strat = _strategy(18, 28, 26)
+        for lap in (18, 19, 20)[:PLAN_COMMIT_LAPS]:
+            event, state = advance_window_radio(state, strategy=strat, live_lap=lap, pitted=False)
+        self.assertIsNotNone(event)
+        assert event is not None
         self.assertEqual(event["phase"], "strategy_update")
         self.assertIn("Box on lap 26", event["line"])
-        again, _state = advance_window_radio(state, strategy=_strategy(18, 28, 26), live_lap=17, pitted=False)
+        again, _state = advance_window_radio(state, strategy=strat, live_lap=19, pitted=False)
         self.assertIsNone(again)
 
     def test_same_last_with_a_new_target_is_a_strategy_update(self) -> None:
@@ -121,10 +129,12 @@ class PhaseTests(unittest.TestCase):
             "compound": "softs",
             "said_stay": False,
         }
-        event, _state = advance_window_radio(
-            state, strategy=_strategy(32, 41, 41), live_lap=41, pitted=False
-        )
+        event = None
+        strat = _strategy(32, 41, 41)
+        for _ in range(PLAN_COMMIT_LAPS):
+            event, state = advance_window_radio(state, strategy=strat, live_lap=41, pitted=False)
         self.assertIsNotNone(event)
+        assert event is not None
         self.assertEqual(event["phase"], "strategy_update")
         self.assertIn("Box on lap 41", event["line"])
 
@@ -136,20 +146,26 @@ class PhaseTests(unittest.TestCase):
             "target": 40,
             "compound": "softs",
             "compound_stable": 1,
+            "plan_fp": [40, "softs", 1, False],
         }
         strat = {
             **_strategy(38, 42, 40, compound="C4"),
             "stops": [{"lap": 40, "compound_name": "mediums"}],
             "recommended_tyre": "mediums",
         }
-        event, _state = advance_window_radio(
-            state,
-            strategy=strat,
-            live_lap=40,
-            pitted=False,
-        )
+        event = None
+        for _ in range(PLAN_COMMIT_LAPS):
+            event, state = advance_window_radio(
+                state,
+                strategy=strat,
+                live_lap=40,
+                pitted=False,
+            )
+        self.assertIsNotNone(event)
+        assert event is not None
         self.assertEqual(event["phase"], "strategy_update")
         self.assertIn("Mediums", event["line"])
+        self.assertIn("Tyre call changed.", event["line"])
 
     def test_a_target_after_a_pit_is_spoken_again(self) -> None:
         strat = _strategy(18, 22, 20)

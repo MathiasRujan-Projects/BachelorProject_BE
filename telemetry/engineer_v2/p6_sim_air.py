@@ -1,7 +1,7 @@
 """On-air dedupe for ``sim_alternative_loss``: stint caps and material delta.
 
 Speech rounds alternative loss to one decimal (``p6_render``). On-air magnitude
-must be at least ``F1_ENGINEER_V2_P6_SIM_MIN_MAG_S`` (default 1.5 s). Re-air only when the signed rounded loss
+must be at least ``F1_ENGINEER_V2_P6_SIM_MIN_MAG_S`` (default 1.0 s). Re-air only when the signed rounded loss
 changes by at least ``F1_ENGINEER_V2_P6_SIM_MATERIAL_DELTA_S`` (default 0.5 s),
 or on a new stint (compound change or tyre-age reset after a stop).
 """
