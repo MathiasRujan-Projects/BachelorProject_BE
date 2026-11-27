@@ -67,7 +67,7 @@
       "severity": "info"
     }
   ],
-  "code_sha": "698b0b763f793c5a770ac218a8ae2c2aa9e86fd6",
+  "code_sha": "c130f3fe8365437f59913b3bdaa336c6d25966b2",
   "components_bypassed": [
     "socket",
     "parser",
@@ -92,7 +92,7 @@
     "window laps 33-42 of 78; progress seeded at lap 32, the Phase 5 prior sees only the window",
     "processed: no socket, parser, listener or database writer"
   ],
-  "duration_s": 0.71781,
+  "duration_s": 0.555343,
   "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [
@@ -149,11 +149,11 @@
   ],
   "latency_ms": {
     "count": 10,
-    "max": 115.098,
-    "mean": 70.997,
-    "min": 44.296,
-    "p50": 77.497,
-    "p95": 100.727
+    "max": 84.279,
+    "mean": 54.984,
+    "min": 36.904,
+    "p50": 51.375,
+    "p95": 76.171
   },
   "packets_parsed": 0,
   "packets_sent": 0,
@@ -161,7 +161,7 @@
   "radio_events": [
     {
       "code": "pit_window:target",
-      "event_id": "evt_be290a0c7207167a69175601",
+      "event_id": "evt_04cf883bfbd9933c4c7d0612",
       "outcome": "queued",
       "priority": 30
     },
@@ -179,7 +179,7 @@
     },
     {
       "code": "pit_window:target",
-      "event_id": "evt_b42199ebceab2c938dbcab10",
+      "event_id": "evt_a06af8d2eeaa3ac1b515addc",
       "outcome": "queued",
       "priority": 40
     },
@@ -372,7 +372,7 @@
     },
     {
       "code": "pit_window:target",
-      "event_id": "evt_be290a0c7207167a69175601",
+      "event_id": "evt_04cf883bfbd9933c4c7d0612",
       "kind": "radio_timing",
       "lap": 33,
       "outcome": "queued",
@@ -396,7 +396,7 @@
     },
     {
       "code": "pit_window:target",
-      "event_id": "evt_b42199ebceab2c938dbcab10",
+      "event_id": "evt_a06af8d2eeaa3ac1b515addc",
       "kind": "radio_timing",
       "lap": 36,
       "outcome": "queued",
@@ -443,7 +443,7 @@
       "voice_id": null
     }
   ],
-  "started_unix_ns": 1795768777068482927,
+  "started_unix_ns": 1795771892328251813,
   "synthetic": false,
   "talkback": [],
   "unknown_packet_ids": []

@@ -79,7 +79,7 @@
       "severity": "info"
     }
   ],
-  "code_sha": "698b0b763f793c5a770ac218a8ae2c2aa9e86fd6",
+  "code_sha": "c130f3fe8365437f59913b3bdaa336c6d25966b2",
   "components_bypassed": [
     "socket",
     "parser",
@@ -105,7 +105,7 @@
     "one poll per lap: sub-lap safety-car status changes are not seen",
     "processed: no socket, parser, listener or database writer"
   ],
-  "duration_s": 0.642378,
+  "duration_s": 0.581535,
   "exceptions": [],
   "fidelity": "processed",
   "laps_processed": [
@@ -277,11 +277,11 @@
   ],
   "latency_ms": {
     "count": 36,
-    "max": 78.352,
-    "mean": 16.008,
-    "min": 0.011,
-    "p50": 12.47,
-    "p95": 43.007
+    "max": 74.742,
+    "mean": 14.531,
+    "min": 0.009,
+    "p50": 10.479,
+    "p95": 39.427
   },
   "packets_parsed": 0,
   "packets_sent": 0,
@@ -289,7 +289,7 @@
   "radio_events": [
     {
       "code": "pit_window:target",
-      "event_id": "evt_dea9106b6e9174a5809b3741",
+      "event_id": "evt_d685904e2e60fedf40a4f137",
       "outcome": "queued",
       "priority": 30
     },
@@ -313,7 +313,7 @@
     },
     {
       "code": "pit_window:open",
-      "event_id": "evt_3ff9ba848e4710ac3c402210",
+      "event_id": "evt_d74f29435b87410ea007c169",
       "outcome": "queued",
       "priority": 30
     },
@@ -325,7 +325,7 @@
     },
     {
       "code": "pit_window:open",
-      "event_id": "evt_83359fe7b1cc8c00073cf634",
+      "event_id": "evt_5c4f0414c6aff53e2740125f",
       "outcome": "queued",
       "priority": 30
     },
@@ -343,7 +343,7 @@
     },
     {
       "code": "pit_window:target",
-      "event_id": "evt_2d315b906e14f14c6e279ab4",
+      "event_id": "evt_41036c51b942ef9e9c2d9ebe",
       "outcome": "queued",
       "priority": 30
     },
@@ -938,7 +938,7 @@
     },
     {
       "code": "pit_window:target",
-      "event_id": "evt_dea9106b6e9174a5809b3741",
+      "event_id": "evt_d685904e2e60fedf40a4f137",
       "kind": "radio_timing",
       "lap": 1,
       "outcome": "queued",
@@ -970,7 +970,7 @@
     },
     {
       "code": "pit_window:open",
-      "event_id": "evt_3ff9ba848e4710ac3c402210",
+      "event_id": "evt_d74f29435b87410ea007c169",
       "kind": "radio_timing",
       "lap": 5,
       "outcome": "queued",
@@ -986,7 +986,7 @@
     },
     {
       "code": "pit_window:open",
-      "event_id": "evt_83359fe7b1cc8c00073cf634",
+      "event_id": "evt_5c4f0414c6aff53e2740125f",
       "kind": "radio_timing",
       "lap": 7,
       "outcome": "queued",
@@ -1010,7 +1010,7 @@
     },
     {
       "code": "pit_window:target",
-      "event_id": "evt_2d315b906e14f14c6e279ab4",
+      "event_id": "evt_41036c51b942ef9e9c2d9ebe",
       "kind": "radio_timing",
       "lap": 10,
       "outcome": "queued",
@@ -1145,7 +1145,7 @@
       "voice_id": null
     }
   ],
-  "started_unix_ns": 1795768775534335961,
+  "started_unix_ns": 1795771890930165231,
   "synthetic": false,
   "talkback": [],
   "unknown_packet_ids": []

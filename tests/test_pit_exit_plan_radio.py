@@ -29,12 +29,14 @@ class NewPlanWordingTests(unittest.TestCase):
                 "plan_text": "lap 11 C1, new wing",
                 "stops_remaining": 1,
                 "provisional": True,
-            }
+            },
+            labels={"20": "hards", "18": "softs"},
         )
         self.assertNotIn("Stop confirmed", line)
         self.assertNotIn("On ", line)
         self.assertNotIn("Provisional", line)
-        self.assertIn("Plan: lap 11 C1, new wing.", line)
+        self.assertIn("Plan: lap 11 hard, new wing.", line)
+        self.assertNotIn("C1", line)
         self.assertIn("One more stop.", line)
 
     def test_run_to_the_end(self) -> None:
