@@ -5,7 +5,7 @@ import re
 import unicodedata
 from typing import Any, Mapping, Optional, Sequence
 
-from telemetry.engineer_v2.llm import _NUMBER, _has_number
+from telemetry.engineer_v2.llm import _NUMBER, _has_measured_number, _has_number
 
 _DIGIT = re.compile(r"\d+(?:\.\d+)?")
 _TOKEN = re.compile(r"\d+(?:\.\d+)?|[a-zA-Zàèéìòù]+|,")
@@ -1447,14 +1447,12 @@ def _delta_seconds_phrase(text: str, value: float) -> bool:
 
 
 def _ms_seconds_equivalent(allowed: Any, value: float) -> bool:
-    from telemetry.engineer_v2.llm import _has_number
-
     if value <= 0 or value > 180:
         return False
     for ms in (int(round(value * 1000)), int(round(-value * 1000))):
-        if _has_number(allowed, float(ms)):
+        if _has_measured_number(allowed, float(ms)):
             return True
-        if _has_number(allowed, ms / 1000.0):
+        if _has_measured_number(allowed, ms / 1000.0):
             return True
     return False
 

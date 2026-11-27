@@ -187,7 +187,7 @@ def _driver_quoted_numbers_grounded(spoken: str, question: str, allowed: Mapping
     """Explicit digit quotes in the question must match tool output if repeated in the reply."""
     from decimal import ROUND_HALF_UP, Decimal
 
-    from telemetry.engineer_v2.llm import _NUMBER, _has_number, _numbers_equal
+    from telemetry.engineer_v2.llm import _NUMBER, _has_measured_number, _numbers_equal
     from telemetry.engineer_v2.speech_numbers import _ms_seconds_equivalent
 
     q = " ".join(str(question or "").split())
@@ -199,12 +199,12 @@ def _driver_quoted_numbers_grounded(spoken: str, question: str, allowed: Mapping
     spoken_nums = spoken_numeric_values(spoken)
 
     def matches_tool(val: float) -> bool:
-        if _has_number(allowed, val):
+        if _has_measured_number(allowed, val):
             return True
         if _ms_seconds_equivalent(allowed, val):
             return True
         tenths = float(Decimal(str(val)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
-        if _has_number(allowed, tenths):
+        if _has_measured_number(allowed, tenths):
             return True
         return False
 
@@ -574,6 +574,51 @@ def _live_lap_int(facts: RaceFacts) -> Optional[int]:
         return int(live.value)
     except (TypeError, ValueError):
         return None
+
+
+def _lap_rival_ref_from_answer(
+    intent: str, question: str, fast: Any
+) -> Optional[Any]:
+    from telemetry.engineer_v2.contract import LapRivalRef
+
+    if intent not in ("RIVAL_LAP_DELTA", "OPPONENT_LAP"):
+        return None
+    details = getattr(fast, "details", None) or {}
+    if intent == "OPPONENT_LAP":
+        vidx = details.get("vehicle_idx")
+        race_no = None
+        match = re.search(
+            r"\bcar\s+(?:number\s*)?(\d{1,2})|number\s+(\d{1,2})|macchina\s+(\d{1,2})",
+            str(question or ""),
+            re.I,
+        )
+        if match:
+            race_no = int(next(g for g in match.groups() if g))
+        return LapRivalRef(
+            vehicle_idx=int(vidx) if vidx is not None else None,
+            race_number=race_no,
+            name=details.get("name"),
+        )
+    rival = details.get("rival") if isinstance(details.get("rival"), dict) else None
+    if rival is None and isinstance(details, dict):
+        block = details.get("result")
+        if isinstance(block, dict):
+            rival = block.get("rival")
+    if isinstance(rival, dict):
+        vidx = rival.get("vehicle_idx", rival.get("index"))
+        return LapRivalRef(
+            vehicle_idx=int(vidx) if vidx is not None else None,
+            race_number=rival.get("race_number"),
+            name=rival.get("name"),
+        )
+    match = re.search(
+        r"\bcar\s+(?:number\s*)?(\d{1,2})|number\s+(\d{1,2})|macchina\s+(\d{1,2})",
+        str(question or ""),
+        re.I,
+    )
+    if match:
+        return LapRivalRef(race_number=int(next(g for g in match.groups() if g)))
+    return None
 
 
 def _note_dialogue_turn(
@@ -951,7 +996,11 @@ def run_tool_turn(
     allow_rules_fast = rules_fast_on and isinstance(controller, (EmptyToolController, OpenAiToolController))
     if len(multipart_slots) > 1:
         allow_rules_fast = False
-    fast = try_rules_fast_answer(question, ctx, facts=facts) if allow_rules_fast else None
+    fast = (
+        try_rules_fast_answer(question, ctx, facts=facts, dialogue=dialogue)
+        if allow_rules_fast
+        else None
+    )
     fast_fallback: Optional[str] = None
     if fast is not None and fast.details.get("phase5_guard"):
         fast_fallback = str(fast.details["phase5_guard"])
@@ -983,6 +1032,15 @@ def run_tool_turn(
                 append_trace_record(trace)
             except (OSError, ValueError):
                 pass
+        rival_ref = _lap_rival_ref_from_answer(intent, question, fast)
+        _note_dialogue_turn(
+            dialogue,
+            question,
+            fast.text,
+            intent,
+            lap=_live_lap_int(facts),
+        )
+        dialogue.note_lap_turn(intent, question, rival=rival_ref)
         return OrchestratorTurnResult(
             text=fast.text,
             tool_rows=trace.get("tools_called") or [],

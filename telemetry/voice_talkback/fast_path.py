@@ -109,8 +109,11 @@ def try_rules_fast_answer(
     *,
     previous: Optional[Understanding] = None,
     facts: Optional[RaceFacts] = None,
+    dialogue: Any = None,
 ) -> Optional[Answer]:
     """Return a grounded rules answer when the understander is confident."""
+    if previous is None and dialogue is not None and hasattr(dialogue, "previous_understanding"):
+        previous = dialogue.previous_understanding()
     understood = understand(question, previous)
     if not is_rules_fast_intent(understood.intent, question):
         return None
@@ -125,7 +128,7 @@ def try_rules_fast_answer(
     elif understood.intent == "RIVAL_LAP_DELTA":
         from telemetry.voice_talkback.player_lap_speech import answer_rival_lap_delta
 
-        spoken = answer_rival_lap_delta(ctx, question, understood)
+        spoken = answer_rival_lap_delta(ctx, question, understood, dialogue=dialogue)
     else:
         spoken = answer_text(question, ctx, previous)
     spoken.text = clamp_spoken(spoken.text)

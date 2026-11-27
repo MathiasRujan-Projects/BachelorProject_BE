@@ -8,9 +8,16 @@ os.environ.setdefault("F1_RADIO_PLANNER", "rules")
 os.environ.setdefault("F1_PG_ENABLED", "0")
 os.environ["F1_USERDB_ENABLED"] = "0"
 
+from telemetry.engineer_v2.context import RaceContextBuilder
+from telemetry.engineer_v2.contract import Dialogue
 from telemetry.engineer_v2.grounding_enrich import enrich_tool_row_for_grounding
 from telemetry.engineer_v2.speech_numbers import spoken_values_grounded
-from telemetry.engineer_v2.tool_orchestrator import tool_results_grounded, tool_speak_max_tokens
+from telemetry.engineer_v2.tool_orchestrator import (
+    EmptyToolController,
+    run_tool_turn,
+    tool_results_grounded,
+    tool_speak_max_tokens,
+)
 from telemetry.engineer_v2.tools_player_laps import compare_lap_times
 from telemetry.engineer_v2.tools_registry import ToolSession
 from telemetry.spoken_text import cap_spoken_text, max_spoken_chars
@@ -119,12 +126,15 @@ class LapCompareLiveFixes(unittest.TestCase):
             "confronta il mio giro con il leader",
             "differenza tra il mio giro e la macchina 81",
             "sono più veloce di Verstappen",
-            "rispetto alla macchina 81",
             "il mio giro contro Leclerc",
         ]
         for q in cases:
             with self.subTest(q=q):
                 self.assertEqual(understand(q).intent, "RIVAL_LAP_DELTA", q)
+        self.assertNotEqual(understand("rispetto alla macchina 81").intent, "RIVAL_LAP_DELTA")
+        self.assertNotEqual(
+            understand("il distacco rispetto alla macchina 81").intent, "RIVAL_LAP_DELTA"
+        )
 
     def test_routing_previous_lap_stays_single(self) -> None:
         q = "my previous lap time"
@@ -203,7 +213,11 @@ class LapCompareLiveFixes(unittest.TestCase):
     def test_grounding_rejects_driver_wrong_second_guess(self) -> None:
         row = {
             "name": "compare_lap_times",
-            "result": {"delta_s": 1.214, "delta_ms": 1214},
+            "result": {
+                "delta_s": 1.214,
+                "delta_ms": 1214,
+                "rival": {"position": 2, "race_number": 2},
+            },
         }
         enriched = enrich_tool_row_for_grounding(row)
         self.assertFalse(
@@ -258,6 +272,41 @@ class LapCompareLiveFixes(unittest.TestCase):
 
     def test_tool_speak_default_tokens(self) -> None:
         self.assertEqual(tool_speak_max_tokens(), 120)
+
+    def test_orchestrator_live_follow_up_car_81_lap_compare(self) -> None:
+        frame = _compare_frame()
+        facts = RaceContextBuilder().build(frame["telemetry"], frame["brief"], frame["shadow"])
+        dlg = Dialogue()
+        first = run_tool_turn(
+            "previous lap time of car number 81",
+            facts,
+            frame["telemetry"],
+            brief=frame["brief"],
+            shadow=frame["shadow"],
+            dialogue=dlg,
+            deadline_s=4.0,
+            controller=EmptyToolController(),
+            write_trace=False,
+        )
+        self.assertIn("verstappen", first.text.lower())
+        self.assertIn("twenty-two point five", first.text.lower())
+        second = run_tool_turn(
+            "is it faster or slower than my last lap",
+            facts,
+            frame["telemetry"],
+            brief=frame["brief"],
+            shadow=frame["shadow"],
+            dialogue=dlg,
+            deadline_s=4.0,
+            controller=EmptyToolController(),
+            write_trace=False,
+        )
+        low = second.text.lower()
+        self.assertIn("verstappen", low)
+        self.assertIn("83.1", second.text)
+        self.assertIn("82.5", second.text)
+        self.assertIn("0.6", second.text)
+        self.assertIn("slower", low)
 
 
 if __name__ == "__main__":

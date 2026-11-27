@@ -26,6 +26,16 @@ _DEFINE_MANAGEABLE = re.compile(
     re.I,
 )
 _DELTA = re.compile(r"^(?:so )?what(?:'s| is) the difference between those\s*\??$", re.I)
+_LAP_COMPARE_FOLLOW = re.compile(
+    r"\b(is it|was it)\b.*\b(faster|slower)\b.*\b(my last lap|my lap)\b",
+    re.I,
+)
+_WAS_FASTER_SLOWER = re.compile(r"^was it (?:faster|slower)(?: or (?:faster|slower))?\s*\??$", re.I)
+_COMPARED_TO_MINE = re.compile(r"\b(?:and )?compared to mine\b", re.I)
+_CAR_NUMBER_IN_QUESTION = re.compile(
+    r"\b(car\s+(?:number\s*)?\d{1,2}|number\s+\d{1,2}|macchina\s+\d{1,2})\b",
+    re.I,
+)
 
 
 def _last_driver_question(dialogue: Dialogue) -> Optional[str]:
@@ -90,6 +100,31 @@ def expand_follow_up_question(question: str, dialogue: Optional[Dialogue]) -> st
 
     if _DELTA.match(raw.strip()) and prior_q:
         return f"What is the lap time difference? Follow-up to: {prior_q}"
+
+    if prior_q and _COMPARED_TO_MINE.search(folded):
+        return f"{prior_q} compared to mine"
+
+    if prior_q and (
+        _LAP_COMPARE_FOLLOW.search(raw)
+        or _WAS_FASTER_SLOWER.match(raw.strip())
+        or (
+            re.search(r"\b(faster|slower)\b", folded)
+            and re.search(r"\b(my last lap|my lap)\b", folded)
+        )
+    ):
+        car_bit = _CAR_NUMBER_IN_QUESTION.search(prior_q)
+        rival = getattr(dialogue, "last_lap_rival", None)
+        if car_bit is not None:
+            target = car_bit.group(0)
+        elif rival is not None and rival.race_number is not None:
+            target = f"car number {rival.race_number}"
+        elif rival is not None and rival.name:
+            target = str(rival.name)
+        else:
+            target = None
+        if target:
+            return f"Is {target} last lap faster or slower than my last lap?"
+        return f"{raw} compared to my last lap. Context: {prior_q}"
 
     if referent == REFERENT_TYRES and re.search(r"\bwhy\b", folded):
         return prior_q or "Why this tyre call?"

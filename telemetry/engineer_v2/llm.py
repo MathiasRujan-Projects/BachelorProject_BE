@@ -256,6 +256,72 @@ def _grounding_skip_metadata_key(key: Any) -> bool:
     return False
 
 
+_NON_MEASURED_GROUNDING_KEY = re.compile(
+    r"(?:^position$|race_number|vehicle_idx|car_index|player_index|"
+    r"lap_number|lap_count|total_laps|live_lap|completed_lap|"
+    r"resolve_kind|player_leading|pit_lap|is_outlap|result_status|"
+    r"two_stop|pit_laps|stop_count|^stops$|"
+    r"session_uid|data_kind|available|source$|name$|kind$|notes?$|"
+    r"^index$|^count$|delta_sign|mode$|query$)",
+    re.I,
+)
+_MEASURED_GROUNDING_KEY = re.compile(
+    r"(delta|gap|lap_time|pace|duration|seconds|spoken_phrase|"
+    r"time_ms|time_s|_ms$|_s$|wear_pct|surplus|best_lap)",
+    re.I,
+)
+_MEASURED_CONTAINER_KEY = frozenset({"player", "rival", "result", "laps", "spoken_phrases", "basis"})
+
+
+def _measured_grounding_payload(obj: Any) -> Any:
+    """Strip positions, race numbers, and lap indices from a grounding corpus."""
+    if isinstance(obj, bool) or obj is None:
+        return None
+    if isinstance(obj, (int, float, str)):
+        return obj
+    if isinstance(obj, Mapping):
+        out: dict[Any, Any] = {}
+        for key, value in obj.items():
+            if _grounding_skip_metadata_key(key):
+                continue
+            raw = str(key).strip().lower().replace("-", "_")
+            if _NON_MEASURED_GROUNDING_KEY.search(raw):
+                if isinstance(value, Mapping):
+                    nested = _measured_grounding_payload(value)
+                    if nested:
+                        out[key] = nested
+                continue
+            if raw in _MEASURED_CONTAINER_KEY or _MEASURED_GROUNDING_KEY.search(raw):
+                if isinstance(value, (Mapping, list, tuple)):
+                    out[key] = _measured_grounding_payload(value)
+                else:
+                    out[key] = value
+            elif isinstance(value, (int, float)) and not isinstance(value, bool):
+                out[key] = value
+            elif isinstance(value, Mapping):
+                nested = _measured_grounding_payload(value)
+                if nested:
+                    out[key] = nested
+            elif isinstance(value, (list, tuple)):
+                nested = _measured_grounding_payload(value)
+                if nested:
+                    out[key] = nested
+        return out or None
+    if isinstance(obj, (list, tuple)):
+        items = [_measured_grounding_payload(value) for value in obj]
+        kept = [item for item in items if item is not None]
+        return kept if kept else None
+    return None
+
+
+def _has_measured_number(obj: Any, target: float) -> bool:
+    """Like ``_has_number`` but ignores position, race numbers, and lap indices."""
+    filtered = _measured_grounding_payload(obj)
+    if filtered is None:
+        return False
+    return _has_number(filtered, target)
+
+
 def _has_number(obj: Any, target: float) -> bool:
     if isinstance(obj, bool) or obj is None:
         return False

@@ -122,10 +122,12 @@ def _player_rival_lap_compare_question(folded: str) -> bool:
         return True
     if re.search(r"\bil\s+mio\s+giro\s+contro\b", folded):
         return True
-    if re.search(r"\brispetto\s+(?:alla|al)\s+macchina\b", folded) and (
-        re.search(r"\b(mio|nostro)\s+giro\b", folded) or re.search(r"\bmacchina\s+\d", folded)
+    if re.search(r"\brispetto\s+(?:alla|al)\s+macchina\b", folded) and re.search(
+        r"\b(mio|nostro)\s+giro\b", folded
     ):
         return True
+    if re.search(r"\bil\s+distacco\s+rispetto\b", folded):
+        return bool(re.search(r"\b(giro|giri|lap)\b", folded))
     if re.search(r"\b(last lap|previous lap|lap time|pace|tempo giro)\b", folded) and re.search(
         r"\b(leader|race leader)\b", folded
     ):

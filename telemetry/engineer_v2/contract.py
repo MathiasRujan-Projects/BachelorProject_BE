@@ -296,6 +296,15 @@ class Utterance:
 
 
 @dataclass
+class LapRivalRef:
+    """Last opponent referenced on a lap-time turn (OPPONENT_LAP / RIVAL_LAP_DELTA)."""
+
+    vehicle_idx: Optional[int] = None
+    name: Optional[str] = None
+    race_number: Optional[int] = None
+
+
+@dataclass
 class Dialogue:
     """What the driver and the engineer already said in this session.
 
@@ -307,6 +316,8 @@ class Dialogue:
     last_referent: Optional[str] = None
     recent_questions: list[str] = field(default_factory=list)
     recent_spoken: list[SpokenTopic] = field(default_factory=list)
+    last_understood_intent: Optional[str] = None
+    last_lap_rival: Optional[LapRivalRef] = None
 
     def note_question(self, text: str, referent: Optional[str] = None) -> None:
         clean = " ".join(str(text or "").split())
@@ -346,12 +357,42 @@ class Dialogue:
                     return fact.value
         return None
 
+    def previous_understanding(self) -> Optional[Any]:
+        """Rules understander context from the last fast-path lap / gap turn."""
+        if not self.last_understood_intent:
+            return None
+        from telemetry.voice_talkback.understand import Understanding
+
+        return Understanding(self.last_understood_intent, follow_up=True)
+
+    def note_lap_turn(
+        self,
+        intent: str,
+        question: str,
+        *,
+        rival: Optional[LapRivalRef] = None,
+    ) -> None:
+        del question  # logged via ``note_question`` on the turn path
+        if intent in ("RIVAL_LAP_DELTA", "OPPONENT_LAP"):
+            self.last_understood_intent = intent
+            if rival is not None:
+                self.last_lap_rival = rival
+
     def public(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "last_referent": self.last_referent,
             "recent_questions": list(self.recent_questions),
             "recent_spoken": [item.public() for item in self.recent_spoken],
         }
+        if self.last_understood_intent:
+            out["last_understood_intent"] = self.last_understood_intent
+        if self.last_lap_rival is not None:
+            out["last_lap_rival"] = {
+                "vehicle_idx": self.last_lap_rival.vehicle_idx,
+                "name": self.last_lap_rival.name,
+                "race_number": self.last_lap_rival.race_number,
+            }
+        return out
 
 
 def make_logical_key(

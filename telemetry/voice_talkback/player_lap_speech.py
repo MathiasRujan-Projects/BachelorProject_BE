@@ -147,6 +147,17 @@ def _single_lap_compare_text(player_ms: int, rival_ms: int, who: str) -> str:
     return f"You were {player_bit}, {name} {rival_bit}, so {delta_s:.1f} seconds {slower_faster}."
 
 
+def _lap_rival_hint(dialogue: Any) -> str:
+    lr = getattr(dialogue, "last_lap_rival", None) if dialogue is not None else None
+    if lr is None:
+        return ""
+    if lr.race_number is not None:
+        return f"car number {lr.race_number}"
+    if lr.name:
+        return str(lr.name)
+    return ""
+
+
 def _resolve_rival(question: str, field: Any, dialogue: Any = None) -> tuple[Optional[dict], str]:
     folded = question.lower()
     from telemetry.engineer_v2.tools_race import resolve_driver_with_dialogue
@@ -154,6 +165,11 @@ def _resolve_rival(question: str, field: Any, dialogue: Any = None) -> tuple[Opt
     rival, kind, _ = resolve_driver_with_dialogue(question, field, dialogue)
     if rival is not None and kind not in ("missing", "ambiguous", "team_ambiguous"):
         return rival, kind
+    hint = _lap_rival_hint(dialogue)
+    if hint and not re.search(r"\b(car\s+(?:number\s*)?\d|number\s+\d|macchina\s+\d)\b", folded, re.I):
+        rival, kind, _ = resolve_driver_with_dialogue(f"{question} {hint}", field, dialogue)
+        if rival is not None and kind not in ("missing", "ambiguous", "team_ambiguous"):
+            return rival, kind
     if _BEHIND.search(folded):
         behind, kind, _ = resolve_driver(question, field, to="behind")
         return behind, kind
@@ -230,14 +246,22 @@ def _answer_multi_lap_rival_delta(ctx: Any, question: str, count: int) -> Answer
     )
 
 
-def answer_rival_lap_delta(ctx: Any, question: str, understood: Understanding) -> Answer:
+def answer_rival_lap_delta(
+    ctx: Any, question: str, understood: Understanding, *, dialogue: Any = None
+) -> Answer:
     count = _parse_rival_lap_count(question)
     if _multi_lap_rival_question(question, count):
         return _answer_multi_lap_rival_delta(ctx, question, count)
-    session = ToolSession(snapshot=_telemetry(ctx), brief=_brief(ctx), question=question)
-    compare = compare_lap_times(session, {"mode": "last", "query": question})
+    compare_q = question
+    hint = _lap_rival_hint(dialogue)
+    if hint and not re.search(
+        r"\b(car\s+(?:number\s*)?\d|number\s+\d|macchina\s+\d)\b", question.lower(), re.I
+    ):
+        compare_q = f"{question} {hint}".strip()
+    session = ToolSession(snapshot=_telemetry(ctx), brief=_brief(ctx), question=compare_q)
+    compare = compare_lap_times(session, {"mode": "last", "query": compare_q})
     field = build_race_field(_telemetry(ctx), _brief(ctx))
-    rival, kind = _resolve_rival(question, field)
+    rival, kind = _resolve_rival(compare_q, field, dialogue)
     if compare.error == "player_is_leader" and not compare.available:
         return Answer(
             "You are leading.",
@@ -245,6 +269,19 @@ def answer_rival_lap_delta(ctx: Any, question: str, understood: Understanding) -
             ["live_udp"],
             "informational",
         )
+    if compare.error == "rival_missing":
+        telem = _telemetry(ctx)
+        player_row = next(
+            (c for c in (telem.get("cars_progress") or []) if _int(c.get("index")) == _int(telem.get("player_car_index"))),
+            telem.get("player") if isinstance(telem.get("player"), dict) else None,
+        )
+        if _int((player_row or {}).get("position")) == 1:
+            return Answer(
+                "You are leading.",
+                "RIVAL_LAP_DELTA",
+                ["live_udp"],
+                "informational",
+            )
     if compare.available:
         res = compare.result or {}
         player_ms = (res.get("player") or {}).get("last_lap_time_ms")
