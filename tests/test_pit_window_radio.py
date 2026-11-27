@@ -164,7 +164,7 @@ class PhaseTests(unittest.TestCase):
         self.assertIsNotNone(event)
         assert event is not None
         self.assertEqual(event["phase"], "strategy_update")
-        self.assertIn("Mediums", event["line"])
+        self.assertIn("mediums", event["line"])
         self.assertIn("Tyre call changed.", event["line"])
 
     def test_a_target_after_a_pit_is_spoken_again(self) -> None:

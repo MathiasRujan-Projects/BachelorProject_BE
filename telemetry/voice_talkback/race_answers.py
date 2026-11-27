@@ -145,9 +145,15 @@ def answer_driver_lookup(ctx: Any, question: str, intent: str = "DRIVER_LOOKUP")
     visual = car.get("compound_visual")
     age = car.get("tyre_age_laps")
     bits = [f"{name} is P{pos}."]
-    label = tools_race.compound_label(compound, visual=_int(visual) if visual is not None else None)
+    from telemetry.driver_tyre_speech import driver_compound_name
+
+    label = driver_compound_name(
+        compound,
+        visual=_int(visual) if visual is not None else None,
+        style="speech",
+    )
     if label:
-        bits.append(f"On {label}")
+        bits.append(f"on {label}")
     if isinstance(age, int):
         bits.append(f"tyre age {age} laps.")
     text = " ".join(bits)

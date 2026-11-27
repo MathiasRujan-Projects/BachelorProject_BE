@@ -60,6 +60,13 @@ def _spoken_compound(name: Optional[str], *, rule: Optional[str] = None) -> str:
         return "slicks"
     if not name:
         return "wet tyres"
+    from telemetry.driver_tyre_speech import actual_from_c_label, driver_compound_name
+
+    actual = actual_from_c_label(str(name))
+    if actual is not None:
+        spoken = driver_compound_name(actual, style="radio_short")
+        if spoken:
+            return spoken + "s" if spoken in ("soft", "medium", "hard") else spoken
     low = str(name).lower()
     if low in ("inter", "intermediate", "inters"):
         return "inters"
@@ -67,7 +74,11 @@ def _spoken_compound(name: Optional[str], *, rule: Optional[str] = None) -> str:
         return "wets"
     if low in ("soft", "medium", "hard", "slick", "slicks"):
         return "slicks"
-    return low
+    from telemetry.driver_tyre_speech import is_driver_c_token
+
+    if is_driver_c_token(name):
+        return "wet tyres"
+    return low if low and not is_driver_c_token(low) else "wet tyres"
 
 
 def _forecast_ready_suffix(

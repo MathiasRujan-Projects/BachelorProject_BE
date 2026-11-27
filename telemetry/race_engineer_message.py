@@ -494,20 +494,21 @@ def _valid_gap_ms(v: Any) -> Optional[float]:
 
 
 def _live_compound_name(telemetry: dict[str, Any], tyres: dict[str, Any]) -> str:
+    from telemetry.driver_tyre_speech import driver_compound_name, learn_from_telemetry
+
     compound_row = _player_row(telemetry, "cars_compounds")
-    for code in (
-        compound_row.get("tyre_compound_visual"),
-        tyres.get("tyre_compound_visual"),
-        tyres.get("tyre_compound_actual"),
-    ):
-        if _is_missing(code):
-            continue
-        try:
-            name = COMPOUND_NAMES.get(int(code))
-        except (TypeError, ValueError):
-            continue
-        if name:
-            return name
+    row = compound_row if isinstance(compound_row, dict) else tyres
+    actual = row.get("tyre_compound_actual") or tyres.get("tyre_compound_actual")
+    visual = row.get("tyre_compound_visual") or tyres.get("tyre_compound_visual")
+    learn_from_telemetry(telemetry, session_uid=telemetry.get("session_uid"))
+    spoken = driver_compound_name(
+        int(actual) if actual not in (None, "") else None,
+        visual=int(visual) if visual not in (None, "") else None,
+        session_uid=telemetry.get("session_uid"),
+        style="speech",
+    )
+    if spoken:
+        return spoken
     return NA
 
 

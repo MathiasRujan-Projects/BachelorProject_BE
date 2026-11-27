@@ -153,7 +153,7 @@ def _phrase_system() -> str:
         "Answer in English only. "
         "Rewrite the draft as one short natural sentence, the way it would be said on the radio. "
         "Example shape, only when those facts are already in the draft: "
-        "'Tyres look good, twenty-seven percent wear on the C4s, twelve laps in.' "
+        "'Tyres look good, twenty-seven percent wear on the mediums, twelve laps in.' "
         "You may ONLY use numbers and facts that appear in facts_allowed or the draft. "
         "Do not say a fact is unavailable, missing, or not current unless the draft already says that. "
         "Never add a pit call, box, pit, or stay-out wording unless those words are already in the draft. "

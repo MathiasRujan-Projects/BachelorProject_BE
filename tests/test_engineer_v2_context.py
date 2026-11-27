@@ -245,7 +245,7 @@ class RaceFactsTests(unittest.TestCase):
         self.assertEqual(facts.completed_lap.value, 18)
         self.assertEqual(facts.completed_lap.source, "phase5_brief")
         self.assertEqual(facts.total_laps.value, 66)
-        self.assertEqual(facts.tyre_compound.value, "C4")
+        self.assertEqual(facts.tyre_compound.value, "medium")
         self.assertEqual(facts.tyre_wear.value, 27.5)
         self.assertEqual(facts.tyre_age.value, 12)
         self.assertEqual(facts.fuel_surplus_laps.value, 18.4)

@@ -258,6 +258,25 @@ class TelemetryState:
                     if packet_key not in data:
                         self._latest.pop(key, None)
             self._latest.update(data)
+            try:
+                from telemetry.driver_tyre_speech import (
+                    clear_session_map,
+                    learn_from_pit_sets,
+                    learn_from_telemetry,
+                )
+
+                uid = self._latest.get("session_uid")
+                if uid_changed and uid is not None:
+                    clear_session_map(uid)
+                if uid not in (None, "", 0) and ("tyre_data" in data or "cars_compounds" in data):
+                    learn_from_telemetry(dict(self._latest), session_uid=uid)
+                if uid not in (None, "", 0) and "tyre_sets" in data:
+                    ts = data.get("tyre_sets")
+                    sets = ts.get("sets") if isinstance(ts, dict) else None
+                    if isinstance(sets, list) and sets:
+                        learn_from_pit_sets(sets, session_uid=uid)
+            except Exception:
+                logger.debug("session tyre map update skipped", exc_info=True)
             if had_session and data.get("session_time") is not None:
                 self._latest["weather_session_time"] = data.get("session_time")
             if (uid_changed or flashback) and not had_session:

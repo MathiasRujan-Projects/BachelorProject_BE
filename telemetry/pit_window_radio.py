@@ -58,21 +58,30 @@ def operational_compound(strategy: Optional[dict[str, Any]]) -> Optional[str]:
         return str(compound)
     name = strategy.get("recommended_compound")
     if isinstance(name, str):
-        aliases = {
-            "C1": "hards",
-            "C2": "mediums",
-            "C3": "softs",
-            "C4": "mediums",
-            "C5": "softs",
-        }
-        mapped = aliases.get(name.upper().strip())
-        if mapped in COMPOUND_INDEX:
-            return mapped
+        from telemetry.driver_tyre_speech import session_compound_slot
+
+        slot = session_compound_slot(strategy, c_label=name.strip())
+        if slot in COMPOUND_INDEX:
+            return slot
     stops = strategy.get("stops")
     if isinstance(stops, list) and stops:
         head = stops[0]
         if isinstance(head, dict):
+            from telemetry.driver_tyre_speech import session_compound_slot
+
+            code = head.get("compound")
+            try:
+                actual = int(code) if code is not None else None
+            except (TypeError, ValueError):
+                actual = None
             spoken = head.get("compound_name")
+            slot = session_compound_slot(
+                strategy,
+                actual=actual,
+                c_label=str(spoken or "") if isinstance(spoken, str) else None,
+            )
+            if slot in COMPOUND_INDEX:
+                return slot
             if isinstance(spoken, str) and spoken.lower() in COMPOUND_INDEX:
                 return spoken.lower()
     return None
@@ -283,7 +292,7 @@ def _line(
     window = window or {}
     first, last, target = window.get("first"), window.get("last"), window.get("target")
     compound = window.get("compound")
-    tyre = f" {compound[:1].upper()}{compound[1:]}." if compound else ""
+    tyre = f" {compound}." if compound else ""
     wing = _wing_suffix(strategy)
     if phase == "approaching":
         return f"Pit window approaching. Opens lap {first}. Closes lap {last}. Box on lap {target}."

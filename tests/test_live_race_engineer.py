@@ -463,7 +463,7 @@ class InLapPulseTests(unittest.TestCase):
             },
         )
         self.assertIn("P4", good)
-        self.assertIn("C5", good)
+        self.assertIn("softs", good.lower())
         self.assertIn("1.640 s", good)
 
 

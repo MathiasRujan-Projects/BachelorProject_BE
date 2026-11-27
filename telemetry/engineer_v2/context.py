@@ -243,7 +243,23 @@ def _compound(telemetry: Mapping[str, Any]) -> Optional[Fact]:
                     break
     if code is None:
         return None
-    name = _COMPOUND_NAMES.get(code)
+    visual = None
+    player = _int(telemetry.get("player_car_index"))
+    rows = telemetry.get("cars_compounds")
+    if player is not None and isinstance(rows, list):
+        for row in rows:
+            if isinstance(row, dict) and _int(row.get("index")) == player:
+                visual = _int(row.get("tyre_compound_visual"))
+                break
+    from telemetry.driver_tyre_speech import driver_compound_name, learn_from_telemetry
+
+    learn_from_telemetry(telemetry, session_uid=telemetry.get("session_uid"))
+    name = driver_compound_name(
+        code,
+        visual=visual,
+        session_uid=telemetry.get("session_uid"),
+        style="radio_short",
+    )
     if name is None:
         return None
     return _fact(name, "live_udp")
