@@ -5,7 +5,7 @@ import re
 import unicodedata
 from typing import Any, Mapping, Optional, Sequence
 
-from telemetry.engineer_v2.llm import _NUMBER, _has_number
+from telemetry.engineer_v2.llm import _NUMBER, _has_measured_number, _has_number
 
 _DIGIT = re.compile(r"\d+(?:\.\d+)?")
 _TOKEN = re.compile(r"\d+(?:\.\d+)?|[a-zA-Zàèéìòù]+|,")
@@ -860,12 +860,16 @@ def _collect_spoken_phrases(allowed: Any) -> list[str]:
 
 
 def _strip_spoken_phrases(text: str, phrases: Sequence[str]) -> str:
-    lowered = str(text or "")
-    work = lowered
+    work = str(text or "")
     for phrase in phrases:
-        idx = work.lower().find(phrase.lower())
-        if idx >= 0:
-            work = work[:idx] + " " + work[idx + len(phrase) :]
+        if not phrase:
+            continue
+        escaped = re.escape(phrase)
+        if re.fullmatch(r"[\d.:]+", phrase.strip()):
+            pattern = re.compile(rf"(?<![\d.]){escaped}(?![\d.])", re.I)
+        else:
+            pattern = re.compile(escaped, re.I)
+        work = pattern.sub(" ", work)
     return " ".join(work.split())
 
 
@@ -1424,7 +1428,9 @@ def _delta_seconds_phrase(text: str, value: float) -> bool:
         return False
     if re.search(rf"\b(?:about|around|roughly)?\s*{whole}\s+laps?\b", lower):
         return False
-    if re.search(rf"\blap\s+{whole}\b", lower):
+    if re.search(rf"\blaps?\s+{whole}\b", lower):
+        return False
+    if re.search(r"\blaps?\b", lower) and re.search(rf"\band\s+{whole}\b", lower):
         return False
     if re.search(r"\b(?:last\s+lap|lap\s+time|your\s+lap)\b", lower):
         return False
@@ -1442,12 +1448,31 @@ def _delta_seconds_phrase(text: str, value: float) -> bool:
     )
 
 
+def _ms_seconds_equivalent(allowed: Any, value: float) -> bool:
+    if value <= 0 or value > 180:
+        return False
+    for ms in (int(round(value * 1000)), int(round(-value * 1000))):
+        if _has_measured_number(allowed, float(ms)):
+            return True
+        if _has_measured_number(allowed, ms / 1000.0):
+            return True
+    return False
+
+
 def _measurement_grounds(allowed: Any, value: float, *, text: str) -> bool:
     """Numeric values in facts, or half-up whole-second rounding of ``delta_s`` in a delta clause."""
-    if _has_number(allowed, value):
+    from telemetry.engineer_v2.llm import _has_position
+
+    if _has_measured_number(allowed, value):
         return True
     if not _delta_seconds_phrase(text, value):
+        if value == int(value) and 1 <= int(value) <= 30 and _has_position(allowed, int(value)):
+            return True
+        if _has_number(allowed, value):
+            return True
         return False
+    if _ms_seconds_equivalent(allowed, value):
+        return True
     if not isinstance(allowed, Mapping):
         return False
     try:

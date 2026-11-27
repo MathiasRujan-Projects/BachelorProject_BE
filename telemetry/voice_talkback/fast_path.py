@@ -9,7 +9,7 @@ from telemetry.engineer_v2.contract import RaceFacts
 from telemetry.voice_talkback.query import Answer, answer_text
 from telemetry.voice_talkback.understand import Understanding, understand
 
-SPOKEN_MAX_CHARS = 220
+SPOKEN_MAX_CHARS = 320
 
 # Intents answered entirely via rules + grounded query (no OpenAI tool rounds).
 RULES_FAST_INTENTS = frozenset(
@@ -58,11 +58,30 @@ _TARGET_LAP_TIME = re.compile(r"\b(target lap|tempo obiettivo)\b", re.I)
 
 
 def clamp_spoken(text: str, *, limit: int = SPOKEN_MAX_CHARS) -> str:
-    words = " ".join(str(text or "").split())
-    if len(words) <= limit:
-        return words
-    cut = words[: limit - 3].rsplit(" ", 1)[0]
-    return cut + "..."
+    spoken = " ".join(str(text or "").split())
+    if len(spoken) <= limit:
+        return spoken
+    from telemetry.engineer_v2.radio_sentence import _SENTENCE_BOUNDARY
+
+    sentences = [s.strip() for s in _SENTENCE_BOUNDARY.split(spoken) if s.strip()]
+    if not sentences:
+        sentences = [spoken]
+    kept: list[str] = []
+    used = 0
+    for sent in sentences:
+        end = sent if sent[-1:] in ".!?" else f"{sent}."
+        extra = len(end) + (1 if kept else 0)
+        if used + extra <= limit:
+            kept.append(end)
+            used += extra
+        else:
+            break
+    if kept:
+        return " ".join(kept)
+    cut = spoken[: limit - 3].rsplit(" ", 1)[0]
+    if cut and cut[-1] not in ".!?":
+        cut = f"{cut}."
+    return cut
 
 
 def is_rules_fast_intent(intent: str, question: str) -> bool:
@@ -90,8 +109,11 @@ def try_rules_fast_answer(
     *,
     previous: Optional[Understanding] = None,
     facts: Optional[RaceFacts] = None,
+    dialogue: Any = None,
 ) -> Optional[Answer]:
     """Return a grounded rules answer when the understander is confident."""
+    if previous is None and dialogue is not None and hasattr(dialogue, "previous_understanding"):
+        previous = dialogue.previous_understanding()
     understood = understand(question, previous)
     if not is_rules_fast_intent(understood.intent, question):
         return None
@@ -106,7 +128,7 @@ def try_rules_fast_answer(
     elif understood.intent == "RIVAL_LAP_DELTA":
         from telemetry.voice_talkback.player_lap_speech import answer_rival_lap_delta
 
-        spoken = answer_rival_lap_delta(ctx, question, understood)
+        spoken = answer_rival_lap_delta(ctx, question, understood, dialogue=dialogue)
     else:
         spoken = answer_text(question, ctx, previous)
     spoken.text = clamp_spoken(spoken.text)

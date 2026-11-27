@@ -1040,7 +1040,12 @@ def _opponent_lap(ctx: RaceContext, question: str) -> Answer:
         "OPPONENT_LAP",
         ["live_udp"],
         "informational",
-        details={"vehicle_idx": car.get("vehicle_idx"), "last_lap_time_ms": lap_ms},
+        details={
+            "vehicle_idx": car.get("vehicle_idx"),
+            "last_lap_time_ms": lap_ms,
+            "name": name,
+            "race_number": car.get("race_number"),
+        },
     )
 
 

@@ -11,9 +11,13 @@ chooses BOX or STAY_OUT, and nothing here talks to a network or a database.
 from __future__ import annotations
 
 import hashlib
+import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Optional
+
+LAP_RIVAL_CONTEXT_MAX_LAPS = 2
+LAP_RIVAL_CONTEXT_MAX_S = 90.0
 
 # Playback bands. Same scale as telemetry.voice_talkback.audio_bus.
 PRIORITY_CRITICAL = 40
@@ -296,6 +300,15 @@ class Utterance:
 
 
 @dataclass
+class LapRivalRef:
+    """Last opponent referenced on a lap-time turn (OPPONENT_LAP / RIVAL_LAP_DELTA)."""
+
+    vehicle_idx: Optional[int] = None
+    name: Optional[str] = None
+    race_number: Optional[int] = None
+
+
+@dataclass
 class Dialogue:
     """What the driver and the engineer already said in this session.
 
@@ -307,6 +320,34 @@ class Dialogue:
     last_referent: Optional[str] = None
     recent_questions: list[str] = field(default_factory=list)
     recent_spoken: list[SpokenTopic] = field(default_factory=list)
+    last_understood_intent: Optional[str] = None
+    last_lap_rival: Optional[LapRivalRef] = None
+    lap_rival_noted_at_lap: Optional[int] = field(default=None, repr=False)
+    lap_rival_noted_at_monotonic: Optional[float] = field(default=None, repr=False)
+
+    def clear_lap_rival_context(self) -> None:
+        self.last_understood_intent = None
+        self.last_lap_rival = None
+        self.lap_rival_noted_at_lap = None
+        self.lap_rival_noted_at_monotonic = None
+
+    def refresh_lap_rival_context(self, live_lap: Optional[int] = None) -> None:
+        """Drop stale opponent lap memory after a few laps or ~90s."""
+        if self.last_lap_rival is None and self.last_understood_intent not in (
+            "RIVAL_LAP_DELTA",
+            "OPPONENT_LAP",
+        ):
+            return
+        if self.lap_rival_noted_at_monotonic is not None:
+            if time.monotonic() - float(self.lap_rival_noted_at_monotonic) > LAP_RIVAL_CONTEXT_MAX_S:
+                self.clear_lap_rival_context()
+                return
+        if (
+            live_lap is not None
+            and self.lap_rival_noted_at_lap is not None
+            and int(live_lap) - int(self.lap_rival_noted_at_lap) >= LAP_RIVAL_CONTEXT_MAX_LAPS
+        ):
+            self.clear_lap_rival_context()
 
     def note_question(self, text: str, referent: Optional[str] = None) -> None:
         clean = " ".join(str(text or "").split())
@@ -346,12 +387,58 @@ class Dialogue:
                     return fact.value
         return None
 
+    def previous_understanding(self) -> Optional[Any]:
+        """Rules understander context from the last fast-path lap / gap turn."""
+        self.refresh_lap_rival_context()
+        if not self.last_understood_intent:
+            return None
+        from telemetry.voice_talkback.understand import Understanding
+
+        return Understanding(self.last_understood_intent, follow_up=True)
+
+    def note_turn_context(
+        self,
+        intent: str,
+        question: str,
+        *,
+        rival: Optional[LapRivalRef] = None,
+        live_lap: Optional[int] = None,
+    ) -> None:
+        del question  # logged via ``note_question`` on the turn path
+        self.refresh_lap_rival_context(live_lap)
+        if intent in ("RIVAL_LAP_DELTA", "OPPONENT_LAP"):
+            self.last_understood_intent = intent
+            self.lap_rival_noted_at_lap = live_lap
+            self.lap_rival_noted_at_monotonic = time.monotonic()
+            if rival is not None:
+                self.last_lap_rival = rival
+            return
+        self.clear_lap_rival_context()
+
+    def note_lap_turn(
+        self,
+        intent: str,
+        question: str,
+        *,
+        rival: Optional[LapRivalRef] = None,
+    ) -> None:
+        self.note_turn_context(intent, question, rival=rival)
+
     def public(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "last_referent": self.last_referent,
             "recent_questions": list(self.recent_questions),
             "recent_spoken": [item.public() for item in self.recent_spoken],
         }
+        if self.last_understood_intent:
+            out["last_understood_intent"] = self.last_understood_intent
+        if self.last_lap_rival is not None:
+            out["last_lap_rival"] = {
+                "vehicle_idx": self.last_lap_rival.vehicle_idx,
+                "name": self.last_lap_rival.name,
+                "race_number": self.last_lap_rival.race_number,
+            }
+        return out
 
 
 def make_logical_key(

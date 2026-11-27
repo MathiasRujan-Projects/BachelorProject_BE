@@ -50,6 +50,15 @@ RACE_TOOL_PARAMETERS: dict[str, dict[str, Any]] = {
         "required": [],
         "additionalProperties": False,
     },
+    "compare_lap_times": {
+        "type": "object",
+        "properties": {
+            "query": {"type": "string"},
+            "mode": {"type": "string", "enum": ["last", "best"]},
+        },
+        "required": [],
+        "additionalProperties": False,
+    },
     "evaluate_rejoin": {
         "type": "object",
         "properties": {

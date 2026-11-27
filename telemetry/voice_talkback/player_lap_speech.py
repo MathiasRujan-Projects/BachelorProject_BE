@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
-from telemetry.engineer_v2.tools_player_laps import player_lap_history
+from telemetry.engineer_v2.tools_player_laps import compare_lap_times, player_lap_history
 from telemetry.engineer_v2.tools_registry import ToolSession
 from telemetry.engineer_v2.tools_race import build_race_field, resolve_driver
 from telemetry.voice_talkback.context import _int
@@ -121,6 +121,43 @@ def _multi_lap_rival_question(question: str, count: int) -> bool:
     return False
 
 
+def _lap_decimal_s(ms: int) -> str:
+    return f"{ms / 1000.0:.1f}"
+
+
+def _valid_opp_ms(car: dict) -> Optional[int]:
+    ms = car.get("last_lap_time_ms")
+    try:
+        val = int(ms)
+    except (TypeError, ValueError):
+        return None
+    if val < 40_000 or val > 180_000:
+        return None
+    return val
+
+
+def _single_lap_compare_text(player_ms: int, rival_ms: int, who: str) -> str:
+    player_bit = _lap_decimal_s(player_ms)
+    rival_bit = _lap_decimal_s(rival_ms)
+    name = str(who or "that car").strip()
+    if abs(player_ms - rival_ms) < 50:
+        return f"You were {player_bit}, {name} {rival_bit}, matched on that lap."
+    delta_s = abs(player_ms - rival_ms) / 1000.0
+    slower_faster = "slower" if player_ms > rival_ms else "faster"
+    return f"You were {player_bit}, {name} {rival_bit}, so {delta_s:.1f} seconds {slower_faster}."
+
+
+def _lap_rival_hint(dialogue: Any) -> str:
+    lr = getattr(dialogue, "last_lap_rival", None) if dialogue is not None else None
+    if lr is None:
+        return ""
+    if lr.race_number is not None:
+        return f"car number {lr.race_number}"
+    if lr.name:
+        return str(lr.name)
+    return ""
+
+
 def _resolve_rival(question: str, field: Any, dialogue: Any = None) -> tuple[Optional[dict], str]:
     folded = question.lower()
     from telemetry.engineer_v2.tools_race import resolve_driver_with_dialogue
@@ -128,6 +165,11 @@ def _resolve_rival(question: str, field: Any, dialogue: Any = None) -> tuple[Opt
     rival, kind, _ = resolve_driver_with_dialogue(question, field, dialogue)
     if rival is not None and kind not in ("missing", "ambiguous", "team_ambiguous"):
         return rival, kind
+    hint = _lap_rival_hint(dialogue)
+    if hint and not re.search(r"\b(car\s+(?:number\s*)?\d|number\s+\d|macchina\s+\d)\b", folded, re.I):
+        rival, kind, _ = resolve_driver_with_dialogue(f"{question} {hint}", field, dialogue)
+        if rival is not None and kind not in ("missing", "ambiguous", "team_ambiguous"):
+            return rival, kind
     if _BEHIND.search(folded):
         behind, kind, _ = resolve_driver(question, field, to="behind")
         return behind, kind
@@ -204,28 +246,76 @@ def _answer_multi_lap_rival_delta(ctx: Any, question: str, count: int) -> Answer
     )
 
 
-def answer_rival_lap_delta(ctx: Any, question: str, understood: Understanding) -> Answer:
+def answer_rival_lap_delta(
+    ctx: Any, question: str, understood: Understanding, *, dialogue: Any = None
+) -> Answer:
     count = _parse_rival_lap_count(question)
     if _multi_lap_rival_question(question, count):
         return _answer_multi_lap_rival_delta(ctx, question, count)
-    session = ToolSession(snapshot=_telemetry(ctx), brief=_brief(ctx), question=question)
-    report = player_lap_history(session, {"mode": "last", "count": 1})
+    compare_q = question
+    hint = _lap_rival_hint(dialogue)
+    if hint and not re.search(
+        r"\b(car\s+(?:number\s*)?\d|number\s+\d|macchina\s+\d)\b", question.lower(), re.I
+    ):
+        compare_q = f"{question} {hint}".strip()
+    session = ToolSession(snapshot=_telemetry(ctx), brief=_brief(ctx), question=compare_q)
+    compare = compare_lap_times(session, {"mode": "last", "query": compare_q})
     field = build_race_field(_telemetry(ctx), _brief(ctx))
-    rival, kind = _resolve_rival(question, field)
+    rival, kind = _resolve_rival(compare_q, field, dialogue)
+    if compare.error == "player_is_leader" and not compare.available:
+        return Answer(
+            "You are leading.",
+            "RIVAL_LAP_DELTA",
+            ["live_udp"],
+            "informational",
+        )
+    if compare.error == "rival_missing":
+        telem = _telemetry(ctx)
+        player_row = next(
+            (c for c in (telem.get("cars_progress") or []) if _int(c.get("index")) == _int(telem.get("player_car_index"))),
+            telem.get("player") if isinstance(telem.get("player"), dict) else None,
+        )
+        if _int((player_row or {}).get("position")) == 1:
+            return Answer(
+                "You are leading.",
+                "RIVAL_LAP_DELTA",
+                ["live_udp"],
+                "informational",
+            )
+    if compare.available:
+        res = compare.result or {}
+        player_ms = (res.get("player") or {}).get("last_lap_time_ms")
+        rival_ms = (res.get("rival") or {}).get("last_lap_time_ms")
+        who = (res.get("rival") or {}).get("name") or "that car"
+        if isinstance(player_ms, int) and isinstance(rival_ms, int):
+            text = _single_lap_compare_text(player_ms, rival_ms, who)
+            if res.get("player_leading_compare_p2"):
+                text = f"You are leading. {text}"
+            notes = res.get("lap_notes") or []
+            if "pit_lap_excluded" in notes:
+                text += " Pit lap excluded."
+            return Answer(
+                clamp_spoken(text),
+                "RIVAL_LAP_DELTA",
+                ["live_udp", "compare_lap_times", "get_driver"],
+                "informational",
+                details=res,
+            )
     behind = rival
     if behind is None or kind in ("missing", "ambiguous", "team_ambiguous"):
         return Answer(
-            "I don't have the car behind's last lap yet.",
+            "I don't have that rival's last lap yet.",
             "RIVAL_LAP_DELTA",
             ["missing"],
             "unavailable",
         )
+    report = player_lap_history(session, {"mode": "last", "count": 1})
     player_ms = None
     if report.available:
         laps = (report.result or {}).get("laps") or []
         if laps:
             player_ms = laps[-1].get("lap_time_ms")
-    opp_ms = behind.get("last_lap_time_ms")
+    opp_ms = _valid_opp_ms(behind)
     if not isinstance(player_ms, int) or not isinstance(opp_ms, int):
         return Answer(
             "Not enough data on the last laps yet.",
@@ -233,24 +323,12 @@ def answer_rival_lap_delta(ctx: Any, question: str, understood: Understanding) -
             ["missing"],
             "unavailable",
         )
-    delta = (player_ms - opp_ms) / 1000.0
     who = behind.get("name") or ("the car ahead" if _AHEAD.search(question.lower()) else "that car")
-    if abs(delta) < 0.05:
-        text = f"Your last lap matched {who}, {speak_lap_time(player_ms)}."
-    elif delta < 0:
-        text = (
-            f"Your last lap was {speak_lap_time(player_ms)}, "
-            f"about {abs(delta):.1f} seconds faster than {who}."
-        )
-    else:
-        text = (
-            f"Your last lap was {speak_lap_time(player_ms)}, "
-            f"about {delta:.1f} seconds slower than {who}."
-        )
+    text = _single_lap_compare_text(player_ms, opp_ms, who)
     return Answer(
         clamp_spoken(text),
         "RIVAL_LAP_DELTA",
-        ["live_udp", "get_player_lap_history", "get_driver"],
+        ["live_udp", "get_player_lap_history", "get_driver", "compare_lap_times"],
         "informational",
     )
 
