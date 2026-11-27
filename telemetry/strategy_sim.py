@@ -1660,59 +1660,27 @@ def _manage_notes_from_brief(strategy: Mapping[str, Any], sim: Optional[Mapping[
 
 
 def new_plan_radio_line(event: Mapping[str, Any], *, labels: Optional[Mapping[Any, Any]] = None) -> str:
-    from telemetry.driver_tyre_speech import driver_compound_name, driver_facing_plan_line, resolve_map
+    """Plan-only post-stop line (pit exit and unannounced stop); no Stop confirmed."""
+    from telemetry.driver_tyre_speech import driver_facing_plan_line
     from telemetry.voice_talkback.fast_path import clamp_spoken
 
-    tyre_map = resolve_map(strategy={"cost_basis": {"tyre_labels": labels or {}}})
-    if labels:
-        tyre_map.ingest_labels(labels)
-    actual = event.get("compound")
-    try:
-        actual_int = int(actual) if actual is not None else None
-    except (TypeError, ValueError):
-        actual_int = None
-    name = driver_compound_name(actual_int, labels=labels, style="speech")
-    if not name:
-        legacy = event.get("compound_name") or compound_label(event.get("compound"))
-        from telemetry.driver_tyre_speech import actual_from_c_label, driver_compound_name as _dcn
-
-        legacy_actual = actual_from_c_label(str(legacy or "")) if legacy else None
-        name = _dcn(legacy_actual, labels=labels, style="speech") if legacy_actual else None
+    label_map = labels or event.get("tyre_labels")
     plan_raw = event.get("plan_text") or "updated plan"
-    plan = driver_facing_plan_line(plan_raw, labels=labels) if plan_raw != "updated plan" else plan_raw
-    prov = " Provisional." if event.get("provisional") else ""
+    plan = driver_facing_plan_line(plan_raw, labels=label_map) if plan_raw != "updated plan" else plan_raw
     stops = event.get("stops_remaining")
-    wear = event.get("wear_projection_end_pct")
-    wanted_raw = event.get("driver_intent_compound")
-    wanted = wanted_raw
-    if wanted_raw:
-        from telemetry.driver_tyre_speech import actual_from_c_label, driver_compound_name as _driver_name
-
-        wanted_actual = actual_from_c_label(str(wanted_raw))
-        wanted_name = _driver_name(wanted_actual, labels=labels, style="speech") if wanted_actual else None
-        if not wanted_name and str(wanted_raw).lower() in ("soft", "medium", "hard", "softs", "mediums", "hards", "inters", "wets"):
-            wanted_name = str(wanted_raw).strip().lower()
-        wanted = wanted_name or wanted_raw
-    parts = ["Stop confirmed."]
-    if wanted and name:
-        parts.append(f"As you wanted, {wanted}.")
-    elif name:
-        parts.append(f"on {name}.")
+    parts: list[str] = []
     if stops == 0 or plan == "no stop":
         parts.append("Run to the end.")
     elif plan and plan != "updated plan":
         parts.append(f"Plan: {plan}.")
     else:
         parts.append("Phase 5 plan updated.")
-    if wear is not None:
-        try:
-            parts.append(f"Stint end wear about {float(wear):.0f}%.")
-        except (TypeError, ValueError):
-            pass
     if stops is not None and stops > 0:
-        parts.append(f"{int(stops)} stop(s) still in plan.")
-    line = " ".join(parts) + prov
-    return clamp_spoken(line.strip())
+        if int(stops) == 1:
+            parts.append("One more stop.")
+        else:
+            parts.append(f"{int(stops)} more stops.")
+    return clamp_spoken(" ".join(parts).strip())
 
 
 def plan_text(plan: Optional[dict[str, Any]]) -> Optional[str]:

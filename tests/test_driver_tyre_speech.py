@@ -113,7 +113,7 @@ class NewPlanRadioTests(unittest.TestCase):
 
         clear_all_session_maps()
 
-    def test_stop_confirmed_line(self) -> None:
+    def test_pit_exit_plan_line_uses_driver_names(self) -> None:
         from telemetry.strategy_sim import new_plan_radio_line
 
         line = new_plan_radio_line(
@@ -122,12 +122,14 @@ class NewPlanRadioTests(unittest.TestCase):
                 "compound_name": "C3",
                 "plan_text": "lap 11 C1, new wing",
                 "stops_remaining": 1,
+                "provisional": True,
             },
             labels={"18": "softs", "20": "hards"},
         )
-        self.assertIn("Stop confirmed", line)
-        self.assertIn("on softs", line)
-        self.assertIn("lap 11 hard", line)
+        self.assertNotIn("Stop confirmed", line)
+        self.assertNotIn("Provisional", line)
+        self.assertIn("Plan: lap 11 hard, new wing.", line)
+        self.assertIn("One more stop.", line)
         self.assertNotRegex(line, r"\bC[0-6]\b")
 
 

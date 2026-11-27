@@ -210,7 +210,17 @@ def _meaningful_plan_change(old_fp: tuple[Any, ...], new_fp: tuple[Any, ...]) ->
         return False
     old_stop, old_compound, old_count, old_wing = old_fp
     new_stop, new_compound, new_count, new_wing = new_fp
-    if new_count != old_count or new_compound != old_compound:
+    if new_count != old_count:
+        # Fewer remaining stops after a pit is covered by strategy:new_plan at exit / lap stop.
+        try:
+            old_n = int(old_count) if old_count is not None else None
+            new_n = int(new_count) if new_count is not None else None
+        except (TypeError, ValueError):
+            old_n, new_n = None, None
+        if old_n is not None and new_n is not None and new_n < old_n:
+            return False
+        return True
+    if new_compound != old_compound:
         return True
     if new_wing and not old_wing:
         return True
