@@ -505,10 +505,10 @@ def _live_compound_name(telemetry: dict[str, Any], tyres: dict[str, Any]) -> str
         int(actual) if actual not in (None, "") else None,
         visual=int(visual) if visual not in (None, "") else None,
         session_uid=telemetry.get("session_uid"),
-        style="title",
+        style="speech",
     )
     if spoken:
-        return spoken.upper()
+        return spoken
     return NA
 
 

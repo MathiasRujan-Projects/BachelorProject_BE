@@ -135,7 +135,7 @@ def _spoken_compound_name(
             compound_token.replace(" tyres", "")
         )
         if actual is not None:
-            return driver_compound_name(actual, labels=labels, strategy=strategy if isinstance(strategy, dict) else None, style="title")
+            return driver_compound_name(actual, labels=labels, strategy=strategy if isinstance(strategy, dict) else None, style="speech")
     from telemetry.driver_tyre_speech import actual_from_c_label
 
     actual = actual_from_c_label(str(code_or_name or ""))
@@ -146,7 +146,7 @@ def _spoken_compound_name(
             actual = None
     if actual is not None:
         spoken = driver_compound_name(
-            actual, labels=labels, strategy=strategy if isinstance(strategy, dict) else None, style="title"
+            actual, labels=labels, strategy=strategy if isinstance(strategy, dict) else None, style="speech"
         )
         if spoken:
             return spoken
@@ -352,7 +352,7 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
             rec_int,
             labels=labels,
             strategy=strategy if isinstance(strategy, dict) else None,
-            style="title",
+            style="speech",
         )
         if rec_int is not None
         else _spoken_compound_name(rec_raw, ctx=ctx)
@@ -387,7 +387,7 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
                 alt_int,
                 labels=labels,
                 strategy=strategy if isinstance(strategy, dict) else None,
-                style="title",
+                style="speech",
             )
             if alt_int is not None
             else _spoken_compound_name(alt_raw, ctx=ctx)

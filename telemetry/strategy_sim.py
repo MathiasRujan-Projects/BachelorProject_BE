@@ -1671,13 +1671,13 @@ def new_plan_radio_line(event: Mapping[str, Any], *, labels: Optional[Mapping[An
         actual_int = int(actual) if actual is not None else None
     except (TypeError, ValueError):
         actual_int = None
-    name = driver_compound_name(actual_int, labels=labels, style="title")
+    name = driver_compound_name(actual_int, labels=labels, style="speech")
     if not name:
         legacy = event.get("compound_name") or compound_label(event.get("compound"))
         from telemetry.driver_tyre_speech import actual_from_c_label, driver_compound_name as _dcn
 
         legacy_actual = actual_from_c_label(str(legacy or "")) if legacy else None
-        name = _dcn(legacy_actual, labels=labels, style="title") if legacy_actual else None
+        name = _dcn(legacy_actual, labels=labels, style="speech") if legacy_actual else None
     plan_raw = event.get("plan_text") or "updated plan"
     plan = driver_facing_plan_line(plan_raw, labels=labels) if plan_raw != "updated plan" else plan_raw
     prov = " Provisional." if event.get("provisional") else ""
@@ -1689,15 +1689,15 @@ def new_plan_radio_line(event: Mapping[str, Any], *, labels: Optional[Mapping[An
         from telemetry.driver_tyre_speech import actual_from_c_label, driver_compound_name as _driver_name
 
         wanted_actual = actual_from_c_label(str(wanted_raw))
-        wanted_name = _driver_name(wanted_actual, labels=labels, style="title") if wanted_actual else None
-        if not wanted_name and str(wanted_raw).lower() in ("soft", "medium", "hard", "softs", "mediums", "hards"):
-            wanted_name = str(wanted_raw).rstrip("s").capitalize()
+        wanted_name = _driver_name(wanted_actual, labels=labels, style="speech") if wanted_actual else None
+        if not wanted_name and str(wanted_raw).lower() in ("soft", "medium", "hard", "softs", "mediums", "hards", "inters", "wets"):
+            wanted_name = str(wanted_raw).strip().lower()
         wanted = wanted_name or wanted_raw
     parts = ["Stop confirmed."]
     if wanted and name:
         parts.append(f"As you wanted, {wanted}.")
     elif name:
-        parts.append(f"On {name}.")
+        parts.append(f"on {name}.")
     if stops == 0 or plan == "no stop":
         parts.append("Run to the end.")
     elif plan and plan != "updated plan":

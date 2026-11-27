@@ -1,7 +1,7 @@
 """Per-session tyre names for driver-facing radio and talkback.
 
 Internal strategy, models and storage keep F1 actual C-codes (16=C5 … 22=C6).
-Drivers hear Soft / Medium / Hard / Intermediate / Wet for this session only.
+Drivers hear softs / mediums / hards / inters / wets (lowercase) for this session only.
 """
 from __future__ import annotations
 
@@ -21,12 +21,12 @@ _LAP_PLAN = re.compile(r"\blap\s+(\d{1,3})\b", re.I)
 
 _WET_ACTUAL = frozenset({INTER_COMPOUND, WET_COMPOUND})
 
-_TITLE = {
-    "softs": "Soft",
-    "mediums": "Medium",
-    "hards": "Hard",
-    "inters": "Intermediate",
-    "wets": "Wet",
+_SPEECH = {
+    "softs": "softs",
+    "mediums": "mediums",
+    "hards": "hards",
+    "inters": "inters",
+    "wets": "wets",
 }
 _PLAN_WORD = {
     "softs": "soft",
@@ -293,7 +293,7 @@ def learn_from_pit_sets(tyre_sets: Sequence[Any], *, session_uid: Any = None) ->
             target.observe_pair(a, v)
 
 
-Style = Literal["title", "plan", "radio_short", "radio_plural"]
+Style = Literal["speech", "plan", "radio_short", "radio_plural", "title"]
 
 
 def driver_compound_name(
@@ -303,19 +303,52 @@ def driver_compound_name(
     labels: Optional[Mapping[Any, Any]] = None,
     session_uid: Any = None,
     strategy: Optional[Mapping[str, Any]] = None,
-    style: Style = "title",
+    style: Style = "speech",
 ) -> Optional[str]:
     tyre_map = resolve_map(session_uid=session_uid, strategy=strategy, labels=labels)
     slot = tyre_map.slot_for_actual(_int(actual), visual=_int(visual))
     if not slot:
         return None
-    if style == "title":
-        return _TITLE.get(slot, slot.rstrip("s").capitalize())
+    if style in ("speech", "title", "radio_plural"):
+        return _SPEECH.get(slot, slot)
     if style == "plan":
         return _PLAN_WORD.get(slot, slot)
     if style == "radio_short":
         return _RADIO_SHORT.get(slot, slot)
     return slot
+
+
+def session_compound_slot(
+    strategy: Optional[Mapping[str, Any]],
+    *,
+    actual: Optional[int] = None,
+    c_label: Optional[str] = None,
+) -> Optional[str]:
+    """Resolve operational softs/mediums/hards for pit-window stability."""
+    if actual is None and c_label:
+        actual = actual_from_c_label(str(c_label))
+    if actual is None:
+        return None
+    basis = strategy.get("cost_basis") if isinstance(strategy, Mapping) else {}
+    labels: dict[str, str] = {}
+    if isinstance(basis, Mapping):
+        raw = basis.get("tyre_labels")
+        if isinstance(raw, Mapping):
+            labels.update({str(k): str(v) for k, v in raw.items()})
+        from telemetry.strategy_sim import _ordinal_tyre_labels
+
+        models = basis.get("models") if isinstance(basis.get("models"), Mapping) else {}
+        codes: list[int] = []
+        for key in models:
+            try:
+                codes.append(int(key))
+            except (TypeError, ValueError):
+                continue
+        if codes:
+            labels = {**_ordinal_tyre_labels(codes), **labels}
+    tyre_map = map_from_labels(labels)
+    slot = tyre_map.slot_for_actual(int(actual))
+    return slot if slot in {"softs", "mediums", "hards", "inters", "wets"} else None
 
 
 def replace_c_codes_in_text(
@@ -411,10 +444,14 @@ def speak_plan_line(plan: Any, strategy: Optional[Mapping[str, Any]] = None) -> 
     slot = None
     if isinstance(strategy, Mapping):
         slot = str(strategy.get("recommended_tyre") or "").strip().lower() or None
-    if slot in _TITLE:
-        tyre_phrase = {"softs": "soft tyres", "mediums": "medium tyres", "hards": "hard tyres", "inters": "intermediates", "wets": "wets"}.get(
-            slot, _TITLE[slot].lower() + " tyres"
-        )
+    if slot in _SPEECH:
+        tyre_phrase = {
+            "softs": "soft tyres",
+            "mediums": "medium tyres",
+            "hards": "hard tyres",
+            "inters": "intermediates",
+            "wets": "wets",
+        }.get(slot, f"{_SPEECH[slot]} tyres")
         return f"The plan stops{lap_bit} for {tyre_phrase}."
     if spoken and not _C_SPOKEN.search(spoken):
         return f"The plan is {spoken}."
@@ -426,6 +463,7 @@ __all__ = [
     "actual_from_c_label",
     "clear_session_map",
     "driver_compound_name",
+    "session_compound_slot",
     "driver_facing_plan_line",
     "driver_plan_text",
     "get_session_map",

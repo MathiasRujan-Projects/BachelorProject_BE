@@ -28,7 +28,7 @@ class SessionMapLearnTests(unittest.TestCase):
         # Actual C3 (18) shown as soft (visual 16) — common when nomination differs from code table.
         m.observe_pair(18, 16)
         self.assertEqual(m.slot_for_actual(18), "softs")
-        self.assertEqual(driver_compound_name(18, strategy={"cost_basis": {"tyre_labels": m.to_label_dict()}}, style="title"), "Soft")
+        self.assertEqual(driver_compound_name(18, strategy={"cost_basis": {"tyre_labels": m.to_label_dict()}}, style="speech"), "softs")
 
     def test_telemetry_path(self) -> None:
         tel = {
@@ -66,7 +66,7 @@ class TrackNominationTests(unittest.TestCase):
     def test_monza_mapping_differs_from_mexico(self) -> None:
         monza = map_from_labels({"17": "softs", "18": "mediums"})
         mexico = map_from_labels({"17": "mediums", "18": "hards"})
-        self.assertEqual(driver_compound_name(17, labels=monza.to_label_dict(), style="plan"), "soft")
+        self.assertEqual(driver_compound_name(17, labels=monza.to_label_dict(), style="speech"), "softs")
         self.assertEqual(driver_compound_name(17, labels=mexico.to_label_dict(), style="plan"), "medium")
         self.assertEqual(driver_compound_name(18, labels=mexico.to_label_dict(), style="plan"), "hard")
 
@@ -126,7 +126,7 @@ class NewPlanRadioTests(unittest.TestCase):
             labels={"18": "softs", "20": "hards"},
         )
         self.assertIn("Stop confirmed", line)
-        self.assertIn("Soft", line)
+        self.assertIn("on softs", line)
         self.assertIn("lap 11 hard", line)
         self.assertNotRegex(line, r"\bC[0-6]\b")
 

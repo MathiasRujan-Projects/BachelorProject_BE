@@ -487,7 +487,7 @@ def _format_two_stop_text(facts: dict[str, Any], *, explain: bool, factor_name: 
     from telemetry.driver_tyre_speech import driver_compound_name
 
     names = [
-        driver_compound_name(int(c), style="title") if c is not None else None for c in codes if c is not None
+        driver_compound_name(int(c), style="speech") if c is not None else None for c in codes if c is not None
     ]
     laps_bit = " and ".join(str(l) for l in laps) if laps else "the proposed stops"
     compound_bit = ""

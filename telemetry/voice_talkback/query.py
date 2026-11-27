@@ -416,12 +416,15 @@ def _spoken_compound(name: Any, strategy: Optional[dict]) -> Optional[str]:
             actual = int(raw)
         except (TypeError, ValueError):
             actual = None
-    spoken = driver_compound_name(actual, labels=labels, strategy=strategy, style="title") if actual is not None else None
+    spoken = driver_compound_name(actual, labels=labels, strategy=strategy, style="speech") if actual is not None else None
     if spoken:
         return spoken
     if raw.upper().startswith("C"):
         return None
-    return raw.rstrip("s").capitalize() if raw.lower() in ("soft", "medium", "hard", "softs", "mediums", "hards") else raw
+    low = raw.lower().rstrip("s")
+    if low in ("soft", "medium", "hard", "inter", "wet"):
+        return low + ("s" if low in ("soft", "medium", "hard", "inter") else "")
+    return raw.lower()
 
 
 def _driver_plan_line(strategy: Optional[dict]) -> str:
@@ -1198,7 +1201,7 @@ def _tyre_rival(ctx: RaceContext, question: str) -> Answer:
         int(compound) if compound is not None else None,
         visual=int(visual) if visual is not None else None,
         strategy=ctx.strategy,
-        style="title",
+        style="speech",
     )
     who = car.get("name") or ("the car ahead" if ahead else "the car behind")
     if not name:
