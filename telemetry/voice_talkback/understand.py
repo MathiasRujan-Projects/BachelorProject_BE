@@ -193,6 +193,10 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("RIVAL_LAP_DELTA")
     if _rival_multi_lap_delta_question(folded):
         return Understanding("RIVAL_LAP_DELTA")
+    if re.search(r"\b(gain|gained|gaining|lost|losing|guadagn\w*)\b", folded) and re.search(
+        r"\b(him|her|lui|lei)\b", folded
+    ):
+        return Understanding("RIVAL_LAP_DELTA", follow_up=True)
     if re.search(
         r"\b(my last lap|my previous lap|what was my last|how was my last lap|previous lap time|giro precedente|tempo giro precedente)\b",
         folded,
@@ -206,6 +210,11 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("PLAYER_LAP_HISTORY")
     if re.search(r"\b(my last lap|my previous lap|what was my last|how was my last lap)\b", folded):
         return Understanding("PLAYER_PACE")
+    pit_compound = _compound(folded)
+    if pit_compound and re.search(
+        r"\b(pit stop|this pit|at this stop|at the stop|box for|going to put|put on)\b", folded
+    ) and re.search(r"\b(hard|medium|soft|tyre|tire|compound|gomm)\w*\b", folded):
+        return Understanding("TYRE_CHOICE_NOW", compound=pit_compound)
     if re.search(r"\b(which tyre now|what tyre now|che gomma adesso)\b", folded):
         return Understanding("TYRE_CHOICE_NOW", compound=_compound(folded))
     if re.search(
@@ -240,8 +249,11 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("CURRENT_STRATEGY")
     if re.search(r"\b(am i gaining|are we gaining)\b", folded):
         return Understanding("GAP_TREND")
-    if re.search(r"\bgap to\s+p\s*(\d{1,2})\b", folded):
-        return Understanding("GAP_TARGET", lap=int(re.search(r"\bgap to\s+p\s*(\d{1,2})\b", folded).group(1)))
+    if re.search(r"\bgap to\s+p\s*(\d{1,2})\b", folded) or (
+        _DISTACCO.search(folded) and re.search(r"\b(driver on p|on p)\s*(\d{1,2})\b", folded)
+    ):
+        pos_m = re.search(r"\b(?:gap to p|driver on p|on p)\s*(\d{1,2})\b", folded)
+        return Understanding("GAP_TARGET", lap=int(pos_m.group(1)) if pos_m else None)
     if re.search(r"\bhow long was\b", folded) and re.search(r"\b(stop|pit)\b", folded):
         return Understanding("DRIVER_LOOKUP")
     if re.search(r"\b(how long on these|laps left on these)\b", folded):
@@ -298,6 +310,13 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     ) and re.search(r"\b(my|our|i|me)\b", folded):
         return Understanding("DAMAGE_STATUS")
     if re.search(r"\b(wing|ala|front wing)\b", folded) and re.search(
+        r"\b(change|changed|changing|damage|broken|repair|should i|shall we|also)\b", folded
+    ):
+        if re.search(r"\b(pit|stop|box|lap)\b", folded) and not re.search(
+            r"\b(has|did)\s+(verstappen|hamilton|leclerc|sainz|norris|stroll|russell)\b", folded
+        ):
+            return Understanding("DAMAGE_STATUS")
+    if re.search(r"\b(wing|ala|front wing)\b", folded) and re.search(
         r"\b(change|changed|damage|broken|repair|should i|shall we|also)\b", folded
     ):
         if re.search(r"\b(my|our|me|i|should i|shall we|also)\b", folded) and not re.search(
@@ -320,6 +339,16 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("OVERTAKE_STRATEGY")
     if re.search(r"\b(mi fermo ora|pit now)\b", folded) and re.search(r"\b(posizione|position|esco|rejoin)\b", folded):
         return Understanding("PIT_REJOIN")
+    if re.search(r"\b(delta chang\w*|gained|gain\w*|closing)\b", folded) and _RIVAL_NAMES.search(
+        folded
+    ):
+        return Understanding("RIVAL_LAP_DELTA")
+    if re.search(r"\bhow much have i gained\b", folded) and _RIVAL_NAMES.search(folded):
+        return Understanding("RIVAL_LAP_DELTA")
+    if re.search(r"\b(difference|delta)\b", folded) and re.search(r"\blast lap\b", folded) and (
+        _RIVAL_NAMES.search(folded) or _AHEAD.search(folded) or _BEHIND.search(folded)
+    ):
+        return Understanding("RIVAL_LAP_DELTA")
     if re.search(r"\b(last lap|previous lap|lap time|pace)\b", folded) and re.search(
         r"\b(leader|race leader|in testa|il leader)\b", folded
     ):
@@ -382,6 +411,18 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("SHOULD_BOX")
     if re.search(r"\bfastest lap\b", folded) and re.search(r"\b(race|session|until now|so far)\b", folded):
         return Understanding("FASTEST_LAP")
+    if re.search(r"\b(?:who is the fastest on track|fastest on track)\b", folded):
+        return Understanding("FASTEST_LAP")
+    if re.search(r"\b(define manageable|what does manageable mean)\b", folded):
+        return Understanding("TYRE_STATUS", explain=True, follow_up=True)
+    if re.search(
+        r"\b(which lap.*come in|on which lap do you want me to come in|when do you want me to pit)\b", folded
+    ):
+        return Understanding("CURRENT_STRATEGY")
+    if re.search(r"\b(gain\w*|gained).*\b(last|past)\s+(one|two|three|\d+)\s+laps?\b", folded) and _RIVAL_NAMES.search(
+        folded
+    ):
+        return Understanding("RIVAL_LAP_DELTA")
     if re.search(r"\b(two[- ]stop|give me a two[- ]stop)\b", folded) and re.search(
         r"\bstrateg", folded
     ):

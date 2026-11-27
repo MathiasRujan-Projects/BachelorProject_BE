@@ -124,13 +124,38 @@ def _participant_map(telemetry: Mapping[str, Any]) -> dict[int, dict[str, Any]]:
     return out
 
 
-def _enrich_with_names(cars: list[dict[str, Any]], names: dict[int, str], parts: dict[int, dict[str, Any]]) -> list[dict[str, Any]]:
+def _progress_name_map(telemetry: Mapping[str, Any]) -> dict[int, str]:
+    out: dict[int, str] = {}
+    for row in telemetry.get("cars_progress") or []:
+        if not isinstance(row, Mapping):
+            continue
+        idx = _int(row.get("index", row.get("vehicle_idx")))
+        nm = " ".join(str(row.get("name") or "").split())
+        if idx is not None and nm:
+            out[idx] = nm
+    return out
+
+
+def _enrich_with_names(
+    cars: list[dict[str, Any]],
+    names: dict[int, str],
+    parts: dict[int, dict[str, Any]],
+    *,
+    progress_names: Optional[dict[int, str]] = None,
+) -> list[dict[str, Any]]:
+    progress_names = progress_names or {}
     out: list[dict[str, Any]] = []
     for car in cars:
         row = dict(car)
-        idx = _int(row.get("vehicle_idx"))
+        idx = _int(row.get("vehicle_idx", row.get("index")))
         if idx is not None:
-            row["name"] = names.get(idx) or parts.get(idx, {}).get("name")
+            row["vehicle_idx"] = idx
+            row["name"] = (
+                names.get(idx)
+                or parts.get(idx, {}).get("name")
+                or progress_names.get(idx)
+                or row.get("name")
+            )
             part = parts.get(idx) or {}
             row["race_number"] = _int(part.get("race_number"))
             row["team_id"] = _int(part.get("team_id"))
@@ -145,9 +170,15 @@ def build_race_field(snapshot: Mapping[str, Any], brief: Optional[Mapping[str, A
     snap = snapshot_from_telemetry(tel)
     names = _names(tel)
     parts = _participant_map(tel)
+    progress_names = _progress_name_map(tel)
     player = _int(tel.get("player_car_index"))
     player_row = _player_row(tel)
-    cars = _enrich_with_names([c for c in snap.get("cars") or [] if isinstance(c, dict)], names, parts)
+    cars = _enrich_with_names(
+        [c for c in snap.get("cars") or [] if isinstance(c, dict)],
+        names,
+        parts,
+        progress_names=progress_names,
+    )
     if player is not None:
         p_leader = _int(player_row.get("delta_to_leader_ms"))
         player_car = {
@@ -204,7 +235,14 @@ def _fold(text: str) -> str:
     decomposed = unicodedata.normalize("NFD", lowered)
     stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
     raw = re.sub(r"[^a-z0-9 #]+", " ", stripped)
-    return " ".join(raw.split())
+    folded = " ".join(raw.split())
+    for src, dst in (
+        ("elbon", "albon"),
+        ("hajar", "hadjar"),
+        ("elbow", "albon"),
+    ):
+        folded = re.sub(rf"\b{re.escape(src)}\b", dst, folded)
+    return folded
 
 
 def _name_tokens(name: str) -> list[str]:
@@ -268,11 +306,23 @@ def _is_active(car: Mapping[str, Any]) -> bool:
     return status in (None, ACTIVE_RESULT_STATUS)
 
 
+def resolve_driver_with_dialogue(
+    query: str,
+    field: RaceField,
+    dialogue: Any = None,
+    *,
+    to: Optional[str] = None,
+) -> tuple[Optional[dict[str, Any]], str, dict[str, Any]]:
+    prior = getattr(dialogue, "last_referent", None) if dialogue is not None else None
+    return resolve_driver(query, field, to=to, prior_referent=prior)
+
+
 def resolve_driver(
     query: str,
     field: RaceField,
     *,
     to: Optional[str] = None,
+    prior_referent: Optional[str] = None,
 ) -> tuple[Optional[dict[str, Any]], str, dict[str, Any]]:
     """Return (car, match_kind, trace). match_kind: player|leader|ahead|behind|position|number|name|ambiguous|missing."""
     trace: dict[str, Any] = {"query": query, "to": to}
@@ -302,6 +352,33 @@ def resolve_driver(
         target = player_pos + 1
         car = next((c for c in field.cars if _int(c.get("position")) == target), None)
         return car, "behind", {**trace, "resolved": "behind", "position": target}
+
+    if (
+        re.search(r"\b(him|her|lui|lei)\b", q)
+        and to is None
+        and player_pos is not None
+        and not re.search(
+            r"\b(verstappen|hamilton|leclerc|norris|sainz|russell|piastri|alonso|stroll|albon|gasly|bottas|ocon|hadjar|tsunoda)\b",
+            q,
+        )
+    ):
+        from telemetry.engineer_v2.contract import REFERENT_CAR_AHEAD, REFERENT_CAR_BEHIND
+
+        if re.search(r"\b(behind|dietro|car behind)\b", q):
+            target = player_pos + 1
+            kind = "pronoun_behind"
+        elif prior_referent == REFERENT_CAR_BEHIND:
+            target = player_pos + 1
+            kind = "pronoun_behind"
+        elif prior_referent == REFERENT_CAR_AHEAD or prior_referent is None:
+            target = player_pos - 1
+            kind = "pronoun_ahead"
+        else:
+            target = player_pos - 1
+            kind = "pronoun_ahead"
+        car = next((c for c in field.cars if _int(c.get("position")) == target), None)
+        if car is not None:
+            return car, kind, {**trace, "resolved": kind, "position": target}
 
     pos_match = (
         re.search(r"\b(?:p|position)\s*(\d{1,2})\b", q)

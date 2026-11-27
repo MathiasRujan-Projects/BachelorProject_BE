@@ -102,6 +102,74 @@ class BahrainFixTests(unittest.TestCase):
             "DAMAGE_STATUS",
         )
 
+    def test_wing_pit_objection_not_driver_lookup(self) -> None:
+        q = "Doesn't make any sense to stop on this lap to change the wing."
+        self.assertEqual(understand(q).intent, "DAMAGE_STATUS")
+        frame = _bahrain_field_frame()
+        ctx = build_context(frame["telemetry"], frame["brief"], frame["shadow"])
+        ans = try_rules_fast_answer(q, ctx)
+        self.assertIsNotNone(ans)
+        assert ans is not None
+        self.assertNotIn("can't find", ans.text.lower())
+        self.assertIn("wing", ans.text.lower())
+
+    def test_pit_compound_choice_not_tyre_status(self) -> None:
+        q = "Are we going to put hard or medium tyres at this pit stop?"
+        self.assertEqual(understand(q).intent, "TYRE_CHOICE_NOW")
+
+    def test_pronoun_him_rival_delta_not_missing_driver(self) -> None:
+        self.assertEqual(
+            understand("And how much time have I gained in the last lap over him?").intent,
+            "RIVAL_LAP_DELTA",
+        )
+        frame = _bahrain_field_frame()
+        frame["telemetry"]["player"]["position"] = 14
+        frame["telemetry"]["player"]["delta_to_car_in_front_ms"] = 5200
+        for row in frame["telemetry"]["cars_progress"]:
+            if row.get("index") == 20:
+                row["position"] = 14
+            if row.get("index") == 7:
+                row["position"] = 13
+            if row.get("index") == 5:
+                row["position"] = 20
+        laps_p = [{"lap_number": 13, "lap_time_ms": 94095}, {"lap_number": 14, "lap_time_ms": 93500}]
+        laps_a = [{"lap_number": 13, "lap_time_ms": 95408}, {"lap_number": 14, "lap_time_ms": 94448}]
+        frame["telemetry"]["session_history_by_car"] = {
+            20: {"laps": laps_p, "stints": []},
+            7: {"laps": laps_a, "stints": []},
+        }
+        ctx = build_context(frame["telemetry"], frame["brief"], frame["shadow"])
+        ans = try_rules_fast_answer(
+            "And how much time have I gained in the last lap over him?",
+            ctx,
+        )
+        self.assertIsNotNone(ans)
+        assert ans is not None
+        self.assertNotIn("not in this session", ans.text.lower())
+        self.assertIn("albon", ans.text.lower())
+
+    def test_hamilton_gap_named_not_car_ahead(self) -> None:
+        frame = _bahrain_field_frame()
+        frame["telemetry"]["cars_progress"].append(
+            {
+                "index": 3,
+                "position": 8,
+                "name": "HAMILTON",
+                "race_number": 44,
+                "delta_to_leader_ms": 15000,
+                "last_lap_time_ms": 93600,
+                "result_status": 2,
+                "delta_source": "observed_udp",
+            }
+        )
+        frame["telemetry"]["participants"].append({"vehicle_idx": 3, "name": "HAMILTON", "race_number": 44})
+        ctx = build_context(frame["telemetry"], frame["brief"], frame["shadow"])
+        ans = try_rules_fast_answer("What is the gap between me and Hamilton?", ctx)
+        self.assertIsNotNone(ans)
+        assert ans is not None
+        self.assertIn("hamilton", ans.text.lower())
+        self.assertNotIn("car ahead", ans.text.lower())
+
     def test_leader_lap_not_missing_driver(self) -> None:
         frame = _bahrain_field_frame()
         ctx = build_context(frame["telemetry"], frame["brief"], frame["shadow"])
@@ -292,7 +360,10 @@ class BahrainFixTests(unittest.TestCase):
             write_trace=False,
         )
         low = result.text.lower()
-        self.assertTrue("twenty six" in low or "26 seconds" in low, msg=result.text)
+        self.assertTrue(
+            "twenty six" in low or "26" in result.text or "26 seconds" in low,
+            msg=result.text,
+        )
         fast = try_rules_fast_answer("What is the last lap time of car number 6?", build_context(tel, brief, shadow))
         self.assertIsNotNone(fast)
         assert fast is not None

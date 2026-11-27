@@ -115,6 +115,31 @@ def _speak_player_lap(row: Mapping[str, Any], question: str) -> Optional[str]:
     return _finish(f"Your last lap was {speak_lap_time(ms)}.")
 
 
+def _select_gap_row(
+    tool_rows: Sequence[Mapping[str, Any]],
+    *,
+    question: str,
+    intent: str,
+) -> Mapping[str, Any]:
+    from telemetry.engineer_v2.tool_orchestrator import _scoped_grounding_payload
+
+    scoped = _scoped_grounding_payload(tool_rows, question=question, intent=intent)
+    tools = scoped.get("tools") if isinstance(scoped.get("tools"), list) else []
+    for chunk in tools:
+        if isinstance(chunk, dict) and str(chunk.get("name") or "") == "get_gap":
+            name = "get_gap"
+            for row in tool_rows:
+                if str(row.get("name") or "") == name:
+                    res = row.get("result") if isinstance(row.get("result"), dict) else {}
+                    chunk_res = chunk.get("result") if isinstance(chunk.get("result"), dict) else {}
+                    if str(res.get("to") or "") == str(chunk_res.get("to") or ""):
+                        return row
+    for row in tool_rows:
+        if str(row.get("name") or "") == "get_gap":
+            return row
+    return {}
+
+
 def compose_tool_fallback(
     question: str,
     intent: str,
@@ -125,7 +150,19 @@ def compose_tool_fallback(
 ) -> Optional[str]:
     if intent in _FALLBACK_SKIP_INTENTS:
         return None
-    gap_row = _row(tool_rows, "get_gap")
+    if intent in ("RIVAL_LAP_DELTA", "OPPONENT_LAP", "LAP_TIME_AHEAD", "PACE_AHEAD"):
+        row = _row(tool_rows, "opponent_recent_laps")
+        if row.get("available"):
+            res = _result(row)
+            dname = res.get("driver_name") or res.get("name")
+            laps = res.get("laps") or res.get("cars")
+            if isinstance(laps, list) and laps:
+                last = laps[-1] if isinstance(laps[-1], dict) else None
+                if last and isinstance(last.get("lap_time_ms"), int):
+                    who = dname or "That car"
+                    return _finish(f"{who}'s last lap was {speak_lap_time(int(last['lap_time_ms']))}.")
+        return None
+    gap_row = _select_gap_row(tool_rows, question=question, intent=intent)
     if gap_row:
         spoken = _speak_get_gap(gap_row, question=question, intent=intent)
         if spoken:
@@ -216,7 +253,21 @@ def fallback_utterance_for_turn(
             ctx = build_context(snapshot, brief, shadow)
             fast = try_rules_fast_answer(question, ctx, facts=facts)
             if fast is not None and fast.text and intent not in _FALLBACK_SKIP_INTENTS:
-                return polish_driver_speech(fast.text.strip(), facts)
+                pin = {
+                    "RIVAL_LAP_DELTA",
+                    "GAP_TARGET",
+                    "GAP_LEADER",
+                    "GAP_TREND",
+                    "OPPONENT_LAP",
+                    "FASTEST_LAP",
+                    "TARGET_LAP_TIME",
+                    "DAMAGE_STATUS",
+                    "TYRE_STATUS",
+                }
+                if intent in pin and fast.intent and fast.intent != intent:
+                    fast = None
+                if fast is not None and fast.text:
+                    return polish_driver_speech(fast.text.strip(), facts)
     except Exception:
         pass
 

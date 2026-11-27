@@ -15,6 +15,7 @@ from telemetry.engineer_v2.memory import resolve_reference
 
 _WHY_ONLY = re.compile(r"^(?:why|perch[eé]|perche|explain)\s*\??$", re.I)
 _WITH_WHO = re.compile(r"^(?:with who|with whom|who with|con chi)\s*\??$", re.I)
+_IN_HOW_MUCH = re.compile(r"^in how much time\??$", re.I)
 _MINE = re.compile(
     r"^(?:what about mine|and mine|how about mine|and what about mine)\s*\??$",
     re.I,
@@ -63,6 +64,10 @@ def expand_follow_up_question(question: str, dialogue: Optional[Dialogue]) -> st
         if prior_q and re.search(r"\bgap\b", prior_q, re.I):
             return "What is the gap to me on that same metric?"
         return "What was my last lap time?"
+
+    if _IN_HOW_MUCH.match(raw.strip()):
+        if prior_q and re.search(r"\bgap|gaining|losing|ahead|behind\b", prior_q, re.I):
+            return f"How much did the gap change? Follow-up: {prior_q}"
 
     if _HIM.match(raw.strip()) or _WITH_WHO.match(raw.strip()):
         resolution = resolve_reference(raw, dialogue)

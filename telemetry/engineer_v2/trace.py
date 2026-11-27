@@ -19,7 +19,7 @@ _KINDS = frozenset({"driver_turn", "proactive_p6"})
 _GUARD_PHASE5 = frozenset({"allowed", "held", "rejected"})
 _GUARD_QUOTE = frozenset({"allowed", "stripped", "n/a"})
 _GUARD_GROUNDING = frozenset({"passed", "rejected", "n/a"})
-_LLM_ROLES = frozenset({"prefetch", "speak", "proactive_phrase"})
+_LLM_ROLES = frozenset({"prefetch", "speak", "proactive_phrase", "regen"})
 _CANDIDATE_DISP = frozenset({"kept", "dropped", "shadow"})
 _SECRET_KEYS = frozenset(
     {

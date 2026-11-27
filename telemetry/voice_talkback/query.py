@@ -161,11 +161,29 @@ def _tyres(ctx: RaceContext, question: str = "") -> Answer:
     if ctx.tyre_wear is None and ctx.tyre_age is None and ctx.wear_delta is None:
         return Answer("No tyre figure yet.", "TYRE_STATUS", ["missing"], "unavailable")
     stable = ctx.wear_delta is not None and abs(ctx.wear_delta) < 1.5 and (ctx.tyre_wear is None or ctx.tyre_wear < 40)
+    if re.search(r"\b(define|what does manageable mean|losing.*per lap)\b", folded):
+        parts: list[str] = []
+        if ctx.tyre_wear is not None:
+            parts.append(f"Wear is about {int(ctx.tyre_wear)} percent.")
+        if ctx.tyre_age is not None:
+            parts.append(f"Tyre age {int(ctx.tyre_age)} laps.")
+        if ctx.wear_delta is not None:
+            parts.append(f"Wear rate about {float(ctx.wear_delta):.1f} percent per lap.")
+        if ctx.tyre_life is not None:
+            parts.append(f"Forecast life about {int(ctx.tyre_life)} laps.")
+        if parts:
+            return Answer(
+                " ".join(parts),
+                "TYRE_STATUS",
+                ["live_udp", "phase5"],
+                "informational",
+            )
     if stable:
         return Answer("Tyres look stable. Degradation is under control.", "TYRE_STATUS", ["live_udp", "phase5"], "informational")
     if ctx.tyre_wear is not None and ctx.tyre_wear >= 70:
         return Answer("Tyre wear is high.", "TYRE_STATUS", ["live_udp"], "informational")
-    return Answer("Tyre wear is manageable.", "TYRE_STATUS", ["live_udp"], "informational")
+    wear_bit = f" about {int(ctx.tyre_wear)} percent" if ctx.tyre_wear is not None else ""
+    return Answer(f"Tyre wear is manageable{wear_bit}.", "TYRE_STATUS", ["live_udp"], "informational")
 
 
 def _tyre_life(ctx: RaceContext) -> Answer:
@@ -1345,7 +1363,7 @@ def answer(
         from telemetry.voice_talkback import race_answers
 
         folded_dmg = question.lower()
-        if re.search(r"\b(change|repair|should i|shall we|also|box.*wing)\b", folded_dmg):
+        if re.search(r"\b(change|changing|repair|should i|shall we|also|box.*wing)\b", folded_dmg):
             return race_answers.answer_wing_repair_question(ctx, question, intent)
     if intent == "GAP_TREND":
         from telemetry.voice_talkback import race_answers
