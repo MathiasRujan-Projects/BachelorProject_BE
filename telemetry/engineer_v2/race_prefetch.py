@@ -37,10 +37,18 @@ def infer_get_gap_args(question: str) -> Optional[dict[str, Any]]:
     if re.search(r"\b(dietro|behind)\b", q) and re.search(r"\b(gap|distacco|distanza)\b", q):
         return {"to": "behind", "query": question}
     if re.search(r"\b(gap|distacco|distanza)\b", q) and re.search(
-        r"\b(with|con|con la|con il|to|da)\b", q
+        r"\b(with|con|con la|con il|to|da|between me and)\b", q
     ):
         if re.search(r"\b(leader|ahead|behind|davanti|dietro|in front|in testa)\b", q):
             return None
+        return {"to": "driver", "query": question}
+    if re.search(r"\b(gap|distacco)\b", q) and re.search(
+        r"\b(car number|number\s+\d{1,2})\b", q
+    ):
+        return {"to": "driver", "query": question}
+    if re.search(r"\b(gap|distacco)\b", q) and re.search(
+        r"\b(hamilton|verstappen|leclerc|albon|russell|hadjar)\b", q
+    ):
         return {"to": "driver", "query": question}
     return None
 

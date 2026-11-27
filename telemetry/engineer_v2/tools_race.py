@@ -235,7 +235,14 @@ def _fold(text: str) -> str:
     decomposed = unicodedata.normalize("NFD", lowered)
     stripped = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
     raw = re.sub(r"[^a-z0-9 #]+", " ", stripped)
-    return " ".join(raw.split())
+    folded = " ".join(raw.split())
+    for src, dst in (
+        ("elbon", "albon"),
+        ("hajar", "hadjar"),
+        ("elbow", "albon"),
+    ):
+        folded = re.sub(rf"\b{re.escape(src)}\b", dst, folded)
+    return folded
 
 
 def _name_tokens(name: str) -> list[str]:
@@ -299,11 +306,23 @@ def _is_active(car: Mapping[str, Any]) -> bool:
     return status in (None, ACTIVE_RESULT_STATUS)
 
 
+def resolve_driver_with_dialogue(
+    query: str,
+    field: RaceField,
+    dialogue: Any = None,
+    *,
+    to: Optional[str] = None,
+) -> tuple[Optional[dict[str, Any]], str, dict[str, Any]]:
+    prior = getattr(dialogue, "last_referent", None) if dialogue is not None else None
+    return resolve_driver(query, field, to=to, prior_referent=prior)
+
+
 def resolve_driver(
     query: str,
     field: RaceField,
     *,
     to: Optional[str] = None,
+    prior_referent: Optional[str] = None,
 ) -> tuple[Optional[dict[str, Any]], str, dict[str, Any]]:
     """Return (car, match_kind, trace). match_kind: player|leader|ahead|behind|position|number|name|ambiguous|missing."""
     trace: dict[str, Any] = {"query": query, "to": to}
@@ -343,9 +362,17 @@ def resolve_driver(
             q,
         )
     ):
+        from telemetry.engineer_v2.contract import REFERENT_CAR_AHEAD, REFERENT_CAR_BEHIND
+
         if re.search(r"\b(behind|dietro|car behind)\b", q):
             target = player_pos + 1
             kind = "pronoun_behind"
+        elif prior_referent == REFERENT_CAR_BEHIND:
+            target = player_pos + 1
+            kind = "pronoun_behind"
+        elif prior_referent == REFERENT_CAR_AHEAD or prior_referent is None:
+            target = player_pos - 1
+            kind = "pronoun_ahead"
         else:
             target = player_pos - 1
             kind = "pronoun_ahead"
