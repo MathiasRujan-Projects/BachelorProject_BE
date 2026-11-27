@@ -74,7 +74,11 @@ def _spoken_compound(name: Optional[str], *, rule: Optional[str] = None) -> str:
         return "wets"
     if low in ("soft", "medium", "hard", "slick", "slicks"):
         return "slicks"
-    return low
+    from telemetry.driver_tyre_speech import is_driver_c_token
+
+    if is_driver_c_token(name):
+        return "wet tyres"
+    return low if low and not is_driver_c_token(low) else "wet tyres"
 
 
 def _forecast_ready_suffix(

@@ -17,6 +17,8 @@ INTER_COMPOUND = 7
 WET_COMPOUND = 8
 
 _C_SPOKEN = re.compile(r"\bC([0-6])\b", re.I)
+_C_TOKEN_RE = re.compile(r"^c[0-6]$", re.I)
+_UNMAPPED_COMPOUND_PHRASE = "the planned tyre"
 _LAP_PLAN = re.compile(r"\blap\s+(\d{1,3})\b", re.I)
 
 _WET_ACTUAL = frozenset({INTER_COMPOUND, WET_COMPOUND})
@@ -99,6 +101,20 @@ def _c_suffix(actual: int) -> Optional[int]:
         return int(str(name)[1:])
     except ValueError:
         return None
+
+
+def is_driver_c_token(text: Any) -> bool:
+    raw = str(text or "").strip()
+    if not raw:
+        return False
+    if _C_TOKEN_RE.match(raw):
+        return True
+    return actual_from_c_label(raw) is not None
+
+
+def unmapped_compound_phrase() -> str:
+    """Driver-facing wording when this session has no name for a compound yet."""
+    return _UNMAPPED_COMPOUND_PHRASE
 
 
 def actual_from_c_label(label: str) -> Optional[int]:
@@ -470,7 +486,9 @@ __all__ = [
     "learn_from_pit_sets",
     "learn_from_telemetry",
     "map_from_labels",
+    "is_driver_c_token",
     "replace_c_codes_in_text",
     "resolve_map",
     "speak_plan_line",
+    "unmapped_compound_phrase",
 ]

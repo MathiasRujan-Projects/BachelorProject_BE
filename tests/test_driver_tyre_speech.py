@@ -133,6 +133,36 @@ class NewPlanRadioTests(unittest.TestCase):
         self.assertNotRegex(line, r"\bC[0-6]\b")
 
 
+class EmptyMapNoCCodesTests(unittest.TestCase):
+    """Driver paths must not speak C-codes when the session map is empty."""
+
+    def setUp(self) -> None:
+        from telemetry.driver_tyre_speech import clear_all_session_maps
+
+        clear_all_session_maps()
+
+    def test_wet_weather_spoken_compound(self) -> None:
+        from telemetry.wet_weather_radio import _spoken_compound
+
+        for token in ("C3", "c4", "C5"):
+            out = _spoken_compound(token)
+            self.assertNotRegex(out, r"[Cc]\d", msg=out)
+
+    def test_query_spoken_compound(self) -> None:
+        from telemetry.voice_talkback.query import _spoken_compound
+
+        self.assertIsNone(_spoken_compound("C3", None))
+        self.assertIsNone(_spoken_compound("c4", {}))
+
+    def test_driver_intent_generic_fallback(self) -> None:
+        from telemetry.voice_talkback.driver_intent import _spoken_compound_or_generic
+
+        ctx = type("_Ctx", (), {"session_uid": 1, "brief_snapshot": {}})()
+        phrase = _spoken_compound_or_generic("C4", ctx=ctx)
+        self.assertNotRegex(phrase, r"[Cc]\d")
+        self.assertEqual(phrase, "the planned tyre")
+
+
 class ParseCompoundSessionTests(unittest.TestCase):
     def setUp(self) -> None:
         from telemetry.driver_tyre_speech import clear_all_session_maps

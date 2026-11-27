@@ -14,6 +14,7 @@ from telemetry.driver_tyre_speech import (
     actual_from_c_label,
     driver_compound_name,
     driver_facing_plan_line,
+    is_driver_c_token,
 )
 from telemetry.pit_instruction import box_reminder, visual_tyre_name
 from telemetry.voice_talkback.context import RaceContext
@@ -419,12 +420,12 @@ def _spoken_compound(name: Any, strategy: Optional[dict]) -> Optional[str]:
     spoken = driver_compound_name(actual, labels=labels, strategy=strategy, style="speech") if actual is not None else None
     if spoken:
         return spoken
-    if raw.upper().startswith("C"):
+    if is_driver_c_token(raw):
         return None
     low = raw.lower().rstrip("s")
     if low in ("soft", "medium", "hard", "inter", "wet"):
         return low + ("s" if low in ("soft", "medium", "hard", "inter") else "")
-    return raw.lower()
+    return raw.lower() if not is_driver_c_token(raw.lower()) else None
 
 
 def _driver_plan_line(strategy: Optional[dict]) -> str:
@@ -755,7 +756,9 @@ def _wet_tyre_phrase(ctx: RaceContext, *, compound: Optional[str] = None) -> Opt
     target = None
     if isinstance(decision, dict):
         raw_name = decision.get("target_compound_name")
-        name = _spoken_compound(raw_name, ctx.strategy) or str(raw_name or "").lower()
+        name = _spoken_compound(raw_name, ctx.strategy)
+        if not name and raw_name and not is_driver_c_token(raw_name):
+            name = str(raw_name).lower()
         if "inter" in str(name).lower():
             target = "inters"
         elif "wet" in str(name).lower():

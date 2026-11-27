@@ -7,7 +7,13 @@ from typing import Any, Mapping, Optional
 
 from telemetry.engineer_v2.request_slots import answer_language, detect_radio_language
 from telemetry.engineer_v2.tools_registry import ToolSession, invoke_tool
-from telemetry.driver_tyre_speech import driver_compound_name, driver_plan_text, resolve_map
+from telemetry.driver_tyre_speech import (
+    driver_compound_name,
+    driver_plan_text,
+    is_driver_c_token,
+    resolve_map,
+    unmapped_compound_phrase,
+)
 from telemetry.strategy_sim import plan_text
 from telemetry.voice_talkback.fast_path import clamp_spoken
 from telemetry.voice_talkback.query import Answer
@@ -159,6 +165,17 @@ def _spoken_compound_name(
             return _compound_label(str(slot))
         return None
     return _compound_label(raw) or raw
+
+
+def _spoken_compound_or_generic(code_or_name: Any, *, ctx: Any, compound_token: Optional[str] = None) -> str:
+    name = _spoken_compound_name(code_or_name, ctx=ctx, compound_token=compound_token)
+    if name:
+        return name
+    if code_or_name is not None and not is_driver_c_token(code_or_name):
+        raw = str(code_or_name).strip()
+        if raw and not is_driver_c_token(raw):
+            return _compound_label(raw) or raw
+    return unmapped_compound_phrase()
 
 
 def _rest_plan_phrase(result: Mapping[str, Any], *, italian: bool, ctx: Any) -> str:
@@ -347,16 +364,16 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
         rec_int = int(rec_code) if rec_code is not None else None
     except (TypeError, ValueError):
         rec_int = None
-    rec = (
-        driver_compound_name(
+    if rec_int is not None:
+        rec = driver_compound_name(
             rec_int,
             labels=labels,
             strategy=strategy if isinstance(strategy, dict) else None,
             style="speech",
         )
-        if rec_int is not None
-        else _spoken_compound_name(rec_raw, ctx=ctx)
-    ) or _spoken_compound_name(rec_raw, ctx=ctx) or rec_raw
+        rec = rec or _spoken_compound_or_generic(rec_raw, ctx=ctx)
+    else:
+        rec = _spoken_compound_or_generic(rec_raw, ctx=ctx)
     req_name = _spoken_compound_name(
         result.get("requested_compound") or result.get("requested_compound_name"),
         ctx=ctx,
@@ -382,21 +399,21 @@ def answer_driver_intent(ctx: Any, question: str, understood: Understanding) -> 
             alt_int = int(alt_code) if alt_code is not None else None
         except (TypeError, ValueError):
             alt_int = None
-        alt = (
-            driver_compound_name(
+        if alt_int is not None:
+            alt = driver_compound_name(
                 alt_int,
                 labels=labels,
                 strategy=strategy if isinstance(strategy, dict) else None,
                 style="speech",
             )
-            if alt_int is not None
-            else _spoken_compound_name(alt_raw, ctx=ctx)
-        ) or _spoken_compound_name(alt_raw, ctx=ctx) or alt_raw
+            alt = alt or _spoken_compound_or_generic(alt_raw, ctx=ctx)
+        else:
+            alt = _spoken_compound_or_generic(alt_raw, ctx=ctx)
         alt_delta_ms = result.get("best_alternative_delta_ms")
         d_s = float(alt_delta_ms) / 1000.0 if alt_delta_ms is not None else delta_s
         reason = str(result.get("explanation") or "not legal here").split(" Best alternative")[0].strip()
         reason = re.sub(r"\s+", " ", reason).rstrip(".")
-        label = _spoken_compound_name(compound, ctx=ctx, compound_token=compound) or _compound_label(compound) or str(compound)
+        label = _spoken_compound_or_generic(compound, ctx=ctx, compound_token=compound)
         if italian:
             parts.append(f"{label} non va: {reason}. Meglio {alt}, {d_s:+.1f} s.")
         else:
