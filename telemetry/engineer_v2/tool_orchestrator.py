@@ -960,7 +960,35 @@ def run_tool_turn(
         from telemetry.engineer_v2.llm import FakeLlm
 
         intent = FakeLlm().classify_intent(question, dialogue)
-    if rules_intent in {"TARGET_LAP_TIME", "GAP_TARGET"}:
+    _RULES_PIN = frozenset(
+        {
+            "TARGET_LAP_TIME",
+            "GAP_TARGET",
+            "GAP_LEADER",
+            "GAP_AHEAD",
+            "GAP_BEHIND",
+            "GAP_TREND",
+            "RIVAL_LAP_DELTA",
+            "OPPONENT_LAP",
+            "LAP_TIME_AHEAD",
+            "PLAYER_LAP_HISTORY",
+            "PLAYER_PACE",
+            "FASTEST_LAP",
+            "PACE_AHEAD",
+            "CAR_BEHIND",
+            "CAR_AHEAD",
+            "DRIVER_PIT_INTENT",
+            "TYRE_CHOICE_NOW",
+            "TYRE_STATUS",
+            "DAMAGE_STATUS",
+            "CURRENT_STRATEGY",
+            "NEXT_PLANNED_STOP",
+            "PIT_WINDOW",
+            "SHOULD_BOX",
+            "RIVAL_INFO",
+        }
+    )
+    if rules_intent in _RULES_PIN:
         intent = rules_intent
     elif rules_intent == "DRIVER_LOOKUP" and re.search(
         r"\b(where is|dove)\b", str(question or ""), re.I

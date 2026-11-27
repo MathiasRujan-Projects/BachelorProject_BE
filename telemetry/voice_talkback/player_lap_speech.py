@@ -121,9 +121,11 @@ def _multi_lap_rival_question(question: str, count: int) -> bool:
     return False
 
 
-def _resolve_rival(question: str, field: Any) -> tuple[Optional[dict], str]:
+def _resolve_rival(question: str, field: Any, dialogue: Any = None) -> tuple[Optional[dict], str]:
     folded = question.lower()
-    rival, kind, _ = resolve_driver(question, field)
+    from telemetry.engineer_v2.tools_race import resolve_driver_with_dialogue
+
+    rival, kind, _ = resolve_driver_with_dialogue(question, field, dialogue)
     if rival is not None and kind not in ("missing", "ambiguous", "team_ambiguous"):
         return rival, kind
     if _BEHIND.search(folded):
@@ -209,7 +211,8 @@ def answer_rival_lap_delta(ctx: Any, question: str, understood: Understanding) -
     session = ToolSession(snapshot=_telemetry(ctx), brief=_brief(ctx), question=question)
     report = player_lap_history(session, {"mode": "last", "count": 1})
     field = build_race_field(_telemetry(ctx), _brief(ctx))
-    behind, kind, _ = resolve_driver(question, field, to="behind")
+    rival, kind = _resolve_rival(question, field)
+    behind = rival
     if behind is None or kind in ("missing", "ambiguous", "team_ambiguous"):
         return Answer(
             "I don't have the car behind's last lap yet.",
@@ -231,7 +234,7 @@ def answer_rival_lap_delta(ctx: Any, question: str, understood: Understanding) -
             "unavailable",
         )
     delta = (player_ms - opp_ms) / 1000.0
-    who = behind.get("name") or "the car behind"
+    who = behind.get("name") or ("the car ahead" if _AHEAD.search(question.lower()) else "that car")
     if abs(delta) < 0.05:
         text = f"Your last lap matched {who}, {speak_lap_time(player_ms)}."
     elif delta < 0:

@@ -1,0 +1,859 @@
+{
+  "session_uid": "-6642237629522849723",
+  "questions": [
+    {
+      "turn": 3,
+      "question": "Is it better if we do a two-stop strategy? Maybe I can pit on lap 8 with a...",
+      "verdict": "partial",
+      "root_cause": "over-rejection",
+      "expected_intent": "SHOULD_BOX",
+      "baseline_intent": "SHOULD_BOX",
+      "trace_intent": "SHOULD_BOX",
+      "trace_tools": [
+        "operational_strategy",
+        "pit_window",
+        "strategy_alternatives"
+      ]
+    },
+    {
+      "turn": 4,
+      "question": "Why?",
+      "verdict": "wrong",
+      "root_cause": "follow-up context",
+      "expected_intent": "WHY_STOPS",
+      "baseline_intent": "TRANSCRIPT_GATE",
+      "trace_intent": "TRANSCRIPT_GATE",
+      "trace_tools": []
+    },
+    {
+      "turn": 5,
+      "question": "Can we do a two-stop strategy?",
+      "verdict": "drop",
+      "root_cause": "over-rejection",
+      "expected_intent": "SHOULD_BOX",
+      "baseline_intent": "SHOULD_BOX",
+      "trace_intent": "SHOULD_BOX",
+      "trace_tools": [
+        "operational_strategy",
+        "pit_window",
+        "strategy_alternatives"
+      ]
+    },
+    {
+      "turn": 6,
+      "question": "What is our strategy?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "CURRENT_STRATEGY",
+      "baseline_intent": "CURRENT_STRATEGY",
+      "trace_intent": "CURRENT_STRATEGY",
+      "trace_tools": []
+    },
+    {
+      "turn": 8,
+      "question": "However the time...",
+      "verdict": "partial",
+      "root_cause": "LLM/orchestrator path",
+      "expected_intent": "SHOULD_BOX",
+      "baseline_intent": "SHOULD_BOX",
+      "trace_intent": "SHOULD_BOX",
+      "trace_tools": [
+        "operational_strategy",
+        "pit_window",
+        "strategy_alternatives"
+      ]
+    },
+    {
+      "turn": 9,
+      "question": "How are the times?",
+      "verdict": "wrong",
+      "root_cause": "LLM/orchestrator path",
+      "expected_intent": "PLAYER_PACE",
+      "baseline_intent": "PACE",
+      "trace_intent": "PACE",
+      "trace_tools": [
+        "relevant_telemetry",
+        "opponent_recent_laps",
+        "player_recent_laps"
+      ]
+    },
+    {
+      "turn": 10,
+      "question": "What is the last lap time of the leader of the race?",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "OPPONENT_LAP",
+      "baseline_intent": "OPPONENT_LAP",
+      "trace_intent": "OPPONENT_LAP",
+      "trace_tools": []
+    },
+    {
+      "turn": 11,
+      "question": "What is the last lap time of Hajar?",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "OPPONENT_LAP",
+      "baseline_intent": "OPPONENT_LAP",
+      "trace_intent": "OPPONENT_LAP",
+      "trace_tools": []
+    },
+    {
+      "turn": 12,
+      "question": "What is the last lap time of car number 6?",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "OPPONENT_LAP",
+      "baseline_intent": "OPPONENT_LAP",
+      "trace_intent": "OPPONENT_LAP",
+      "trace_tools": []
+    },
+    {
+      "turn": 14,
+      "question": "Shall we do an undercut on a",
+      "verdict": "partial",
+      "root_cause": null,
+      "expected_intent": "UNDERCUT_OPPORTUNITY",
+      "baseline_intent": "UNDERCUT_OPPORTUNITY",
+      "trace_intent": "UNDERCUT_OPPORTUNITY",
+      "trace_tools": []
+    },
+    {
+      "turn": 15,
+      "question": "What is the pace of the leader?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "PACE_AHEAD",
+      "baseline_intent": "PACE_AHEAD",
+      "trace_intent": "PACE_AHEAD",
+      "trace_tools": [
+        "opponent_recent_laps",
+        "player_recent_laps",
+        "relevant_telemetry"
+      ]
+    },
+    {
+      "turn": 16,
+      "question": "And what was my last lap?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "PLAYER_LAP_HISTORY",
+      "baseline_intent": "PLAYER_LAP_HISTORY",
+      "trace_intent": "PLAYER_LAP_HISTORY",
+      "trace_tools": []
+    },
+    {
+      "turn": 17,
+      "question": "So what is the difference between my last lap and Russell's last lap?",
+      "verdict": "drop",
+      "root_cause": null,
+      "expected_intent": "PLAYER_LAP_HISTORY",
+      "baseline_intent": "PLAYER_LAP_HISTORY",
+      "trace_intent": "PLAYER_LAP_HISTORY",
+      "trace_tools": []
+    },
+    {
+      "turn": 18,
+      "question": "I did a hero.",
+      "verdict": "partial",
+      "root_cause": null,
+      "expected_intent": "OTHER_DRIVER",
+      "baseline_intent": "OTHER_DRIVER",
+      "trace_intent": "OTHER_DRIVER",
+      "trace_tools": [
+        "get_standings"
+      ]
+    },
+    {
+      "turn": 19,
+      "question": "What is the difference between Antonelli's last lap?",
+      "verdict": "partial",
+      "root_cause": null,
+      "expected_intent": "OPPONENT_LAP",
+      "baseline_intent": "OPPONENT_LAP",
+      "trace_intent": "OPPONENT_LAP",
+      "trace_tools": []
+    },
+    {
+      "turn": 20,
+      "question": "And what about mine? What is the difference, the delta between those two laps?",
+      "verdict": "wrong",
+      "root_cause": null,
+      "expected_intent": "n",
+      "baseline_intent": "n",
+      "trace_intent": null,
+      "trace_tools": []
+    },
+    {
+      "turn": 21,
+      "question": "What is the time difference between my last lap and Antonelli's one?",
+      "verdict": "partial",
+      "root_cause": null,
+      "expected_intent": "PLAYER_LAP_HISTORY",
+      "baseline_intent": "PLAYER_LAP_HISTORY",
+      "trace_intent": "PLAYER_LAP_HISTORY",
+      "trace_tools": []
+    },
+    {
+      "turn": 22,
+      "question": "What is the strategy now?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "CURRENT_STRATEGY",
+      "baseline_intent": "CURRENT_STRATEGY",
+      "trace_intent": "CURRENT_STRATEGY",
+      "trace_tools": []
+    },
+    {
+      "turn": 23,
+      "question": "So are we pitting on lap 10 or lap 7?",
+      "verdict": "partial",
+      "root_cause": null,
+      "expected_intent": "SHOULD_BOX",
+      "baseline_intent": "SHOULD_BOX",
+      "trace_intent": "SHOULD_BOX",
+      "trace_tools": [
+        "operational_strategy",
+        "pit_window",
+        "strategy_alternatives"
+      ]
+    },
+    {
+      "turn": 24,
+      "question": "Are we going to put hard or medium tyres at this pit stop?",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "TYRE_CHOICE_NOW",
+      "baseline_intent": "TYRE_STATUS",
+      "trace_intent": "TYRE_STATUS",
+      "trace_tools": []
+    },
+    {
+      "turn": 25,
+      "question": "I want to pit on lap nine.",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "DRIVER_PIT_INTENT",
+      "baseline_intent": "DRIVER_PIT_INTENT",
+      "trace_intent": "DRIVER_PIT_INTENT",
+      "trace_tools": []
+    },
+    {
+      "turn": 26,
+      "question": "Is the C2 the medium tyre or the hard one?",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "TYRE_STATUS",
+      "baseline_intent": "n",
+      "trace_intent": null,
+      "trace_tools": []
+    },
+    {
+      "turn": 27,
+      "question": "Which lap should I box?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "PIT_WINDOW",
+      "baseline_intent": "PIT_WINDOW",
+      "trace_intent": "PIT_WINDOW",
+      "trace_tools": []
+    },
+    {
+      "turn": 28,
+      "question": "And on which lap do you want me to come in?",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "CURRENT_STRATEGY",
+      "baseline_intent": "SHOULD_BOX",
+      "trace_intent": "SHOULD_BOX",
+      "trace_tools": [
+        "operational_strategy",
+        "pit_window",
+        "strategy_alternatives"
+      ]
+    },
+    {
+      "turn": 29,
+      "question": "Tell me the strategy we have now. Which laps?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "CURRENT_STRATEGY",
+      "baseline_intent": "CURRENT_STRATEGY",
+      "trace_intent": "CURRENT_STRATEGY",
+      "trace_tools": []
+    },
+    {
+      "turn": 30,
+      "question": "I will come in the pits on lap 10.",
+      "verdict": "partial",
+      "root_cause": null,
+      "expected_intent": "n",
+      "baseline_intent": "n",
+      "trace_intent": null,
+      "trace_tools": []
+    },
+    {
+      "turn": 31,
+      "question": "Should I change the wing also?",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "DAMAGE_STATUS",
+      "baseline_intent": "DRIVER_LOOKUP",
+      "trace_intent": "DRIVER_LOOKUP",
+      "trace_tools": []
+    },
+    {
+      "turn": 32,
+      "question": "What is the time of the last lap of Verstappen?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "OPPONENT_LAP",
+      "baseline_intent": "OPPONENT_LAP",
+      "trace_intent": "OPPONENT_LAP",
+      "trace_tools": []
+    },
+    {
+      "turn": 33,
+      "question": "What about mine?",
+      "verdict": "wrong",
+      "root_cause": "follow-up context",
+      "expected_intent": "PLAYER_PACE",
+      "baseline_intent": "SHOULD_BOX",
+      "trace_intent": "SHOULD_BOX",
+      "trace_tools": [
+        "operational_strategy",
+        "pit_window",
+        "strategy_alternatives"
+      ]
+    },
+    {
+      "turn": 34,
+      "question": "What was my last lap?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "PLAYER_LAP_HISTORY",
+      "baseline_intent": "PLAYER_LAP_HISTORY",
+      "trace_intent": "PLAYER_LAP_HISTORY",
+      "trace_tools": []
+    },
+    {
+      "turn": 35,
+      "question": "which lap is the next stop?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "NEXT_PLANNED_STOP",
+      "baseline_intent": "NEXT_PLANNED_STOP",
+      "trace_intent": "NEXT_PLANNED_STOP",
+      "trace_tools": []
+    },
+    {
+      "turn": 36,
+      "question": "Doesn't make any sense to stop on this lap to change the wing.",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "DAMAGE_STATUS",
+      "baseline_intent": "DRIVER_LOOKUP",
+      "trace_intent": "DRIVER_LOOKUP",
+      "trace_tools": []
+    },
+    {
+      "turn": 37,
+      "question": "I just came in the pits two laps ago. Why would I come now to put on the hard tires and change the wing at the same time? It doesn't...",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "DAMAGE_STATUS",
+      "baseline_intent": "DRIVER_LOOKUP",
+      "trace_intent": "DRIVER_LOOKUP",
+      "trace_tools": []
+    },
+    {
+      "turn": 38,
+      "question": "It's too much time, I'm coming in the pits to change the wing.",
+      "verdict": "wrong",
+      "root_cause": null,
+      "expected_intent": "DRIVER_PIT_INTENT",
+      "baseline_intent": "DRIVER_PIT_INTENT",
+      "trace_intent": "DRIVER_PIT_INTENT",
+      "trace_tools": []
+    },
+    {
+      "turn": 39,
+      "question": "What is the last lap time of the car in front of me?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "LAP_TIME_AHEAD",
+      "baseline_intent": "LAP_TIME_AHEAD",
+      "trace_intent": "LAP_TIME_AHEAD",
+      "trace_tools": []
+    },
+    {
+      "turn": 40,
+      "question": "Over the last lap, how much has the delta changed between me and Albon?",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "RIVAL_LAP_DELTA",
+      "baseline_intent": "OPPONENT_LAP",
+      "trace_intent": "OPPONENT_LAP",
+      "trace_tools": []
+    },
+    {
+      "turn": 42,
+      "question": "How much have I gained on Albon on lap 13?",
+      "verdict": "wrong",
+      "root_cause": "grounding payload",
+      "expected_intent": "GAP_TREND",
+      "baseline_intent": "n",
+      "trace_intent": "PLAYER_PACE",
+      "trace_tools": []
+    },
+    {
+      "turn": 43,
+      "question": "That is our, like, he's ahead of me of seven seconds, but I haven't gained seven seconds in the last lap.",
+      "verdict": "wrong",
+      "root_cause": null,
+      "expected_intent": "GAP_TREND",
+      "baseline_intent": "GAP_TREND",
+      "trace_intent": "GAP_TREND",
+      "trace_tools": []
+    },
+    {
+      "turn": 44,
+      "question": "And how much time have I gained in the last lap over him?",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "RIVAL_LAP_DELTA",
+      "baseline_intent": "OPPONENT_LAP",
+      "trace_intent": "OPPONENT_LAP",
+      "trace_tools": []
+    },
+    {
+      "turn": 45,
+      "question": "What is the difference between my lap time and Elbon's lap time on lap 13?",
+      "verdict": "wrong",
+      "root_cause": "grounding payload",
+      "expected_intent": "RIVAL_LAP_DELTA",
+      "baseline_intent": "n",
+      "trace_intent": "OPPONENT_LAP",
+      "trace_tools": []
+    },
+    {
+      "turn": 46,
+      "question": "That is still the distance between me and Albon right now. I didn't ask you.",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "n",
+      "baseline_intent": "n",
+      "trace_intent": null,
+      "trace_tools": []
+    },
+    {
+      "turn": 47,
+      "question": "Give me a full race update.",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "FULL_UPDATE",
+      "baseline_intent": "FULL_UPDATE",
+      "trace_intent": "FULL_UPDATE",
+      "trace_tools": []
+    },
+    {
+      "turn": 48,
+      "question": "Can we get to the end with this tyre, or should we do another stop?",
+      "verdict": "ok",
+      "root_cause": "LLM/orchestrator path",
+      "expected_intent": "FASTEST_LAP",
+      "baseline_intent": "CURRENT_STRATEGY",
+      "trace_intent": "CURRENT_STRATEGY",
+      "trace_tools": []
+    },
+    {
+      "turn": 49,
+      "question": "How much have I gained on Albon in the last three laps?",
+      "verdict": "wrong",
+      "root_cause": "LLM/orchestrator path",
+      "expected_intent": "RIVAL_LAP_DELTA",
+      "baseline_intent": "PLAYER_PACE",
+      "trace_intent": "PLAYER_PACE",
+      "trace_tools": []
+    },
+    {
+      "turn": 50,
+      "question": "What is the gap between me and the leader of the race?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "GAP_LEADER",
+      "baseline_intent": "GAP_LEADER",
+      "trace_intent": "GAP_LEADER",
+      "trace_tools": []
+    },
+    {
+      "turn": 51,
+      "question": "What is the gap between me and Hamilton?",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "GAP_TARGET",
+      "baseline_intent": "GAP_AHEAD",
+      "trace_intent": "GAP_AHEAD",
+      "trace_tools": [
+        "relevant_telemetry",
+        "opponent_recent_laps",
+        "player_recent_laps"
+      ]
+    },
+    {
+      "turn": 52,
+      "question": "What is the gap between me and car number 44?",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "GAP_TARGET",
+      "baseline_intent": "GAP_AHEAD",
+      "trace_intent": "GAP_AHEAD",
+      "trace_tools": [
+        "relevant_telemetry",
+        "opponent_recent_laps",
+        "player_recent_laps"
+      ]
+    },
+    {
+      "turn": 53,
+      "question": "The gap ahead is with Albon, I asked you the gap with Hamilton.",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "GAP_TARGET",
+      "baseline_intent": "GAP_AHEAD",
+      "trace_intent": "GAP_AHEAD",
+      "trace_tools": []
+    },
+    {
+      "turn": 54,
+      "question": "Who is the fastest on track?",
+      "verdict": "wrong",
+      "root_cause": null,
+      "expected_intent": "PACE_AHEAD",
+      "baseline_intent": "PACE_AHEAD",
+      "trace_intent": "PACE_AHEAD",
+      "trace_tools": [
+        "opponent_recent_laps",
+        "player_recent_laps",
+        "relevant_telemetry"
+      ]
+    },
+    {
+      "turn": 55,
+      "question": "With who?",
+      "verdict": "wrong",
+      "root_cause": "follow-up context",
+      "expected_intent": "GAP_TARGET",
+      "baseline_intent": "RIVAL_INFO",
+      "trace_intent": "RIVAL_INFO",
+      "trace_tools": [
+        "opponent_recent_laps"
+      ]
+    },
+    {
+      "turn": 56,
+      "question": "It's not true, you set the gap with elbow, not with helmet.",
+      "verdict": "partial",
+      "root_cause": null,
+      "expected_intent": "GAP_TARGET",
+      "baseline_intent": "GAP_TARGET",
+      "trace_intent": "GAP_TARGET",
+      "trace_tools": []
+    },
+    {
+      "turn": 57,
+      "question": "Albon, car number twenty-three, Albon.",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "OTHER_DRIVER",
+      "baseline_intent": "OTHER_DRIVER",
+      "trace_intent": "OTHER_DRIVER",
+      "trace_tools": [
+        "get_standings"
+      ]
+    },
+    {
+      "turn": 58,
+      "question": "How far am I from the lead?",
+      "verdict": "wrong",
+      "root_cause": "grounding payload",
+      "expected_intent": "GAP_LEADER",
+      "baseline_intent": "n",
+      "trace_intent": null,
+      "trace_tools": []
+    },
+    {
+      "turn": 59,
+      "question": "And in which position am I?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "CURRENT_POSITION",
+      "baseline_intent": "CURRENT_POSITION",
+      "trace_intent": "CURRENT_POSITION",
+      "trace_tools": []
+    },
+    {
+      "turn": 60,
+      "question": "So how am I four tenths behind the leader if I'm P14?",
+      "verdict": "wrong",
+      "root_cause": "grounding payload",
+      "expected_intent": "GAP_LEADER",
+      "baseline_intent": "n",
+      "trace_intent": null,
+      "trace_tools": []
+    },
+    {
+      "turn": 61,
+      "question": "Who has the fastest lap and how is it?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "FASTEST_LAP",
+      "baseline_intent": "FASTEST_LAP",
+      "trace_intent": "FASTEST_LAP",
+      "trace_tools": []
+    },
+    {
+      "turn": 62,
+      "question": "How are the tyres?",
+      "verdict": "partial",
+      "root_cause": null,
+      "expected_intent": "TYRE_STATUS",
+      "baseline_intent": "TYRE_STATUS",
+      "trace_intent": "TYRE_STATUS",
+      "trace_tools": []
+    },
+    {
+      "turn": 63,
+      "question": "How much am I losing on the tires per lap?",
+      "verdict": "drop",
+      "root_cause": null,
+      "expected_intent": "TYRE_STATUS",
+      "baseline_intent": "TYRE_STATUS",
+      "trace_intent": "TYRE_STATUS",
+      "trace_tools": []
+    },
+    {
+      "turn": 64,
+      "question": "If we stop now, in which position are we coming back in?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "PIT_REJOIN",
+      "baseline_intent": "PIT_REJOIN",
+      "trace_intent": "PIT_REJOIN",
+      "trace_tools": []
+    },
+    {
+      "turn": 65,
+      "question": "Are we on a three-stop or what?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "STOP_COUNT",
+      "baseline_intent": "STOP_COUNT",
+      "trace_intent": "STOP_COUNT",
+      "trace_tools": []
+    },
+    {
+      "turn": 66,
+      "question": "Am I gaining or losing time on the car ahead?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "GAP_TREND",
+      "baseline_intent": "GAP_TREND",
+      "trace_intent": "GAP_TREND",
+      "trace_tools": []
+    },
+    {
+      "turn": 67,
+      "question": "In how much time?",
+      "verdict": "wrong",
+      "root_cause": "grounding payload",
+      "expected_intent": "GAP_TREND",
+      "baseline_intent": "CAR_BEHIND",
+      "trace_intent": "CAR_BEHIND",
+      "trace_tools": [
+        "opponent_recent_laps",
+        "relevant_telemetry"
+      ]
+    },
+    {
+      "turn": 68,
+      "question": "Yeah, but how much time have I lost and in how many laps over the gap ahead?",
+      "verdict": "partial",
+      "root_cause": null,
+      "expected_intent": "GAP_AHEAD",
+      "baseline_intent": "GAP_AHEAD",
+      "trace_intent": "GAP_AHEAD",
+      "trace_tools": []
+    },
+    {
+      "turn": 69,
+      "question": "Is the car ahead faster than me?",
+      "verdict": "wrong",
+      "root_cause": "grounding payload",
+      "expected_intent": "PACE_AHEAD",
+      "baseline_intent": "PACE_AHEAD",
+      "trace_intent": "PACE_AHEAD",
+      "trace_tools": [
+        "opponent_recent_laps",
+        "player_recent_laps",
+        "relevant_telemetry"
+      ]
+    },
+    {
+      "turn": 70,
+      "question": "So what is the difference between those?",
+      "verdict": "partial",
+      "root_cause": null,
+      "expected_intent": "n",
+      "baseline_intent": "n",
+      "trace_intent": "PLAYER_LAP_HISTORY",
+      "trace_tools": []
+    },
+    {
+      "turn": 71,
+      "question": "What is my target lap time?",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "TARGET_LAP_TIME",
+      "baseline_intent": "TARGET_LAP_TIME",
+      "trace_intent": "TARGET_LAP_TIME",
+      "trace_tools": []
+    },
+    {
+      "turn": 72,
+      "question": "Kinda too much if he's doing a 1.34, 1.35 every lap.",
+      "verdict": "partial",
+      "root_cause": null,
+      "expected_intent": "n",
+      "baseline_intent": "n",
+      "trace_intent": null,
+      "trace_tools": []
+    },
+    {
+      "turn": 73,
+      "question": "How are the tyres?",
+      "verdict": "partial",
+      "root_cause": null,
+      "expected_intent": "TYRE_STATUS",
+      "baseline_intent": "TYRE_STATUS",
+      "trace_intent": "TYRE_STATUS",
+      "trace_tools": []
+    },
+    {
+      "turn": 74,
+      "question": "Define manageable, please.",
+      "verdict": "wrong",
+      "root_cause": "follow-up context",
+      "expected_intent": "TYRE_STATUS",
+      "baseline_intent": "n",
+      "trace_intent": null,
+      "trace_tools": []
+    },
+    {
+      "turn": 75,
+      "question": "You said tyres are manageable, what does manageable mean?",
+      "verdict": "drop",
+      "root_cause": null,
+      "expected_intent": "TYRE_STATUS",
+      "baseline_intent": "TYRE_STATUS",
+      "trace_intent": "TYRE_STATUS",
+      "trace_tools": []
+    },
+    {
+      "turn": 76,
+      "question": "We only have four more laps. It doesn't make any sense to stop.",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "n",
+      "baseline_intent": "n",
+      "trace_intent": null,
+      "trace_tools": []
+    },
+    {
+      "turn": 77,
+      "question": "It's gonna be tight because the car feels slippery already, but we can manage, there's no need to stop.",
+      "verdict": "partial",
+      "root_cause": null,
+      "expected_intent": "EXTEND_STINT",
+      "baseline_intent": "EXTEND_STINT",
+      "trace_intent": "EXTEND_STINT",
+      "trace_tools": [
+        "tyre_state",
+        "degradation_estimate",
+        "forecast_outlook"
+      ]
+    },
+    {
+      "turn": 78,
+      "question": "What is the gap between me and the leader?",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "GAP_LEADER",
+      "baseline_intent": "GAP_LEADER",
+      "trace_intent": "GAP_LEADER",
+      "trace_tools": []
+    },
+    {
+      "turn": 79,
+      "question": "And what is the gap between me and the driver on P2?",
+      "verdict": "wrong",
+      "root_cause": "rules path",
+      "expected_intent": "GAP_TARGET",
+      "baseline_intent": "GAP_AHEAD",
+      "trace_intent": "GAP_AHEAD",
+      "trace_tools": [
+        "relevant_telemetry",
+        "opponent_recent_laps",
+        "player_recent_laps"
+      ]
+    },
+    {
+      "turn": 80,
+      "question": "There is the gap between me and P3 since I'm in P4. I asked you the gap between me and Leclerc, and, sorry, Russell, who is in P3.",
+      "verdict": "ok",
+      "root_cause": null,
+      "expected_intent": "GAP_AHEAD",
+      "baseline_intent": "GAP_AHEAD",
+      "trace_intent": "GAP_AHEAD",
+      "trace_tools": [
+        "relevant_telemetry",
+        "opponent_recent_laps",
+        "player_recent_laps",
+        "get_gap"
+      ]
+    },
+    {
+      "turn": 81,
+      "question": "What's the weather?",
+      "verdict": "ok",
+      "root_cause": "rules path",
+      "expected_intent": "CURRENT_STRATEGY",
+      "baseline_intent": "CURRENT_WEATHER",
+      "trace_intent": "CURRENT_WEATHER",
+      "trace_tools": []
+    },
+    {
+      "turn": 82,
+      "question": "Are we expecting any...",
+      "verdict": "partial",
+      "root_cause": null,
+      "expected_intent": "CAR_AHEAD",
+      "baseline_intent": "CAR_AHEAD",
+      "trace_intent": "CAR_AHEAD",
+      "trace_tools": [
+        "opponent_recent_laps",
+        "relevant_telemetry"
+      ]
+    },
+    {
+      "turn": 83,
+      "question": "Do I have any damage?",
+      "verdict": "partial",
+      "root_cause": null,
+      "expected_intent": "DAMAGE_STATUS",
+      "baseline_intent": "DAMAGE_STATUS",
+      "trace_intent": "DAMAGE_STATUS",
+      "trace_tools": []
+    }
+  ],
+  "count": 78
+}
