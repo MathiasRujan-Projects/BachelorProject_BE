@@ -167,6 +167,7 @@ class UserdbRecorder:
         self._dropped = 0
         self._conn: Optional[sqlite3.Connection] = None
         self._bindings: dict[str, _RaceBinding] = {}
+        self._telemetry_shard: dict[str, dict[str, Any]] = {}
         self._lock = threading.Lock()
 
     @property
@@ -442,7 +443,29 @@ class UserdbRecorder:
                     outcome = "interrupted"
                 self._finalize_session(conn, uid, outcome)
 
+    def _merge_telemetry_shard(self, parsed: dict[str, Any]) -> dict[str, Any]:
+        uid = parsed.get("session_uid")
+        if uid is None:
+            return parsed
+        session_uid = str(uid)
+        shard = self._telemetry_shard.setdefault(session_uid, {})
+        for key in (
+            "cars_progress",
+            "race_state",
+            "tyre_data",
+            "cars_compounds",
+            "car_status",
+            "car_damage",
+            "player_car_index",
+        ):
+            if key in parsed and parsed[key] is not None:
+                shard[key] = parsed[key]
+        merged = dict(shard)
+        merged.update(parsed)
+        return merged
+
     def _handle_udp(self, conn: sqlite3.Connection, parsed: dict[str, Any]) -> tuple[list, list, dict]:
+        parsed = self._merge_telemetry_shard(parsed)
         uid = parsed.get("session_uid")
         if uid is None:
             return [], [], {}
