@@ -1635,32 +1635,21 @@ def _manage_notes_from_brief(strategy: Mapping[str, Any], sim: Optional[Mapping[
 def new_plan_radio_line(event: Mapping[str, Any]) -> str:
     from telemetry.voice_talkback.fast_path import clamp_spoken
 
-    name = event.get("compound_name") or compound_label(event.get("compound"))
     plan = event.get("plan_text") or "updated plan"
-    prov = " Provisional." if event.get("provisional") else ""
     stops = event.get("stops_remaining")
-    wear = event.get("wear_projection_end_pct")
-    wanted = event.get("driver_intent_compound")
-    parts = ["Stop confirmed."]
-    if wanted and name:
-        parts.append(f"As you wanted, {wanted}.")
-    elif name:
-        parts.append(f"On {name}.")
+    parts: list[str] = []
     if stops == 0 or plan == "no stop":
         parts.append("Run to the end.")
     elif plan and plan != "updated plan":
         parts.append(f"Plan: {plan}.")
     else:
         parts.append("Phase 5 plan updated.")
-    if wear is not None:
-        try:
-            parts.append(f"Stint end wear about {float(wear):.0f}%.")
-        except (TypeError, ValueError):
-            pass
     if stops is not None and stops > 0:
-        parts.append(f"{int(stops)} stop(s) still in plan.")
-    line = " ".join(parts) + prov
-    return clamp_spoken(line.strip())
+        if int(stops) == 1:
+            parts.append("One more stop.")
+        else:
+            parts.append(f"{int(stops)} more stops.")
+    return clamp_spoken(" ".join(parts).strip())
 
 
 def plan_text(plan: Optional[dict[str, Any]]) -> Optional[str]:

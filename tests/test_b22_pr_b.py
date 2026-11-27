@@ -282,7 +282,8 @@ class PitExitTests(unittest.TestCase):
             allow_speak=True,
         )
         self.assertEqual(len(published), 1)
-        self.assertIn("Stop confirmed", published[0]["radio_line"])
+        self.assertIn("Plan:", published[0]["radio_line"])
+        self.assertNotIn("Stop confirmed", published[0]["radio_line"])
 
 
 class PitCalloutTests(unittest.TestCase):

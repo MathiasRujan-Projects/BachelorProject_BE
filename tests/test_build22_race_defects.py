@@ -218,7 +218,7 @@ class StopConfirmationDedupTests(unittest.TestCase):
                             "lap": 10,
                             "live_lap": 11,
                             "speak": True,
-                            "radio_line": "Stop confirmed. Mediums, lap 11.",
+                            "radio_line": "Plan: lap 11 Mediums.",
                             "importance": 85,
                             "radio_code": "strategy:new_plan",
                             "session_uid": 7,
