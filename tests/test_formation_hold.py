@@ -179,6 +179,48 @@ class FormationHoldTests(unittest.TestCase):
         snap = REGISTRY.lights_out_snapshot(uid)
         self.assertEqual(snap.get("compound"), 17)
 
+    def test_lapless_tyre_and_fuel_rows_kept_after_lgot(self) -> None:
+        uid = 501
+        self.reg.observe({**_race_tel(safety=3, lap=1, uid=uid), "events": {"event_type": "LGOT", "timestamp": 2.0}})
+        lapless = {
+            "session_uid": uid,
+            "session_time": 5.0,
+            "session": {"session_type": 15, "total_laps": 20, "weather": 0, "safety_car_status": 0},
+            "session_data": {"safety_car_status": 0},
+            "tyre_data": {"tyre_compound_actual": 16, "tyre_age_laps": 1},
+            "fuel": {"in_tank": 88.5},
+        }
+        self.assertFalse(self.reg.apply_parsed(lapless).get("_formation_hold"))
+        rows = [
+            ("tyre_state", {"session_uid": uid, "vehicle_idx": 21, "tyre_compound_actual": 16}),
+            ("strategy_state", {"session_uid": uid, "vehicle_idx": 21, "fuel_kg": 88.5}),
+        ]
+        kept = self.reg.filter_pg_rows(lapless, rows)
+        self.assertEqual(len(kept), 2)
+        self.assertEqual({t for t, _ in kept}, {"tyre_state", "strategy_state"})
+
+    def test_lapless_car_telemetry_kept_after_lgot(self) -> None:
+        uid = 502
+        self.reg.observe({**_race_tel(safety=3, lap=1, uid=uid), "events": {"event_type": "LGOT", "timestamp": 2.0}})
+        lapless = {
+            "session_uid": uid,
+            "session_time": 6.0,
+            "session": {"session_type": 15, "safety_car_status": 0},
+            "session_data": {"safety_car_status": 0},
+            "car_telemetry": {"speed": 280, "throttle": 100},
+        }
+        rows = [("car_telemetry", {"session_uid": uid, "vehicle_idx": 21, "speed_kph": 280})]
+        kept = self.reg.filter_pg_rows(lapless, rows)
+        self.assertEqual(len(kept), 1)
+        self.assertFalse(in_formation_hold(lapless))
+
+    def test_formation_still_suppresses_lap_numbered_rows_before_lgot(self) -> None:
+        uid = 503
+        during = _race_tel(safety=3, lap=1, uid=uid)
+        self.assertTrue(self.reg.apply_parsed(during).get("_formation_hold"))
+        rows = [("tyre_state", {"session_uid": uid, "vehicle_idx": 21, "lap_number": 1})]
+        self.assertEqual(self.reg.filter_pg_rows(during, rows), [])
+
     def test_start_cue_only_during_hold_via_inlap_pulser(self) -> None:
         REGISTRY.reset()
         tel = _race_tel(safety=3, lap=1, uid=55, total=44)

@@ -368,7 +368,11 @@ class FormationHoldRegistry:
         if game_lap is not None:
             out["_game_lap_raw"] = int(game_lap)
         race_lap = state.race_lap(game_lap)
-        pre_race = state.lgot_seen and not state.passthrough and race_lap is None
+        pre_race = (
+            not state.passthrough
+            and game_lap is not None
+            and race_lap is None
+        )
         if state.in_hold() or pre_race:
             out["_formation_hold"] = True
             return out
@@ -400,10 +404,8 @@ class FormationHoldRegistry:
         race_lap = state.race_lap(game_lap)
         if state.passthrough:
             return rows
-        if race_lap is None:
-            if state.lgot_seen:
-                return [(t, r) for t, r in rows if t not in _LAP_TABLES]
-            return rows
+        if game_lap is not None and race_lap is None:
+            return [(t, r) for t, r in rows if t not in _LAP_TABLES]
         adjusted: list[tuple[str, dict[str, Any]]] = []
         for table, row in rows:
             if table not in _LAP_TABLES:
@@ -429,9 +431,9 @@ def in_formation_hold(telemetry: Optional[dict[str, Any]]) -> bool:
     if state is not None:
         if state.in_hold():
             return True
-        if state.lgot_seen and not state.passthrough:
+        if not state.passthrough:
             game_lap = _game_lap(telemetry)
-            if state.race_lap(game_lap) is None:
+            if game_lap is not None and state.race_lap(game_lap) is None:
                 return True
     return bool(telemetry.get("_formation_hold"))
 
