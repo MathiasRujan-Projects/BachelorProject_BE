@@ -1129,6 +1129,10 @@ class LiveOrchestrator:
     last_strategy_state: Optional[dict[str, Any]] = None
     last_sim: Optional[dict[str, Any]] = None
     _announced_new_plan_stint: Optional[int] = field(default=None, repr=False)
+    _prev_pit_status: Optional[int] = field(default=None, repr=False)
+    _prev_num_pit_stops: Optional[int] = field(default=None, repr=False)
+    _announced_new_plan_stop: Optional[int] = field(default=None, repr=False)
+    _pending_new_plan_fallback_stop: Optional[int] = field(default=None, repr=False)
     setup_advisor: SetupAdvisor = field(default_factory=SetupAdvisor)
     diag_log: Optional[JsonlLog] = None
     # Set when a tick found a flashback; the caller drops what it kept from the undone laps.
@@ -1138,6 +1142,8 @@ class LiveOrchestrator:
     shadow_worker: Optional[ShadowStrategyWorker] = None
     multistop_trace: bool = False
     reconcile_in_lap_stops: bool = False
+    # Live UDP poll path only. Replay harness keeps lap-record fallback timing.
+    pit_exit_plan_on_poll: bool = False
     grid_position: Optional[int] = None
     opening_sent: bool = False
     # Recovery. These do not change a Phase 5 BOX/STAY_OUT rule.
@@ -1166,6 +1172,11 @@ class LiveOrchestrator:
                 self.field_laps, self.field_tyres, self.field_session = {}, {}, uid
                 self.grid_position = None
                 self.opening_sent = False
+                self._prev_pit_status = None
+                self._prev_num_pit_stops = None
+                self._announced_new_plan_stop = None
+                self._pending_new_plan_fallback_stop = None
+                self._announced_new_plan_stint = None
             rows = telemetry.get("cars_progress")
             self.field_cars = cars_from_progress(rows)
             idx = telemetry.get("player_car_index")
@@ -1334,15 +1345,45 @@ class LiveOrchestrator:
             else:
                 stop_detected = is_real_tyre_stop(prev_lap, current)
         if stop_detected:
-            stint = current.stint_id
-            if stint is not None and stint != self._announced_new_plan_stint:
-                self._announced_new_plan_stint = int(stint)
+            from telemetry.pit_exit_plan import player_race_state as _player_rs
+
+            rs = _player_rs(self.last_telemetry or {})
+            try:
+                stop_count = int(rs.get("num_pit_stops") or 0)
+            except (TypeError, ValueError):
+                stop_count = None
+            already_spoke = (
+                stop_count is not None
+                and self._announced_new_plan_stop is not None
+                and stop_count <= self._announced_new_plan_stop
+            )
+            fallback_due = (
+                stop_count is not None
+                and self._pending_new_plan_fallback_stop is not None
+                and stop_count == self._pending_new_plan_fallback_stop
+            )
+            lap_announce = False
+            if not already_spoke and fallback_due:
+                lap_announce = True
+            elif (
+                not already_spoke
+                and self._pending_new_plan_fallback_stop is None
+            ):
+                stint = current.stint_id
+                if stint is not None and stint != self._announced_new_plan_stint:
+                    lap_announce = True
+            if lap_announce:
+                stint = current.stint_id
+                if stint is not None:
+                    self._announced_new_plan_stint = int(stint)
                 new_plan_event = build_new_plan_event(
                     lap_number=lap_number,
                     compound_at_start=current.compound_at_start,
                     strategy=strategy,
                     sim=self.last_sim,
                 )
+                if new_plan_event is not None:
+                    self._pending_new_plan_fallback_stop = None
         setup_rec = None
         try:
             wing = self.source.wing_by_lap() if hasattr(self.source, "wing_by_lap") else {}
@@ -1700,6 +1741,85 @@ class LiveOrchestrator:
             )
         except Exception:
             logger.exception("opening-lap radio was not published")
+
+    def maybe_publish_pit_exit_plan(self, telemetry: Optional[dict[str, Any]], *, allow_speak: bool = True) -> None:
+        """Speak the post-stop strategy line at pit exit, not at the next completed lap."""
+        if not self.emit or not telemetry:
+            return
+        rs = telemetry.get("race_state")
+        rs = rs if isinstance(rs, dict) else {}
+        try:
+            pit_status = int(rs.get("pit_status") or 0)
+        except (TypeError, ValueError):
+            pit_status = 0
+        try:
+            num_stops = int(rs.get("num_pit_stops") or 0)
+        except (TypeError, ValueError):
+            num_stops = 0
+        if not self.pit_exit_plan_on_poll:
+            self._prev_pit_status = pit_status
+            self._prev_num_pit_stops = num_stops
+            return
+        from telemetry.pit_exit_plan import (
+            compound_known_at_exit,
+            pit_exit_edge,
+            player_compound_code,
+            player_race_state,
+        )
+        from telemetry.new_plan_radio_publish import maybe_publish_new_plan_radio
+        from telemetry.race_brief import read_brief
+        from telemetry.strategy_sim import brief_strategy, build_new_plan_event
+
+        prev_status = self._prev_pit_status
+        prev_stops = self._prev_num_pit_stops
+        exited = pit_exit_edge(
+            prev_pit_status=prev_status,
+            prev_num_pit_stops=prev_stops,
+            pit_status=pit_status,
+            num_pit_stops=num_stops,
+        )
+        self._prev_pit_status = pit_status
+        self._prev_num_pit_stops = num_stops
+        if not exited:
+            return
+        if num_stops <= 0:
+            return
+        if self._announced_new_plan_stop is not None and num_stops <= self._announced_new_plan_stop:
+            return
+        live_lap = current_live_lap(telemetry)
+        if live_lap is None:
+            self._pending_new_plan_fallback_stop = num_stops
+            return
+        vid = getattr(self.source, "vehicle_idx", None)
+        compound = player_compound_code(telemetry, vehicle_idx=vid)
+        if not compound_known_at_exit(compound):
+            self._pending_new_plan_fallback_stop = num_stops
+            return
+        brief = brief_strategy(self.last_sim) if isinstance(self.last_sim, dict) else None
+        if not brief or not brief.get("available"):
+            persisted = read_brief(session_uid=getattr(self.source, "session_uid", None))
+            strat = persisted.get("strategy") if isinstance(persisted, dict) else None
+            brief = strat if isinstance(strat, dict) and strat.get("available") else None
+        event = build_new_plan_event(
+            lap_number=int(live_lap),
+            compound_at_start=compound,
+            strategy=brief,
+            sim=self.last_sim if isinstance(self.last_sim, dict) else None,
+        )
+        if event is None:
+            self._pending_new_plan_fallback_stop = num_stops
+            return
+        maybe_publish_new_plan_radio(
+            lap=int(live_lap),
+            event=event,
+            v1_radio=None,
+            session_uid=getattr(self.source, "session_uid", None),
+            publish=publish_radio,
+            clock=self.clock,
+            allow_speak=allow_speak,
+        )
+        self._announced_new_plan_stop = num_stops
+        self._pending_new_plan_fallback_stop = None
 
     def _confirm_regression(self, observed: int) -> bool:
         """True when a lower completed-lap reading has repeated often enough to be a flashback."""
@@ -2066,6 +2186,7 @@ def run_loop(
                 multistop_trace=True,
                 clock=clock,
                 reconcile_in_lap_stops=True,
+                pit_exit_plan_on_poll=True,
             )
             from telemetry.lap_builder import connect as pg_connect
 
@@ -2169,6 +2290,8 @@ def run_loop(
             pulser.last_decision = None
             pulser._last_emit_at = None
         orch.update_field(live)
+        phase_allow = phase in (None, "live_confirmed", "live_unconfirmed")
+        orch.maybe_publish_pit_exit_plan(live, allow_speak=phase_allow)
 
         def _on_track(event: TrackEvent) -> None:
             orch.note_track_event(event)
