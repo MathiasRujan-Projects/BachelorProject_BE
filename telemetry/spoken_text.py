@@ -22,11 +22,11 @@ _PHASE5_ACTION_RADIO: dict[str, str] = {
 
 _ENUM_LINE = re.compile(r"^[A-Z][A-Z_][A-Z0-9_ ]*\.?$")
 def max_spoken_chars() -> int:
-    raw = (os.getenv("F1_TTS_MAX_CHARS") or "220").strip()
+    raw = (os.getenv("F1_TTS_MAX_CHARS") or "320").strip()
     try:
         value = int(raw)
     except ValueError:
-        value = 220
+        value = 320
     return max(40, min(2000, value))
 
 
@@ -75,6 +75,23 @@ def cap_spoken_text(text: str, max_chars: Optional[int] = None) -> str:
     limit = max_chars if max_chars is not None else max_spoken_chars()
     if len(spoken) <= limit:
         return spoken
+    from telemetry.engineer_v2.radio_sentence import _SENTENCE_BOUNDARY
+
+    sentences = [s.strip() for s in _SENTENCE_BOUNDARY.split(spoken) if s.strip()]
+    if not sentences:
+        sentences = [spoken]
+    kept: list[str] = []
+    used = 0
+    for sent in sentences:
+        piece = sent if sent[-1:] in ".!?" else f"{sent}."
+        extra = len(piece) + (1 if kept else 0)
+        if used + extra <= limit:
+            kept.append(piece)
+            used += extra
+        else:
+            break
+    if kept:
+        return " ".join(kept)
     ends = [m.end() for m in re.finditer(r"(?<!\d)[.!?]+(?!\d)(?=\s+|$)", spoken)]
     best = ""
     for end in ends:
@@ -85,12 +102,11 @@ def cap_spoken_text(text: str, max_chars: Optional[int] = None) -> str:
             break
     if best:
         return best
-    trimmed = spoken[:limit].rstrip()
-    if " " in trimmed:
-        trimmed = trimmed.rsplit(" ", 1)[0]
-    if trimmed and trimmed[-1] in ".!?":
-        return trimmed
-    return f"{trimmed}."
+    trimmed = spoken[: limit - 1].rsplit(" ", 1)[0] if " " in spoken[:limit] else spoken[:limit]
+    trimmed = trimmed.rstrip()
+    if trimmed and trimmed[-1] not in ".!?":
+        trimmed = f"{trimmed}."
+    return trimmed
 
 
 def prepare_for_tts(text: str, max_chars: Optional[int] = None) -> str:

@@ -860,12 +860,16 @@ def _collect_spoken_phrases(allowed: Any) -> list[str]:
 
 
 def _strip_spoken_phrases(text: str, phrases: Sequence[str]) -> str:
-    lowered = str(text or "")
-    work = lowered
+    work = str(text or "")
     for phrase in phrases:
-        idx = work.lower().find(phrase.lower())
-        if idx >= 0:
-            work = work[:idx] + " " + work[idx + len(phrase) :]
+        if not phrase:
+            continue
+        escaped = re.escape(phrase)
+        if re.fullmatch(r"[\d.:]+", phrase.strip()):
+            pattern = re.compile(rf"(?<![\d.]){escaped}(?![\d.])", re.I)
+        else:
+            pattern = re.compile(escaped, re.I)
+        work = pattern.sub(" ", work)
     return " ".join(work.split())
 
 

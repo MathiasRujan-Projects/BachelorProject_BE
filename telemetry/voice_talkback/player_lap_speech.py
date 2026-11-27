@@ -125,6 +125,17 @@ def _lap_decimal_s(ms: int) -> str:
     return f"{ms / 1000.0:.1f}"
 
 
+def _valid_opp_ms(car: dict) -> Optional[int]:
+    ms = car.get("last_lap_time_ms")
+    try:
+        val = int(ms)
+    except (TypeError, ValueError):
+        return None
+    if val < 40_000 or val > 180_000:
+        return None
+    return val
+
+
 def _single_lap_compare_text(player_ms: int, rival_ms: int, who: str) -> str:
     player_bit = _lap_decimal_s(player_ms)
     rival_bit = _lap_decimal_s(rival_ms)
@@ -227,6 +238,13 @@ def answer_rival_lap_delta(ctx: Any, question: str, understood: Understanding) -
     compare = compare_lap_times(session, {"mode": "last", "query": question})
     field = build_race_field(_telemetry(ctx), _brief(ctx))
     rival, kind = _resolve_rival(question, field)
+    if compare.error == "player_is_leader" and not compare.available:
+        return Answer(
+            "You are leading.",
+            "RIVAL_LAP_DELTA",
+            ["live_udp"],
+            "informational",
+        )
     if compare.available:
         res = compare.result or {}
         player_ms = (res.get("player") or {}).get("last_lap_time_ms")
@@ -234,6 +252,11 @@ def answer_rival_lap_delta(ctx: Any, question: str, understood: Understanding) -
         who = (res.get("rival") or {}).get("name") or "that car"
         if isinstance(player_ms, int) and isinstance(rival_ms, int):
             text = _single_lap_compare_text(player_ms, rival_ms, who)
+            if res.get("player_leading_compare_p2"):
+                text = f"You are leading. {text}"
+            notes = res.get("lap_notes") or []
+            if "pit_lap_excluded" in notes:
+                text += " Pit lap excluded."
             return Answer(
                 clamp_spoken(text),
                 "RIVAL_LAP_DELTA",
@@ -255,7 +278,7 @@ def answer_rival_lap_delta(ctx: Any, question: str, understood: Understanding) -
         laps = (report.result or {}).get("laps") or []
         if laps:
             player_ms = laps[-1].get("lap_time_ms")
-    opp_ms = behind.get("last_lap_time_ms")
+    opp_ms = _valid_opp_ms(behind)
     if not isinstance(player_ms, int) or not isinstance(opp_ms, int):
         return Answer(
             "Not enough data on the last laps yet.",

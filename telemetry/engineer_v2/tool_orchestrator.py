@@ -168,10 +168,6 @@ def tool_results_grounded(
     if _counterfactual_row_requires_numbers(tool_rows) and not spoken_numeric_values(text):
         return False
     allowed = _scoped_grounding_payload(tool_rows, question=question, intent=intent)
-    if question.strip():
-        q_vals = spoken_numeric_values(question)
-        if q_vals:
-            allowed = {**allowed, "driver_question_numbers": q_vals, "question_text": question.strip()}
     try:
         corpus = json.dumps(allowed, default=str, ensure_ascii=True).lower()
     except (TypeError, ValueError):
@@ -180,8 +176,50 @@ def tool_results_grounded(
     facts_map.update(allowed)
     if not spoken_values_grounded(text, allowed):
         return False
+    if not _driver_quoted_numbers_grounded(text, question, allowed):
+        return False
     if not _claims_supported(text, corpus):
         return False
+    return True
+
+
+def _driver_quoted_numbers_grounded(spoken: str, question: str, allowed: Mapping[str, Any]) -> bool:
+    """Explicit digit quotes in the question must match tool output if repeated in the reply."""
+    from decimal import ROUND_HALF_UP, Decimal
+
+    from telemetry.engineer_v2.llm import _NUMBER, _has_number, _numbers_equal
+    from telemetry.engineer_v2.speech_numbers import _ms_seconds_equivalent
+
+    q = " ".join(str(question or "").split())
+    if not q:
+        return True
+    digit_tokens = [t for t in _NUMBER.findall(q) if t]
+    if not digit_tokens:
+        return True
+    spoken_nums = spoken_numeric_values(spoken)
+
+    def matches_tool(val: float) -> bool:
+        if _has_number(allowed, val):
+            return True
+        if _ms_seconds_equivalent(allowed, val):
+            return True
+        tenths = float(Decimal(str(val)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+        if _has_number(allowed, tenths):
+            return True
+        return False
+
+    for token in digit_tokens:
+        try:
+            quoted = float(token)
+        except ValueError:
+            continue
+        echoed = any(
+            _numbers_equal(quoted, val) or round(quoted, 1) == round(val, 1) for val in spoken_nums
+        )
+        if not echoed:
+            continue
+        if not matches_tool(quoted) and not matches_tool(round(quoted, 1)):
+            return False
     return True
 
 

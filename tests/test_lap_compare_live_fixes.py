@@ -8,13 +8,15 @@ os.environ.setdefault("F1_RADIO_PLANNER", "rules")
 os.environ.setdefault("F1_PG_ENABLED", "0")
 os.environ["F1_USERDB_ENABLED"] = "0"
 
+from telemetry.engineer_v2.grounding_enrich import enrich_tool_row_for_grounding
 from telemetry.engineer_v2.speech_numbers import spoken_values_grounded
 from telemetry.engineer_v2.tool_orchestrator import tool_results_grounded, tool_speak_max_tokens
 from telemetry.engineer_v2.tools_player_laps import compare_lap_times
 from telemetry.engineer_v2.tools_registry import ToolSession
+from telemetry.spoken_text import cap_spoken_text, max_spoken_chars
 from telemetry.voice_talkback.context import build_context
 from telemetry.voice_talkback.fast_path import clamp_spoken, try_rules_fast_answer
-from telemetry.voice_talkback.understand import understand
+from telemetry.voice_talkback.understand import Understanding, understand
 
 
 def _compare_frame():
@@ -75,6 +77,14 @@ def _compare_frame():
 
 
 class LapCompareLiveFixes(unittest.TestCase):
+    def test_live_turn_previous_lap_car_81_opponent_only(self) -> None:
+        q = "previous lap time of car number 81"
+        self.assertEqual(understand(q).intent, "OPPONENT_LAP")
+
+    def test_live_turn_previous_lap_car_81_compared_to_mine(self) -> None:
+        q = "previous lap time of car number 81 compared to mine"
+        self.assertEqual(understand(q).intent, "RIVAL_LAP_DELTA")
+
     def test_routing_compare_leader(self) -> None:
         q = "compare my last lap with the leader"
         self.assertEqual(understand(q).intent, "RIVAL_LAP_DELTA")
@@ -86,6 +96,35 @@ class LapCompareLiveFixes(unittest.TestCase):
     def test_routing_faster_than_verstappen(self) -> None:
         q = "am I faster than Verstappen"
         self.assertEqual(understand(q).intent, "RIVAL_LAP_DELTA")
+
+    def test_routing_was_i_faster_or_slower_than_leader(self) -> None:
+        q = "was I faster or slower than the leader"
+        self.assertEqual(understand(q).intent, "RIVAL_LAP_DELTA")
+
+    def test_routing_how_much_slower_was_i_than_verstappen(self) -> None:
+        q = "how much slower was I than Verstappen"
+        self.assertEqual(understand(q).intent, "RIVAL_LAP_DELTA")
+
+    def test_follow_up_faster_or_slower_my_last_lap(self) -> None:
+        prev = Understanding("OPPONENT_LAP")
+        q = "is it faster or slower than my last lap"
+        self.assertEqual(understand(q, prev).intent, "RIVAL_LAP_DELTA")
+
+    def test_follow_up_was_it_faster_or_slower(self) -> None:
+        prev = Understanding("RIVAL_LAP_DELTA")
+        self.assertEqual(understand("was it faster or slower", prev).intent, "RIVAL_LAP_DELTA")
+
+    def test_italian_compare_phrasings(self) -> None:
+        cases = [
+            "confronta il mio giro con il leader",
+            "differenza tra il mio giro e la macchina 81",
+            "sono più veloce di Verstappen",
+            "rispetto alla macchina 81",
+            "il mio giro contro Leclerc",
+        ]
+        for q in cases:
+            with self.subTest(q=q):
+                self.assertEqual(understand(q).intent, "RIVAL_LAP_DELTA", q)
 
     def test_routing_previous_lap_stays_single(self) -> None:
         q = "my previous lap time"
@@ -105,6 +144,21 @@ class LapCompareLiveFixes(unittest.TestCase):
         self.assertAlmostEqual(float(res["delta_s"]), 1.2, places=2)
         self.assertEqual(res["delta_sign"], "player_slower")
 
+    def test_zero_lap_ms_not_used(self) -> None:
+        frame = _compare_frame()
+        frame["telemetry"]["cars_progress"][1]["last_lap_time_ms"] = 0
+        frame["telemetry"]["session_history_by_car"][0] = {
+            "laps": [
+                {"lap_number": 9, "lap_time_ms": 130000, "is_outlap": True},
+                {"lap_number": 10, "lap_time_ms": 81900},
+            ],
+            "stints": [],
+        }
+        session = ToolSession(snapshot=frame["telemetry"], brief=frame["brief"], question="leader")
+        report = compare_lap_times(session, {"query": "leader", "mode": "last"})
+        self.assertTrue(report.available)
+        self.assertEqual(report.result["rival"]["last_lap_time_ms"], 81900)
+
     def test_fast_path_leader_compare_speech(self) -> None:
         frame = _compare_frame()
         ctx = build_context(frame["telemetry"], frame["brief"], frame["shadow"])
@@ -115,17 +169,29 @@ class LapCompareLiveFixes(unittest.TestCase):
         self.assertIn("1.2", ans.text)
         self.assertIn("slower", low)
 
+    def test_player_leading_leader_question(self) -> None:
+        frame = _compare_frame()
+        frame["telemetry"]["player"]["position"] = 1
+        frame["telemetry"]["cars_progress"][0]["index"] = 20
+        frame["telemetry"]["cars_progress"][0]["position"] = 1
+        frame["telemetry"]["cars_progress"][1]["position"] = 2
+        frame["telemetry"]["player_car_index"] = 20
+        session = ToolSession(snapshot=frame["telemetry"], brief=frame["brief"], question="leader")
+        report = compare_lap_times(session, {"query": "leader", "mode": "last"})
+        if report.available:
+            self.assertNotEqual(
+                report.result["rival"]["vehicle_idx"],
+                report.result["player"]["vehicle_idx"],
+            )
+            self.assertTrue(report.result.get("player_leading_compare_p2"))
+
     def test_grounding_negative_ms_vs_decimal_seconds(self) -> None:
         row = {
             "name": "compare_lap_times",
             "result": {"delta_ms": -461, "delta_s": -0.461, "player": {"last_lap_s": 83.1}},
         }
-        from telemetry.engineer_v2.grounding_enrich import enrich_tool_row_for_grounding
-
         enriched = enrich_tool_row_for_grounding(row)
-        self.assertTrue(
-            spoken_values_grounded("About 0.5 seconds faster.", enriched["result"]),
-        )
+        self.assertTrue(spoken_values_grounded("About 0.5 seconds faster.", enriched["result"]))
         self.assertTrue(
             tool_results_grounded(
                 "Gain of 0.461 seconds on that lap.",
@@ -134,12 +200,61 @@ class LapCompareLiveFixes(unittest.TestCase):
             )
         )
 
+    def test_grounding_rejects_driver_wrong_second_guess(self) -> None:
+        row = {
+            "name": "compare_lap_times",
+            "result": {"delta_s": 1.214, "delta_ms": 1214},
+        }
+        enriched = enrich_tool_row_for_grounding(row)
+        self.assertFalse(
+            tool_results_grounded(
+                "Yes, 2 seconds slower.",
+                [enriched],
+                question="was I 2 seconds slower?",
+            )
+        )
+
+    def test_grounding_rejects_unsupported_driver_lap_quote(self) -> None:
+        row = {
+            "name": "compare_lap_times",
+            "result": {"player": {"last_lap_s": 81.903}},
+        }
+        enriched = enrich_tool_row_for_grounding(row)
+        self.assertFalse(
+            tool_results_grounded(
+                "You did 80.0.",
+                [enriched],
+                question="wasn't I 80.0?",
+            )
+        )
+
+    def test_spoken_phrase_strip_preserves_81903(self) -> None:
+        allowed = {"spoken_phrases": ["81.9"], "rival": {"last_lap_s": 81.903}}
+        self.assertTrue(
+            spoken_values_grounded("Antonelli 81.903 on that lap.", allowed),
+        )
+
     def test_clamp_spoken_sentence_boundary(self) -> None:
         text = "First sentence here. Second sentence follows with detail."
         clipped = clamp_spoken(text, limit=28)
         self.assertTrue(clipped.endswith("."))
         self.assertNotIn("...", clipped)
         self.assertEqual(clipped, "First sentence here.")
+
+    def test_tts_cap_default_and_sentence_boundary(self) -> None:
+        self.assertGreaterEqual(max_spoken_chars(), 320)
+        long = (
+            "You were 83.1, Antonelli 81.9, so 1.2 seconds slower. "
+            "Pit lap excluded and we stay on plan."
+        )
+        capped = cap_spoken_text(long, max_chars=72)
+        self.assertLessEqual(len(capped), 72)
+        self.assertTrue(capped.endswith("."))
+        self.assertEqual(capped, "You were 83.1, Antonelli 81.9, so 1.2 seconds slower.")
+        long227 = long + " " + ("Extra padding text here. " * 5)
+        capped227 = cap_spoken_text(long227, max_chars=227)
+        self.assertLessEqual(len(capped227), 227)
+        self.assertTrue(capped227.endswith("."))
 
     def test_tool_speak_default_tokens(self) -> None:
         self.assertEqual(tool_speak_max_tokens(), 120)
