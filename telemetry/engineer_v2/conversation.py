@@ -409,6 +409,25 @@ def _pace_sentence(delta_ms: int, *, faster: bool) -> str:
     return f"About {speak_seconds(mag / 1000.0)} a lap {direction}."
 
 
+def format_car_behind_gain_per_lap(delta_ms: int) -> Optional[str]:
+    """Spoken line when the car behind is faster by *delta_ms* on the last lap."""
+    try:
+        mag = int(delta_ms)
+    except (TypeError, ValueError):
+        return None
+    if mag <= 0:
+        return None
+    if mag > 5000:
+        return None
+    if mag < 50:
+        return None
+    tenths = _round_half_up(mag / 100.0)
+    if tenths < 10:
+        unit = "tenth" if tenths == 1 else "tenths"
+        return f"Car behind is gaining about {speak_int(tenths)} {unit} a lap."
+    return f"Car behind is gaining about {speak_seconds(mag / 1000.0)} a lap."
+
+
 def _pace(facts: RaceFacts, side: str) -> _Draft:
     empty = _known_empty(facts, side)
     if empty is not None:
@@ -1270,6 +1289,7 @@ __all__ = [
     "ConversationLayer",
     "FakeLlm",
     "TYRE_MAX_AGE_S",
+    "format_car_behind_gain_per_lap",
     "guard_phase5_text",
     "speak_seconds",
     "tyre_stamp_fresh",

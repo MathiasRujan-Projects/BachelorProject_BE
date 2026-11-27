@@ -148,6 +148,44 @@ def _enrich_weather_phrases(container: dict[str, Any]) -> None:
         container["spoken_rain_percent"] = f"{rain} percent"
 
 
+def _attach_grounding_label(copy: dict[str, Any]) -> None:
+    """Human/tool-visible binding so GPT and grounding cannot mix cars."""
+    name = str(copy.get("name") or "")
+    result = copy.get("result") if isinstance(copy.get("result"), dict) else {}
+    if name == "get_gap":
+        to = str(result.get("to") or "")
+        target = result.get("target_name")
+        if to == "leader" or (target is None and to == "leader"):
+            copy["grounding_label"] = "gap_to_leader"
+            gs = result.get("gap_s")
+            if gs is not None:
+                result["grounding_phrase"] = f"Gap to the leader: {gs} s"
+        elif target:
+            label = f"gap_to_{target}"
+            copy["grounding_label"] = label
+            gs = result.get("gap_s")
+            if gs is not None:
+                result["grounding_phrase"] = f"Gap to {target}: {gs} s"
+        elif to == "ahead":
+            copy["grounding_label"] = "gap_to_car_ahead"
+        elif to == "behind":
+            copy["grounding_label"] = "gap_to_car_behind"
+    elif name == "get_driver":
+        driver = result.get("driver") if isinstance(result.get("driver"), dict) else {}
+        dname = driver.get("name") or result.get("name")
+        if dname:
+            copy["grounding_label"] = f"driver_{dname}"
+    elif name == "opponent_recent_laps":
+        dname = result.get("driver_name") or result.get("name")
+        if dname:
+            copy["grounding_label"] = f"laps_{dname}"
+    elif name == "get_player_lap_history":
+        copy["grounding_label"] = "player_laps"
+    elif name == "get_gap_trend":
+        target = str(result.get("target") or "ahead")
+        copy["grounding_label"] = f"gap_trend_{target}"
+
+
 def enrich_tool_row_for_grounding(row: Mapping[str, Any]) -> dict[str, Any]:
     copy = dict(row)
     for part_key in ("result", "basis"):
@@ -157,4 +195,5 @@ def enrich_tool_row_for_grounding(row: Mapping[str, Any]) -> dict[str, Any]:
             patch_ms_fields(enriched)
             _enrich_weather_phrases(enriched)
             copy[part_key] = enriched
+    _attach_grounding_label(copy)
     return copy

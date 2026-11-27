@@ -259,25 +259,43 @@ def summary_rows_from_parsed(
     laps: list[dict[str, Any]] = []
     sectors: list[dict[str, Any]] = []
     stints: list[dict[str, Any]] = []
+    rs = parsed.get("race_state") if isinstance(parsed.get("race_state"), dict) else {}
+    tyre = parsed.get("tyre_data") if isinstance(parsed.get("tyre_data"), dict) else {}
     history = parsed.get("session_history")
     if isinstance(history, dict):
         car_idx = int(history.get("car_idx", player_idx))
+        try:
+            completed_count = int(history.get("num_laps") or 0)
+        except (TypeError, ValueError):
+            completed_count = 0
         for lap in history.get("laps") or []:
             if not isinstance(lap, dict):
                 continue
             ln = int(lap.get("lap_number") or 0)
-            laps.append(
-                {
-                    "session_id": session_id,
-                    "car_idx": car_idx,
-                    "lap_number": ln,
-                    "lap_time_ms": lap.get("lap_time_ms"),
-                    "sector1_ms": lap.get("sector1_ms"),
-                    "sector2_ms": lap.get("sector2_ms"),
-                    "sector3_ms": lap.get("sector3_ms"),
-                    "lap_valid_flags": lap.get("lap_valid_flags"),
-                }
-            )
+            row = {
+                "session_id": session_id,
+                "car_idx": car_idx,
+                "lap_number": ln,
+                "lap_time_ms": lap.get("lap_time_ms"),
+                "sector1_ms": lap.get("sector1_ms"),
+                "sector2_ms": lap.get("sector2_ms"),
+                "sector3_ms": lap.get("sector3_ms"),
+                "lap_valid_flags": lap.get("lap_valid_flags"),
+            }
+            if car_idx == player_idx and ln == completed_count and completed_count > 0:
+                pos = rs.get("position")
+                if pos is not None:
+                    row["position_end"] = pos
+                if tyre.get("tyre_compound_visual") is not None:
+                    row["compound_visual"] = tyre.get("tyre_compound_visual")
+                if tyre.get("tyre_compound_actual") is not None:
+                    row["compound_actual"] = tyre.get("tyre_compound_actual")
+                if tyre.get("tyre_age_laps") is not None:
+                    row["tyre_age_end"] = tyre.get("tyre_age_laps")
+                pit_status = rs.get("pit_status")
+                if pit_status is not None:
+                    row["pitted"] = 1 if int(pit_status) > 0 else 0
+            laps.append(row)
             for sec, key in ((1, "sector1_ms"), (2, "sector2_ms"), (3, "sector3_ms")):
                 ms = lap.get(key)
                 if ms is not None:
@@ -290,21 +308,33 @@ def summary_rows_from_parsed(
                             "sector_time_ms": ms,
                         }
                     )
-        for stint in history.get("stints") or []:
-            if not isinstance(stint, dict):
-                continue
+        prev_end: Optional[int] = None
+        for stint in sorted(
+            (s for s in (history.get("stints") or []) if isinstance(s, dict)),
+            key=lambda s: int(s.get("stint_idx") or 0),
+        ):
+            start_lap = stint.get("start_lap")
+            try:
+                end_lap = stint.get("end_lap")
+                end_i = int(end_lap) if end_lap is not None else None
+            except (TypeError, ValueError):
+                end_i = None
+            if start_lap is None:
+                start_lap = 1 if prev_end is None else int(prev_end) + 1
             stints.append(
                 {
                     "session_id": session_id,
                     "car_idx": car_idx,
                     "stint_idx": int(stint.get("stint_idx") or 0),
-                    "start_lap": stint.get("start_lap"),
+                    "start_lap": start_lap,
                     "end_lap": stint.get("end_lap"),
                     "compound_actual": stint.get("compound_actual"),
                     "compound_visual": stint.get("compound_visual"),
                     "source": "history",
                 }
             )
+            if end_i is not None:
+                prev_end = end_i
     progress = parsed.get("cars_progress")
     compounds: dict[int, dict[str, Any]] = {}
     for entry in parsed.get("cars_compounds") or []:
@@ -319,11 +349,18 @@ def summary_rows_from_parsed(
             if idx is None or ln is None:
                 continue
             comp = compounds.get(int(idx), {})
+            try:
+                cln = int(ln)
+            except (TypeError, ValueError):
+                continue
+            completed_ln = cln - 1 if cln > 1 and int(car.get("last_lap_time_ms") or 0) > 0 else cln
+            if completed_ln <= 0:
+                continue
             laps.append(
                 {
                     "session_id": session_id,
                     "car_idx": int(idx),
-                    "lap_number": int(ln),
+                    "lap_number": int(completed_ln),
                     "position_end": car.get("position"),
                     "compound_actual": comp.get("tyre_compound_actual"),
                     "compound_visual": comp.get("tyre_compound_visual"),

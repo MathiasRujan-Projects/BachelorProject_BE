@@ -7,6 +7,7 @@ from unittest import mock
 from telemetry.live_race_engineer import LiveOrchestrator
 from telemetry.new_plan_radio_publish import maybe_publish_new_plan_radio
 from telemetry.pit_exit_plan import pit_exit_edge, player_compound_code
+from telemetry.pit_window_radio import PLAN_COMMIT_LAPS, _meaningful_plan_change, advance_window_radio
 from telemetry.strategy_sim import build_new_plan_event, new_plan_radio_line
 
 
@@ -55,6 +56,38 @@ class PitExitDetectionTests(unittest.TestCase):
     def test_compound_from_tyre_data(self) -> None:
         code = player_compound_code(_tel(compound=18))
         self.assertEqual(code, 18)
+
+
+class PitWindowInteractionTests(unittest.TestCase):
+    def test_fewer_planned_stops_is_not_a_window_strategy_update(self) -> None:
+        old_fp = (11, "mediums", 2, False)
+        new_fp = (15, "mediums", 1, False)
+        self.assertFalse(_meaningful_plan_change(old_fp, new_fp))
+
+    def test_stop_count_drop_does_not_double_announce(self) -> None:
+        state = {
+            "announced": "target",
+            "first": 10,
+            "last": 12,
+            "target": 11,
+            "compound": "mediums",
+            "plan_fp": [11, "mediums", 2, False],
+        }
+        strat = {
+            "available": True,
+            "call": "STAY_OUT",
+            "target_lap": 15,
+            "stops": [{"lap": 15, "compound_name": "hards"}],
+            "recommended_tyre": "hards",
+            "recommended_compound": "C2",
+            "repair_front_wing": False,
+            "pit_window": {"first_lap": 14, "last_lap": 17, "laps": [14, 15, 16, 17]},
+            "plan": {"stops": [{"lap": 15}]},
+        }
+        event = None
+        for lap in range(11, 11 + PLAN_COMMIT_LAPS):
+            event, state = advance_window_radio(state, strategy=strat, live_lap=lap, pitted=False)
+        self.assertIsNone(event)
 
 
 class PitExitPublishTests(unittest.TestCase):
