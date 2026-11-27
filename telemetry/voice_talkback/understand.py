@@ -193,6 +193,10 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("RIVAL_LAP_DELTA")
     if _rival_multi_lap_delta_question(folded):
         return Understanding("RIVAL_LAP_DELTA")
+    if re.search(r"\b(gain|gained|gaining|lost|losing|guadagn\w*)\b", folded) and re.search(
+        r"\b(him|her|lui|lei)\b", folded
+    ):
+        return Understanding("RIVAL_LAP_DELTA", follow_up=True)
     if re.search(
         r"\b(my last lap|my previous lap|what was my last|how was my last lap|previous lap time|giro precedente|tempo giro precedente)\b",
         folded,
@@ -206,6 +210,11 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("PLAYER_LAP_HISTORY")
     if re.search(r"\b(my last lap|my previous lap|what was my last|how was my last lap)\b", folded):
         return Understanding("PLAYER_PACE")
+    pit_compound = _compound(folded)
+    if pit_compound and re.search(
+        r"\b(pit stop|this pit|at this stop|at the stop|box for|going to put|put on)\b", folded
+    ) and re.search(r"\b(hard|medium|soft|tyre|tire|compound|gomm)\w*\b", folded):
+        return Understanding("TYRE_CHOICE_NOW", compound=pit_compound)
     if re.search(r"\b(which tyre now|what tyre now|che gomma adesso)\b", folded):
         return Understanding("TYRE_CHOICE_NOW", compound=_compound(folded))
     if re.search(
@@ -297,6 +306,13 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         r"\b(broke|broken|damage|damaged|lost)\b", folded
     ) and re.search(r"\b(my|our|i|me)\b", folded):
         return Understanding("DAMAGE_STATUS")
+    if re.search(r"\b(wing|ala|front wing)\b", folded) and re.search(
+        r"\b(change|changed|changing|damage|broken|repair|should i|shall we|also)\b", folded
+    ):
+        if re.search(r"\b(pit|stop|box|lap)\b", folded) and not re.search(
+            r"\b(has|did)\s+(verstappen|hamilton|leclerc|sainz|norris|stroll|russell)\b", folded
+        ):
+            return Understanding("DAMAGE_STATUS")
     if re.search(r"\b(wing|ala|front wing)\b", folded) and re.search(
         r"\b(change|changed|damage|broken|repair|should i|shall we|also)\b", folded
     ):

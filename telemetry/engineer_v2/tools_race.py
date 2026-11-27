@@ -124,13 +124,38 @@ def _participant_map(telemetry: Mapping[str, Any]) -> dict[int, dict[str, Any]]:
     return out
 
 
-def _enrich_with_names(cars: list[dict[str, Any]], names: dict[int, str], parts: dict[int, dict[str, Any]]) -> list[dict[str, Any]]:
+def _progress_name_map(telemetry: Mapping[str, Any]) -> dict[int, str]:
+    out: dict[int, str] = {}
+    for row in telemetry.get("cars_progress") or []:
+        if not isinstance(row, Mapping):
+            continue
+        idx = _int(row.get("index", row.get("vehicle_idx")))
+        nm = " ".join(str(row.get("name") or "").split())
+        if idx is not None and nm:
+            out[idx] = nm
+    return out
+
+
+def _enrich_with_names(
+    cars: list[dict[str, Any]],
+    names: dict[int, str],
+    parts: dict[int, dict[str, Any]],
+    *,
+    progress_names: Optional[dict[int, str]] = None,
+) -> list[dict[str, Any]]:
+    progress_names = progress_names or {}
     out: list[dict[str, Any]] = []
     for car in cars:
         row = dict(car)
-        idx = _int(row.get("vehicle_idx"))
+        idx = _int(row.get("vehicle_idx", row.get("index")))
         if idx is not None:
-            row["name"] = names.get(idx) or parts.get(idx, {}).get("name")
+            row["vehicle_idx"] = idx
+            row["name"] = (
+                names.get(idx)
+                or parts.get(idx, {}).get("name")
+                or progress_names.get(idx)
+                or row.get("name")
+            )
             part = parts.get(idx) or {}
             row["race_number"] = _int(part.get("race_number"))
             row["team_id"] = _int(part.get("team_id"))
@@ -145,9 +170,15 @@ def build_race_field(snapshot: Mapping[str, Any], brief: Optional[Mapping[str, A
     snap = snapshot_from_telemetry(tel)
     names = _names(tel)
     parts = _participant_map(tel)
+    progress_names = _progress_name_map(tel)
     player = _int(tel.get("player_car_index"))
     player_row = _player_row(tel)
-    cars = _enrich_with_names([c for c in snap.get("cars") or [] if isinstance(c, dict)], names, parts)
+    cars = _enrich_with_names(
+        [c for c in snap.get("cars") or [] if isinstance(c, dict)],
+        names,
+        parts,
+        progress_names=progress_names,
+    )
     if player is not None:
         p_leader = _int(player_row.get("delta_to_leader_ms"))
         player_car = {
@@ -302,6 +333,25 @@ def resolve_driver(
         target = player_pos + 1
         car = next((c for c in field.cars if _int(c.get("position")) == target), None)
         return car, "behind", {**trace, "resolved": "behind", "position": target}
+
+    if (
+        re.search(r"\b(him|her|lui|lei)\b", q)
+        and to is None
+        and player_pos is not None
+        and not re.search(
+            r"\b(verstappen|hamilton|leclerc|norris|sainz|russell|piastri|alonso|stroll|albon|gasly|bottas|ocon|hadjar|tsunoda)\b",
+            q,
+        )
+    ):
+        if re.search(r"\b(behind|dietro|car behind)\b", q):
+            target = player_pos + 1
+            kind = "pronoun_behind"
+        else:
+            target = player_pos - 1
+            kind = "pronoun_ahead"
+        car = next((c for c in field.cars if _int(c.get("position")) == target), None)
+        if car is not None:
+            return car, kind, {**trace, "resolved": kind, "position": target}
 
     pos_match = (
         re.search(r"\b(?:p|position)\s*(\d{1,2})\b", q)

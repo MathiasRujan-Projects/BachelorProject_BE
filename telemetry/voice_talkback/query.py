@@ -1345,7 +1345,7 @@ def answer(
         from telemetry.voice_talkback import race_answers
 
         folded_dmg = question.lower()
-        if re.search(r"\b(change|repair|should i|shall we|also|box.*wing)\b", folded_dmg):
+        if re.search(r"\b(change|changing|repair|should i|shall we|also|box.*wing)\b", folded_dmg):
             return race_answers.answer_wing_repair_question(ctx, question, intent)
     if intent == "GAP_TREND":
         from telemetry.voice_talkback import race_answers
