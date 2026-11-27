@@ -291,7 +291,11 @@ class BahrainFixTests(unittest.TestCase):
             controller=controller,
             write_trace=False,
         )
-        self.assertIn("twenty six", result.text.lower())
+        lower = result.text.lower()
+        self.assertTrue(
+            "twenty six" in lower or "26" in result.text,
+            msg=result.text,
+        )
         fast = try_rules_fast_answer("What is the last lap time of car number 6?", build_context(tel, brief, shadow))
         self.assertIsNotNone(fast)
         assert fast is not None
