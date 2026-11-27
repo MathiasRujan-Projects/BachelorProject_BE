@@ -8,6 +8,7 @@ urgent and are not announced from here.
 """
 from __future__ import annotations
 
+import os
 from typing import Any, Optional
 
 # Spoken names for the compounds a race actually nominates. The index matches
@@ -22,6 +23,8 @@ VISUAL_TYRE = {
 }
 COMPOUND_INDEX = {name: i for i, name in enumerate(("softs", "mediums", "hards", "inters", "wets"))}
 COMPOUND_STABLE_LAPS = 2
+PLAN_COMMIT_LAPS = max(1, int(os.getenv("F1_PIT_WINDOW_PLAN_COMMIT_LAPS", "3") or "3"))
+MEANINGFUL_STOP_LAP_SHIFT = max(1, int(os.getenv("F1_PIT_WINDOW_STOP_SHIFT_LAPS", "2") or "2"))
 
 
 def _int_lap(value: Any) -> Optional[int]:
@@ -180,6 +183,61 @@ def _degenerate_one_lap_band(window: dict[str, Any]) -> bool:
         return False
 
 
+def _plan_fingerprint(
+    strategy: Optional[dict[str, Any]],
+    window: dict[str, Any],
+) -> tuple[Any, ...]:
+    stop = operational_stop_lap(strategy) if isinstance(strategy, dict) else None
+    compound = window.get("compound")
+    stops = strategy.get("stops") if isinstance(strategy, dict) else None
+    stop_count = len(stops) if isinstance(stops, list) else 0
+    wing = bool(strategy.get("repair_front_wing")) if isinstance(strategy, dict) else False
+    return (stop, compound, stop_count, wing)
+
+
+def _meaningful_plan_change(old_fp: tuple[Any, ...], new_fp: tuple[Any, ...]) -> bool:
+    if old_fp == new_fp:
+        return False
+    old_stop, old_compound, old_count, old_wing = old_fp
+    new_stop, new_compound, new_count, new_wing = new_fp
+    if new_count != old_count or new_compound != old_compound:
+        return True
+    if new_wing and not old_wing:
+        return True
+    if old_stop is None or new_stop is None:
+        return new_stop != old_stop
+    return abs(int(new_stop) - int(old_stop)) >= MEANINGFUL_STOP_LAP_SHIFT
+
+
+def _plan_update_reason(old_fp: tuple[Any, ...], new_fp: tuple[Any, ...]) -> str:
+    if old_fp == new_fp:
+        return ""
+    _, old_compound, old_count, old_wing = old_fp
+    _, new_compound, new_count, new_wing = new_fp
+    if new_count != old_count:
+        return "Stop count revised."
+    if new_compound != old_compound:
+        return "Tyre call changed."
+    if new_wing and not old_wing:
+        return "Wing repair added."
+    old_stop, _, _, _ = old_fp
+    new_stop, _, _, _ = new_fp
+    if old_stop is not None and new_stop is not None and int(new_stop) != int(old_stop):
+        return "Stop lap moved."
+    return "Plan revised."
+
+
+def _hard_plan_reannounce(strategy: Optional[dict[str, Any]], old_fp: tuple[Any, ...], new_fp: tuple[Any, ...]) -> bool:
+    if not isinstance(strategy, dict):
+        return False
+    _, _, _, old_wing = old_fp
+    _, _, _, new_wing = new_fp
+    if new_wing and not old_wing:
+        return True
+    reason = str(strategy.get("call_reason") or "")
+    return reason in ("damage", "mandatory", "only_option", "wet_crossover", "window_closing")
+
+
 def _little_shift(old: dict[str, Any], window: dict[str, Any]) -> bool:
     if old.get("first") is None:
         return False
@@ -204,7 +262,13 @@ def _wing_suffix(strategy: Optional[dict[str, Any]]) -> str:
     return ""
 
 
-def _line(phase: str, window: Optional[dict[str, Any]], *, strategy: Optional[dict[str, Any]] = None) -> str:
+def _line(
+    phase: str,
+    window: Optional[dict[str, Any]],
+    *,
+    strategy: Optional[dict[str, Any]] = None,
+    update_reason: str = "",
+) -> str:
     window = window or {}
     first, last, target = window.get("first"), window.get("last"), window.get("target")
     compound = window.get("compound")
@@ -223,7 +287,8 @@ def _line(phase: str, window: Optional[dict[str, Any]], *, strategy: Optional[di
     if phase == "staying_out":
         return "Understood, staying out. We'll update the strategy."
     if phase == "strategy_update":
-        return f"Strategy update. Box on lap {target}.{tyre}"
+        reason = f" {update_reason.strip()}" if update_reason else ""
+        return f"Strategy update.{reason} Box on lap {target}.{tyre}"
     return ""
 
 
@@ -280,7 +345,9 @@ def advance_window_radio(
         and not previous.get("said_stay")
         and not _skip_auto_staying_out(strategy, live_lap, previous)
     )
+    raw_event_phase: Optional[str] = None
     event_phase: Optional[str] = None
+    update_reason = ""
     if stayed:
         event_phase = "staying_out"
     elif phase == "target" and announced == "target" and _degenerate_one_lap_band(window):
@@ -300,6 +367,36 @@ def advance_window_radio(
         event_phase = "strategy_update"
     elif announced != phase:
         event_phase = phase
+    raw_event_phase = event_phase
+
+    new_fp = _plan_fingerprint(strategy, window)
+    committed_fp = tuple(previous.get("plan_fp") or ())
+    if not committed_fp:
+        committed_fp = (
+            previous.get("target"),
+            previous.get("compound"),
+            previous.get("stop_count"),
+            bool(previous.get("repair_front_wing")),
+        )
+    pending_fp = tuple(previous.get("pending_fp") or new_fp)
+    try:
+        pending_stable = int(previous.get("pending_stable") or 0)
+    except (TypeError, ValueError):
+        pending_stable = 0
+    if new_fp != pending_fp:
+        pending_fp = new_fp
+        pending_stable = 1
+    else:
+        pending_stable += 1
+
+    if event_phase == "strategy_update":
+        if not _meaningful_plan_change(committed_fp, new_fp):
+            event_phase = None
+        elif pending_stable < PLAN_COMMIT_LAPS and not _hard_plan_reannounce(strategy, committed_fp, new_fp):
+            event_phase = None
+        else:
+            update_reason = _plan_update_reason(committed_fp, new_fp)
+
     # A strategy update is news about the phase we are already in. Remember that
     # phase, otherwise the next lap hears the same window a second time.
     remembered = phase if event_phase == "strategy_update" else (event_phase or announced)
@@ -311,22 +408,34 @@ def advance_window_radio(
             compound_stable = 1
     else:
         compound_stable = 0
+    plan_fp_out = list(committed_fp)
+    stop_count = new_fp[2] if len(new_fp) > 2 else 0
+    if event_phase is not None:
+        plan_fp_out = list(new_fp)
+    hold_prior_window = raw_event_phase == "strategy_update" and event_phase is None
     new_state = {
-        "first": window["first"],
-        "last": window["last"],
-        "target": window["target"],
-        "compound": window.get("compound"),
-        "compound_index": window.get("compound_index"),
+        "first": previous.get("first", window["first"]) if hold_prior_window else window["first"],
+        "last": previous.get("last", window["last"]) if hold_prior_window else window["last"],
+        "target": previous.get("target", window["target"]) if hold_prior_window else window["target"],
+        "compound": previous.get("compound", window.get("compound")) if hold_prior_window else window.get("compound"),
+        "compound_index": previous.get("compound_index", window.get("compound_index"))
+        if hold_prior_window
+        else window.get("compound_index"),
         "announced": remembered,
         "said_stay": bool(stayed or previous.get("said_stay")),
         "compound_stable": compound_stable,
+        "plan_fp": plan_fp_out,
+        "pending_fp": list(pending_fp),
+        "pending_stable": pending_stable,
+        "stop_count": stop_count,
+        "repair_front_wing": bool(new_fp[3]) if len(new_fp) > 3 else False,
     }
     if event_phase is None:
         return None, new_state
     if event_phase == "expired":
-            return {"phase": "expired", "line": _line("expired", window, strategy=strategy), "window": None}, {}
+        return {"phase": "expired", "line": _line("expired", window, strategy=strategy), "window": None}, {}
     return {
         "phase": event_phase,
-        "line": _line(event_phase, window, strategy=strategy),
+        "line": _line(event_phase, window, strategy=strategy, update_reason=update_reason),
         "window": window,
     }, new_state

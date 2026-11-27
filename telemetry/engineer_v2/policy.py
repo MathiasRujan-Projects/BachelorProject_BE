@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from telemetry.battle_radio import BATTLE_ENTER_MS, obvious_battle, update_battle
+from telemetry.engineer_v2.conversation import format_car_behind_gain_per_lap
 from telemetry.engineer_v2.contract import (
     AUDIO_DYNAMIC,
     AUDIO_RECORDED,
@@ -363,11 +364,9 @@ def _pace_behind_jump(
     gb = _fact_float(facts.gap_behind_s)
     if gb is not None and gb * 1000.0 <= BATTLE_ENTER_MS:
         return None
-    tenths = min(50.0, max(0.0, float(delta) / 100.0))
-    if tenths < 0.5:
+    text = format_car_behind_gain_per_lap(int(delta))
+    if not text:
         return None
-    unit = "tenth" if abs(tenths - 1.0) < 0.05 else "tenths"
-    text = f"Car behind is gaining about {tenths:.1f} {unit} a lap."
     return _make_utterance(
         text,
         topic=_TOPIC_PACE_BEHIND,
@@ -459,9 +458,11 @@ def _new_damage(prev: RaceFacts, facts: RaceFacts, dialogue: Dialogue) -> Option
                 wings.append(f"rear wing {int(rw)} percent")
         except (TypeError, ValueError):
             pass
-        text = "Damage reported: " + ", ".join(wings) + "." if wings else "Damage reported."
+        if not wings:
+            return None
+        text = "Damage reported: " + ", ".join(wings) + "."
     else:
-        text = f"Damage reported: {raw}."
+        return None
     return _make_utterance(
         text,
         topic=_TOPIC_DAMAGE,
