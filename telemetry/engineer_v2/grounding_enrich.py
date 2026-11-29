@@ -34,6 +34,13 @@ def format_lap_clock_ms(ms: int) -> str:
     return f"{sec_whole}.{milli:03d}"
 
 
+def display_lap_time(ms: int) -> str:
+    """Card and talkback display text: m:ss.mmm when the lap is at least one minute."""
+    if ms >= 60_000:
+        return format_lap_clock_ms(ms)
+    return f"{ms / 1000.0:.3f}".rstrip("0").rstrip(".")
+
+
 def parse_lap_clock_ms(lap_clock: str) -> int | None:
     """Parse driver-facing colon lap time back to milliseconds."""
     text = str(lap_clock or "").strip()
@@ -77,8 +84,7 @@ def enrich_lap_ms(ms: int) -> dict[str, Any]:
     sec_whole = rem // 1000
     milli = rem % 1000
     lap_clock = format_lap_clock_ms(ms)
-    phrases = lap_clock_aliases(lap_clock)
-    phrases = list(dict.fromkeys([*phrases, spoken]))
+    phrases = list(dict.fromkeys([*lap_clock_aliases(lap_clock), spoken, lap_clock]))
     return {
         "ms": ms,
         "s": seconds,
@@ -161,9 +167,10 @@ def patch_ms_fields(container: dict[str, Any]) -> None:
             container[f"{base}_s"] = extra["s"]
             container[f"{base}_lap_clock"] = extra["lap_clock"]
             container[f"{base}_spoken"] = extra["spoken_lap_time"]
+            phrases.extend(lap_clock_aliases(extra["lap_clock"]))
             phrases.append(extra["spoken_lap_time"])
             if key_l == "last_lap_time_ms":
-                container["spoken_lap_time"] = extra["spoken_lap_time"]
+                container["spoken_lap_time"] = extra["lap_clock"]
         else:
             extra = enrich_gap_ms(ms)
             container[f"{base}_s"] = extra["s"]

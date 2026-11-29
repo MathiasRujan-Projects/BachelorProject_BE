@@ -7,7 +7,7 @@ from typing import Any, Mapping, Optional, Sequence
 from telemetry.engineer_v2.conversation import _finish, guard_phase5_text, speak_seconds
 from telemetry.engineer_v2.contract import RaceFacts
 from telemetry.engineer_v2.tools_race import build_race_field, compound_label, resolve_driver
-from telemetry.voice_talkback.query import speak_lap_time
+from telemetry.engineer_v2.grounding_enrich import display_lap_time
 
 _FALLBACK_SKIP_INTENTS = frozenset({"FULL_UPDATE"})
 
@@ -39,7 +39,7 @@ def _speak_driver_row(row: Mapping[str, Any]) -> Optional[str]:
         bits.append(f"On {compound}.")
     last_ms = driver.get("last_lap_time_ms")
     if isinstance(last_ms, int):
-        bits.append(f"Last lap {speak_lap_time(last_ms)}.")
+        bits.append(f"Last lap {display_lap_time(last_ms)}.")
     return _finish(" ".join(bits))
 
 
@@ -126,7 +126,7 @@ def _speak_player_lap(row: Mapping[str, Any], question: str) -> Optional[str]:
     ms = last.get("lap_time_ms")
     if not isinstance(ms, int):
         return None
-    return _finish(f"Your last lap was {speak_lap_time(ms)}.")
+    return _finish(f"Your last lap was {display_lap_time(ms)}.")
 
 
 def _select_gap_row(
@@ -178,7 +178,7 @@ def compose_tool_fallback(
                 last = laps[-1] if isinstance(laps[-1], dict) else None
                 if last and isinstance(last.get("lap_time_ms"), int):
                     who = dname or "That car"
-                    return _finish(f"{who}'s last lap was {speak_lap_time(int(last['lap_time_ms']))}.")
+                    return _finish(f"{who}'s last lap was {display_lap_time(int(last['lap_time_ms']))}.")
         return None
     gap_row = _select_gap_row(tool_rows, question=question, intent=intent)
     if gap_row:
@@ -218,7 +218,7 @@ def compose_tool_fallback(
             if comp:
                 bits.append(f"On {comp}.")
             if isinstance(lap_ms, int):
-                bits.append(f"Last lap {speak_lap_time(lap_ms)}.")
+                bits.append(f"Last lap {display_lap_time(lap_ms)}.")
             return _finish(" ".join(bits))
     return None
 
@@ -331,8 +331,10 @@ def scrub_engineer_internals(text: str) -> str:
 
 def polish_driver_speech(text: str, facts: RaceFacts) -> str:
     from telemetry.engineer_v2.conversation import guard_phase5_text
+    from telemetry.spoken_text import normalize_raw_lap_times_in_text, scrub_phase_labels_in_radio
 
-    guarded = guard_phase5_text(scrub_engineer_internals(text), facts)
+    shaped = normalize_raw_lap_times_in_text(scrub_phase_labels_in_radio(scrub_engineer_internals(text)))
+    guarded = guard_phase5_text(shaped, facts)
     return guarded
 
 

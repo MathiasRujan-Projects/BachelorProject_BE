@@ -23,7 +23,8 @@ from telemetry.strategy_sim import (
 from telemetry.prerace_strategy import search_plans
 from telemetry.voice_talkback.audio_bus import claim, claim_event
 from telemetry.voice_talkback.context import RaceContext
-from telemetry.voice_talkback.query import answer_text, speak_lap_time
+from telemetry.engineer_v2.grounding_enrich import display_lap_time
+from telemetry.voice_talkback.query import answer_text
 from telemetry.voice_talkback.understand import Understanding, understand
 
 
@@ -328,7 +329,7 @@ class ConversationTests(unittest.TestCase):
         )
         spoken = answer_text("What was Leclerc's last lap?", ctx)
         self.assertEqual(spoken.intent, "OPPONENT_LAP")
-        self.assertIn(speak_lap_time(81738), spoken.text)
+        self.assertIn(display_lap_time(81738), spoken.text)
         self.assertNotIn("83", spoken.text)
 
     def test_strategy_questions_read_the_operational_plan(self) -> None:

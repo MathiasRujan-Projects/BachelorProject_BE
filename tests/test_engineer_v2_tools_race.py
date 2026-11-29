@@ -161,7 +161,7 @@ class RaceToolsSyntheticTests(unittest.TestCase):
         ctx = build_context(telem, brief)
         spoken = race_answers.answer_target_lap(ctx, "target lap")
         self.assertIn("Driver 10", spoken.text)
-        self.assertIn("one twenty point zero three six", spoken.text)
+        self.assertIn("1:20.036", spoken.text)
 
     def test_prefetch_gap_with_stroll(self) -> None:
         telem, brief = _synthetic_20_car(player_pos=12)
@@ -194,7 +194,7 @@ class RaceToolsSyntheticTests(unittest.TestCase):
         ctx = build_context(telem, brief)
         ans = answer_text("lap time of the car ahead last lap", ctx)
         self.assertIn("Rival Ahead", ans.text)
-        self.assertIn("one nineteen", ans.text)
+        self.assertIn("1:19.123", ans.text)
         self.assertNotEqual(te_pa, 79123)
 
     def test_leader_gap_lapped_minutes(self) -> None:
@@ -348,7 +348,7 @@ class RaceToolsSyntheticTests(unittest.TestCase):
         self.assertIn("Driver 11", ans.text)
         self.assertIn("behind at the flag", ans.text)
         self.assertIn("slowest lap", ans.text.lower())
-        self.assertIn("one twenty point one eight three", ans.text)
+        self.assertIn("1:20.183", ans.text)
 
     def test_compound_label_map(self) -> None:
         self.assertEqual(compound_label(16), "C5")
