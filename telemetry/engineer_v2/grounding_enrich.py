@@ -23,6 +23,17 @@ def enrich_gap_ms(ms: int) -> dict[str, Any]:
     }
 
 
+def format_lap_clock_ms(ms: int) -> str:
+    """Driver-facing colon lap time, e.g. 73994 -> 1:13.994."""
+    minute = ms // 60000
+    rem = ms % 60000
+    sec_whole = rem // 1000
+    milli = rem % 1000
+    if minute:
+        return f"{minute}:{sec_whole:02d}.{milli:03d}"
+    return f"{sec_whole}.{milli:03d}"
+
+
 def lap_clock_aliases(lap_clock: str) -> list[str]:
     forms = [lap_clock]
     if "." in lap_clock:
@@ -47,7 +58,7 @@ def enrich_lap_ms(ms: int) -> dict[str, Any]:
     rem = ms % 60000
     sec_whole = rem // 1000
     milli = rem % 1000
-    lap_clock = f"{minute}:{sec_whole:02d}.{milli:03d}" if minute else f"{sec_whole}.{milli:03d}"
+    lap_clock = format_lap_clock_ms(ms)
     phrases = lap_clock_aliases(lap_clock)
     phrases = list(dict.fromkeys([*phrases, spoken]))
     return {

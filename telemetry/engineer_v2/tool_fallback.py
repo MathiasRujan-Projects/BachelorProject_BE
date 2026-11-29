@@ -307,6 +307,10 @@ def fallback_utterance_for_turn(
 
 
 _CLAUSE_SUBS = (
+    (re.compile(r"\btie[- ]margin between\b[^.!?]*[.!?]?", re.I), ""),
+    (re.compile(r"\bbest mode\b[^.!?]*min[_ ]mode[_ ]score[^.!?)]*(?:\([^)]*\))?[^.!?]*[.!?]?", re.I), ""),
+    (re.compile(r"\bbelow min[_ ]mode[_ ]score\s*\([^)]*\)[^.!?]*[.!?]?", re.I), ""),
+    (re.compile(r"\blap is not green\b[^.!?]*[.!?]?", re.I), ""),
     (re.compile(r"\bhighest score among applicable modes\s*\([^)]*\)[.!?]?", re.I), ""),
     (re.compile(r"\bthe strategy call is not current[.!?]?", re.I), ""),
     (re.compile(r"\bthe last strategy call is not current[.!?]?", re.I), ""),
@@ -319,9 +323,14 @@ _CLAUSE_SUBS = (
 
 
 def scrub_engineer_internals(text: str) -> str:
+    from telemetry.decision_reason_speech import scrub_internal_decision_sentences
+
     out = str(text or "")
     for pattern, repl in _CLAUSE_SUBS:
         out = pattern.sub(repl, out)
+    out = scrub_internal_decision_sentences(out)
+    out = re.sub(r"\s*\(\d+\.\d+\)\s*", " ", out)
+    out = re.sub(r"\s+\d{1,4}\)\s*", " ", out)
     out = re.sub(r"\s+([.!?])", r"\1", out)
     return " ".join(out.split())
 
