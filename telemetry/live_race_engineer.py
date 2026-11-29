@@ -596,6 +596,33 @@ def player_in_pit_lane(telemetry: Optional[dict[str, Any]]) -> bool:
         return False
 
 
+def suppress_false_stay_out_in_pit_lane(
+    telemetry: Optional[dict[str, Any]],
+    result: "ProcessResult",
+) -> bool:
+    """Mute speech for a finish-line STAY_OUT while the car is in the pit lane but has not stopped.
+
+    Processed replay marks ``pit_this_lap`` on the completed row and sets ``pit_status`` on the
+    live packet; those laps must still commit the brief and may speak. Live
+    Hungaroring-style crossings increment the lap counter in the pit lane before
+    ``num_pit_stops`` moves.
+    """
+    if not player_in_pit_lane(telemetry):
+        return False
+    state = result.state if isinstance(result.state, dict) else {}
+    if state.get("is_pit_lap"):
+        return False
+    decision = result.decision if isinstance(result.decision, dict) else {}
+    if decision.get("action") != "STAY_OUT":
+        return False
+    strategy = result.strategy if isinstance(result.strategy, dict) else {}
+    if strategy.get("call_reason") == "window_hysteresis":
+        return True
+    radio = result.radio if isinstance(result.radio, dict) else {}
+    line = str(radio.get("radio_line") or "").lower()
+    return "staying out" in line or "understood" in line
+
+
 def lap_record_disposition(
     *,
     lap: int,
@@ -2018,19 +2045,18 @@ class LiveOrchestrator:
                     mute_identical_pit = bool(
                         isinstance(result.radio, dict) and result.radio.get("mute_identical_pit_window_feed")
                     )
-                    in_pit_lane = player_in_pit_lane(tel)
-                    if in_pit_lane:
+                    mute_stay_out_pit = suppress_false_stay_out_in_pit_lane(tel, result)
+                    if mute_stay_out_pit:
                         logger.info(
-                            "lap %s completed in pit lane (pit_status 1/2); deferring lap radio until pit exit",
+                            "lap %s: in pit lane at line crossing; suppressing false STAY_OUT speech",
                             lap,
                         )
                     publish_radio(
                         result.radio,
                         kind="lap_radio",
                         clock=self.clock,
-                        allow_speak=allow_speak and not in_pit_lane,
-                        commit_brief=not in_pit_lane,
-                        suppress_feed=lap_feed_mute or mute_identical_pit or in_pit_lane,
+                        allow_speak=allow_speak and not mute_stay_out_pit,
+                        suppress_feed=lap_feed_mute or mute_identical_pit or mute_stay_out_pit,
                     )
                     if result.new_plan_event:
                         from telemetry.new_plan_radio_publish import maybe_publish_new_plan_radio

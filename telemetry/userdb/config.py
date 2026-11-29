@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-import logging
 import os
 import subprocess
 from pathlib import Path
 from typing import Optional
 
 from telemetry.lap_builder import find_backend_dir
-
-logger = logging.getLogger("telemetry.userdb.config")
 
 SCHEMA_VERSION = 1
 

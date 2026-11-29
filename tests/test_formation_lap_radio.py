@@ -57,7 +57,11 @@ class FormationLapCueTests(unittest.TestCase):
     def test_good_start_not_at_live_confirmed_before_formation(self) -> None:
         REGISTRY.reset()
         tel = _race_tel(safety=0)
-        tel["session_lifecycle"] = {"phase": "live_confirmed", "bound_to_session": True}
+        tel["session_lifecycle"] = {
+            "phase": "live_confirmed",
+            "bound_to_session": True,
+            "operational_promoted": False,
+        }
         self.assertIsNone(RaceCues().consider(tel))
 
     def test_formation_not_motivational_race_start_wording(self) -> None:

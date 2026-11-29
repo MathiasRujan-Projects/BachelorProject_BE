@@ -432,23 +432,36 @@ def _lifecycle_phase(telemetry: Mapping[str, Any]) -> Optional[str]:
 
 
 def pre_race_start_cue_hold(telemetry: Optional[dict[str, Any]]) -> bool:
-    """True until LGOT (or a no-formation race is actually under way).
+    """True while the grid is waiting on formation or lights out.
 
-    Blocks the motivational ``first_green`` pool at ``live_confirmed`` while the
-    grid is still waiting on a formation lap or lights out.
+    Does not block ``first_green`` after LGOT in a no-formation race, even when the
+    lifecycle phase is still ``live_confirmed``.
     """
     if not isinstance(telemetry, dict):
         return False
     if in_formation_hold(telemetry):
         return True
     phase = _lifecycle_phase(telemetry)
-    if phase in ("live_confirmed", "live_unconfirmed", "pre_race_provisional"):
+    if phase in ("pre_race_provisional", "live_unconfirmed"):
         return True
     uid = _int(telemetry.get("session_uid"))
-    if uid is not None:
-        state = REGISTRY.session(uid)
-        if state is not None and not state.passthrough and not state.lgot_seen:
-            return True
+    state = REGISTRY.session(uid) if uid is not None else None
+    if state is not None and not state.passthrough and not state.lgot_seen:
+        return True
+    if phase != "live_confirmed":
+        return False
+    if _event_lgot(telemetry) or (state is not None and state.lgot_seen):
+        return False
+    game_lap = _game_lap(telemetry)
+    if game_lap is not None and game_lap > 1:
+        return False
+    if _safety_status(telemetry) == SC_FORMATION:
+        return True
+    if state is not None and state.formation_seen:
+        return True
+    life = telemetry.get("session_lifecycle")
+    if isinstance(life, dict) and life.get("operational_promoted") is False:
+        return True
     return False
 
 
