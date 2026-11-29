@@ -21,6 +21,7 @@ _PHASE5_ACTION_RADIO: dict[str, str] = {
 }
 
 _ENUM_LINE = re.compile(r"^[A-Z][A-Z_][A-Z0-9_ ]*\.?$")
+_LAP_CLOCK_TOKEN = re.compile(r"\b\d{1,2}:\d{2}\.\d{1,3}\b")
 def max_spoken_chars() -> int:
     raw = (os.getenv("F1_TTS_MAX_CHARS") or "320").strip()
     try:
@@ -109,8 +110,23 @@ def cap_spoken_text(text: str, max_chars: Optional[int] = None) -> str:
     return trimmed
 
 
+def expand_lap_clocks_for_tts(text: str) -> str:
+    """Replace colon lap clocks with word form for ElevenLabs (grounding text stays colon)."""
+    from telemetry.engineer_v2.grounding_enrich import parse_lap_clock_ms
+    from telemetry.voice_talkback.query import speak_lap_time
+
+    def _replace(match: re.Match[str]) -> str:
+        clock = match.group(0)
+        ms = parse_lap_clock_ms(clock)
+        if ms is None:
+            return clock
+        return speak_lap_time(ms)
+
+    return _LAP_CLOCK_TOKEN.sub(_replace, str(text or ""))
+
+
 def prepare_for_tts(text: str, max_chars: Optional[int] = None) -> str:
-    return cap_spoken_text(text, max_chars=max_chars)
+    return cap_spoken_text(expand_lap_clocks_for_tts(text), max_chars=max_chars)
 
 
 def looks_like_raw_enum(text: str) -> bool:
@@ -123,6 +139,7 @@ def phase5_action_radio_map() -> dict[str, str]:
 
 __all__ = [
     "cap_spoken_text",
+    "expand_lap_clocks_for_tts",
     "looks_like_raw_enum",
     "max_spoken_chars",
     "naturalize_spoken_text",

@@ -332,8 +332,8 @@ class LapCompareLiveFixes(unittest.TestCase):
         )
         low = second.text.lower()
         self.assertIn("verstappen", low)
-        self.assertIn("83.1", second.text)
-        self.assertIn("82.5", second.text)
+        self.assertIn("1:23.100", second.text)
+        self.assertIn("1:22.500", second.text)
         self.assertIn("0.6", second.text)
         self.assertIn("slower", low)
 
