@@ -17,6 +17,7 @@ from typing import Any, Dict, Optional
 from telemetry.session_lifecycle import LIVE_CONFIRMED, get_lifecycle
 from telemetry.userdb import config as userdb_config
 from telemetry.userdb.db import apply_schema, get_user_by_username, open_connection
+from telemetry.userdb.lap_tyre import LapTyreTracker
 from telemetry.userdb.rows import (
     opponent_udp_rows,
     participant_car_rows,
@@ -152,6 +153,7 @@ class UserdbRecorder:
         batch_ms: float,
         batch_rows: int,
         build_tag: Optional[str] = None,
+        finalize_on_stop: bool = False,
     ) -> None:
         self._db_path = db_path
         self._user_id = user_id
@@ -168,6 +170,11 @@ class UserdbRecorder:
         self._conn: Optional[sqlite3.Connection] = None
         self._bindings: dict[str, _RaceBinding] = {}
         self._telemetry_shard: dict[str, dict[str, Any]] = {}
+        self._lap_tyre = LapTyreTracker()
+        self._pending_commit = False
+        self._atexit_hooks_registered = False
+        self._stopped = False
+        self._finalize_on_stop = bool(finalize_on_stop)
         self._lock = threading.Lock()
 
     @property
@@ -209,6 +216,7 @@ class UserdbRecorder:
             batch_ms=float(settings["batch_ms"]),
             batch_rows=int(settings["batch_rows"]),
             build_tag=settings.get("build_tag"),
+            finalize_on_stop=True,
         )
 
     def start(self) -> None:
@@ -226,7 +234,9 @@ class UserdbRecorder:
         register_recorder(self)
         self._worker = threading.Thread(target=self._run_worker, daemon=True, name="userdb-recorder")
         self._worker.start()
-        atexit.register(self._atexit_flush)
+        if not self._atexit_hooks_registered:
+            atexit.register(self._atexit_stop)
+            self._atexit_hooks_registered = True
         logger.info(
             "User DB recorder started (path=%s user=%s player_every_n=%s opponent_every_n=%s)",
             self._db_path,
@@ -238,9 +248,17 @@ class UserdbRecorder:
     def stop(self) -> None:
         from telemetry.userdb.hooks import register_recorder
 
+        if self._stopped:
+            return
+        self._stopped = True
         register_recorder(None)
         if self._worker is None:
             return
+        if self._finalize_on_stop:
+            try:
+                self._queue.put_nowait(("shutdown_finalize", {"reason": "process_exit"}))
+            except queue.Full:
+                pass
         try:
             self._queue.put_nowait(None)
         except queue.Full:
@@ -256,13 +274,23 @@ class UserdbRecorder:
             self._conn = None
         logger.info("User DB recorder stopped (dropped=%s)", self._dropped)
 
-    def _atexit_flush(self) -> None:
-        if self._worker and self._worker.is_alive():
-            try:
-                self._queue.put_nowait(None)
-            except queue.Full:
-                pass
-            self._worker.join(timeout=1.5)
+    def _atexit_stop(self) -> None:
+        try:
+            self.stop()
+        except Exception:
+            logger.debug("userdb atexit stop failed", exc_info=True)
+
+    def _finalize_all_live_sessions(self, conn: sqlite3.Connection, *, reason: str) -> None:
+        rows = conn.execute(
+            "SELECT session_uid FROM race_sessions WHERE user_id = ? AND outcome = 'live' AND ended_at IS NULL",
+            (self._user_id,),
+        ).fetchall()
+        for row in rows:
+            uid = str(row["session_uid"] or "")
+            if not uid:
+                continue
+            outcome = "ended" if reason == "process_exit" else "interrupted"
+            self._finalize_session(conn, uid, outcome)
 
     def offer(self, parsed: dict[str, Any]) -> None:
         try:
@@ -308,6 +336,30 @@ class UserdbRecorder:
         with self._lock:
             for alias in _session_uid_aliases(binding.session_uid):
                 self._bindings[alias] = binding
+
+    def _resolve_binding(self, conn: sqlite3.Connection, session_uid: Any) -> Optional[_RaceBinding]:
+        aliases = _session_uid_aliases(session_uid)
+        for alias in aliases:
+            hit = self._binding_for_uid(alias)
+            if hit is not None:
+                return hit
+        for alias in aliases:
+            row = conn.execute(
+                """
+                SELECT id, player_car_idx
+                FROM race_sessions
+                WHERE user_id = ? AND session_uid = ?
+                ORDER BY started_at DESC
+                LIMIT 1
+                """,
+                (self._user_id, alias),
+            ).fetchone()
+            if row is None:
+                continue
+            binding = _RaceBinding(str(row["id"]), alias, int(row["player_car_idx"] or 0))
+            self._set_binding(binding)
+            return binding
+        return None
 
     def _should_keep(self, frame_id: Any, every_n: int) -> bool:
         if every_n <= 1:
@@ -394,25 +446,95 @@ class UserdbRecorder:
         self._set_binding(_RaceBinding(sid, session_uid, player_idx))
         return sid
 
+    def _last_known_player_position(self, conn: sqlite3.Connection, session_id: str) -> Optional[int]:
+        row = conn.execute(
+            """
+            SELECT position FROM player_udp_entries
+            WHERE session_id = ? AND position IS NOT NULL AND position > 0
+            ORDER BY session_time DESC, frame_id DESC
+            LIMIT 1
+            """,
+            (session_id,),
+        ).fetchone()
+        if row is not None and row["position"] is not None:
+            try:
+                return int(row["position"])
+            except (TypeError, ValueError):
+                pass
+        row = conn.execute(
+            """
+            SELECT position_end FROM race_laps
+            WHERE session_id = ? AND position_end IS NOT NULL AND position_end > 0
+            ORDER BY lap_number DESC
+            LIMIT 1
+            """,
+            (session_id,),
+        ).fetchone()
+        if row is not None and row["position_end"] is not None:
+            try:
+                return int(row["position_end"])
+            except (TypeError, ValueError):
+                pass
+        return None
+
     def _finalize_session(self, conn: sqlite3.Connection, session_uid: str, outcome: str) -> None:
         binding = self._binding_for_uid(session_uid)
         sid = binding.session_id if binding else None
+        player_idx = binding.player_car_idx if binding else None
         if sid is None:
             row = conn.execute(
-                "SELECT id FROM race_sessions WHERE user_id = ? AND session_uid = ?",
+                "SELECT id, player_car_idx FROM race_sessions WHERE user_id = ? AND session_uid = ?",
                 (self._user_id, session_uid),
             ).fetchone()
             if row is None:
                 return
             sid = str(row["id"])
+            try:
+                player_idx = int(row["player_car_idx"] or 0)
+            except (TypeError, ValueError):
+                player_idx = 0
+        existing = conn.execute(
+            "SELECT outcome, ended_at, result_position FROM race_sessions WHERE id = ?",
+            (sid,),
+        ).fetchone()
+        if existing is not None:
+            official = (
+                str(existing["outcome"] or "") == "ended"
+                and existing["ended_at"] is not None
+            )
+            if official:
+                if existing["result_position"] is None:
+                    last_pos = self._last_known_player_position(conn, sid)
+                    if last_pos is not None:
+                        conn.execute(
+                            "UPDATE race_sessions SET result_position = ? WHERE id = ?",
+                            (last_pos, sid),
+                        )
+                        conn.commit()
+                return
+        last_pos = self._last_known_player_position(conn, sid)
         conn.execute(
             """
             UPDATE race_sessions
-            SET ended_at = ?, outcome = ?
-            WHERE id = ?
+            SET ended_at = COALESCE(ended_at, ?),
+                outcome = ?,
+                result_position = COALESCE(result_position, ?),
+                build_tag = COALESCE(build_tag, ?)
+            WHERE id = ? AND outcome = 'live'
             """,
-            (_utc_now(), outcome, sid),
+            (_utc_now(), outcome, last_pos, self._build_tag, sid),
         )
+        if conn.total_changes == 0 and existing is not None and str(existing["outcome"] or "") == "live":
+            conn.execute(
+                """
+                UPDATE race_sessions
+                SET ended_at = COALESCE(ended_at, ?),
+                    result_position = COALESCE(result_position, ?),
+                    build_tag = COALESCE(build_tag, ?)
+                WHERE id = ?
+                """,
+                (_utc_now(), last_pos, self._build_tag, sid),
+            )
         conn.commit()
 
     def _handle_lifecycle(self, conn: sqlite3.Connection, event: str, payload: dict[str, Any]) -> None:
@@ -435,13 +557,22 @@ class UserdbRecorder:
                 player_idx=player_idx,
                 total_laps=total_laps,
             )
+            self._pending_commit = True
         elif event in ("session_ended", "session_interrupted"):
             uid = str(payload.get("session_uid") or payload.get("live_session_uid") or "")
             if uid:
                 outcome = "ended" if event == "session_ended" else "interrupted"
-                if payload.get("reason") == "superseded_session_uid":
+                reason = str(payload.get("reason") or "")
+                if reason == "superseded_session_uid":
                     outcome = "interrupted"
+                elif event == "session_interrupted" and reason in (
+                    "telemetry_gap",
+                    "graceful_shutdown",
+                    "process_exit",
+                ):
+                    outcome = "ended"
                 self._finalize_session(conn, uid, outcome)
+            self._pending_commit = True
 
     def _merge_telemetry_shard(self, parsed: dict[str, Any]) -> dict[str, Any]:
         uid = parsed.get("session_uid")
@@ -454,7 +585,8 @@ class UserdbRecorder:
             "race_state",
             "tyre_data",
             "cars_compounds",
-            "car_status",
+            "tyre_status",
+            "tyre_wear_partial",
             "car_damage",
             "player_car_index",
         ):
@@ -462,6 +594,19 @@ class UserdbRecorder:
                 shard[key] = parsed[key]
         merged = dict(shard)
         merged.update(parsed)
+        tyre_patch: dict[str, Any] = {}
+        for key in ("tyre_data", "tyre_status", "tyre_wear_partial"):
+            block = merged.get(key)
+            if isinstance(block, dict):
+                for k, v in block.items():
+                    if v is not None:
+                        tyre_patch[k] = v
+        if tyre_patch:
+            carry = dict(shard.get("_tyre_carry") or {})
+            for k, v in tyre_patch.items():
+                carry[k] = v
+            shard["_tyre_carry"] = carry
+            merged["tyre_data"] = carry
         return merged
 
     def _handle_udp(self, conn: sqlite3.Connection, parsed: dict[str, Any]) -> tuple[list, list, dict]:
@@ -532,8 +677,11 @@ class UserdbRecorder:
                 opponent_udp_rows(parsed, user_id=self._user_id, session_id=session_id, player_idx=player_idx)
             )
 
+        self._lap_tyre.observe_packet(session_id, player_idx, parsed)
         summary["cars"] = participant_car_rows(parsed, session_id=session_id, player_idx=player_idx)
         laps, sectors, stints = summary_rows_from_parsed(parsed, session_id=session_id, player_idx=player_idx)
+        for lap in laps:
+            self._lap_tyre.enrich_lap_row(session_id, lap)
         summary["laps"] = laps
         summary["sectors"] = sectors
         summary["stints"] = stints
@@ -568,12 +716,7 @@ class UserdbRecorder:
         entry: dict[str, Any],
         session_uid: Any,
     ) -> None:
-        aliases = _session_uid_aliases(session_uid)
-        binding = None
-        for alias in aliases:
-            binding = self._binding_for_uid(alias)
-            if binding is not None:
-                break
+        binding = self._resolve_binding(conn, session_uid)
         if binding is None:
             return
         text = str(entry.get("text") or "")
@@ -600,6 +743,7 @@ class UserdbRecorder:
                 json.dumps(extra, default=str) if extra else None,
             ),
         )
+        self._pending_commit = True
 
     def _upsert_summaries(self, conn: sqlite3.Connection, summary: dict[str, Any]) -> None:
         for car in summary.get("cars") or []:
@@ -743,6 +887,10 @@ class UserdbRecorder:
                         self._handle_message(conn, "radio_events", payload["entry"], payload.get("session_uid"))
                     elif kind == "strategy":
                         self._handle_message(conn, "strategy_events", payload["entry"], payload.get("session_uid"))
+                    elif kind == "shutdown_finalize":
+                        reason = str(payload.get("reason") or "process_exit")
+                        self._finalize_all_live_sessions(conn, reason=reason)
+                        self._pending_commit = True
                     elif kind.startswith("session_"):
                         self._handle_lifecycle(conn, kind, payload)
                 except sqlite3.Error:
@@ -768,9 +916,9 @@ class UserdbRecorder:
             now = time.monotonic()
             pending = len(players) + len(opponents)
             if conn is not None and (
-                pending >= self._batch_rows or now >= next_flush or item is None
+                pending >= self._batch_rows or now >= next_flush or item is None or self._pending_commit
             ):
-                if players or opponents or any(summary_acc.values()):
+                if players or opponents or any(summary_acc.values()) or self._pending_commit:
                     try:
                         self._flush(conn, players, opponents, summary_acc)
                     except sqlite3.Error:
@@ -782,6 +930,7 @@ class UserdbRecorder:
                     players.clear()
                     opponents.clear()
                     summary_acc = {"laps": [], "sectors": [], "stints": [], "cars": []}
+                    self._pending_commit = False
                 next_flush = now + self._batch_ms / 1000.0
 
         if conn is not None and (players or opponents or any(summary_acc.values())):

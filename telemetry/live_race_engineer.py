@@ -1084,8 +1084,13 @@ def _publish_race_cue(pulser: InLapPulser, telemetry: dict[str, Any]) -> None:
         if pulser._cues is None:
             pulser._cues = RaceCues()
         cue = pulser._cues.consider(telemetry)
-        if cue is None or cue.clip_id not in load_available():
+        if cue is None:
             return
+        available = load_available()
+        use_dynamic = cue.clip_id not in available
+        if use_dynamic and cue.kind != "formation":
+            return
+        clips = [] if use_dynamic else [{"message": cue.clip_id}]
         publish_live_message(
             lap_number=cue.lap,
             live_lap=cue.lap,
@@ -1096,8 +1101,9 @@ def _publish_race_cue(pulser: InLapPulser, telemetry: dict[str, Any]) -> None:
             importance=4,
             speak=True,
             lines=[{"who": "engineer", "text": cue.text}],
-            clips=[{"message": cue.clip_id}],
+            clips=clips or None,
             planner="phase9",
+            dynamic=use_dynamic,
         )
     except Exception:
         logger.exception("race cue was not published")
@@ -2339,6 +2345,20 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
+def _userdb_finalize_live_on_exit() -> None:
+    try:
+        from telemetry.session_lifecycle import get_lifecycle
+        from telemetry.userdb.hooks import notify_session_ended
+
+        live = get_lifecycle().view().get("live") or {}
+        uid = live.get("session_uid")
+        if uid in (None, ""):
+            return
+        notify_session_ended(uid, reason="graceful_shutdown")
+    except Exception:
+        logger.debug("userdb engineer exit hook skipped", exc_info=True)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = _parse_args(argv)
     logging.basicConfig(
@@ -2351,6 +2371,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         userdb = create_userdb_recorder_from_env()
         if userdb is not None:
             logger.info("User DB recorder hooks active in live engineer process")
+            import atexit
+
+            atexit.register(_userdb_finalize_live_on_exit)
     except Exception:
         logger.exception("User DB hook startup failed")
     path = Path(args.state_file) if args.state_file else default_progress_path()

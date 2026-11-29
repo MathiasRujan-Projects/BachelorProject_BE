@@ -107,15 +107,9 @@ def _speak_compare_lap(row: Mapping[str, Any]) -> Optional[str]:
     who = (res.get("rival") or {}).get("name") or "that car"
     if not isinstance(player_ms, int) or not isinstance(rival_ms, int):
         return None
-    player_bit = f"{player_ms / 1000.0:.1f}"
-    rival_bit = f"{rival_ms / 1000.0:.1f}"
-    if abs(player_ms - rival_ms) < 50:
-        return _finish(f"You were {player_bit}, {who} {rival_bit}, matched on that lap.")
-    delta_s = abs(player_ms - rival_ms) / 1000.0
-    slower_faster = "slower" if player_ms > rival_ms else "faster"
-    return _finish(
-        f"You were {player_bit}, {who} {rival_bit}, so {delta_s:.1f} seconds {slower_faster}."
-    )
+    from telemetry.voice_talkback.player_lap_speech import _single_lap_compare_text
+
+    return _finish(_single_lap_compare_text(player_ms, rival_ms, who))
 
 
 def _speak_player_lap(row: Mapping[str, Any], question: str) -> Optional[str]:
@@ -307,6 +301,10 @@ def fallback_utterance_for_turn(
 
 
 _CLAUSE_SUBS = (
+    (re.compile(r"\btie[- ]margin between\b[^.!?]*[.!?]?", re.I), ""),
+    (re.compile(r"\bbest mode\b[^.!?]*min[_ ]mode[_ ]score[^.!?)]*(?:\([^)]*\))?[^.!?]*[.!?]?", re.I), ""),
+    (re.compile(r"\bbelow min[_ ]mode[_ ]score\s*\([^)]*\)[^.!?]*[.!?]?", re.I), ""),
+    (re.compile(r"\blap is not green\b[^.!?]*[.!?]?", re.I), ""),
     (re.compile(r"\bhighest score among applicable modes\s*\([^)]*\)[.!?]?", re.I), ""),
     (re.compile(r"\bthe strategy call is not current[.!?]?", re.I), ""),
     (re.compile(r"\bthe last strategy call is not current[.!?]?", re.I), ""),
@@ -319,9 +317,14 @@ _CLAUSE_SUBS = (
 
 
 def scrub_engineer_internals(text: str) -> str:
+    from telemetry.decision_reason_speech import scrub_internal_decision_sentences
+
     out = str(text or "")
     for pattern, repl in _CLAUSE_SUBS:
         out = pattern.sub(repl, out)
+    out = scrub_internal_decision_sentences(out)
+    out = re.sub(r"\s*\(\d+\.\d+\)\s*", " ", out)
+    out = re.sub(r"\s+\d{1,4}\)\s*", " ", out)
     out = re.sub(r"\s+([.!?])", r"\1", out)
     return " ".join(out.split())
 

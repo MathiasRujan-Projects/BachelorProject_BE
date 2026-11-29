@@ -9,6 +9,7 @@ from telemetry.engineer_v2.tools_registry import ToolSession
 from telemetry.engineer_v2.tools_race import build_race_field, resolve_driver
 from telemetry.voice_talkback.context import _int
 from telemetry.voice_talkback.fast_path import clamp_spoken
+from telemetry.engineer_v2.grounding_enrich import format_lap_clock_ms
 from telemetry.voice_talkback.query import Answer, gap_words, speak_lap_time
 from telemetry.voice_talkback.understand import Understanding, _BEHIND, _NUMBERS
 
@@ -121,8 +122,10 @@ def _multi_lap_rival_question(question: str, count: int) -> bool:
     return False
 
 
-def _lap_decimal_s(ms: int) -> str:
-    return f"{ms / 1000.0:.1f}"
+def _lap_spoken_time(ms: int) -> str:
+    if ms >= 60_000:
+        return format_lap_clock_ms(ms)
+    return f"{ms / 1000.0:.3f}".rstrip("0").rstrip(".")
 
 
 def _valid_opp_ms(car: dict) -> Optional[int]:
@@ -137,8 +140,8 @@ def _valid_opp_ms(car: dict) -> Optional[int]:
 
 
 def _single_lap_compare_text(player_ms: int, rival_ms: int, who: str) -> str:
-    player_bit = _lap_decimal_s(player_ms)
-    rival_bit = _lap_decimal_s(rival_ms)
+    player_bit = _lap_spoken_time(player_ms)
+    rival_bit = _lap_spoken_time(rival_ms)
     name = str(who or "that car").strip()
     if abs(player_ms - rival_ms) < 50:
         return f"You were {player_bit}, {name} {rival_bit}, matched on that lap."

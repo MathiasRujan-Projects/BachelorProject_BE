@@ -702,10 +702,12 @@ def _speak_action(action: str) -> str:
 
 def _speak_reason(reason: str) -> str:
     """Plain-language restatement of a Phase 5 reason. Never emits underscores."""
+    from telemetry.decision_reason_speech import decision_reason_is_internal
+
     raw = str(reason or "").strip()
     if not raw:
         return ""
-    if re.search(r"\btie[\s-]?margin\b|\bmin mode score\b|\bprefer\.\s*$", raw, re.I):
+    if decision_reason_is_internal(raw):
         return ""
     key = raw.replace(" ", "_").rstrip(".").lower()
     if key in _REASON_PLAIN:
@@ -717,6 +719,8 @@ def _speak_reason(reason: str) -> str:
     leftover = leftover.replace("_", " ")
     leftover = " ".join(leftover.split()).strip(" ,;:-")
     if not leftover:
+        return ""
+    if decision_reason_is_internal(leftover):
         return ""
     if _WINDOW_OPEN.search(leftover):
         return "The pit window is still open."
