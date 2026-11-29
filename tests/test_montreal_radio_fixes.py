@@ -9,6 +9,8 @@ from telemetry.engineer_v2.contract import RaceFacts
 from telemetry.engineer_v2.grounding_enrich import enrich_lap_ms, format_lap_clock_ms
 from telemetry.engineer_v2.speech_numbers import spoken_values_grounded
 from telemetry.engineer_v2.tool_fallback import polish_driver_speech, scrub_engineer_internals
+from telemetry.engineer_v2.tool_fallback import _speak_compare_lap
+from telemetry.spoken_text import expand_lap_clocks_for_tts, prepare_for_tts
 from telemetry.voice_talkback.player_lap_speech import _single_lap_compare_text
 
 
@@ -54,6 +56,38 @@ class LapClockSpeechTests(unittest.TestCase):
         allowed_delta = {"tools": [rival_row], **rival_row["result"], "delta_s": 1.967}
         full = "You were 1:13.994, Norris 1:15.961, so 2.0 seconds faster."
         self.assertTrue(spoken_values_grounded(full, allowed_delta))
+
+
+class ToolFallbackCompareTests(unittest.TestCase):
+    def test_speak_compare_lap_uses_colon_clock(self) -> None:
+        row = {
+            "available": True,
+            "result": {
+                "player": {"last_lap_time_ms": 73_994},
+                "rival": {"last_lap_time_ms": 75_961, "name": "Norris"},
+            },
+        }
+        spoken = _speak_compare_lap(row)
+        self.assertIsNotNone(spoken)
+        assert spoken is not None
+        self.assertIn("1:13.994", spoken)
+        self.assertIn("1:15.961", spoken)
+
+
+class TtsLapClockTests(unittest.TestCase):
+    def test_expand_lap_clocks_for_tts(self) -> None:
+        raw = "You were 1:13.994, Norris 1:15.961, so 2.0 seconds faster."
+        expanded = expand_lap_clocks_for_tts(raw)
+        self.assertNotIn("1:13.994", expanded)
+        self.assertIn("one thirteen", expanded.lower())
+        self.assertIn("one fifteen", expanded.lower())
+        self.assertIn("2.0 seconds faster", expanded)
+
+    def test_prepare_for_tts_keeps_grounding_style_before_expand(self) -> None:
+        draft = "LECLERC's last lap was 1:14.622."
+        tts = prepare_for_tts(draft)
+        self.assertNotRegex(tts, r"\d:\d{2}\.\d")
+        self.assertIn("fourteen", tts.lower())
 
 
 class DecisionReasonScrubTests(unittest.TestCase):

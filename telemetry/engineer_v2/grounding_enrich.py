@@ -34,6 +34,24 @@ def format_lap_clock_ms(ms: int) -> str:
     return f"{sec_whole}.{milli:03d}"
 
 
+def parse_lap_clock_ms(lap_clock: str) -> int | None:
+    """Parse driver-facing colon lap time back to milliseconds."""
+    text = str(lap_clock or "").strip()
+    if ":" not in text or "." not in text:
+        return None
+    head, tail = text.split(":", 1)
+    try:
+        minute = int(head)
+        sec_whole = int(tail.split(".", 1)[0])
+        frac = tail.split(".", 1)[1]
+    except (ValueError, IndexError):
+        return None
+    if minute < 0 or sec_whole < 0 or sec_whole > 59:
+        return None
+    milli = int(frac.ljust(3, "0")[:3])
+    return minute * 60_000 + sec_whole * 1000 + milli
+
+
 def lap_clock_aliases(lap_clock: str) -> list[str]:
     forms = [lap_clock]
     if "." in lap_clock:
