@@ -20,6 +20,7 @@ argument exists, a confirmed record changes nothing.
 """
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional
@@ -27,6 +28,8 @@ from typing import Any, Mapping, Optional
 from telemetry.engineer_v2.contract import RaceFacts
 from telemetry.engineer_v2.memory import fold_text, is_confirmation
 from telemetry.voice_talkback.counterfactual import evaluate_proposal, speak_proposal
+
+logger = logging.getLogger(__name__)
 
 # Documented for the owner. This package does not call strategy_for.
 FUTURE_STRATEGY_HOOK = (
@@ -256,11 +259,14 @@ def _is_validated(evaluated: Mapping[str, Any]) -> bool:
 
 
 def _pending_from(request: Mapping[str, Any], facts: RaceFacts, evaluated: Mapping[str, Any]) -> dict[str, Any]:
+    cand = evaluated.get("candidate") if isinstance(evaluated.get("candidate"), dict) else {}
+    pit_laps = [int(lap) for lap in (cand.get("pit_laps") or []) if lap is not None]
     return {
         "validated": True,
         "driver_text": str(request.get("driver_text") or ""),
         "requested_lap": evaluated.get("requested_lap"),
         "baseline_lap": evaluated.get("baseline_lap"),
+        "pit_laps": pit_laps,
         "kind": request.get("kind"),
         "two_stop": bool(request.get("two_stop")),
         "extend": bool(request.get("extend")),
@@ -269,6 +275,7 @@ def _pending_from(request: Mapping[str, Any], facts: RaceFacts, evaluated: Mappi
         "preferred": evaluated.get("preferred"),
         "delta_s": evaluated.get("delta_s"),
         "published_action": facts.action if facts.decision_fresh else None,
+        "counterfactual": dict(evaluated),
     }
 
 
@@ -401,6 +408,20 @@ def respond_proposal(
     )
 
 
+def _confirmation_reply(pending: Mapping[str, Any]) -> str:
+    if pending.get("two_stop"):
+        laps = pending.get("pit_laps") if isinstance(pending.get("pit_laps"), list) else []
+        if len(laps) >= 2:
+            return f"Copy, switching to the two-stop plan: box laps {int(laps[0])} and {int(laps[1])}."
+        lap = pending.get("requested_lap")
+        if lap is not None:
+            return f"Copy, switching to the two-stop plan from lap {int(lap)}."
+    lap = pending.get("requested_lap")
+    if lap is not None:
+        return f"Copy, switching to the stop on lap {int(lap)}."
+    return _CONFIRMED
+
+
 def confirm_pending(
     pending: Optional[Mapping[str, Any]],
     *,
@@ -430,6 +451,7 @@ def confirm_pending(
         "confirmation_text": str(confirmation_text),
         "requested_lap": pending.get("requested_lap"),
         "baseline_lap": pending.get("baseline_lap"),
+        "pit_laps": list(pending.get("pit_laps") or []),
         "kind": str(pending.get("kind") or ""),
         "two_stop": bool(pending.get("two_stop")),
         "extend": bool(pending.get("extend")),
@@ -439,12 +461,23 @@ def confirm_pending(
         "delta_s": pending.get("delta_s"),
         "published_action": pending.get("published_action"),
         "adopted_by_strategy": False,
+        "counterfactual": pending.get("counterfactual"),
     }
+    try:
+        from telemetry.voice_talkback.driver_plan import persist_confirmed_counter_proposal
+
+        persist_confirmed_counter_proposal(session_uid, record)
+    except Exception:
+        logger.warning(
+            "persist_confirmed_counter_proposal failed for session %s",
+            session_uid,
+            exc_info=True,
+        )
     quoted: tuple[tuple[str, Any], ...] = ()
     if pending.get("published_action"):
         quoted = (("action", pending.get("published_action")),)
     return ProposalSpeech(
-        text=_CONFIRMED,
+        text=_confirmation_reply(pending),
         facts_quoted=quoted,
         delta_s=None,
         evaluation=None,

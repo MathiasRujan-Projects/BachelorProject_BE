@@ -111,6 +111,17 @@ def evaluate_transcript_gate(
     }
     if re.fullmatch(r"why\??", _fold(raw)) or _fold(raw) in short_ok:
         return None
+    from telemetry.voice_talkback.proposal_pending import (
+        get_pending,
+        passes_transcript_gate_always,
+        passes_transcript_gate_with_pending,
+    )
+
+    if passes_transcript_gate_always(raw):
+        return None
+    pending = get_pending(session_uid)
+    if pending and passes_transcript_gate_with_pending(raw):
+        return None
     if not raw or real_word_count(raw) < 2:
         return _rate_limited_playful(key)
     if is_whisper_prompt_leak(raw):
