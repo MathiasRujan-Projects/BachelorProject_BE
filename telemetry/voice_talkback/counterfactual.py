@@ -541,6 +541,9 @@ def speak_two_stop(
         )
     factor = (facts.get("factors") or [{}])[0]
     factor_name = factor.get("name") or "the stint model"
+    from telemetry.engineer_v2.strategy_reasoning import attach_recovery_fields
+
+    attach_recovery_fields(facts, ctx)
     text = _format_two_stop_text(
         facts,
         explain=explain,

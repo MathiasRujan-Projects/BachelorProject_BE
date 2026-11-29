@@ -73,9 +73,21 @@ def attach_recovery_fields(evaluation: dict[str, Any], ctx: RaceContext) -> None
     if float(delta) <= NEAR_TIE_S:
         return
     per_lap = recovery_per_lap_s(float(delta), remaining)
+    recovery = speak_recovery_pace(float(delta), remaining)
     evaluation["laps_remaining"] = remaining
     evaluation["recovery_per_lap_s"] = per_lap
-    evaluation["recovery_per_lap_spoken"] = speak_recovery_pace(float(delta), remaining)
+    evaluation["recovery_per_lap_spoken"] = recovery
+    phrases = list(evaluation.get("spoken_phrases") or [])
+    if recovery:
+        phrases.append(recovery)
+    if per_lap >= 1.0:
+        phrases.append(speak_seconds(per_lap))
+    elif per_lap >= 0.05:
+        tenths = round(per_lap * 10.0, 1)
+        amount = f"{tenths:.1f}".rstrip("0").rstrip(".")
+        phrases.extend([amount, f"{amount} tenths", f"{amount} tenths a lap"])
+    phrases.append(str(remaining))
+    evaluation["spoken_phrases"] = list(dict.fromkeys(p for p in phrases if p))
 
 
 def counter_proposal_suffix(evaluation: dict[str, Any], ctx: RaceContext) -> str:
@@ -88,11 +100,9 @@ def counter_proposal_suffix(evaluation: dict[str, Any], ctx: RaceContext) -> str
     if remaining is None:
         return "Are you sure you want the slower plan?"
     recovery = speak_recovery_pace(float(delta), remaining)
-    bits = [f"That is about {abs(float(delta)):.1f} seconds slower than our plan."]
     if recovery:
-        bits.append(recovery)
-    bits.append("Confirm if you want that considered.")
-    return " ".join(bits)
+        return f"{recovery} Confirm if you want that considered."
+    return "Are you sure you want the slower plan? Confirm if you want that considered."
 
 
 def _stop_count(ctx: RaceContext) -> Optional[int]:

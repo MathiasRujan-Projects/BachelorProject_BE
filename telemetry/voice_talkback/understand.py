@@ -615,6 +615,11 @@ _DRIVER_DECL = re.compile(
     re.I,
 )
 _COMING_IN = re.compile(r"\b(i'm coming in|coming in|entro|rientro)\b", re.I)
+_ASKS_TWO_STOP = re.compile(r"\b(?:two|2)[- ]stops?\b|\btwo[- ]stop\b", re.I)
+
+
+def _asks_two_stop(folded: str) -> bool:
+    return _ASKS_TWO_STOP.search(folded) is not None
 
 
 def _maybe_driver_pit_intent(
@@ -623,12 +628,18 @@ def _maybe_driver_pit_intent(
     compound: Optional[str],
 ) -> Optional[Understanding]:
     comp = compound or _compound(folded)
+    declared = _DRIVER_DECL.search(folded) or _COMING_IN.search(folded)
+    if _asks_two_stop(folded) and (
+        declared
+        or re.search(r"\b(give me|do a|i want)\b", folded)
+    ):
+        return Understanding("PIT_PROPOSAL", lap=lap, compound=comp, two_stop=True)
     pit_words = (
         _PIT.search(folded)
         or _COMING_IN.search(folded)
-        or re.search(r"\b(box|stop|ferm|gomma|tyre|tyres|compound)\b", folded)
+        or re.search(r"\b(box|ferm|gomma|tyre|tyres|compound)\b", folded)
+        or (re.search(r"\bstop\b", folded) and not _asks_two_stop(folded))
     )
-    declared = _DRIVER_DECL.search(folded) or _COMING_IN.search(folded)
     if re.search(r"\b(box next lap|pit next lap|voglio fermarmi|che gomma metto)\b", folded):
         declared = True
     if re.search(r"\bbox on lap\b", folded) and lap is not None:

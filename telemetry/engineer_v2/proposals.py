@@ -324,10 +324,15 @@ def respond_proposal(
                 stored,
             )
         if not isinstance(evaluated, dict) or evaluated.get("status") not in ("evaluated", "conditional"):
-            return _held(
-                "Tell me the first stop lap for a two-stop. The current plan stays as it is.",
-                stored,
-            )
+            fallback = " ".join(str(spoken or "").split())
+            if not fallback:
+                missing = (evaluated or {}).get("missing") if isinstance(evaluated, dict) else None
+                reason = (missing[0] if isinstance(missing, list) and missing else None) or "a legal two-stop plan"
+                fallback = (
+                    f"I can't put a race time on a two-stop plan. Missing: {reason}. "
+                    "The current plan stays as it is."
+                )
+            return _held(fallback, stored)
         text = " ".join(str(spoken or "").split())
         validated = _is_validated(evaluated)
         pending = _pending_from(stored, facts, evaluated) if validated else None

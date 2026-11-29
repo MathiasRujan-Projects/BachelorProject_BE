@@ -22,6 +22,7 @@ from telemetry.voice_talkback.audio_bus import logical_key
 from telemetry.voice_talkback.context import build_context
 from telemetry.voice_talkback.fast_path import try_rules_fast_answer
 from telemetry.voice_talkback.query import answer_text
+from telemetry.voice_talkback.counterfactual import NEAR_TIE_S
 from telemetry.voice_talkback.understand import Understanding, understand
 from tests.test_engineer_v2_proposals import _basis, _context, _facts, _fast_basis
 
@@ -112,20 +113,89 @@ class StrategyWhyTests(unittest.TestCase):
 
 
 class TwoStopCounterProposalTests(unittest.TestCase):
-    def test_i_want_two_stop_uses_simulator(self) -> None:
+    def test_i_want_two_stop_routes_to_pit_proposal(self) -> None:
+        u = understand("I want a two-stop")
+        self.assertEqual(u.intent, "PIT_PROPOSAL")
+        self.assertTrue(u.two_stop)
+        u2 = understand("I want a two stop")
+        self.assertEqual(u2.intent, "PIT_PROPOSAL")
+        self.assertTrue(u2.two_stop)
+
+    def test_i_want_two_stop_e2e_fast_path(self) -> None:
+        telem, brief = build_eval_fixture()
+        ctx = build_context(telem, brief)
+        facts = RaceFacts(session_uid=str(telem["session_uid"]), decision_fresh=True, action="STAY_OUT")
+        ans = answer_text("I want a two-stop", ctx)
+        self.assertEqual(ans.intent, "PIT_PROPOSAL")
+        self.assertIn("Two-stop", ans.text)
+        self.assertRegex(ans.text.lower(), r"\d+\.\d+ seconds (slower|faster)")
+        fast = try_rules_fast_answer("I want a two-stop", ctx, facts=facts)
+        self.assertIsNotNone(fast)
+        self.assertIn("two-stop", (fast.text or "").lower())
+
+    def test_i_want_two_stop_uses_simulator_and_grounds(self) -> None:
         ctx = _context(_fast_basis(), target=35)
         speech = respond_proposal(parse_proposal("I want a two-stop"), "I want a two-stop", _facts(target_lap=35), ctx)
         self.assertIsNotNone(speech.delta_s)
         self.assertIn("Two-stop", speech.text)
-        for token in _NUMBER.findall(speech.text):
-            if "." in token:
-                self.assertIn(
-                    token,
-                    {token}
-                    | {f"{speech.delta_s:.1f}", f"{abs(speech.delta_s):.1f}"},
-                    f"invented {token}",
-                )
         self.assertRegex(speech.text.lower(), r"slower|faster|same")
+        self.assertLessEqual(speech.text.lower().count("seconds slower"), 1)
+        if speech.evaluation and float(speech.evaluation.get("delta_s") or 0) > 0:
+            row = enrich_tool_row_for_grounding(
+                {
+                    "name": "evaluate_stop_counterfactual",
+                    "available": True,
+                    "result": speech.evaluation,
+                }
+            )
+            self.assertTrue(
+                tool_results_grounded(speech.text, _enrich_tool_rows_for_grounding([row])),
+                speech.text,
+            )
+
+    def test_two_stop_recovery_sentence_grounds(self) -> None:
+        telem, brief = build_eval_fixture()
+        ctx = build_context(telem, brief)
+        from telemetry.voice_talkback.counterfactual import speak_two_stop
+
+        text, evaluation = speak_two_stop(ctx)
+        self.assertIn("Two-stop", text)
+        if evaluation.get("preferred") == "baseline" and float(evaluation.get("delta_s") or 0) > NEAR_TIE_S:
+            self.assertRegex(text.lower(), r"tenth|seconds|recover")
+            row = enrich_tool_row_for_grounding(
+                {
+                    "name": "evaluate_stop_counterfactual",
+                    "available": True,
+                    "result": evaluation,
+                }
+            )
+            self.assertTrue(
+                tool_results_grounded(text, _enrich_tool_rows_for_grounding([row])),
+                text,
+            )
+
+    def test_counter_proposal_suffix_no_duplicate_cost(self) -> None:
+        from telemetry.engineer_v2.strategy_reasoning import counter_proposal_suffix
+
+        telem, brief = build_eval_fixture()
+        ctx = build_context(telem, brief)
+        from telemetry.voice_talkback.counterfactual import evaluate_two_stop
+
+        ev = evaluate_two_stop(ctx)
+        if ev.get("preferred") != "baseline":
+            self.skipTest("fixture is not a slower two-stop baseline case")
+        suffix = counter_proposal_suffix(ev, ctx)
+        self.assertNotRegex(suffix.lower(), r"seconds slower.*seconds slower")
+        self.assertNotIn(f"{abs(float(ev['delta_s'])):.1f} seconds slower", suffix)
+
+    def test_two_stop_infeasible_returns_speak_message(self) -> None:
+        ctx = _context(_basis(), target=40)
+        basis = dict(ctx.strategy.get("cost_basis") or {})
+        basis["total_laps"] = int(basis.get("lap") or 18) + 2
+        ctx.strategy = {**ctx.strategy, "cost_basis": basis, "total_laps": basis["total_laps"]}
+        speech = respond_proposal(parse_proposal("two-stop"), "two-stop", _facts(), ctx)
+        self.assertIn("can't put a race time", speech.text.lower())
+        self.assertNotIn("Tell me the first stop lap", speech.text)
 
     def test_two_stop_without_lap_still_evaluates(self) -> None:
         with mock.patch("telemetry.voice_talkback.counterfactual.speak_two_stop") as speak:
