@@ -51,6 +51,8 @@ RULES_FAST_INTENTS = frozenset(
         "TALK_CONTROL",
         "PIT_PLAN_CONFIRM",
         "DRIVER_PLAN_REVERT",
+        "WHY_STOPS",
+        "STOP_COMPARE",
     }
 )
 
@@ -85,9 +87,12 @@ def clamp_spoken(text: str, *, limit: int = SPOKEN_MAX_CHARS) -> str:
 
 
 def is_rules_fast_intent(intent: str, question: str) -> bool:
-    if intent not in RULES_FAST_INTENTS:
-        return False
     if intent == "PIT_PROPOSAL":
+        folded = " ".join(str(question or "").split()).lower()
+        if re.search(r"\b(two[- ]stop|one[- ]stop)\b", folded):
+            return True
+        return False
+    if intent not in RULES_FAST_INTENTS:
         return False
     if intent == "PIT_WINDOW" and _TARGET_LAP_TIME.search(question):
         return False

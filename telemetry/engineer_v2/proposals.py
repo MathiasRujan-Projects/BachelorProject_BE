@@ -307,10 +307,51 @@ def respond_proposal(
                 (("action", facts.action),),
             )
         return _held("Tell me the lap to compare. The plan stays Phase 5's.", stored, (("action", facts.action),))
+    compound = stored.get("compound")
     if kind == "two_stop" and stored.get("lap") is None and stored.get("offset") is None:
-        return _held(
-            "Tell me the first stop lap for a two-stop. The current plan stays as it is.",
-            stored,
+        if ctx is None:
+            return _held(
+                "Tell me the first stop lap for a two-stop. The current plan stays as it is.",
+                stored,
+            )
+        try:
+            from telemetry.voice_talkback.counterfactual import speak_two_stop
+
+            spoken, evaluated = speak_two_stop(ctx, compound=compound)
+        except Exception:
+            return _held(
+                "Tell me the first stop lap for a two-stop. The current plan stays as it is.",
+                stored,
+            )
+        if not isinstance(evaluated, dict) or evaluated.get("status") not in ("evaluated", "conditional"):
+            fallback = " ".join(str(spoken or "").split())
+            if not fallback:
+                missing = (evaluated or {}).get("missing") if isinstance(evaluated, dict) else None
+                reason = (missing[0] if isinstance(missing, list) and missing else None) or "a legal two-stop plan"
+                fallback = (
+                    f"I can't put a race time on a two-stop plan. Missing: {reason}. "
+                    "The current plan stays as it is."
+                )
+            return _held(fallback, stored)
+        text = " ".join(str(spoken or "").split())
+        validated = _is_validated(evaluated)
+        pending = _pending_from(stored, facts, evaluated) if validated else None
+        delta = evaluated.get("delta_s")
+        if not isinstance(delta, (int, float)) or isinstance(delta, bool):
+            delta = None
+        if validated:
+            text = f"{text} {_CONFIRM_ASK}"
+        return ProposalSpeech(
+            text=text,
+            facts_quoted=_quoted(facts, evaluated),
+            delta_s=float(delta) if delta is not None else None,
+            evaluation=evaluated,
+            asked_confirmation=validated,
+            confirmed=False,
+            pending=pending,
+            clear_pending=not validated,
+            store_confirmed=None,
+            request=stored,
         )
     lap = _requested_lap(stored, facts, ctx)
     if lap is None:
@@ -326,7 +367,6 @@ def respond_proposal(
             stored,
             (("action", facts.action),) if facts.action else (),
         )
-    compound = stored.get("compound")
     two_stop = bool(stored.get("two_stop"))
     try:
         comparison = evaluate_proposal(ctx, int(lap), compound=compound, two_stop=two_stop)

@@ -192,6 +192,22 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     ):
         folded = re.sub(r"\btraining\b", "raining", folded)
     if re.fullmatch(r"why\??", folded.strip(" ?.!")) or re.fullmatch(r"perch[eé]?\??", folded.strip(" ?.!")):
+        if previous is not None and previous.intent in (
+            "WHY_STOPS",
+            "STOP_COUNT",
+            "FULL_UPDATE",
+            "SHOULD_BOX",
+            "CURRENT_STRATEGY",
+            "PIT_PROPOSAL",
+            "STOP_COMPARE",
+            "NEXT_PLANNED_STOP",
+        ):
+            target = (
+                "WHY_STOPS"
+                if previous.intent in ("SHOULD_BOX", "CURRENT_STRATEGY", "NEXT_PLANNED_STOP")
+                else previous.intent
+            )
+            return Understanding(target, follow_up=True, explain=True, stops=previous.stops)
         return Understanding("SHOULD_BOX", explain=True, follow_up=True)
     if re.search(r"^\s*(with who|with whom|con chi)\s*\??\s*$", folded):
         return Understanding("RIVAL_INFO", follow_up=True)
@@ -338,11 +354,26 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     ):
         return Understanding("STOP_COUNT", stops=counted)
     if re.search(r"\bwhy\b", folded) and re.search(r"\b(one|two|three|four)[- ]stops?\b|\binstead\b", folded):
-        return Understanding("WHY_STOPS", explain=True, stops=counted)
-    if previous is not None and previous.intent in ("WHY_STOPS", "STOP_COUNT", "FULL_UPDATE") and re.search(
-        r"\b(why|are you sure|you sure)\b", folded
-    ):
-        return Understanding(previous.intent, follow_up=True, explain=True, stops=previous.stops)
+        alternative = counted
+        if re.search(r"\binstead\b", folded) and re.search(r"\btwo\b", folded):
+            alternative = 2
+        elif re.search(r"\binstead\b", folded) and re.search(r"\bone\b", folded):
+            alternative = 1
+        elif re.search(r"\bone[- ]stop\b", folded) and re.search(r"\btwo[- ]stops?\b", folded):
+            alternative = 2
+        return Understanding("WHY_STOPS", explain=True, stops=alternative)
+    if previous is not None and previous.intent in (
+        "WHY_STOPS",
+        "STOP_COUNT",
+        "FULL_UPDATE",
+        "SHOULD_BOX",
+        "CURRENT_STRATEGY",
+        "PIT_PROPOSAL",
+        "STOP_COMPARE",
+        "NEXT_PLANNED_STOP",
+    ) and re.search(r"\b(why|are you sure|you sure)\b", folded):
+        target = "WHY_STOPS" if previous.intent in ("SHOULD_BOX", "CURRENT_STRATEGY", "NEXT_PLANNED_STOP") else previous.intent
+        return Understanding(target, follow_up=True, explain=True, stops=previous.stops)
     if re.search(r"\bwhat'?s our position\b|\bour position\b", folded):
         return Understanding("CURRENT_POSITION")
     if re.search(
@@ -584,6 +615,11 @@ _DRIVER_DECL = re.compile(
     re.I,
 )
 _COMING_IN = re.compile(r"\b(i'm coming in|coming in|entro|rientro)\b", re.I)
+_ASKS_TWO_STOP = re.compile(r"\b(?:two|2)[- ]stops?\b|\btwo[- ]stop\b", re.I)
+
+
+def _asks_two_stop(folded: str) -> bool:
+    return _ASKS_TWO_STOP.search(folded) is not None
 
 
 def _maybe_driver_pit_intent(
@@ -592,12 +628,18 @@ def _maybe_driver_pit_intent(
     compound: Optional[str],
 ) -> Optional[Understanding]:
     comp = compound or _compound(folded)
+    declared = _DRIVER_DECL.search(folded) or _COMING_IN.search(folded)
+    if _asks_two_stop(folded) and (
+        declared
+        or re.search(r"\b(give me|do a|i want)\b", folded)
+    ):
+        return Understanding("PIT_PROPOSAL", lap=lap, compound=comp, two_stop=True)
     pit_words = (
         _PIT.search(folded)
         or _COMING_IN.search(folded)
-        or re.search(r"\b(box|stop|ferm|gomma|tyre|tyres|compound)\b", folded)
+        or re.search(r"\b(box|ferm|gomma|tyre|tyres|compound)\b", folded)
+        or (re.search(r"\bstop\b", folded) and not _asks_two_stop(folded))
     )
-    declared = _DRIVER_DECL.search(folded) or _COMING_IN.search(folded)
     if re.search(r"\b(box next lap|pit next lap|voglio fermarmi|che gomma metto)\b", folded):
         declared = True
     if re.search(r"\bbox on lap\b", folded) and lap is not None:

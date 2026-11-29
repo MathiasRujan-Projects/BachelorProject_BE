@@ -199,6 +199,10 @@ def audit_path() -> Path:
 
 def logical_key(message: dict[str, Any]) -> str:
     """Identity of one radio line. A second publication of the same line is the same call."""
+    ctx = message.get("context") if isinstance(message.get("context"), dict) else {}
+    per_turn = str(ctx.get("logical_key") or "").strip()
+    if per_turn:
+        return per_turn
     raw = "|".join(
         [
             str(message.get("session_uid") or ""),

@@ -261,16 +261,11 @@ class RoutingTests(unittest.TestCase):
         self.assertIn("Phase 5", turn.spoken)
         self.assertEqual(facts.action, "STAY_OUT")
 
-    def test_two_stop_without_a_lap_does_not_invent_one(self) -> None:
-        with mock.patch("telemetry.engineer_v2.proposals.evaluate_proposal") as evaluate, mock.patch(
-            "telemetry.engineer_v2.proposals.speak_proposal"
-        ) as speak:
-            speech = respond_proposal(parse_proposal("two-stop"), "two-stop", _facts(), _context(_basis()))
-        evaluate.assert_not_called()
-        speak.assert_not_called()
-        self.assertIsNone(speech.delta_s)
-        self.assertIn("first stop lap", speech.text)
-        self.assertFalse(_NUMBER.search(speech.text))
+    def test_two_stop_without_a_lap_searches_best_plan(self) -> None:
+        speech = respond_proposal(parse_proposal("two-stop"), "two-stop", _facts(), _context(_basis()))
+        self.assertIsNotNone(speech.delta_s)
+        self.assertIn("Two-stop", speech.text)
+        _assert_no_invented_number(self, speech.text, speech.evaluation, "two-stop")
 
     def test_box_in_without_a_live_lap_does_not_invent_one(self) -> None:
         facts = _facts(live_lap=None, completed_lap=None)

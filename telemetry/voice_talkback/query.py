@@ -1136,31 +1136,13 @@ def _why_stops(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
     gated = _strategy_gate(ctx, "WHY_STOPS")
     if gated is not None:
         return gated
-    strategy = ctx.strategy or {}
-    parts = []
-    if strategy.get("plan"):
-        parts.append(f"The operational plan is {strategy.get('plan')}.")
-    alternative = strategy.get("alternative")
-    loss = strategy.get("alternative_loss_s")
-    if alternative and isinstance(loss, (int, float)):
-        parts.append(f"The next published alternative is {alternative}, {loss} seconds off.")
-    elif alternative:
-        parts.append(f"The next published alternative is {alternative}.")
-    else:
-        parts.append("The operational brief does not include another scored stop count.")
-    saved = _saved_stop(ctx, 3) or _saved_stop(ctx, 1)
-    if isinstance(saved, dict) and saved.get("pit_laps") is not None:
-        delta = saved.get("relative_ms")
-        extra = f" The pre-race search also scored a {saved.get('stops')}-stop"
-        if saved.get("pit_laps"):
-            extra += f" at laps {', '.join(str(lap) for lap in saved['pit_laps'])}"
-        if isinstance(delta, (int, float)):
-            extra += f", {delta / 1000.0:.1f} seconds off the best pre-race plan"
-        parts.append(extra.strip() + ". That search is not the pit call.")
-    parts.append("Three-stop and four-stop plans stay off the pit call until that search is promoted.")
-    if understood is not None and understood.explain:
-        parts.append("These are predicted costs, not a measured race time.")
-    return Answer(" ".join(parts), "WHY_STOPS", ["phase5"], "informational")
+    from telemetry.engineer_v2.strategy_reasoning import speak_strategy_rationale
+
+    asked = understood.stops if understood is not None else None
+    explain = bool(understood is not None and understood.explain)
+    text, facts = speak_strategy_rationale(ctx, explain=explain, asked_stops=asked)
+    details = {"strategy_rationale": facts, "counterfactual": facts}
+    return Answer(text, "WHY_STOPS", ["evaluate_stop_counterfactual", "phase5"], "informational", details=details)
 
 
 def _stop_compare(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:

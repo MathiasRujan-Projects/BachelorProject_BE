@@ -479,7 +479,14 @@ def evaluate_proposal(
     return result
 
 
-def _format_two_stop_text(facts: dict[str, Any], *, explain: bool, factor_name: str) -> str:
+def _format_two_stop_text(
+    facts: dict[str, Any],
+    *,
+    explain: bool,
+    factor_name: str,
+    ctx: Optional[RaceContext] = None,
+    counter_proposal: bool = False,
+) -> str:
     delta = float(facts["delta_s"])
     cand = facts.get("candidate") if isinstance(facts.get("candidate"), dict) else {}
     laps = [int(lap) for lap in (cand.get("pit_laps") or []) if lap is not None]
@@ -507,6 +514,12 @@ def _format_two_stop_text(facts: dict[str, Any], *, explain: bool, factor_name: 
     text = f"Two-stop, laps {laps_bit}{compound_bit}, {delta_bit}."
     if explain and factor_name:
         text = f"That comes from the {factor_name}. " + text
+    if counter_proposal and delta > 0 and ctx is not None:
+        from telemetry.engineer_v2.strategy_reasoning import counter_proposal_suffix
+
+        extra = counter_proposal_suffix(facts, ctx)
+        if extra:
+            text = f"{text} {extra}"
     return text
 
 
@@ -528,7 +541,16 @@ def speak_two_stop(
         )
     factor = (facts.get("factors") or [{}])[0]
     factor_name = factor.get("name") or "the stint model"
-    text = _format_two_stop_text(facts, explain=explain, factor_name=factor_name)
+    from telemetry.engineer_v2.strategy_reasoning import attach_recovery_fields
+
+    attach_recovery_fields(facts, ctx)
+    text = _format_two_stop_text(
+        facts,
+        explain=explain,
+        factor_name=factor_name,
+        ctx=ctx,
+        counter_proposal=True,
+    )
     if recommend and facts.get("preferred") == "candidate":
         text += " It's worth considering, but it has not been selected."
     return (text, facts)
