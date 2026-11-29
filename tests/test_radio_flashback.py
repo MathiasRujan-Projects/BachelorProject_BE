@@ -95,7 +95,7 @@ class FlashbackDedupeTests(unittest.TestCase):
         
         # Formation lap: speaks
         first = cues.consider(_race(lap={"current_lap_num": 1}, session={"session_type": 15, "total_laps": 71, "safety_car_status": 3}))
-        self.assertEqual(first.kind, "start")
+        self.assertEqual(first.kind, "formation")
         
         # Same formation lap again: silent
         self.assertIsNone(cues.consider(_race(lap={"current_lap_num": 1}, session={"session_type": 15, "total_laps": 71, "safety_car_status": 3})))

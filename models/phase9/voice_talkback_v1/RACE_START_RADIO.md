@@ -2,7 +2,9 @@
 
 The game does not send a starting-light counter. `safety_car_status` 3 is the formation lap. That is the pre-start signal.
 
-While the status stays on formation, one line is chosen from the formation pool. The choice is `session uid % pool size`, so the same session repeats the same line and tests do not draw at random. A different session tries not to repeat the previous clip id when the pool has more than one line.
+While the status stays on formation, one line is chosen from the **formation-lap** pool (`PHASE9_FORMATION_*`: warm tyres, brakes, engine). The choice is `session uid % pool size`, so the same session repeats the same line and tests do not draw at random. A different session tries not to repeat the previous clip id when the pool has more than one line.
+
+At lights out (green racing, after formation was seen), one **race-start** motivational line is chosen from the start pool (`PHASE9_START_*`). Formation-lap lines are not repeated at LGOT.
 
 `PHASE9_START_004` ("Five lights coming") is recorded and is not in that pool.
 

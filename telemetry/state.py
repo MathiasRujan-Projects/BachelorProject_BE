@@ -460,7 +460,34 @@ class TelemetryState:
                 out["prerace_frozen"] = draft_view.get("frozen")
         except Exception:
             logger.exception("prerace draft view failed")
+        _enrich_formation_status(out)
         return out
+
+
+def _enrich_formation_status(out: dict[str, Any]) -> None:
+    """Explicit formation flags for the frontend (backward compatible)."""
+    try:
+        from telemetry.formation_hold import in_formation_hold
+
+        hold = in_formation_hold(out)
+    except Exception:
+        hold = bool(out.get("_formation_hold"))
+    session = out.get("session") if isinstance(out.get("session"), dict) else {}
+    session_data = out.get("session_data") if isinstance(out.get("session_data"), dict) else {}
+    try:
+        raw = session.get("safety_car_status")
+        if raw is None:
+            raw = session_data.get("safety_car_status")
+        safety = int(raw or 0)
+    except (TypeError, ValueError):
+        safety = 0
+    formation = bool(hold or safety == 3)
+    out["formation_lap"] = formation
+    out["in_formation_hold"] = formation
+    if formation and isinstance(session, dict) and session.get("safety_car_status") is None:
+        merged = dict(session)
+        merged["safety_car_status"] = 3
+        out["session"] = merged
 
 
 def _observe_packet_identity(data: Dict[str, Any]) -> None:

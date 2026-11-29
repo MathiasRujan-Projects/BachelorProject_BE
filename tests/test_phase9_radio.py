@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from telemetry.phase9_radio import CATALOG, RaceCues, final_pool, start_pool, supplement_box_clips
+from telemetry.phase9_radio import CATALOG, RaceCues, final_pool, formation_lap_pool, start_pool, supplement_box_clips
 
 
 def _race(**extra):
@@ -51,12 +51,16 @@ class CueTests(unittest.TestCase):
     def test_formation_then_green_does_not_repeat_or_mention_lights_late(self):
         cues = RaceCues()
         first = cues.consider(_race(session={"session_type": 15, "total_laps": 71, "safety_car_status": 3}))
-        self.assertEqual(first.kind, "start")
+        self.assertEqual(first.kind, "formation")
+        self.assertIn(first.clip_id, {row["id"] for row in formation_lap_pool()})
         self.assertNotIn("PHASE9_START_004", first.clip_id)
+        self.assertNotIn("lights", first.text.lower())
         again = cues.consider(_race(session={"session_type": 15, "total_laps": 71, "safety_car_status": 3}))
         self.assertIsNone(again)
         racing = cues.consider(_race())
-        self.assertIsNone(racing)
+        self.assertEqual(racing.kind, "start")
+        self.assertIn(racing.clip_id, {row["id"] for row in start_pool(71)})
+        self.assertIsNone(cues.consider(_race()))
 
     def test_first_green_without_formation_is_not_a_lights_call(self):
         cue = RaceCues().consider(_race())

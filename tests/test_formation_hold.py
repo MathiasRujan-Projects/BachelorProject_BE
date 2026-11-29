@@ -236,8 +236,10 @@ class FormationHoldTests(unittest.TestCase):
             mock.patch("telemetry.live_race_engineer.publish_live_message", side_effect=_record),
             mock.patch("telemetry.phase9_radio.load_available", return_value={"start_formation_v1"}),
             mock.patch(
-                "telemetry.phase9_radio.start_pool",
-                return_value=[{"id": "start_formation_v1", "text": "Formation lap.", "group": "start", "trigger": "formation"}],
+                "telemetry.phase9_radio.formation_lap_pool",
+                return_value=[
+                    {"id": "start_formation_v1", "text": "Formation lap.", "group": "formation", "trigger": "formation_lap"}
+                ],
             ),
         ):
             pulser.maybe_emit(emit=True)
