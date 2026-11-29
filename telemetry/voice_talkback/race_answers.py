@@ -15,7 +15,8 @@ from telemetry.engineer_v2.tools_race import (
     resolve_driver,
 )
 from telemetry.engineer_v2.tools_registry import ToolSession
-from telemetry.voice_talkback.query import Answer, gap_words, speak_lap_time
+from telemetry.engineer_v2.grounding_enrich import display_lap_time
+from telemetry.voice_talkback.query import Answer, gap_words
 
 
 def _int(v: Any) -> int | None:
@@ -213,11 +214,11 @@ def answer_target_lap(ctx: Any, question: str, intent: str = "TARGET_LAP_TIME") 
     mode = payload.get("mode")
     if mode == "hold":
         core = (
-            f"Target lap to keep {who} behind at the flag is about {speak_lap_time(ms)}"
+            f"Target lap to keep {who} behind at the flag is about {display_lap_time(ms)}"
             f" — the slowest lap that still holds them back"
         )
     else:
-        core = f"Target lap to catch {who} is about {speak_lap_time(ms)}"
+        core = f"Target lap to catch {who} is about {display_lap_time(ms)}"
     return Answer(
         f"{core}, plus or minus {unc / 1000:.1f} seconds.{feas_bit}",
         intent,
@@ -430,7 +431,7 @@ def answer_race_fastest_lap(ctx: Any, intent: str = "FASTEST_LAP") -> Answer:
     best = min(rows, key=lambda row: int(row["best_lap_time_ms"]))
     who = "You" if best.get("player") else (best.get("name") or "A car")
     return Answer(
-        f"Fastest lap so far is {who}, {speak_lap_time(int(best['best_lap_time_ms']))}.",
+        f"Fastest lap so far is {who}, {display_lap_time(int(best['best_lap_time_ms']))}.",
         intent,
         ["live_udp", "get_standings"],
         "informational",

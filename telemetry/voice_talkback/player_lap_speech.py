@@ -9,8 +9,8 @@ from telemetry.engineer_v2.tools_registry import ToolSession
 from telemetry.engineer_v2.tools_race import build_race_field, resolve_driver
 from telemetry.voice_talkback.context import _int
 from telemetry.voice_talkback.fast_path import clamp_spoken
-from telemetry.engineer_v2.grounding_enrich import format_lap_clock_ms
-from telemetry.voice_talkback.query import Answer, gap_words, speak_lap_time
+from telemetry.engineer_v2.grounding_enrich import display_lap_time
+from telemetry.voice_talkback.query import Answer, gap_words
 from telemetry.voice_talkback.understand import Understanding, _BEHIND, _NUMBERS
 
 _AHEAD = re.compile(r"\b(ahead|in front|car ahead|davanti|quello davanti|macchina davanti)\b", re.I)
@@ -122,12 +122,6 @@ def _multi_lap_rival_question(question: str, count: int) -> bool:
     return False
 
 
-def _lap_spoken_time(ms: int) -> str:
-    if ms >= 60_000:
-        return format_lap_clock_ms(ms)
-    return f"{ms / 1000.0:.3f}".rstrip("0").rstrip(".")
-
-
 def _valid_opp_ms(car: dict) -> Optional[int]:
     ms = car.get("last_lap_time_ms")
     try:
@@ -140,8 +134,8 @@ def _valid_opp_ms(car: dict) -> Optional[int]:
 
 
 def _single_lap_compare_text(player_ms: int, rival_ms: int, who: str) -> str:
-    player_bit = _lap_spoken_time(player_ms)
-    rival_bit = _lap_spoken_time(rival_ms)
+    player_bit = display_lap_time(player_ms)
+    rival_bit = display_lap_time(rival_ms)
     name = str(who or "that car").strip()
     if abs(player_ms - rival_ms) < 50:
         return f"You were {player_bit}, {name} {rival_bit}, matched on that lap."
@@ -363,7 +357,7 @@ def answer_player_lap_history(ctx: Any, question: str, understood: Understanding
     laps = res.get("laps") or []
     if mode == "best" and laps:
         best = min(laps, key=lambda row: int(row.get("lap_time_ms") or 999999999))
-        text = f"Your best lap is {speak_lap_time(int(best['lap_time_ms']))}."
+        text = f"Your best lap is {display_lap_time(int(best['lap_time_ms']))}."
         return Answer(
             clamp_spoken(text),
             "PLAYER_LAP_HISTORY",
@@ -384,7 +378,7 @@ def answer_player_lap_history(ctx: Any, question: str, understood: Understanding
             compare_bits.append(
                 f"{abs(delta) / 1000:.1f}s {'faster' if delta < 0 else 'slower'} than {label}"
             )
-        text = f"Last lap {speak_lap_time(last_ms)}, " + ", ".join(compare_bits)
+        text = f"Last lap {display_lap_time(last_ms)}, " + ", ".join(compare_bits)
         return Answer(
             clamp_spoken(text),
             "PLAYER_LAP_HISTORY",
@@ -394,7 +388,7 @@ def answer_player_lap_history(ctx: Any, question: str, understood: Understanding
         )
     if laps:
         last = laps[-1]
-        text = f"Your last lap was {speak_lap_time(int(last['lap_time_ms']))}."
+        text = f"Your last lap was {display_lap_time(int(last['lap_time_ms']))}."
         return Answer(
             clamp_spoken(text),
             "PLAYER_LAP_HISTORY",

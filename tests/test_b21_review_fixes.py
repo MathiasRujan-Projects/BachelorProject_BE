@@ -27,7 +27,8 @@ from telemetry.engineer_v2.tools_race import race_session_best_laps
 from telemetry.voice_talkback import race_answers
 from telemetry.voice_talkback.config import TalkbackConfig
 from telemetry.voice_talkback.context import build_context
-from telemetry.voice_talkback.query import answer_text, speak_lap_time
+from telemetry.engineer_v2.grounding_enrich import display_lap_time
+from telemetry.voice_talkback.query import answer_text
 from telemetry.voice_talkback.service import TalkbackService
 from telemetry.voice_talkback.understand import understand
 from tests.test_engineer_v2_tools_race import _synthetic_20_car
@@ -125,7 +126,7 @@ class GroundingPropertyTests(unittest.TestCase):
         ms = 82100
         payload = {"last_lap_time_ms": ms, **enrich_lap_ms(ms)}
         patch_ms_fields(payload)
-        spoken = speak_lap_time(ms)
+        spoken = display_lap_time(ms)
         allowed = {"tools": [{"result": payload}]}
         self.assertTrue(spoken_values_grounded(spoken, allowed))
 

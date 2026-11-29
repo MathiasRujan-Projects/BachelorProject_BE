@@ -22,6 +22,17 @@ _PHASE5_ACTION_RADIO: dict[str, str] = {
 
 _ENUM_LINE = re.compile(r"^[A-Z][A-Z_][A-Z0-9_ ]*\.?$")
 _LAP_CLOCK_TOKEN = re.compile(r"\b\d{1,2}:\d{2}\.\d{1,3}\b")
+_LAP_TIME_CONTEXT = re.compile(
+    r"\b(?:last\s+lap|lap\s+was|lap\s+is|fastest\s+lap|best\s+lap|target\s+lap|your\s+lap|lap\s+time)\b",
+    re.I,
+)
+_LAP_DELTA_GUARD = re.compile(
+    r"\b(?:faster|slower|behind|ahead|per\s+lap|delta|than\s+the|to\s+the\s+leader|off\s+the)\b",
+    re.I,
+)
+_RAW_LAP_SECONDS = re.compile(r"\b(\d{2,3}\.\d{1,3})\s*seconds?\b", re.I)
+_RAW_LAP_S_SUFFIX = re.compile(r"\b(\d{2,3}\.\d{1,3})s\b", re.I)
+_PHASE_SAYS = re.compile(r"\bPhase\s+\d+\s+says\s+", re.I)
 def max_spoken_chars() -> int:
     raw = (os.getenv("F1_TTS_MAX_CHARS") or "320").strip()
     try:
@@ -110,6 +121,48 @@ def cap_spoken_text(text: str, max_chars: Optional[int] = None) -> str:
     return trimmed
 
 
+def _raw_seconds_is_lap_time(text: str, start: int, end: int, seconds: float) -> bool:
+    if seconds < 60.0:
+        return False
+    tail = text[end : end + 48]
+    if _LAP_DELTA_GUARD.search(tail):
+        return False
+    window = text[max(0, start - 72) : end]
+    if _LAP_TIME_CONTEXT.search(window):
+        return True
+    if re.search(r"\b(?:was|is|about)\s*$", text[max(0, start - 24) : start], re.I):
+        return True
+    if re.search(r"\bgap\b", window, re.I) and not _LAP_TIME_CONTEXT.search(window):
+        return False
+    return False
+
+
+def normalize_raw_lap_times_in_text(text: str) -> str:
+    """Rewrite LLM or legacy raw seconds (>= 60s) in lap-time clauses to m:ss display clocks."""
+    from telemetry.engineer_v2.grounding_enrich import display_lap_time
+
+    def _sub_seconds(match: re.Match[str]) -> str:
+        val = float(match.group(1))
+        if not _raw_seconds_is_lap_time(text, match.start(), match.end(), val):
+            return match.group(0)
+        return display_lap_time(int(round(val * 1000)))
+
+    def _sub_suffix(match: re.Match[str]) -> str:
+        val = float(match.group(1))
+        if not _raw_seconds_is_lap_time(text, match.start(), match.end(), val):
+            return match.group(0)
+        return display_lap_time(int(round(val * 1000)))
+
+    out = _RAW_LAP_SECONDS.sub(_sub_seconds, str(text or ""))
+    return _RAW_LAP_S_SUFFIX.sub(_sub_suffix, out)
+
+
+def scrub_phase_labels_in_radio(text: str) -> str:
+    """Drop internal phase labels from driver-facing lines."""
+    out = _PHASE_SAYS.sub("", str(text or ""))
+    return " ".join(out.split())
+
+
 def expand_lap_clocks_for_tts(text: str) -> str:
     """Replace colon lap clocks with word form for ElevenLabs (grounding text stays colon)."""
     from telemetry.engineer_v2.grounding_enrich import parse_lap_clock_ms
@@ -143,7 +196,9 @@ __all__ = [
     "looks_like_raw_enum",
     "max_spoken_chars",
     "naturalize_spoken_text",
+    "normalize_raw_lap_times_in_text",
     "phase5_action_radio_map",
     "prepare_for_tts",
+    "scrub_phase_labels_in_radio",
     "speak_phase5_action",
 ]

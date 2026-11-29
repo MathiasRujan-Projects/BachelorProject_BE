@@ -1004,6 +1004,7 @@ def _rival(ctx: RaceContext, ahead: bool) -> Optional[dict]:
 
 
 def _opponent_lap(ctx: RaceContext, question: str) -> Answer:
+    from telemetry.engineer_v2.grounding_enrich import display_lap_time
     from telemetry.engineer_v2.tools_race import build_race_field, resolve_driver
 
     brief = {
@@ -1036,7 +1037,7 @@ def _opponent_lap(ctx: RaceContext, question: str) -> Answer:
     if not isinstance(lap_ms, int):
         return Answer(f"I don't have a completed lap time for {name}.", "OPPONENT_LAP", ["live_udp"], "unavailable")
     return Answer(
-        f"{name}'s last lap was {speak_lap_time(lap_ms)}.",
+        f"{name}'s last lap was {display_lap_time(lap_ms)}.",
         "OPPONENT_LAP",
         ["live_udp"],
         "informational",
@@ -1053,7 +1054,9 @@ def _player_pace(ctx: RaceContext, question: str) -> Answer:
     lap_ms = ctx.player_last_lap_ms
     if not isinstance(lap_ms, int):
         return Answer("I don't have your last completed lap.", "PLAYER_PACE", ["missing"], "unavailable")
-    text = f"Your last lap was {speak_lap_time(lap_ms)}."
+    from telemetry.engineer_v2.grounding_enrich import display_lap_time
+
+    text = f"Your last lap was {display_lap_time(lap_ms)}."
     if ctx.pace_delta_ms is not None and re.search(r"\b(improving|faster|slower|previous|pace|consistent|three)\b", question.lower()):
         delta = float(ctx.pace_delta_ms)
         if abs(delta) < 50:
@@ -1069,7 +1072,8 @@ def _player_pace(ctx: RaceContext, question: str) -> Answer:
 
 
 def _full_update(ctx: RaceContext) -> Answer:
-    from telemetry.spoken_text import prepare_for_tts
+    from telemetry.engineer_v2.grounding_enrich import display_lap_time
+    from telemetry.spoken_text import speak_phase5_action
 
     parts: list[str] = []
     if ctx.position and ctx.position_source == GAP_OBSERVED:
@@ -1077,10 +1081,8 @@ def _full_update(ctx: RaceContext) -> Answer:
     if ctx.live_lap and ctx.total_laps:
         parts.append(f"Lap {ctx.live_lap} of {ctx.total_laps}.")
     if isinstance(ctx.player_last_lap_ms, int):
-        parts.append(f"Last lap {speak_lap_time(ctx.player_last_lap_ms)}.")
+        parts.append(f"Last lap {display_lap_time(ctx.player_last_lap_ms)}.")
     if ctx.action and ctx.decision_fresh:
-        from telemetry.spoken_text import speak_phase5_action
-
         parts.append(speak_phase5_action(str(ctx.action)))
     elif ctx.tyre_age is not None:
         parts.append(f"Tyres are {int(ctx.tyre_age)} laps old.")
@@ -1088,8 +1090,12 @@ def _full_update(ctx: RaceContext) -> Answer:
         parts.append(f"Car ahead is {gap_words(ctx.gap_ahead.ms)}.")
     if not parts:
         return Answer("I don't have a live race picture yet.", "FULL_UPDATE", ["missing"], "unavailable")
-    text = prepare_for_tts(" ".join(parts[:5]))
-    return Answer(text, "FULL_UPDATE", ["live_udp", "phase5"], "informational")
+    return Answer(
+        " ".join(parts[:5]),
+        "FULL_UPDATE",
+        ["live_udp", "phase5"],
+        "informational",
+    )
 
 
 def _saved_stop(ctx: RaceContext, stops: int) -> Optional[dict]:
@@ -1208,12 +1214,14 @@ def _fastest(ctx: RaceContext) -> Answer:
 
 
 def _lap_time_ahead(ctx: RaceContext) -> Answer:
+    from telemetry.engineer_v2.grounding_enrich import display_lap_time
+
     car = _rival(ctx, True)
     lap_ms = car.get("last_lap_time_ms") if car else None
     if isinstance(lap_ms, int):
         who = car.get("name") or "The car ahead"
         return Answer(
-            f"{who}'s last lap was {speak_lap_time(lap_ms)}.",
+            f"{who}'s last lap was {display_lap_time(lap_ms)}.",
             "LAP_TIME_AHEAD",
             ["live_udp"],
             "informational",

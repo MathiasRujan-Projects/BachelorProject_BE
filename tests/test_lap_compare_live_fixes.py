@@ -318,7 +318,7 @@ class LapCompareLiveFixes(unittest.TestCase):
             write_trace=False,
         )
         self.assertIn("verstappen", first.text.lower())
-        self.assertIn("twenty-two point five", first.text.lower())
+        self.assertIn("1:22.500", first.text)
         second = run_tool_turn(
             "is it faster or slower than my last lap",
             facts,

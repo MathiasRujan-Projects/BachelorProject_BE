@@ -134,6 +134,19 @@ def clear_damage_ack(session_uid: Any, vehicle_idx: Any) -> None:
     damage_pulse_state(session_uid, vehicle_idx).clear_incident()
 
 
+def _driver_strategy_call(call: str) -> str:
+    raw = " ".join(str(call or "").split()).strip().lower()
+    if raw in ("stay out", "stay_out"):
+        return "Strategy is to stay out."
+    if raw == "box this lap":
+        return "Box this lap."
+    if raw.startswith("stop on lap"):
+        return f"{raw[0].upper()}{raw[1:]}."
+    if raw:
+        return f"{raw[0].upper()}{raw[1:]}." if raw[-1] in ".!?" else f"{raw[0].upper()}{raw[1:]}."
+    return "Copy, checking that."
+
+
 def damage_information_line(
     repairs: list[str],
     strategy: Optional[Mapping[str, Any]],
@@ -170,9 +183,10 @@ def damage_information_line(
         if cost_ms is not None:
             cost_ms = float(cost_ms)
     detail = ". ".join(repairs)
+    call_bit = _driver_strategy_call(call)
     if cost_ms is not None:
-        return f"{detail}. Phase 5 says {call}. Cost {cost_ms / 1000.0:.1f} s per lap."
-    return f"{detail}. Phase 5 says {call}."
+        return f"{detail}. {call_bit} Cost {cost_ms / 1000.0:.1f} s per lap."
+    return f"{detail}. {call_bit}"
 
 
 def maybe_set_damage_ack_from_driver_text(text: str, snapshot: Optional[Mapping[str, Any]]) -> bool:
