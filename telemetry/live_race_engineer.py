@@ -2339,6 +2339,20 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
+def _userdb_finalize_live_on_exit() -> None:
+    try:
+        from telemetry.session_lifecycle import get_lifecycle
+        from telemetry.userdb.hooks import notify_session_ended
+
+        live = get_lifecycle().view().get("live") or {}
+        uid = live.get("session_uid")
+        if uid in (None, ""):
+            return
+        notify_session_ended(uid, reason="graceful_shutdown")
+    except Exception:
+        logger.debug("userdb engineer exit hook skipped", exc_info=True)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = _parse_args(argv)
     logging.basicConfig(
@@ -2351,6 +2365,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         userdb = create_userdb_recorder_from_env()
         if userdb is not None:
             logger.info("User DB recorder hooks active in live engineer process")
+            import atexit
+
+            atexit.register(_userdb_finalize_live_on_exit)
     except Exception:
         logger.exception("User DB hook startup failed")
     path = Path(args.state_file) if args.state_file else default_progress_path()

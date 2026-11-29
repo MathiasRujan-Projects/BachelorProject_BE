@@ -27,6 +27,36 @@ def _session_uid_str(parsed: dict[str, Any]) -> str:
     return str(uid)
 
 
+def _player_compound(parsed: dict[str, Any], player_idx: int) -> dict[str, Any]:
+    for entry in parsed.get("cars_compounds") or []:
+        if isinstance(entry, dict) and int(entry.get("index", -1)) == int(player_idx):
+            return entry
+    return {}
+
+
+def _apply_player_tyre_patch(merged: dict[str, Any], parsed: dict[str, Any], player_idx: int) -> None:
+    tyre: dict[str, Any] = {}
+    td = parsed.get("tyre_data")
+    if isinstance(td, dict):
+        tyre.update(td)
+    ts = parsed.get("tyre_status")
+    if isinstance(ts, dict):
+        tyre.update(ts)
+    tw = parsed.get("tyre_wear_partial")
+    if isinstance(tw, dict):
+        tyre.update(tw)
+    comp = _player_compound(parsed, player_idx)
+    if comp.get("tyres_age_laps") is not None:
+        tyre.setdefault("tyre_age_laps", comp.get("tyres_age_laps"))
+    if comp.get("tyre_compound_actual") is not None:
+        tyre.setdefault("tyre_compound_actual", comp.get("tyre_compound_actual"))
+    if comp.get("tyre_compound_visual") is not None:
+        tyre.setdefault("tyre_compound_visual", comp.get("tyre_compound_visual"))
+    for key, value in tyre.items():
+        if value is not None:
+            merged.setdefault(key, value)
+
+
 def _merge_mysql_rows(parsed: dict[str, Any]) -> dict[str, Any]:
     merged: dict[str, Any] = {}
     for table, row in parsed_to_db_rows(parsed):
@@ -70,7 +100,8 @@ def player_udp_row(
             "lap",
             "car_motion",
             "tyre_data",
-            "car_status",
+            "tyre_status",
+            "cars_compounds",
             "car_damage",
             "tyre_wear_partial",
         )
@@ -78,6 +109,7 @@ def player_udp_row(
     if not has_core:
         return None
     merged["car_idx"] = int(player_idx)
+    _apply_player_tyre_patch(merged, parsed, player_idx)
     row = {
         "user_id": user_id,
         "session_id": session_id,
@@ -286,11 +318,21 @@ def summary_rows_from_parsed(
                 pos = rs.get("position")
                 if pos is not None:
                     row["position_end"] = pos
-                if tyre.get("tyre_compound_visual") is not None:
+                ts = parsed.get("tyre_status")
+                if isinstance(ts, dict):
+                    tyre = {**tyre, **{k: v for k, v in ts.items() if v is not None}}
+                comp_entry = _player_compound(parsed, car_idx)
+                if comp_entry.get("tyre_compound_visual") is not None:
+                    row["compound_visual"] = comp_entry.get("tyre_compound_visual")
+                elif tyre.get("tyre_compound_visual") is not None:
                     row["compound_visual"] = tyre.get("tyre_compound_visual")
-                if tyre.get("tyre_compound_actual") is not None:
+                if comp_entry.get("tyre_compound_actual") is not None:
+                    row["compound_actual"] = comp_entry.get("tyre_compound_actual")
+                elif tyre.get("tyre_compound_actual") is not None:
                     row["compound_actual"] = tyre.get("tyre_compound_actual")
-                if tyre.get("tyre_age_laps") is not None:
+                if comp_entry.get("tyres_age_laps") is not None:
+                    row["tyre_age_end"] = comp_entry.get("tyres_age_laps")
+                elif tyre.get("tyre_age_laps") is not None:
                     row["tyre_age_end"] = tyre.get("tyre_age_laps")
                 pit_status = rs.get("pit_status")
                 if pit_status is not None:
