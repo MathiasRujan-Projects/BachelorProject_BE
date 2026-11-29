@@ -1088,6 +1088,8 @@ def run_tool_turn(
             "NEXT_PLANNED_STOP",
             "PIT_WINDOW",
             "SHOULD_BOX",
+            "WHY_STOPS",
+            "PIT_PROPOSAL",
             "RIVAL_INFO",
         }
     )

@@ -77,6 +77,9 @@ def patch_counterfactual_fields(container: dict[str, Any]) -> None:
     if isinstance(candidate, dict) and isinstance(candidate.get("pit_laps"), list):
         laps = [int(lap) for lap in candidate["pit_laps"] if lap is not None]
         container["pit_laps"] = laps
+    recovery = container.get("recovery_per_lap_s")
+    if isinstance(recovery, (int, float)):
+        container["recovery_per_lap_spoken"] = container.get("recovery_per_lap_spoken") or ""
     if container.get("two_stop") is True:
         existing = container.get("spoken_phrases")
         phrases = list(existing) if isinstance(existing, list) else []

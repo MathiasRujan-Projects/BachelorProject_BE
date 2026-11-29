@@ -192,6 +192,22 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     ):
         folded = re.sub(r"\btraining\b", "raining", folded)
     if re.fullmatch(r"why\??", folded.strip(" ?.!")) or re.fullmatch(r"perch[eé]?\??", folded.strip(" ?.!")):
+        if previous is not None and previous.intent in (
+            "WHY_STOPS",
+            "STOP_COUNT",
+            "FULL_UPDATE",
+            "SHOULD_BOX",
+            "CURRENT_STRATEGY",
+            "PIT_PROPOSAL",
+            "STOP_COMPARE",
+            "NEXT_PLANNED_STOP",
+        ):
+            target = (
+                "WHY_STOPS"
+                if previous.intent in ("SHOULD_BOX", "CURRENT_STRATEGY", "NEXT_PLANNED_STOP")
+                else previous.intent
+            )
+            return Understanding(target, follow_up=True, explain=True, stops=previous.stops)
         return Understanding("SHOULD_BOX", explain=True, follow_up=True)
     if re.search(r"^\s*(with who|with whom|con chi)\s*\??\s*$", folded):
         return Understanding("RIVAL_INFO", follow_up=True)
@@ -338,11 +354,26 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
     ):
         return Understanding("STOP_COUNT", stops=counted)
     if re.search(r"\bwhy\b", folded) and re.search(r"\b(one|two|three|four)[- ]stops?\b|\binstead\b", folded):
-        return Understanding("WHY_STOPS", explain=True, stops=counted)
-    if previous is not None and previous.intent in ("WHY_STOPS", "STOP_COUNT", "FULL_UPDATE") and re.search(
-        r"\b(why|are you sure|you sure)\b", folded
-    ):
-        return Understanding(previous.intent, follow_up=True, explain=True, stops=previous.stops)
+        alternative = counted
+        if re.search(r"\binstead\b", folded) and re.search(r"\btwo\b", folded):
+            alternative = 2
+        elif re.search(r"\binstead\b", folded) and re.search(r"\bone\b", folded):
+            alternative = 1
+        elif re.search(r"\bone[- ]stop\b", folded) and re.search(r"\btwo[- ]stops?\b", folded):
+            alternative = 2
+        return Understanding("WHY_STOPS", explain=True, stops=alternative)
+    if previous is not None and previous.intent in (
+        "WHY_STOPS",
+        "STOP_COUNT",
+        "FULL_UPDATE",
+        "SHOULD_BOX",
+        "CURRENT_STRATEGY",
+        "PIT_PROPOSAL",
+        "STOP_COMPARE",
+        "NEXT_PLANNED_STOP",
+    ) and re.search(r"\b(why|are you sure|you sure)\b", folded):
+        target = "WHY_STOPS" if previous.intent in ("SHOULD_BOX", "CURRENT_STRATEGY", "NEXT_PLANNED_STOP") else previous.intent
+        return Understanding(target, follow_up=True, explain=True, stops=previous.stops)
     if re.search(r"\bwhat'?s our position\b|\bour position\b", folded):
         return Understanding("CURRENT_POSITION")
     if re.search(

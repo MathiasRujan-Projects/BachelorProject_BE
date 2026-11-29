@@ -705,6 +705,8 @@ def _speak_reason(reason: str) -> str:
     raw = str(reason or "").strip()
     if not raw:
         return ""
+    if re.search(r"\btie[\s-]?margin\b|\bmin mode score\b|\bprefer\.\s*$", raw, re.I):
+        return ""
     key = raw.replace(" ", "_").rstrip(".").lower()
     if key in _REASON_PLAIN:
         return _REASON_PLAIN[key]

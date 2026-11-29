@@ -61,6 +61,10 @@ def expand_follow_up_question(question: str, dialogue: Optional[Dialogue]) -> st
     referent = dialogue.last_referent
 
     if _WHY_ONLY.match(raw.strip()):
+        if referent == REFERENT_PIT or (
+            prior_q and re.search(r"\b(box|pit|stop|stay out|strategy|one[- ]stop|two[- ]stop)\b", prior_q, re.I)
+        ):
+            return "Why one stop instead of two?"
         if prior_q:
             return f"Why? Regarding: {prior_q}"
         if referent == REFERENT_PIT and prior_text:
