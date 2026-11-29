@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from pathlib import Path
+from typing import Optional
 
 from telemetry.lap_builder import find_backend_dir
 
@@ -59,6 +61,48 @@ def store_full_extra_json() -> bool:
     return raw in {"1", "true", "yes", "on"}
 
 
+def _read_build_info(root: Path) -> Optional[str]:
+    path = root / "BUILD_INFO.txt"
+    if not path.is_file():
+        return None
+    try:
+        text = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return text[:120] if text else None
+
+
+def _git_short_sha(root: Path) -> Optional[str]:
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=2.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    sha = (out.stdout or "").strip()
+    return sha[:40] if sha and out.returncode == 0 else None
+
+
+def resolve_build_tag() -> Optional[str]:
+    """Build identity for UserDB rows: env, BUILD_INFO.txt, then git short SHA."""
+    for key in ("F1_BUILD_TAG", "BUILD_TAG"):
+        raw = (os.getenv(key) or "").strip()
+        if raw:
+            return raw[:120]
+    root = find_backend_dir()
+    from_file = _read_build_info(root)
+    if from_file:
+        return from_file
+    sha = _git_short_sha(root)
+    if sha:
+        return sha
+    return None
+
+
 def load_settings() -> dict:
     player_hz = int(os.getenv("F1_USERDB_PLAYER_HZ", str(DEFAULT_PLAYER_HZ)))
     opponent_hz = int(os.getenv("F1_USERDB_OPPONENT_HZ", str(DEFAULT_OPPONENT_HZ)))
@@ -71,6 +115,6 @@ def load_settings() -> dict:
         "queue_max": int(os.getenv("F1_USERDB_QUEUE_MAX", str(DEFAULT_QUEUE_MAX))),
         "batch_ms": float(os.getenv("F1_USERDB_BATCH_MS", str(DEFAULT_BATCH_MS))),
         "batch_rows": int(os.getenv("F1_USERDB_BATCH_ROWS", str(DEFAULT_BATCH_ROWS))),
-        "build_tag": os.getenv("F1_BUILD_TAG") or os.getenv("BUILD_TAG"),
+        "build_tag": resolve_build_tag(),
         "extra_json": store_full_extra_json(),
     }

@@ -518,6 +518,10 @@ class RaceCues:
             self.last_clip = chosen["id"]
             return Cue(chosen["id"], chosen["text"], lap, "start")
         if safety == 0 and not self.start_done and not self.green_done and lap <= 1 and not self.saw_formation:
+            from telemetry.formation_hold import pre_race_start_cue_hold
+
+            if pre_race_start_cue_hold(dict(telemetry)):
+                return None
             greens = [row for row in CATALOG if row["group"] == "green"]
             chosen = _pick(uid, greens, self.last_clip)
             if chosen is None:

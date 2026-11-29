@@ -37,6 +37,7 @@ SPACING_SC_S = 0.4
 OTHERS_PIT_SHARE = 0.45
 ACTIVE_STATUS = 2  # result_status: 2 active
 PIT_LANE_STATUSES = (1, 2)  # pit_status: 1 pitting, 2 in pit area
+PIT_LANE_STATUS = frozenset(PIT_LANE_STATUSES)
 
 
 @dataclass(frozen=True)

@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
 from telemetry.phase9_radio import RACE_SESSIONS
 from telemetry.track_status import SC_FORMATION, SC_FULL, SC_VSC, live_status
@@ -419,6 +419,50 @@ class FormationHoldRegistry:
 
 
 REGISTRY = FormationHoldRegistry()
+
+
+def _lifecycle_phase(telemetry: Mapping[str, Any]) -> Optional[str]:
+    block = telemetry.get("session_lifecycle")
+    if not isinstance(block, dict):
+        return None
+    phase = block.get("phase")
+    if isinstance(phase, str) and phase:
+        return phase
+    return None
+
+
+def pre_race_start_cue_hold(telemetry: Optional[dict[str, Any]]) -> bool:
+    """True while the grid is waiting on formation or lights out.
+
+    Does not block ``first_green`` after LGOT in a no-formation race, even when the
+    lifecycle phase is still ``live_confirmed``.
+    """
+    if not isinstance(telemetry, dict):
+        return False
+    if in_formation_hold(telemetry):
+        return True
+    phase = _lifecycle_phase(telemetry)
+    if phase in ("pre_race_provisional", "live_unconfirmed"):
+        return True
+    uid = _int(telemetry.get("session_uid"))
+    state = REGISTRY.session(uid) if uid is not None else None
+    if state is not None and not state.passthrough and not state.lgot_seen:
+        return True
+    if phase != "live_confirmed":
+        return False
+    if _event_lgot(telemetry) or (state is not None and state.lgot_seen):
+        return False
+    game_lap = _game_lap(telemetry)
+    if game_lap is not None and game_lap > 1:
+        return False
+    if _safety_status(telemetry) == SC_FORMATION:
+        return True
+    if state is not None and state.formation_seen:
+        return True
+    life = telemetry.get("session_lifecycle")
+    if isinstance(life, dict) and life.get("operational_promoted") is False:
+        return True
+    return False
 
 
 def in_formation_hold(telemetry: Optional[dict[str, Any]]) -> bool:

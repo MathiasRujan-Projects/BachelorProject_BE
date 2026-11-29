@@ -30,6 +30,7 @@ from telemetry.engineer_v2.contract import (
     Utterance,
     make_driver_turn_logical_key,
     make_logical_key,
+    make_radio_check_logical_key,
 )
 from telemetry.engineer_v2.conversation import ConversationLayer
 from telemetry.engineer_v2.llm import FakeLlm, ValidatingLlm, phrasing_grounded
@@ -704,7 +705,10 @@ class LiveTurn:
                 return utterance, result.orchestration_ms, result.fallback_reason
             text = " ".join(str(result.text or "").split()) or SAY_AGAIN
             topic = result.intent or "conversation"
-            turn_key = make_driver_turn_logical_key(turn_event_id or "")
+            if topic == "RADIO_CHECK":
+                turn_key = make_radio_check_logical_key(turn_event_id or "")
+            else:
+                turn_key = make_driver_turn_logical_key(turn_event_id or "")
             utterance = Utterance(
                 text=text,
                 priority=PRIORITY_CONVERSATION,
