@@ -140,6 +140,7 @@ class UserDbMontrealRecordingTests(unittest.TestCase):
                 queue_max=500,
                 batch_ms=5,
                 batch_rows=5,
+                finalize_on_stop=True,
             )
             rec.start()
             rec._on_lifecycle_event(
@@ -228,11 +229,6 @@ class UserDbMontrealRecordingTests(unittest.TestCase):
                 }
             )
             time.sleep(0.3)
-            rec._on_lifecycle_event(
-                "session_interrupted",
-                {"session_uid": signed, "reason": "telemetry_gap"},
-            )
-            time.sleep(0.15)
             rec.stop()
 
             conn = open_connection(path)
@@ -257,7 +253,7 @@ class UserDbMontrealRecordingTests(unittest.TestCase):
                 (sid,),
             ).fetchone()
             self.assertIsNotNone(lap2)
-            self.assertIsNotNone(lap2["tyre_age_start"])
+            self.assertEqual(lap2["tyre_age_start"], 1)
             session = conn.execute(
                 "SELECT ended_at, outcome, result_position FROM race_sessions WHERE id = ?",
                 (sid,),
@@ -265,6 +261,108 @@ class UserDbMontrealRecordingTests(unittest.TestCase):
             self.assertIsNotNone(session["ended_at"])
             self.assertEqual(session["outcome"], "ended")
             self.assertEqual(session["result_position"], 8)
+            conn.close()
+
+    def test_stop_finalizes_live_session_without_lifecycle_hook(self) -> None:
+        signed = "9002"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "user.sqlite"
+            user_id = _seed(path)
+            rec = UserdbRecorder(
+                db_path=path,
+                user_id=user_id,
+                username="mathias",
+                player_every_n=1,
+                opponent_every_n=99,
+                queue_max=500,
+                batch_ms=5,
+                batch_rows=5,
+                finalize_on_stop=True,
+            )
+            rec.start()
+            rec._on_lifecycle_event(
+                "session_confirmed",
+                {"session_uid": signed, "player_car_idx": 21, "total_laps": 25},
+            )
+            rec.offer(
+                {
+                    "session_uid": signed,
+                    "player_car_index": 21,
+                    "frame_identifier": 1,
+                    "session_time": 1.0,
+                    "driver_inputs": {"speed": 200},
+                    "race_state": {"lap_number": 4, "position": 6, "result_status": 2},
+                }
+            )
+            time.sleep(0.2)
+            rec.stop()
+
+            conn = open_connection(path)
+            row = conn.execute(
+                "SELECT ended_at, outcome, result_position FROM race_sessions WHERE session_uid = ?",
+                (signed,),
+            ).fetchone()
+            self.assertIsNotNone(row["ended_at"])
+            self.assertEqual(row["outcome"], "ended")
+            self.assertEqual(row["result_position"], 6)
+            conn.close()
+
+    def test_stop_does_not_overwrite_official_finish(self) -> None:
+        signed = "9003"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "user.sqlite"
+            user_id = _seed(path)
+            rec = UserdbRecorder(
+                db_path=path,
+                user_id=user_id,
+                username="mathias",
+                player_every_n=1,
+                opponent_every_n=99,
+                queue_max=500,
+                batch_ms=5,
+                batch_rows=5,
+                finalize_on_stop=True,
+            )
+            rec.start()
+            rec._on_lifecycle_event(
+                "session_confirmed",
+                {"session_uid": signed, "player_car_idx": 21, "total_laps": 25},
+            )
+            rec.offer(
+                {
+                    "session_uid": signed,
+                    "player_car_index": 21,
+                    "frame_identifier": 1,
+                    "session_time": 1.0,
+                    "driver_inputs": {"speed": 200},
+                    "race_state": {"lap_number": 24, "position": 1, "result_status": 3},
+                }
+            )
+            time.sleep(0.2)
+            rec.offer(
+                {
+                    "session_uid": signed,
+                    "player_car_index": 21,
+                    "frame_identifier": 2,
+                    "session_time": 2.0,
+                    "driver_inputs": {"speed": 200},
+                    "race_state": {"lap_number": 24, "position": 9, "result_status": 2},
+                    "final_classification": {
+                        "cars": [{"index": 21, "position": 1, "num_laps": 24}],
+                    },
+                }
+            )
+            time.sleep(0.2)
+            rec.stop()
+
+            conn = open_connection(path)
+            row = conn.execute(
+                "SELECT ended_at, outcome, result_position FROM race_sessions WHERE session_uid = ?",
+                (signed,),
+            ).fetchone()
+            self.assertIsNotNone(row["ended_at"])
+            self.assertEqual(row["outcome"], "ended")
+            self.assertEqual(row["result_position"], 1)
             conn.close()
 
 

@@ -153,6 +153,7 @@ class UserdbRecorder:
         batch_ms: float,
         batch_rows: int,
         build_tag: Optional[str] = None,
+        finalize_on_stop: bool = False,
     ) -> None:
         self._db_path = db_path
         self._user_id = user_id
@@ -172,6 +173,8 @@ class UserdbRecorder:
         self._lap_tyre = LapTyreTracker()
         self._pending_commit = False
         self._atexit_hooks_registered = False
+        self._stopped = False
+        self._finalize_on_stop = bool(finalize_on_stop)
         self._lock = threading.Lock()
 
     @property
@@ -213,6 +216,7 @@ class UserdbRecorder:
             batch_ms=float(settings["batch_ms"]),
             batch_rows=int(settings["batch_rows"]),
             build_tag=settings.get("build_tag"),
+            finalize_on_stop=True,
         )
 
     def start(self) -> None:
@@ -231,8 +235,7 @@ class UserdbRecorder:
         self._worker = threading.Thread(target=self._run_worker, daemon=True, name="userdb-recorder")
         self._worker.start()
         if not self._atexit_hooks_registered:
-            atexit.register(self._atexit_flush)
-            atexit.register(self._finalize_live_sessions_on_stop)
+            atexit.register(self._atexit_stop)
             self._atexit_hooks_registered = True
         logger.info(
             "User DB recorder started (path=%s user=%s player_every_n=%s opponent_every_n=%s)",
@@ -245,9 +248,17 @@ class UserdbRecorder:
     def stop(self) -> None:
         from telemetry.userdb.hooks import register_recorder
 
+        if self._stopped:
+            return
+        self._stopped = True
         register_recorder(None)
         if self._worker is None:
             return
+        if self._finalize_on_stop:
+            try:
+                self._queue.put_nowait(("shutdown_finalize", {"reason": "process_exit"}))
+            except queue.Full:
+                pass
         try:
             self._queue.put_nowait(None)
         except queue.Full:
@@ -263,32 +274,23 @@ class UserdbRecorder:
             self._conn = None
         logger.info("User DB recorder stopped (dropped=%s)", self._dropped)
 
-    def _finalize_live_sessions_on_stop(self) -> None:
-        conn = self._conn
-        if conn is None:
-            return
+    def _atexit_stop(self) -> None:
         try:
-            rows = conn.execute(
-                "SELECT session_uid FROM race_sessions WHERE user_id = ? AND outcome = 'live' AND ended_at IS NULL",
-                (self._user_id,),
-            ).fetchall()
-            for row in rows:
-                uid = str(row["session_uid"] or "")
-                if uid:
-                    self._on_lifecycle_event(
-                        "session_interrupted",
-                        {"session_uid": uid, "reason": "process_exit"},
-                    )
+            self.stop()
         except Exception:
-            logger.debug("userdb stop finalization skipped", exc_info=True)
+            logger.debug("userdb atexit stop failed", exc_info=True)
 
-    def _atexit_flush(self) -> None:
-        if self._worker and self._worker.is_alive():
-            try:
-                self._queue.put_nowait(None)
-            except queue.Full:
-                pass
-            self._worker.join(timeout=1.5)
+    def _finalize_all_live_sessions(self, conn: sqlite3.Connection, *, reason: str) -> None:
+        rows = conn.execute(
+            "SELECT session_uid FROM race_sessions WHERE user_id = ? AND outcome = 'live' AND ended_at IS NULL",
+            (self._user_id,),
+        ).fetchall()
+        for row in rows:
+            uid = str(row["session_uid"] or "")
+            if not uid:
+                continue
+            outcome = "ended" if reason == "process_exit" else "interrupted"
+            self._finalize_session(conn, uid, outcome)
 
     def offer(self, parsed: dict[str, Any]) -> None:
         try:
@@ -346,7 +348,7 @@ class UserdbRecorder:
                 """
                 SELECT id, player_car_idx
                 FROM race_sessions
-                WHERE user_id = ? AND session_uid = ? AND outcome = 'live'
+                WHERE user_id = ? AND session_uid = ?
                 ORDER BY started_at DESC
                 LIMIT 1
                 """,
@@ -491,18 +493,48 @@ class UserdbRecorder:
                 player_idx = int(row["player_car_idx"] or 0)
             except (TypeError, ValueError):
                 player_idx = 0
+        existing = conn.execute(
+            "SELECT outcome, ended_at, result_position FROM race_sessions WHERE id = ?",
+            (sid,),
+        ).fetchone()
+        if existing is not None:
+            official = (
+                str(existing["outcome"] or "") == "ended"
+                and existing["ended_at"] is not None
+            )
+            if official:
+                if existing["result_position"] is None:
+                    last_pos = self._last_known_player_position(conn, sid)
+                    if last_pos is not None:
+                        conn.execute(
+                            "UPDATE race_sessions SET result_position = ? WHERE id = ?",
+                            (last_pos, sid),
+                        )
+                        conn.commit()
+                return
         last_pos = self._last_known_player_position(conn, sid)
         conn.execute(
             """
             UPDATE race_sessions
             SET ended_at = COALESCE(ended_at, ?),
                 outcome = ?,
-                result_position = COALESCE(?, result_position),
-                build_tag = COALESCE(?, build_tag)
-            WHERE id = ?
+                result_position = COALESCE(result_position, ?),
+                build_tag = COALESCE(build_tag, ?)
+            WHERE id = ? AND outcome = 'live'
             """,
             (_utc_now(), outcome, last_pos, self._build_tag, sid),
         )
+        if conn.total_changes == 0 and existing is not None and str(existing["outcome"] or "") == "live":
+            conn.execute(
+                """
+                UPDATE race_sessions
+                SET ended_at = COALESCE(ended_at, ?),
+                    result_position = COALESCE(result_position, ?),
+                    build_tag = COALESCE(build_tag, ?)
+                WHERE id = ?
+                """,
+                (_utc_now(), last_pos, self._build_tag, sid),
+            )
         conn.commit()
 
     def _handle_lifecycle(self, conn: sqlite3.Connection, event: str, payload: dict[str, Any]) -> None:
@@ -855,6 +887,10 @@ class UserdbRecorder:
                         self._handle_message(conn, "radio_events", payload["entry"], payload.get("session_uid"))
                     elif kind == "strategy":
                         self._handle_message(conn, "strategy_events", payload["entry"], payload.get("session_uid"))
+                    elif kind == "shutdown_finalize":
+                        reason = str(payload.get("reason") or "process_exit")
+                        self._finalize_all_live_sessions(conn, reason=reason)
+                        self._pending_commit = True
                     elif kind.startswith("session_"):
                         self._handle_lifecycle(conn, kind, payload)
                 except sqlite3.Error:

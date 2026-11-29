@@ -1,17 +1,16 @@
 """Per-car lap tyre start age for UserDB race_laps (live UDP path)."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Optional
 
 
 @dataclass
 class _CarTyreState:
     live_lap: int = 0
-    start_age: Optional[int] = None
-    start_actual: Optional[int] = None
-    start_visual: Optional[int] = None
-    last_completed: int = 0
+    lap_start_ages: dict[int, int] = field(default_factory=dict)
+    lap_start_actual: dict[int, int] = field(default_factory=dict)
+    lap_start_visual: dict[int, int] = field(default_factory=dict)
 
 
 class LapTyreTracker:
@@ -51,6 +50,16 @@ class LapTyreTracker:
             patch.setdefault("tyre_compound_visual", comp.get("tyre_compound_visual"))
         return patch
 
+    def _record_lap_start(self, st: _CarTyreState, lap: int, age: Optional[int], actual: Any, visual: Any) -> None:
+        if lap <= 0:
+            return
+        if age is not None and lap not in st.lap_start_ages:
+            st.lap_start_ages[lap] = age
+        if actual is not None and lap not in st.lap_start_actual:
+            st.lap_start_actual[lap] = int(actual)
+        if visual is not None and lap not in st.lap_start_visual:
+            st.lap_start_visual[lap] = int(visual)
+
     def observe_packet(self, session_id: str, player_idx: int, parsed: dict[str, Any]) -> None:
         rs = parsed.get("race_state")
         if not isinstance(rs, dict):
@@ -70,17 +79,8 @@ class LapTyreTracker:
         visual = tyre.get("tyre_compound_visual")
         st = self._state(session_id, player_idx)
         if live_lap > st.live_lap:
-            completed = live_lap - 1
-            if completed > st.last_completed:
-                st.last_completed = completed
-            st.start_age = age
-            st.start_actual = int(actual) if actual is not None else None
-            st.start_visual = int(visual) if visual is not None else None
             st.live_lap = live_lap
-        elif live_lap == st.live_lap and st.start_age is None and age is not None:
-            st.start_age = age
-            st.start_actual = int(actual) if actual is not None else None
-            st.start_visual = int(visual) if visual is not None else None
+        self._record_lap_start(st, live_lap, age, actual, visual)
 
     def enrich_lap_row(self, session_id: str, lap: dict[str, Any]) -> None:
         try:
@@ -93,9 +93,9 @@ class LapTyreTracker:
         st = self._by_car.get((session_id, car_idx))
         if st is None:
             return
-        if lap.get("tyre_age_start") is None and st.start_age is not None and lap_no >= st.live_lap - 1:
-            lap["tyre_age_start"] = st.start_age
-        if lap.get("compound_actual") is None and st.start_actual is not None:
-            lap["compound_actual"] = st.start_actual
-        if lap.get("compound_visual") is None and st.start_visual is not None:
-            lap["compound_visual"] = st.start_visual
+        if lap.get("tyre_age_start") is None and lap_no in st.lap_start_ages:
+            lap["tyre_age_start"] = st.lap_start_ages[lap_no]
+        if lap.get("compound_actual") is None and lap_no in st.lap_start_actual:
+            lap["compound_actual"] = st.lap_start_actual[lap_no]
+        if lap.get("compound_visual") is None and lap_no in st.lap_start_visual:
+            lap["compound_visual"] = st.lap_start_visual[lap_no]
