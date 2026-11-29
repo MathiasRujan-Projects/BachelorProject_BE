@@ -476,3 +476,15 @@ def make_driver_turn_logical_key(event_id: str) -> str:
 
 def is_driver_turn_logical(logical_key: str) -> bool:
     return str(logical_key or "").startswith("turn:")
+
+
+def make_radio_check_logical_key(event_id: str) -> str:
+    """Per-request key so ``Loud and clear.`` is never blocked by an old claim."""
+    ident = str(event_id or "").strip()
+    if not ident:
+        ident = uuid.uuid4().hex[:24]
+    return "radio_check:" + hashlib.sha256(ident.encode("utf-8")).hexdigest()[:24]
+
+
+def is_radio_check_logical(logical_key: str) -> bool:
+    return str(logical_key or "").startswith("radio_check:")

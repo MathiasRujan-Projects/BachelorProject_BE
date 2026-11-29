@@ -203,6 +203,13 @@ def logical_key(message: dict[str, Any]) -> str:
     per_turn = str(ctx.get("logical_key") or "").strip()
     if per_turn:
         return per_turn
+    topic = str(ctx.get("topic") or message.get("intent") or "").strip()
+    if topic == "RADIO_CHECK":
+        from telemetry.engineer_v2.contract import make_radio_check_logical_key
+
+        eid = str(message.get("event_id") or ctx.get("turn_id") or "").strip()
+        if eid:
+            return make_radio_check_logical_key(eid)
     raw = "|".join(
         [
             str(message.get("session_uid") or ""),
@@ -362,7 +369,9 @@ def claim_event(
                     "state": current.get("state"),
                     "owner": current.get("owner"),
                 }
-        skip_logical = not logical or str(logical).startswith("turn:")
+        from telemetry.engineer_v2.contract import is_driver_turn_logical, is_radio_check_logical
+
+        skip_logical = not logical or is_driver_turn_logical(logical) or is_radio_check_logical(logical)
         other = None if skip_logical else logicals.get(logical)
         if other and other != ident and not repeat:
             previous = events.get(other) if isinstance(events.get(other), dict) else {}

@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
 from telemetry.phase9_radio import RACE_SESSIONS
 from telemetry.track_status import SC_FORMATION, SC_FULL, SC_VSC, live_status
@@ -419,6 +419,37 @@ class FormationHoldRegistry:
 
 
 REGISTRY = FormationHoldRegistry()
+
+
+def _lifecycle_phase(telemetry: Mapping[str, Any]) -> Optional[str]:
+    block = telemetry.get("session_lifecycle")
+    if not isinstance(block, dict):
+        return None
+    phase = block.get("phase")
+    if isinstance(phase, str) and phase:
+        return phase
+    return None
+
+
+def pre_race_start_cue_hold(telemetry: Optional[dict[str, Any]]) -> bool:
+    """True until LGOT (or a no-formation race is actually under way).
+
+    Blocks the motivational ``first_green`` pool at ``live_confirmed`` while the
+    grid is still waiting on a formation lap or lights out.
+    """
+    if not isinstance(telemetry, dict):
+        return False
+    if in_formation_hold(telemetry):
+        return True
+    phase = _lifecycle_phase(telemetry)
+    if phase in ("live_confirmed", "live_unconfirmed", "pre_race_provisional"):
+        return True
+    uid = _int(telemetry.get("session_uid"))
+    if uid is not None:
+        state = REGISTRY.session(uid)
+        if state is not None and not state.passthrough and not state.lgot_seen:
+            return True
+    return False
 
 
 def in_formation_hold(telemetry: Optional[dict[str, Any]]) -> bool:

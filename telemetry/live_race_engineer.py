@@ -582,6 +582,20 @@ def _in_pit(race_state: Any) -> bool:
         return False
 
 
+def player_in_pit_lane(telemetry: Optional[dict[str, Any]]) -> bool:
+    """True when the player is pitting (1) or in the pit area (2) on the live packet."""
+    if not isinstance(telemetry, dict):
+        return False
+    from telemetry.pit_exit_plan import player_race_state
+    from telemetry.track_position import PIT_LANE_STATUS
+
+    rs = player_race_state(telemetry)
+    try:
+        return int(rs.get("pit_status") or 0) in PIT_LANE_STATUS
+    except (TypeError, ValueError):
+        return False
+
+
 def lap_record_disposition(
     *,
     lap: int,
@@ -2004,12 +2018,19 @@ class LiveOrchestrator:
                     mute_identical_pit = bool(
                         isinstance(result.radio, dict) and result.radio.get("mute_identical_pit_window_feed")
                     )
+                    in_pit_lane = player_in_pit_lane(tel)
+                    if in_pit_lane:
+                        logger.info(
+                            "lap %s completed in pit lane (pit_status 1/2); deferring lap radio until pit exit",
+                            lap,
+                        )
                     publish_radio(
                         result.radio,
                         kind="lap_radio",
                         clock=self.clock,
-                        allow_speak=allow_speak,
-                        suppress_feed=lap_feed_mute or mute_identical_pit,
+                        allow_speak=allow_speak and not in_pit_lane,
+                        commit_brief=not in_pit_lane,
+                        suppress_feed=lap_feed_mute or mute_identical_pit or in_pit_lane,
                     )
                     if result.new_plan_event:
                         from telemetry.new_plan_radio_publish import maybe_publish_new_plan_radio

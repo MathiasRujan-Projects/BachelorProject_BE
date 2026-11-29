@@ -54,6 +54,12 @@ class FormationLapCueTests(unittest.TestCase):
         self.assertIn(start.clip_id, {r["id"] for r in start_pool(71)})
         self.assertIsNone(cues.consider(_race_tel(safety=0)))
 
+    def test_good_start_not_at_live_confirmed_before_formation(self) -> None:
+        REGISTRY.reset()
+        tel = _race_tel(safety=0)
+        tel["session_lifecycle"] = {"phase": "live_confirmed", "bound_to_session": True}
+        self.assertIsNone(RaceCues().consider(tel))
+
     def test_formation_not_motivational_race_start_wording(self) -> None:
         cue = RaceCues().consider(_race_tel(safety=3))
         self.assertIsNotNone(cue)
