@@ -638,7 +638,10 @@ class ConversationMemory:
 
         speech = None
         route = ""
-        if is_confirmation(text):
+        from telemetry.voice_talkback.proposal_pending import is_proposal_confirmation
+
+        confirming = is_confirmation(text) or is_proposal_confirmation(text, self.pending)
+        if confirming:
             speech = confirm_pending(self.pending, confirmation_text=text, session_uid=self.session_uid)
             route = "confirm"
         elif turn_class == CLASS_CONCERN:

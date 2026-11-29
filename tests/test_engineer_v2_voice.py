@@ -739,7 +739,7 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(len(turn.memory.confirmed), 1)
         self.assertFalse(turn.memory.confirmed[0].adopted_by_strategy)
         self.assertFalse(turn.memory.confirmed[0].public()["adopted_by_strategy"])
-        self.assertIn("Phase 5", confirmed.text)
+        self.assertIn("switching to the stop on lap 19", confirmed.text)
         self.assertEqual(json.dumps(brief, sort_keys=True), before)
         self.assertEqual(brief["action"], "STAY_OUT")
         self.assertNotIn("strategy_for", (ROOT / "telemetry/engineer_v2/turn.py").read_text(encoding="utf-8"))

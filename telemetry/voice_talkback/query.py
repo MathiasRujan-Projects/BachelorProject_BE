@@ -439,8 +439,29 @@ def _driver_plan_line(strategy: Optional[dict]) -> str:
 
 def _pit_plan_confirm(ctx: RaceContext) -> Answer:
     from telemetry.voice_talkback.driver_intent import latest_driver_intent
+    from telemetry.voice_talkback.driver_plan import persist_confirmed_counter_proposal
+    from telemetry.voice_talkback.proposal_pending import clear_pending, get_pending
 
-    row = latest_driver_intent(getattr(ctx, "session_uid", None))
+    session_uid = getattr(ctx, "session_uid", None)
+    pending = get_pending(session_uid)
+    if isinstance(pending, dict):
+        laps = pending.get("pit_laps") if isinstance(pending.get("pit_laps"), list) else []
+        if pending.get("two_stop") and len(laps) >= 2:
+            text = f"Copy, switching to the two-stop plan: box laps {int(laps[0])} and {int(laps[1])}."
+        elif pending.get("requested_lap") is not None:
+            text = f"Copy, switching to the stop on lap {int(pending['requested_lap'])}."
+        else:
+            text = "Copy, switching to the confirmed plan."
+        record = {
+            **pending,
+            "confirmation_text": "confirmed",
+            "driver_text": pending.get("question") or "",
+        }
+        persist_confirmed_counter_proposal(session_uid, record)
+        clear_pending(session_uid)
+        return Answer(text, "PIT_PLAN_CONFIRM", ["driver_intent", "driver_plan"], "informational")
+
+    row = latest_driver_intent(session_uid)
     if isinstance(row, dict):
         laps = row.get("pit_laps") if isinstance(row.get("pit_laps"), list) else []
         pit_lap = row.get("pit_lap")
@@ -452,9 +473,9 @@ def _pit_plan_confirm(ctx: RaceContext) -> Answer:
         )
         spoken_compound = _spoken_compound(compound, ctx.strategy)
         if row.get("two_stop") and len(laps) >= 2:
-            text = f"Copy. Two stops laps {int(laps[0])} and {int(laps[1])}."
+            text = f"Copy, switching to the two-stop plan: box laps {int(laps[0])} and {int(laps[1])}."
             if spoken_compound:
-                text = f"Copy. Two stops laps {int(laps[0])} and {int(laps[1])}, {spoken_compound}."
+                text = f"Copy, switching to the two-stop plan: box laps {int(laps[0])} and {int(laps[1])}, {spoken_compound}."
             return Answer(text, "PIT_PLAN_CONFIRM", ["driver_intent"], "informational")
         if pit_lap is not None:
             if spoken_compound:
@@ -883,7 +904,7 @@ def _race_control(ctx: RaceContext) -> Answer:
     return Answer("No safety car or flag called.", "RACE_CONTROL", ["missing"], "unavailable")
 
 
-def _proposal(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
+def _proposal(ctx: RaceContext, understood: Optional[Understanding], question: str = "") -> Answer:
     if understood is None:
         understood = Understanding("PIT_PROPOSAL")
     lap = understood.lap
@@ -895,7 +916,7 @@ def _proposal(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
         lap = ctx.live_lap + int(understood.extend_laps)
     if understood.two_stop:
         from telemetry.voice_talkback.counterfactual import speak_two_stop
-        from telemetry.voice_talkback.driver_intent import record_two_stop_driver_intent
+        from telemetry.voice_talkback.proposal_pending import asks_confirmation, set_pending_from_counterfactual
 
         text, facts = speak_two_stop(
             ctx,
@@ -904,13 +925,14 @@ def _proposal(ctx: RaceContext, understood: Optional[Understanding]) -> Answer:
             explain=understood.explain,
             recommend=understood.recommend,
         )
-        record_two_stop_driver_intent(
-            getattr(ctx, "session_uid", None),
-            facts=facts,
-            question="",
-            compound=understood.compound,
-            language="en",
-        )
+        if asks_confirmation(text):
+            set_pending_from_counterfactual(
+                getattr(ctx, "session_uid", None),
+                counterfactual=facts,
+                two_stop=True,
+                compound=understood.compound,
+                question=question,
+            )
         return Answer(
             text,
             "PIT_PROPOSAL",
@@ -1524,7 +1546,7 @@ def answer(
             return Answer(ctx.last_message, "REPEAT_LAST_MESSAGE", ["last_message"], "informational")
         return Answer("Nothing to repeat.", "REPEAT_LAST_MESSAGE", ["missing"], "unavailable")
     if intent == "PIT_PROPOSAL":
-        return _proposal(ctx, understood)
+        return _proposal(ctx, understood, question)
     if intent == "RADIO_CHECK":
         return _radio_check(question)
     if intent == "LAP_TIME_AHEAD":
@@ -1556,7 +1578,17 @@ def answer(
 
 
 def answer_text(question: str, ctx: RaceContext, previous: Optional[Understanding] = None, llm=None) -> Answer:
-    understood = understand(question, previous, llm)
+    from telemetry.voice_talkback.proposal_pending import get_pending, is_proposal_confirmation
+
+    pending = get_pending(getattr(ctx, "session_uid", None))
+    if is_proposal_confirmation(
+        question,
+        pending,
+        previous_intent=previous.intent if previous is not None else None,
+    ):
+        understood = Understanding("PIT_PLAN_CONFIRM")
+    else:
+        understood = understand(question, previous, llm)
     spoken = answer(understood.intent, ctx, question, understood)
     spoken.details = {
         **spoken.details,

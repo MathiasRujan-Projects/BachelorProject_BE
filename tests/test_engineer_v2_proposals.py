@@ -342,8 +342,8 @@ class StaleAndConfirmTests(unittest.TestCase):
             self.assertFalse(record.adopted_by_strategy)
             self.assertTrue(agreed.confirmed)
             self.assertIsNone(agreed.delta_s)
-            self.assertIn("The plan stays Phase 5's unless the strategy system adopts it.", agreed.spoken)
-            _assert_no_invented_number(self, agreed.spoken, None, "yes")
+            self.assertIn("switching to the stop on lap 19", agreed.spoken)
+            _assert_no_invented_number(self, agreed.spoken, offer.evaluation, "yes")
             self.assertIsNone(memory.pending)
 
             restored = ConversationMemory("race-a", root=Path(tmp))

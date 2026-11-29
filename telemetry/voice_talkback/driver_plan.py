@@ -46,6 +46,34 @@ def clear_driver_plan(session_uid: Any) -> None:
     _STORE.pop(str(session_uid or ""), None)
 
 
+def _spoken_plan_from_pending(row: Mapping[str, Any], strategy: dict[str, Any]) -> Optional[str]:
+    spoken = row.get("plan_spoken") or row.get("plan_text")
+    if isinstance(spoken, str) and spoken.strip():
+        return spoken.strip()
+    pf = row.get("plan_for_pit")
+    if isinstance(pf, dict) and isinstance(pf.get("plan"), dict):
+        basis = strategy.get("cost_basis") if isinstance(strategy.get("cost_basis"), dict) else {}
+        return driver_plan_text(pf["plan"], labels=basis.get("tyre_labels"), strategy=strategy) or plan_text(
+            pf["plan"]
+        )
+    pit_laps = row.get("pit_laps") if isinstance(row.get("pit_laps"), list) else []
+    if pit_laps:
+        basis = strategy.get("cost_basis") if isinstance(strategy.get("cost_basis"), dict) else {}
+        labels = basis.get("tyre_labels") if isinstance(basis.get("tyre_labels"), dict) else {}
+        rec = strategy.get("recommended_tyre") or strategy.get("recommended_compound")
+        stops = []
+        for lap in pit_laps:
+            stop: dict[str, Any] = {"lap": int(lap)}
+            if rec:
+                stop["compound_name"] = rec
+            stops.append(stop)
+        plan = {"stops": stops}
+        return driver_plan_text(plan, labels=labels, strategy=strategy) or ", ".join(
+            f"lap {int(lap)}" for lap in pit_laps
+        )
+    return None
+
+
 def apply_plan_overlay(brief: dict[str, Any], session_uid: Any) -> dict[str, Any]:
     """Read-only dashboard overlay; does not change Phase 5 BOX/STAY OUT."""
     row = latest_driver_plan(session_uid)
@@ -53,17 +81,63 @@ def apply_plan_overlay(brief: dict[str, Any], session_uid: Any) -> dict[str, Any
         return brief
     out = dict(brief)
     strategy = dict(out.get("strategy") or {})
-    spoken = row.get("plan_spoken") or row.get("plan_text")
-    if isinstance(spoken, str) and spoken.strip():
-        strategy = {**strategy, "driver_plan_overlay": spoken.strip(), "plan": spoken.strip()}
-    pf = row.get("plan_for_pit")
-    if isinstance(pf, dict) and isinstance(pf.get("plan"), dict):
-        basis = strategy.get("cost_basis") if isinstance(strategy.get("cost_basis"), dict) else {}
-        text = driver_plan_text(pf["plan"], labels=basis.get("tyre_labels"), strategy=strategy) or plan_text(pf["plan"])
-        if text:
-            strategy = {**strategy, "driver_plan_overlay": text, "plan": text}
+    text = _spoken_plan_from_pending(row, strategy)
+    if text:
+        strategy = {**strategy, "driver_plan_overlay": text, "plan": text, "driver_plan": text}
+    pit_laps = row.get("pit_laps") if isinstance(row.get("pit_laps"), list) else []
+    if pit_laps:
+        strategy = {
+            **strategy,
+            "stops": [{"lap": int(lap)} for lap in pit_laps],
+        }
     out["strategy"] = strategy
     return out
+
+
+def persist_confirmed_counter_proposal(session_uid: Any, record: Mapping[str, Any]) -> dict[str, Any]:
+    """Promote a confirmed counter-proposal into the live brief overlay."""
+    from telemetry.race_brief import read_brief, write_brief
+    from telemetry.voice_talkback.driver_intent import record_two_stop_driver_intent
+
+    uid = str(session_uid or "")
+    counterfactual = record.get("counterfactual") if isinstance(record.get("counterfactual"), dict) else {}
+    two_stop = bool(record.get("two_stop"))
+    pit_laps = [int(lap) for lap in (record.get("pit_laps") or []) if lap is not None]
+    if not pit_laps:
+        cand = counterfactual.get("candidate") if isinstance(counterfactual.get("candidate"), dict) else {}
+        pit_laps = [int(lap) for lap in (cand.get("pit_laps") or []) if lap is not None]
+    if two_stop and counterfactual:
+        record_two_stop_driver_intent(
+            uid,
+            facts=counterfactual,
+            question=str(record.get("driver_text") or ""),
+            compound=record.get("compound"),
+            language="en",
+        )
+    brief = read_brief(session_uid=uid)
+    strategy = dict(brief.get("strategy") or {})
+    spoken = _spoken_plan_from_pending(
+        {
+            **dict(record),
+            "plan_spoken": None,
+            "pit_laps": pit_laps,
+        },
+        strategy,
+    )
+    active = record_active_driver_plan(
+        uid,
+        {
+            "two_stop": two_stop,
+            "pit_laps": pit_laps,
+            "plan_spoken": spoken,
+            "counterfactual": counterfactual,
+            "confirmed": True,
+            "confirmation_text": record.get("confirmation_text"),
+        },
+    )
+    updated = apply_plan_overlay({**brief, "session_uid": brief.get("session_uid") or uid}, uid)
+    write_brief(updated)
+    return active
 
 
 def answer_driver_plan_change(ctx: Any, question: str, understood: Understanding) -> Answer:

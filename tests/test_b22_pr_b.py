@@ -414,7 +414,7 @@ class CopyThatConfirmTests(unittest.TestCase):
         ans = answer_text("copy that", ctx, previous=prior)
         self.assertIn("20", ans.text)
         self.assertIn("24", ans.text)
-        self.assertIn("Two stops", ans.text)
+        self.assertIn("switching to the two-stop plan", ans.text.lower())
 
 
 class DriverIntentDeltaTests(unittest.TestCase):

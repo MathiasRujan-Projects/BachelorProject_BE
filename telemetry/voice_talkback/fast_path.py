@@ -119,7 +119,18 @@ def try_rules_fast_answer(
     """Return a grounded rules answer when the understander is confident."""
     if previous is None and dialogue is not None and hasattr(dialogue, "previous_understanding"):
         previous = dialogue.previous_understanding()
-    understood = understand(question, previous)
+    from telemetry.voice_talkback.proposal_pending import get_pending, is_proposal_confirmation
+
+    session_uid = getattr(ctx, "session_uid", None)
+    pending = get_pending(session_uid)
+    if is_proposal_confirmation(
+        question,
+        pending,
+        previous_intent=previous.intent if previous is not None else None,
+    ):
+        understood = Understanding("PIT_PLAN_CONFIRM")
+    else:
+        understood = understand(question, previous)
     if not is_rules_fast_intent(understood.intent, question):
         return None
     if understood.intent == "DRIVER_PIT_INTENT" or understood.intent == "TYRE_CHOICE_NOW":
@@ -138,7 +149,7 @@ def try_rules_fast_answer(
         spoken = answer_text(question, ctx, previous)
     spoken.text = clamp_spoken(spoken.text)
     spoken.details = {**spoken.details, "fast_path": True, "understanding": understood.__dict__}
-    if facts is not None:
+    if facts is not None and understood.intent != "PIT_PLAN_CONFIRM":
         guarded, guard_reason = guard_fast_path_text(spoken.text, facts)
         spoken.text = guarded
         if guard_reason:

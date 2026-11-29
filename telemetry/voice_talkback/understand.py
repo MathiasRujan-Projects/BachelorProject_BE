@@ -232,6 +232,10 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("NEXT_PLANNED_STOP")
     if re.search(r"\bback to (your|the|model) plan\b", folded):
         return Understanding("DRIVER_PLAN_REVERT")
+    from telemetry.voice_talkback.proposal_pending import is_proposal_confirmation
+
+    if is_proposal_confirmation(raw, previous_intent=previous.intent if previous else None):
+        return Understanding("PIT_PLAN_CONFIRM")
     if previous is not None and previous.intent in ("DRIVER_PIT_INTENT", "PIT_PROPOSAL") and re.search(
         r"\b(confirm|confirmed|copy that|that's the plan|that is the plan)\b", folded
     ):
