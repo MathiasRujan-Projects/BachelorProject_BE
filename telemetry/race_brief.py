@@ -127,9 +127,16 @@ def read_brief(path: Optional[Path] = None, *, session_uid: Any = None) -> dict[
 def write_brief(payload: dict[str, Any], path: Optional[Path] = None) -> Path:
     target = path or brief_path()
     target.parent.mkdir(parents=True, exist_ok=True)
+    previous = read_brief(path, session_uid=payload.get("session_uid"))
     tmp = target.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=True), encoding="utf-8")
     tmp.replace(target)
+    try:
+        from telemetry.userdb.strategy_record import record_strategy_brief_update
+
+        record_strategy_brief_update(payload, previous=previous)
+    except Exception:
+        logger.debug("userdb strategy brief hook skipped", exc_info=True)
     return target
 
 
