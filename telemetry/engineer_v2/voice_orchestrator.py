@@ -335,6 +335,14 @@ def render_dynamic(
             safe = log_record_safe(record) if record is not None else {}
         if "cache_hit" not in safe and "tts_cache_hit" in safe:
             safe["cache_hit"] = safe["tts_cache_hit"]
+        if talkback and wav:
+            from telemetry.engineer_v2.radio_frame import frame_talkback_wav
+
+            raw_len = len(wav)
+            framed = frame_talkback_wav(wav)
+            if framed:
+                safe["radio_framed"] = len(framed) > raw_len
+                wav = framed
         return wav, scrub_log_fields(safe)
     except ImportError:
         logger.info("tts measurement module is not installed; using the existing synthesizer")
@@ -360,7 +368,7 @@ def render_dynamic(
     wav = RadioSynthesizer(timeout_s=cap, model=chosen, optimize_streaming_latency=latency)._tts(spoken, style)
     elapsed = (time.perf_counter() - started) * 1000.0
     voice = decision.get("voice_id")
-    return wav, {
+    meta = {
         "tts_ms": round(elapsed, 2),
         "tts_chars": chars,
         "tts_cache_hit": False,
@@ -369,6 +377,15 @@ def render_dynamic(
         "fallback": None if wav else "timeout",
         "tts_est_cost_usd": None,
     }
+    if talkback and wav:
+        from telemetry.engineer_v2.radio_frame import frame_talkback_wav
+
+        raw_len = len(wav)
+        framed = frame_talkback_wav(wav)
+        if framed:
+            meta["radio_framed"] = len(framed) > raw_len
+            wav = framed
+    return wav, meta
 
 
 @dataclass
