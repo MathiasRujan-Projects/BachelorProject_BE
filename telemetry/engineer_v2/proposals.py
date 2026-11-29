@@ -20,6 +20,7 @@ argument exists, a confirmed record changes nothing.
 """
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional
@@ -27,6 +28,8 @@ from typing import Any, Mapping, Optional
 from telemetry.engineer_v2.contract import RaceFacts
 from telemetry.engineer_v2.memory import fold_text, is_confirmation
 from telemetry.voice_talkback.counterfactual import evaluate_proposal, speak_proposal
+
+logger = logging.getLogger(__name__)
 
 # Documented for the owner. This package does not call strategy_for.
 FUTURE_STRATEGY_HOOK = (
@@ -465,7 +468,11 @@ def confirm_pending(
 
         persist_confirmed_counter_proposal(session_uid, record)
     except Exception:
-        pass
+        logger.warning(
+            "persist_confirmed_counter_proposal failed for session %s",
+            session_uid,
+            exc_info=True,
+        )
     quoted: tuple[tuple[str, Any], ...] = ()
     if pending.get("published_action"):
         quoted = (("action", pending.get("published_action")),)

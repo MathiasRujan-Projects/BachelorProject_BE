@@ -634,14 +634,23 @@ class ConversationMemory:
         if resolution.referent in REFERENTS:
             self.dialogue.last_referent = resolution.referent
         intent = self.llm.classify_intent(resolution.intent_text or text, self.dialogue)
-        from telemetry.engineer_v2.proposals import confirm_pending, parse_proposal, respond_proposal
+        from telemetry.engineer_v2.proposals import ProposalSpeech, confirm_pending, parse_proposal, respond_proposal
+        from telemetry.voice_talkback.proposal_pending import (
+            is_proposal_confirmation,
+            is_proposal_rejection,
+        )
 
         speech = None
         route = ""
-        from telemetry.voice_talkback.proposal_pending import is_proposal_confirmation
-
-        confirming = is_confirmation(text) or is_proposal_confirmation(text, self.pending)
-        if confirming:
+        if is_proposal_rejection(text, self.pending):
+            speech = ProposalSpeech(
+                text="Copy, staying on the current plan.",
+                confirmed=False,
+                clear_pending=True,
+            )
+            route = "reject"
+            self.pending = None
+        elif is_confirmation(text) or is_proposal_confirmation(text, self.pending):
             speech = confirm_pending(self.pending, confirmation_text=text, session_uid=self.session_uid)
             route = "confirm"
         elif turn_class == CLASS_CONCERN:

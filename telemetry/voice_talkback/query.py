@@ -437,6 +437,19 @@ def _driver_plan_line(strategy: Optional[dict]) -> str:
     return driver_facing_plan_line(plan, strategy=strategy)
 
 
+def _pit_plan_reject(ctx: RaceContext) -> Answer:
+    from telemetry.voice_talkback.proposal_pending import clear_pending
+
+    session_uid = getattr(ctx, "session_uid", None)
+    clear_pending(session_uid)
+    return Answer(
+        "Copy, staying on the current plan.",
+        "PIT_PLAN_REJECT",
+        ["phase5"],
+        "informational",
+    )
+
+
 def _pit_plan_confirm(ctx: RaceContext) -> Answer:
     from telemetry.voice_talkback.driver_intent import latest_driver_intent
     from telemetry.voice_talkback.driver_plan import persist_confirmed_counter_proposal
@@ -1445,6 +1458,8 @@ def answer(
         return _next_planned_stop(ctx)
     if intent == "TALK_CONTROL":
         return _talk_control(ctx, question)
+    if intent == "PIT_PLAN_REJECT":
+        return _pit_plan_reject(ctx)
     if intent == "PIT_PLAN_CONFIRM":
         return _pit_plan_confirm(ctx)
     if intent == "PLAYER_LAP_HISTORY":
@@ -1578,18 +1593,24 @@ def answer(
 
 
 def answer_text(question: str, ctx: RaceContext, previous: Optional[Understanding] = None, llm=None) -> Answer:
-    from telemetry.voice_talkback.proposal_pending import get_pending, is_proposal_confirmation
+    from telemetry.voice_talkback.proposal_pending import note_driver_turn, resolve_proposal_followup
 
-    pending = get_pending(getattr(ctx, "session_uid", None))
-    if is_proposal_confirmation(
+    session_uid = getattr(ctx, "session_uid", None)
+    followup = resolve_proposal_followup(
         question,
-        pending,
+        session_uid,
         previous_intent=previous.intent if previous is not None else None,
-    ):
-        understood = Understanding("PIT_PLAN_CONFIRM")
+    )
+    if followup is not None:
+        understood = Understanding(followup)
     else:
         understood = understand(question, previous, llm)
     spoken = answer(understood.intent, ctx, question, understood)
+    note_driver_turn(
+        session_uid,
+        understood.intent,
+        settled=understood.intent in ("PIT_PLAN_CONFIRM", "PIT_PLAN_REJECT"),
+    )
     spoken.details = {
         **spoken.details,
         "understanding": {

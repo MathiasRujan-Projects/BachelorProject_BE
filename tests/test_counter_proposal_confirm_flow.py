@@ -16,9 +16,14 @@ from telemetry.race_brief import empty_brief, read_brief, write_brief
 from telemetry.voice_talkback.audio_bus import logical_key
 from telemetry.voice_talkback.context import build_context
 from telemetry.voice_talkback.conversation_gate import evaluate_transcript_gate, reset_gate_state
-from telemetry.voice_talkback.driver_plan import apply_plan_overlay, latest_driver_plan
+from telemetry.voice_talkback.driver_intent import clear_driver_intent
+from telemetry.voice_talkback.driver_plan import apply_plan_overlay, clear_driver_plan, latest_driver_plan
 from telemetry.voice_talkback.fast_path import try_rules_fast_answer
-from telemetry.voice_talkback.proposal_pending import clear_pending_store, get_pending
+from telemetry.voice_talkback.proposal_pending import (
+    clear_pending_store,
+    get_pending,
+    set_pending_from_counterfactual,
+)
 from telemetry.voice_talkback.query import answer_text
 from telemetry.voice_talkback.understand import understand
 from telemetry.engineer_v2.contract import RaceFacts
@@ -28,6 +33,10 @@ class CounterProposalConfirmFlowTests(unittest.TestCase):
     def setUp(self) -> None:
         clear_pending_store()
         reset_gate_state()
+        telem, _ = build_eval_fixture()
+        uid = str(telem["session_uid"])
+        clear_driver_plan(uid)
+        clear_driver_intent(uid)
 
     def tearDown(self) -> None:
         clear_pending_store()
@@ -117,6 +126,63 @@ class CounterProposalConfirmFlowTests(unittest.TestCase):
         self.assertIsNotNone(fast)
         self.assertEqual(fast.intent, "PIT_PLAN_CONFIRM")
         self.assertIn("switching", (fast.text or "").lower())
+
+    def test_cancel_and_never_mind_reject_without_plan_switch(self) -> None:
+        ctx = self._ctx()
+        session_uid = str(ctx.session_uid)
+        answer_text("Should we do a one-stop or a two-stop strategy?", ctx)
+        self.assertIsNotNone(get_pending(session_uid))
+        for phrase in ("Cancel.", "Never mind."):
+            clear_pending_store()
+            answer_text("Should we do a one-stop or a two-stop strategy?", ctx)
+            reject = answer_text(phrase, ctx)
+            self.assertEqual(reject.intent, "PIT_PLAN_REJECT")
+            self.assertIn("staying on the current plan", reject.text.lower())
+            self.assertNotIn("switching", reject.text.lower())
+            self.assertIsNone(get_pending(session_uid))
+            self.assertIsNone(latest_driver_plan(session_uid))
+
+    def test_stale_pending_not_hijacked_by_later_yes_or_copy(self) -> None:
+        ctx = self._ctx()
+        session_uid = str(ctx.session_uid)
+        with mock.patch.dict(os.environ, {"F1_PROPOSAL_PENDING_UNRELATED_MAX": "1"}):
+            answer_text("Should we do a one-stop or a two-stop strategy?", ctx)
+            self.assertIsNotNone(get_pending(session_uid))
+            gap = answer_text("What is the gap with the car in front?", ctx)
+            self.assertNotIn("switching", (gap.text or "").lower())
+            self.assertIsNone(get_pending(session_uid))
+            hijack = answer_text("Yes.", ctx)
+            self.assertNotEqual(hijack.intent, "PIT_PLAN_CONFIRM")
+            bare_copy = answer_text("Copy.", ctx)
+            self.assertNotEqual(bare_copy.intent, "PIT_PLAN_CONFIRM")
+
+    def test_expired_pending_not_confirmed(self) -> None:
+        ctx = self._ctx()
+        session_uid = str(ctx.session_uid)
+        t0 = 1000.0
+        with mock.patch.dict(os.environ, {"F1_PROPOSAL_PENDING_TTL_S": "10"}):
+            with mock.patch("telemetry.voice_talkback.proposal_pending.time.monotonic") as mono:
+                mono.return_value = t0
+                set_pending_from_counterfactual(
+                    session_uid,
+                    counterfactual={
+                        "status": "evaluated",
+                        "candidate": {"pit_laps": [9, 17]},
+                    },
+                    two_stop=True,
+                )
+                self.assertIsNotNone(get_pending(session_uid))
+                mono.return_value = t0 + 11.0
+                self.assertIsNone(get_pending(session_uid))
+                ans = answer_text("Confirm.", ctx)
+                self.assertNotEqual(ans.intent, "PIT_PLAN_CONFIRM")
+
+    def test_transcript_gate_without_pending_blocks_short_yes(self) -> None:
+        session_uid = "gate-test"
+        line = evaluate_transcript_gate("Yes.", session_uid=session_uid)
+        self.assertIsNotNone(line)
+        self.assertNotEqual(line, "")
+        self.assertIsNone(evaluate_transcript_gate("Confirm.", session_uid=session_uid))
 
 
 if __name__ == "__main__":

@@ -50,6 +50,7 @@ RULES_FAST_INTENTS = frozenset(
         "NEXT_PLANNED_STOP",
         "TALK_CONTROL",
         "PIT_PLAN_CONFIRM",
+        "PIT_PLAN_REJECT",
         "DRIVER_PLAN_REVERT",
         "WHY_STOPS",
         "STOP_COMPARE",
@@ -119,16 +120,16 @@ def try_rules_fast_answer(
     """Return a grounded rules answer when the understander is confident."""
     if previous is None and dialogue is not None and hasattr(dialogue, "previous_understanding"):
         previous = dialogue.previous_understanding()
-    from telemetry.voice_talkback.proposal_pending import get_pending, is_proposal_confirmation
+    from telemetry.voice_talkback.proposal_pending import resolve_proposal_followup
 
     session_uid = getattr(ctx, "session_uid", None)
-    pending = get_pending(session_uid)
-    if is_proposal_confirmation(
+    followup = resolve_proposal_followup(
         question,
-        pending,
+        session_uid,
         previous_intent=previous.intent if previous is not None else None,
-    ):
-        understood = Understanding("PIT_PLAN_CONFIRM")
+    )
+    if followup is not None:
+        understood = Understanding(followup)
     else:
         understood = understand(question, previous)
     if not is_rules_fast_intent(understood.intent, question):
@@ -149,7 +150,7 @@ def try_rules_fast_answer(
         spoken = answer_text(question, ctx, previous)
     spoken.text = clamp_spoken(spoken.text)
     spoken.details = {**spoken.details, "fast_path": True, "understanding": understood.__dict__}
-    if facts is not None and understood.intent != "PIT_PLAN_CONFIRM":
+    if facts is not None and understood.intent not in ("PIT_PLAN_CONFIRM", "PIT_PLAN_REJECT"):
         guarded, guard_reason = guard_fast_path_text(spoken.text, facts)
         spoken.text = guarded
         if guard_reason:
