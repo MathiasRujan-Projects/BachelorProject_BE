@@ -1084,8 +1084,13 @@ def _publish_race_cue(pulser: InLapPulser, telemetry: dict[str, Any]) -> None:
         if pulser._cues is None:
             pulser._cues = RaceCues()
         cue = pulser._cues.consider(telemetry)
-        if cue is None or cue.clip_id not in load_available():
+        if cue is None:
             return
+        available = load_available()
+        use_dynamic = cue.clip_id not in available
+        if use_dynamic and cue.kind != "formation":
+            return
+        clips = [] if use_dynamic else [{"message": cue.clip_id}]
         publish_live_message(
             lap_number=cue.lap,
             live_lap=cue.lap,
@@ -1096,8 +1101,9 @@ def _publish_race_cue(pulser: InLapPulser, telemetry: dict[str, Any]) -> None:
             importance=4,
             speak=True,
             lines=[{"who": "engineer", "text": cue.text}],
-            clips=[{"message": cue.clip_id}],
+            clips=clips or None,
             planner="phase9",
+            dynamic=use_dynamic,
         )
     except Exception:
         logger.exception("race cue was not published")
