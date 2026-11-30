@@ -964,15 +964,26 @@ def _reasons(fallback: Optional[str]) -> list[str]:
 
 
 def _lap(facts: Any) -> int:
-    if facts is None or not hasattr(facts, "fact"):
+    if facts is None:
         return 0
-    try:
-        item = facts.fact("live_lap")
-    except Exception:
-        return 0
-    if item is None or getattr(item, "value", None) is None:
-        return 0
-    try:
-        return int(item.value)
-    except (TypeError, ValueError):
-        return 0
+    for attr in ("live_lap", "lap"):
+        if hasattr(facts, attr):
+            raw = getattr(facts, attr)
+            if raw is not None and hasattr(raw, "value"):
+                raw = raw.value
+            if raw is not None:
+                try:
+                    return int(raw)
+                except (TypeError, ValueError):
+                    pass
+    if hasattr(facts, "fact"):
+        try:
+            item = facts.fact("live_lap")
+        except Exception:
+            item = None
+        if item is not None and getattr(item, "value", None) is not None:
+            try:
+                return int(item.value)
+            except (TypeError, ValueError):
+                pass
+    return 0

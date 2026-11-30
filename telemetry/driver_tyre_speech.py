@@ -443,16 +443,56 @@ def driver_facing_plan_line(
     return replace_c_codes_in_text(plan, session_uid=session_uid, strategy=strategy, labels=labels)
 
 
-def speak_plan_line(plan: Any, strategy: Optional[Mapping[str, Any]] = None) -> str:
+def speak_plan_line(
+    plan: Any,
+    strategy: Optional[Mapping[str, Any]] = None,
+    *,
+    live_lap: Optional[int] = None,
+) -> str:
     text = str(plan or "").strip()
     if not text or text == "no stop":
-        return text
-    if not _C_SPOKEN.search(text) and not _LAP_PLAN.search(text):
         return text
     labels = None
     if isinstance(strategy, Mapping):
         basis = strategy.get("cost_basis") if isinstance(strategy.get("cost_basis"), Mapping) else {}
         labels = basis.get("tyre_labels")
+    if live_lap is not None and isinstance(strategy, Mapping):
+        from telemetry.strategy_stops import upcoming_stops
+
+        upcoming = upcoming_stops(strategy.get("stops"), int(live_lap))
+        if upcoming:
+            line = driver_plan_text({"stops": upcoming}, strategy=strategy, labels=labels)
+            if line and line != "no stop":
+                first = upcoming[0]
+                try:
+                    lap_n = int(first.get("lap"))
+                except (KeyError, TypeError, ValueError):
+                    lap_n = None
+                slot = None
+                actual = first.get("compound")
+                try:
+                    actual = int(actual) if actual is not None else None
+                except (TypeError, ValueError):
+                    actual = None
+                if actual is not None:
+                    slot = driver_compound_name(actual, strategy=strategy, labels=labels, style="plan")
+                elif isinstance(first.get("compound_name"), str):
+                    slot = str(first["compound_name"]).strip().lower()
+                tyre_phrase = None
+                if slot in _SPEECH:
+                    tyre_phrase = {
+                        "softs": "soft tyres",
+                        "mediums": "medium tyres",
+                        "hards": "hard tyres",
+                        "inters": "intermediates",
+                        "wets": "wets",
+                    }.get(slot, f"{_SPEECH[slot]} tyres")
+                lap_bit = f" on lap {lap_n}" if lap_n is not None else ""
+                if tyre_phrase:
+                    return f"The plan stops{lap_bit} for {tyre_phrase}."
+                return f"The plan is {line}."
+    if not _C_SPOKEN.search(text) and not _LAP_PLAN.search(text):
+        return text
     spoken = driver_facing_plan_line(text, strategy=strategy, labels=labels)
     lap = _LAP_PLAN.search(text)
     lap_bit = f" on lap {lap.group(1)}" if lap else ""

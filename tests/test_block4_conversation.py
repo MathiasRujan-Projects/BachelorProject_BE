@@ -152,7 +152,12 @@ class Block4ConversationTests(unittest.TestCase):
         ans = try_rules_fast_answer("what's our pit window", ctx, facts=stale)
         self.assertIsNotNone(ans)
         assert ans is not None
-        self.assertIn("not current", ans.text.lower())
+        self.assertNotIn("the call isn't current", ans.text.lower())
+        from telemetry.voice_talkback.query import answer_text
+
+        ctx_stale = build_context(telem, {**brief, "decision_fresh": False})
+        should = answer_text("should I box?", ctx_stale)
+        self.assertIn("not current", should.text.lower())
         fresh_box = RaceFacts(decision_fresh=True, action="BOX", reason="mandatory")
         held, reason = guard_fast_path_text("Stay out now.", fresh_box)
         self.assertEqual(reason, "phase5_text")

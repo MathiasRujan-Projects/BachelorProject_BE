@@ -14,10 +14,12 @@ from telemetry.driver_tyre_speech import (
     actual_from_c_label,
     driver_compound_name,
     driver_facing_plan_line,
+    driver_plan_text,
     is_driver_c_token,
 )
 from telemetry.pit_instruction import box_reminder, visual_tyre_name
 from telemetry.voice_talkback.context import RaceContext
+from telemetry.strategy_stops import live_lap_from, upcoming_stops
 from telemetry.voice_talkback.counterfactual import speak_plan, speak_proposal
 from telemetry.voice_talkback.intents import classify
 from telemetry.voice_talkback.understand import Understanding, understand
@@ -115,6 +117,35 @@ def _operational_ready(ctx: RaceContext) -> bool:
     return ctx.decision_fresh and not ctx.finished
 
 
+_STRATEGY_READ_ONLY = frozenset(
+    {
+        "CURRENT_STRATEGY",
+        "NEXT_PLANNED_STOP",
+        "PIT_WINDOW",
+        "STOP_COUNT",
+        "WHY_STOPS",
+        "STOP_COMPARE",
+        "PIT_REJOIN",
+        "DRIVER_PIT_INTENT",
+        "TYRE_CHOICE_NOW",
+        "PIT_PROPOSAL",
+        "PIT_PLAN_CONFIRM",
+        "PIT_PLAN_REJECT",
+        "PLAYER_PACE",
+        "PLAYER_LAP_HISTORY",
+        "GAP_LEADER",
+        "GAP_AHEAD",
+        "GAP_BEHIND",
+        "GAP_TREND",
+        "GAP_TARGET",
+        "TARGET_LAP_TIME",
+        "RIVAL_LAP_DELTA",
+        "OPPONENT_LAP",
+        "FULL_UPDATE",
+    }
+)
+
+
 def _box_answer(ctx: RaceContext, intent: str) -> Answer:
     entry = _entry_lap(ctx)
     if entry is None:
@@ -139,7 +170,7 @@ def _stay_answer(ctx: RaceContext, intent: str) -> Answer:
 def _strategy_gate(ctx: RaceContext, intent: str) -> Optional[Answer]:
     if ctx.finished:
         return _finished(intent)
-    if not _operational_ready(ctx):
+    if intent not in _STRATEGY_READ_ONLY and not _operational_ready(ctx):
         return Answer("The last strategy call is not current.", intent, ["phase5"], "unavailable")
     phase = ctx.track_phase
     if phase in ("sc", "vsc", "red") and ctx.action not in ("BOX", "STAY_OUT"):
@@ -300,7 +331,7 @@ def _window(ctx: RaceContext) -> Answer:
     try:
         first_i = int(first)
     except (TypeError, ValueError):
-        stops = (ctx.strategy or {}).get("stops")
+        stops = upcoming_stops((ctx.strategy or {}).get("stops"), live_lap_from({"live_lap": ctx.live_lap, "lap": ctx.completed_lap}))
         if isinstance(stops, list) and stops:
             try:
                 first_i = int(stops[0].get("lap"))
@@ -428,9 +459,14 @@ def _spoken_compound(name: Any, strategy: Optional[dict]) -> Optional[str]:
     return raw.lower() if not is_driver_c_token(raw.lower()) else None
 
 
-def _driver_plan_line(strategy: Optional[dict]) -> str:
+def _driver_plan_line(strategy: Optional[dict], *, live_lap: Optional[int] = None) -> str:
     if not isinstance(strategy, dict):
         return ""
+    if live_lap is not None:
+        upcoming = upcoming_stops(strategy.get("stops"), int(live_lap))
+        if upcoming:
+            line = driver_plan_text({"stops": upcoming}, strategy=strategy)
+            return line or ""
     plan = strategy.get("driver_plan") or strategy.get("plan")
     if not plan:
         return ""
@@ -512,15 +548,24 @@ def _current_strategy(ctx: RaceContext) -> Answer:
     if _no_stop(ctx):
         return Answer("No stop needed. Stay out.", "CURRENT_STRATEGY", ["phase5"], "operational")
     plan = (ctx.strategy or {}).get("plan")
-    stops = (ctx.strategy or {}).get("stops")
+    live = live_lap_from({"live_lap": ctx.live_lap, "lap": ctx.completed_lap})
+    stops = upcoming_stops((ctx.strategy or {}).get("stops"), live)
     if (ctx.strategy or {}).get("available") and plan:
-        spoken_plan = speak_plan(plan, ctx.strategy)
-        driver_line = _driver_plan_line(ctx.strategy)
+        spoken_plan = speak_plan(plan, ctx.strategy, live_lap=live)
+        driver_line = _driver_plan_line(ctx.strategy, live_lap=live)
         text = spoken_plan if spoken_plan else f"Plan is {driver_line or plan}."
-        if isinstance(stops, list):
+        if not spoken_plan and stops and len(stops) == 1:
+            try:
+                next_lap = int(stops[0]["lap"])
+            except (KeyError, TypeError, ValueError):
+                next_lap = None
+            if next_lap is not None and next_lap > live:
+                text = f"The next stop is on lap {next_lap}."
+        if isinstance(stops, list) and stops:
             words = {0: "zero", 1: "one", 2: "two", 3: "three", 4: "four"}
-            noun = "stop" if len(stops) == 1 else "stops"
-            text = f"{text} That is {words.get(len(stops), len(stops))} {noun}."
+            count = len(stops)
+            noun = "stop" if count == 1 else "stops"
+            text = f"{text} That is {words.get(count, count)} {noun} remaining."
         if ctx.action == "STAY_OUT" and not spoken_plan.lower().startswith("stay"):
             text = f"Stay out. {text}"
         return Answer(text, "CURRENT_STRATEGY", ["phase5"], "operational")

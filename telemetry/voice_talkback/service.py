@@ -1223,6 +1223,12 @@ class TalkbackService:
             return
         if self._session is not None and not same_uid(self._session, key):
             logger.info("session changed; resetting dialogue for the new race")
+            try:
+                from telemetry.voice_talkback.audio_bus import reset_playback_claims
+
+                reset_playback_claims(session_uid=key)
+            except Exception:
+                logger.warning("playback claims were not reset for the new session")
             self.gate.bump()
             self._dialogue = None
             try:

@@ -620,8 +620,8 @@ def speak_proposal(
     return (text, facts)
 
 
-def speak_plan(plan: Any, strategy: Optional[dict] = None) -> str:
-    return speak_plan_line(plan, strategy)
+def speak_plan(plan: Any, strategy: Optional[dict] = None, *, live_lap: Optional[int] = None) -> str:
+    return speak_plan_line(plan, strategy, live_lap=live_lap)
 
 
 def _factors(base: dict[str, Any], cand: dict[str, Any]) -> list[dict[str, Any]]:

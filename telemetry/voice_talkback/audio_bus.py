@@ -193,12 +193,33 @@ def claims_path() -> Path:
     return bus_path().with_name("playback_claims.json")
 
 
+def reset_playback_claims(*, session_uid: Any = None, path: Optional[Path] = None) -> None:
+    """Drop prior playback dedup state when a new race session starts."""
+    target = path or claims_path()
+
+    def action() -> None:
+        data = _claims(target)
+        data["events"] = {}
+        data["logical"] = {}
+        if session_uid is not None:
+            data["session_uid"] = str(session_uid)
+        target.write_text(json.dumps(data), encoding="utf-8")
+
+    try:
+        _locked(target, action)
+    except Exception:
+        logger.exception("playback claims reset failed")
+
+
 def audit_path() -> Path:
     return bus_path().with_name("playback.jsonl")
 
 
 def logical_key(message: dict[str, Any]) -> str:
     """Identity of one radio line. A second publication of the same line is the same call."""
+    top = str(message.get("logical_key") or "").strip()
+    if top:
+        return top
     ctx = message.get("context") if isinstance(message.get("context"), dict) else {}
     per_turn = str(ctx.get("logical_key") or "").strip()
     if per_turn:

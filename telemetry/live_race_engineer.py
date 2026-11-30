@@ -668,6 +668,13 @@ def drop_stale_queued_messages(
         return 0
     feed_uid = feed.get("session_uid")
     other_session = other_than is not None and feed_uid not in (None, str(other_than))
+    if other_session:
+        try:
+            from telemetry.radio_session_reset import on_session_uid_changed
+
+            on_session_uid_changed(other_than)
+        except Exception:
+            logger.debug("playback claims reset skipped on session change", exc_info=True)
     actions = {str(a) for a in (drop_actions or set())}
     dropped = 0
     for message in messages:

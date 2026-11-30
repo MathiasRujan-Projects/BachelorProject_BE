@@ -165,6 +165,10 @@ PHRASES: dict[str, tuple[str, ...]] = {
     ),
     "TARGET_LAP_TIME": (
         "target lap",
+        "what is my target",
+        "what is our target",
+        "what is our next target",
+        "what is my next target",
         "lap time do i need",
         "lap time to catch",
     ),
