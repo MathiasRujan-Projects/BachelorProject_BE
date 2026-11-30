@@ -329,6 +329,22 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("PLAYER_LAP_HISTORY")
     if re.search(r"\b(my last lap|my previous lap|what was my last|how was my last lap)\b", folded):
         return Understanding("PLAYER_PACE")
+    if re.search(r"\b(how'?s|how is|how are)\s+(my|our)\s+pace\b", folded):
+        return Understanding("PLAYER_PACE")
+    if re.search(r"\b(am i|are we)\s+(catching|closing on)\b", folded):
+        return Understanding("GAP_TREND")
+    if re.search(r"\b(delta|difference)\b", folded) and re.search(r"\blap\s+\d{1,3}\b", folded):
+        if _RIVAL_NAMES.search(folded) or re.search(r"\b(me and|between me and)\b", folded):
+            lap_m = re.search(r"\blap\s+(\d{1,3})\b", folded)
+            return Understanding("RIVAL_LAP_DELTA", lap=int(lap_m.group(1)) if lap_m else None)
+    if re.search(r"\b(what is|what'?s)\s+(my|our)\s+(next\s+)?target\b", folded):
+        return Understanding("TARGET_LAP_TIME")
+    if re.search(r"\b(i'?m|we'?re)\s+(boxing|pitting|coming in)\b", folded):
+        return Understanding("DRIVER_PIT_INTENT")
+    if re.search(r"\b(stop again|need to stop again|one more stop|another stop)\b", folded) and re.search(
+        r"\b(soft|medium|hard|tyre|tire|stint|tires|tyres)\b", folded
+    ):
+        return Understanding("PIT_PROPOSAL", two_stop=True)
     pit_compound = _compound(folded)
     if pit_compound and re.search(
         r"\b(pit stop|this pit|at this stop|at the stop|box for|going to put|put on)\b", folded

@@ -1539,8 +1539,18 @@ def plan_for_pit(
         return to_jsonable(out)
     best = min(forced, key=lambda p: p.total_ms)
     rec_code = int(best.stops[0][1])
-    wears = [w for w in best.stint_wear_end if w is not None]
+    wears = [w for w in best.stint_wear_end if w is not None and float(w) > 0.0]
     wear_end = max(wears) if wears else None
+    if wear_end is None and state.live_state.wear_rate_pct and remaining_laps > 0:
+        last_code = int(best.stops[-1][1]) if best.stops else rec_code
+        model = StintModel(
+            last_code,
+            state.live_state.anchor_ms,
+            state.live_state.slope_ms_per_lap,
+            state.live_state.wear_rate_pct,
+        )
+        _, projected, _ = new_stint_cost(model, int(remaining_laps), wear_start=0.0)
+        wear_end = projected
     remaining_laps = (
         stint_lap_count(state.lap_number, state.total_laps)
         if not best.stops
@@ -1699,7 +1709,14 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
         return {"available": False, "reason": (sim or {}).get("reason")}
     best = sim["best"]
     stops = best.get("stops") or []
-    code = stops[0].get("compound") if stops else None
+    try:
+        live = int(sim["lap_number"])
+    except (KeyError, TypeError, ValueError):
+        live = 0
+    from telemetry.strategy_stops import upcoming_stops
+
+    upcoming = upcoming_stops(stops, live)
+    code = upcoming[0].get("compound") if upcoming else (stops[0].get("compound") if stops else None)
     labels = sim.get("tyre_labels") if isinstance(sim.get("tyre_labels"), dict) else {}
     spoken = labels.get(str(code)) if code is not None else None
     alt = (sim.get("alternatives") or [None])[0]
@@ -1746,8 +1763,10 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
         "plan": plan_text(best),
         "driver_plan": driver_plan_text(best, labels=label_map),
         "stops": [
-            {"lap": s["lap"], "compound": s.get("compound"), "compound_name": s["compound_name"]} for s in best["stops"]
+            {"lap": s["lap"], "compound": s.get("compound"), "compound_name": s["compound_name"]}
+            for s in (upcoming if upcoming else best["stops"])
         ],
+        "stops_remaining": len(upcoming if upcoming else stops),
         # Remaining race from the end of ``lap``: the first entry is only the rest of the current stint.
         "stints": remaining,
         "repair_front_wing": best.get("repair_front_wing", False),

@@ -99,7 +99,9 @@ class CounterfactualTests(unittest.TestCase):
         self.assertIn("already behind", spoken.text)
         ctx.decision_fresh = False
         strategy = answer_text("What strategy are we on?", ctx)
-        self.assertIn("not current", strategy.text)
+        self.assertNotIn("the call isn't current", strategy.text.lower())
+        should = answer_text("Should I box?", ctx)
+        self.assertIn("not current", should.text)
 
     def test_plan_does_not_speak_a_c_code_without_a_visual_name(self) -> None:
         named = speak_plan("lap 35 C3", {"recommended_tyre": "mediums"})

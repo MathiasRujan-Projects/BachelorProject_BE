@@ -36,11 +36,17 @@ def _int_lap(value: Any) -> Optional[int]:
         return None
 
 
-def operational_stop_lap(strategy: Optional[dict[str, Any]]) -> Optional[int]:
+def operational_stop_lap(strategy: Optional[dict[str, Any]], *, live_lap: Optional[int] = None) -> Optional[int]:
     """Phase 5 plan stop lap — not the optimiser's inner ``target_lap`` alone."""
     if not isinstance(strategy, dict):
         return None
     stops = strategy.get("stops")
+    if live_lap is not None and isinstance(stops, list):
+        from telemetry.strategy_stops import upcoming_stops
+
+        filtered = upcoming_stops(stops, int(live_lap))
+        if filtered:
+            stops = filtered
     if isinstance(stops, list) and stops:
         head = stops[0]
         if isinstance(head, dict):

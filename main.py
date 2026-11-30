@@ -564,17 +564,32 @@ async def api_radio_event(payload: dict[str, Any] = Body(...)) -> dict[str, Any]
     from telemetry.voice_talkback.audio_bus import claim_event, logical_key
 
     event_id = str(payload.get("event_id") or "")
+    feed_logical = str(payload.get("logical_key") or "").strip()
     message = {
         "session_uid": payload.get("session_uid"),
         "lap_number": payload.get("lap_number"),
         "kind": payload.get("kind"),
         "action": payload.get("action"),
         "text": payload.get("text"),
+        "event_id": event_id,
+        "logical_key": feed_logical or None,
     }
+    if not feed_logical and event_id:
+        try:
+            from telemetry.live_message_feed import read_live_messages
+
+            feed = await asyncio.to_thread(read_live_messages)
+            for row in feed.get("messages") or []:
+                if isinstance(row, dict) and str(row.get("event_id") or "") == event_id:
+                    message = dict(row)
+                    feed_logical = str(row.get("logical_key") or "").strip()
+                    break
+        except Exception:
+            pass
     result = await asyncio.to_thread(
         claim_event,
         event_id,
-        str(payload.get("logical_key") or logical_key(message)),
+        feed_logical or logical_key(message),
         str(payload.get("owner") or "browser"),
         producer=str(payload.get("producer") or "browser"),
         renderer=str(payload.get("renderer") or ""),

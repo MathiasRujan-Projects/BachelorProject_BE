@@ -1197,7 +1197,11 @@ def guard_phase5_text(text: str, facts: RaceFacts) -> str:
     recommends the opposite call. A stale brief cannot say box, pit, or stay out.
     """
     if not facts.decision_fresh:
-        if _ADVICE.search(text) or _ACTION_TOKEN.search(text):
+        cleaned = _scrub_pit_informational(" ".join(str(text or "").split()))
+        if _ACTION_TOKEN.search(cleaned):
+            return _HELD
+        residual = _PIT_IMPERATIVE_RESIDUAL.sub(" ", cleaned)
+        if re.search(r"\b(box(?:ing)?|stay out)\b", residual, re.I):
             return _HELD
         return text
     residual = text
