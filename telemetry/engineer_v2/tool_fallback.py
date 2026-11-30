@@ -329,11 +329,18 @@ def scrub_engineer_internals(text: str) -> str:
     return " ".join(out.split())
 
 
-def polish_driver_speech(text: str, facts: RaceFacts) -> str:
+def polish_driver_speech(
+    text: str,
+    facts: RaceFacts,
+    *,
+    strategy: Optional[dict[str, Any]] = None,
+) -> str:
+    from telemetry.driver_tyre_speech import replace_c_codes_in_text
     from telemetry.engineer_v2.conversation import guard_phase5_text
     from telemetry.spoken_text import normalize_raw_lap_times_in_text, scrub_phase_labels_in_radio
 
     shaped = normalize_raw_lap_times_in_text(scrub_phase_labels_in_radio(scrub_engineer_internals(text)))
+    shaped = replace_c_codes_in_text(shaped, session_uid=facts.session_uid, strategy=strategy)
     guarded = guard_phase5_text(shaped, facts)
     return guarded
 

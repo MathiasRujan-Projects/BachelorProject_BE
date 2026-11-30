@@ -39,7 +39,7 @@ _WORD_LAPS = {
     "fifty": 50,
 }
 _RIVAL_NAMES = re.compile(
-    r"\b(verstappen|hamilton|leclerc|norris|sainz|russell|piastri|alonso|stroll|albon|gasly|bottas|ocon|hadjar|tsunoda)\b",
+    r"\b(verstappen|hamilton|leclerc|norris|sainz|russell|piastri|alonso|stroll|albon|gasly|bottas|ocon|hadjar|hajar|tsunoda)\b",
     re.I,
 )
 
@@ -85,6 +85,11 @@ def _player_rival_lap_compare_question(folded: str) -> bool:
         or re.search(r"\b(?:p|on p|position)\s*(\d{1,2})\b", folded)
         or _AHEAD.search(folded)
         or _BEHIND.search(folded)
+        or (
+            re.search(r"\b(he|him|her)\b", folded)
+            and re.search(r"\b(faster|slower|quicker)\b", folded)
+            and re.search(r"\blast\s+lap\b", folded)
+        )
     )
     if not rival:
         return False
@@ -213,6 +218,14 @@ def _rules(text: str, previous: Optional[Understanding]) -> Understanding:
         return Understanding("RIVAL_INFO", follow_up=True)
     if re.search(r"^\s*(what about mine|and mine|how about mine)\s*\??\s*$", folded):
         return Understanding("PLAYER_LAP_HISTORY", follow_up=True)
+    if re.search(r"\bwhat was mine\b", folded) or re.search(r"\bmine on (?:the )?last lap\b", folded):
+        return Understanding("PLAYER_LAP_HISTORY")
+    if re.search(r"\b(drivers?|cars?)\s+behind\s+me\b", folded) and re.search(r"\blast\s+lap\b", folded):
+        return Understanding("OPPONENT_LAP")
+    if re.search(r"\b(he|him)\b", folded) and re.search(r"\b(faster|slower|quicker)\b", folded) and re.search(
+        r"\b(last|previous)\s+lap\b", folded
+    ):
+        return Understanding("RIVAL_LAP_DELTA", follow_up=True)
     if re.search(r"^\s*(and )?(him|her|lui|lei)\s*\??\s*$", folded):
         return Understanding("OPPONENT_LAP", follow_up=True)
     if previous is not None and previous.intent in ("RIVAL_LAP_DELTA", "OPPONENT_LAP"):

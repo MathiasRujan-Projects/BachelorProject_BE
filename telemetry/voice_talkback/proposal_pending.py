@@ -25,8 +25,12 @@ _BARE_CONFIRM = re.compile(
     r"yes do that|yes confirm|yes please|confirm that)$"
 )
 _AFFIRM = re.compile(
-    r"\b(yes|yeah|yep|yup|confirm|confirmed|do it|go ahead|"
+    r"\b(yes|yeah|yep|yup|confirm(?:ing)?|confirmed|do it|go ahead|"
     r"i can do that|let's go|lets go|sounds good|agreed)\b"
+)
+_CONFIRMING_TWO_STOP = re.compile(
+    r"\b(?:i am |i'm |i )?confirm(?:ing)?(?:\s+the)?\s+(?:two[- ]stop|two\s+stops?)\b",
+    re.I,
 )
 _TWO_STOP_AFFIRM = re.compile(
     r"\b(two[- ]stop|two stops|go for two|do the two[- ]stop|on a two[- ]stop)\b"
@@ -195,6 +199,12 @@ def is_proposal_confirmation(
     if not has_context:
         return False
     if is_bare_confirmation(text):
+        return True
+    if pending and pending.get("two_stop") and _CONFIRMING_TWO_STOP.search(folded):
+        return True
+    if pending and pending.get("two_stop") and re.search(r"\bconfirm(?:ing)?\b", folded) and re.search(
+        r"\btwo[- ]stop\b", folded
+    ):
         return True
     if pending and pending.get("two_stop") and _TWO_STOP_AFFIRM.search(folded) and _AFFIRM.search(folded):
         return True
