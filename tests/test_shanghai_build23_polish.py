@@ -7,7 +7,22 @@ import unittest
 
 os.environ.setdefault("F1_RADIO_PLANNER", "rules")
 os.environ.setdefault("F1_PG_ENABLED", "0")
-os.environ["F1_ENGINEER_V2_RULES_FAST"] = "1"
+
+_RULES_FAST_SAVED: str | None = None
+
+
+def setUpModule() -> None:
+    global _RULES_FAST_SAVED
+    _RULES_FAST_SAVED = os.environ.get("F1_ENGINEER_V2_RULES_FAST")
+    os.environ["F1_ENGINEER_V2_RULES_FAST"] = "1"
+
+
+def tearDownModule() -> None:
+    if _RULES_FAST_SAVED is None:
+        os.environ.pop("F1_ENGINEER_V2_RULES_FAST", None)
+    else:
+        os.environ["F1_ENGINEER_V2_RULES_FAST"] = _RULES_FAST_SAVED
+
 
 from scripts.eval_driver_questions import build_eval_fixture
 from telemetry.engineer_v2.contract import Dialogue, LapRivalRef, RaceFacts
