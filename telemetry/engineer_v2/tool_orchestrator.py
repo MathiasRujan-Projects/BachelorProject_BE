@@ -558,11 +558,17 @@ def _turn_stability_token(facts: RaceFacts) -> str:
     )
 
 
-def _polish_final_reply(question: str, spoken: str, facts: RaceFacts) -> str:
+def _polish_final_reply(
+    question: str,
+    spoken: str,
+    facts: RaceFacts,
+    *,
+    strategy: Optional[Mapping[str, Any]] = None,
+) -> str:
     from telemetry.engineer_v2.orchestrator_radio_finalize import finalize_radio_reply
     from telemetry.engineer_v2.tool_fallback import polish_driver_speech
 
-    polished = polish_driver_speech(spoken, facts)
+    polished = polish_driver_speech(spoken, facts, strategy=dict(strategy) if isinstance(strategy, Mapping) else None)
     return finalize_radio_reply(question, polished, facts=facts)
 
 
@@ -1286,7 +1292,8 @@ def run_tool_turn(
             fallback = reason
 
     if spoken and not suppressed:
-        spoken = _polish_final_reply(question, spoken, facts)
+        brief_strategy = brief.get("strategy") if isinstance(brief, Mapping) else None
+        spoken = _polish_final_reply(question, spoken, facts, strategy=brief_strategy)
 
     if not suppressed:
         _note_dialogue_turn(

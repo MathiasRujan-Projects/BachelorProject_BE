@@ -189,6 +189,7 @@ def compare_lap_times(session: Any, args: Mapping[str, Any]) -> ToolReport:
             name="compare_lap_times",
             available=False,
             source="missing",
+            session_uid=session.race_context().session_uid if hasattr(session, "race_context") else None,
             basis={**basis, "resolve": trace},
             result={"resolve_kind": "self"},
             error="same_car",

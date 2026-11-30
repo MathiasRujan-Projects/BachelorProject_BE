@@ -31,6 +31,10 @@ _LAP_DELTA_GUARD = re.compile(
     re.I,
 )
 _RAW_LAP_SECONDS = re.compile(r"\b(\d{2,3}\.\d{1,3})\s*seconds?\b", re.I)
+_RAW_LAP_SECONDS_HYPHEN = re.compile(
+    r"\b(\d{2,3}\.\d{1,3})-seconds?(?:\s+last\s+lap)?\b",
+    re.I,
+)
 _RAW_LAP_S_SUFFIX = re.compile(r"\b(\d{2,3}\.\d{1,3})s\b", re.I)
 _PHASE_SAYS = re.compile(r"\bPhase\s+\d+\s+says\s+", re.I)
 def max_spoken_chars() -> int:
@@ -154,6 +158,7 @@ def normalize_raw_lap_times_in_text(text: str) -> str:
         return display_lap_time(int(round(val * 1000)))
 
     out = _RAW_LAP_SECONDS.sub(_sub_seconds, str(text or ""))
+    out = _RAW_LAP_SECONDS_HYPHEN.sub(_sub_seconds, out)
     return _RAW_LAP_S_SUFFIX.sub(_sub_suffix, out)
 
 

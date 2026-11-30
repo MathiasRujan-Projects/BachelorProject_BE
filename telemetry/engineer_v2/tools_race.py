@@ -240,6 +240,13 @@ def _fold(text: str) -> str:
         ("elbon", "albon"),
         ("hajar", "hadjar"),
         ("elbow", "albon"),
+        ("antoneli", "antonelli"),
+        ("antonelly", "antonelli"),
+        ("bortoletto", "bortoleto"),
+        ("berman", "bearman"),
+        ("sunoda", "tsunoda"),
+        ("hulkenburg", "hulkenberg"),
+        ("dohan", "doohan"),
     ):
         folded = re.sub(rf"\b{re.escape(src)}\b", dst, folded)
     return folded
@@ -285,11 +292,47 @@ def _name_token_in_query(name_token: str, query_tokens: list[str]) -> bool:
     return False
 
 
+_NON_DRIVER_QUERY_WORDS = frozenset(
+    {
+        "mine",
+        "me",
+        "my",
+        "he",
+        "him",
+        "his",
+        "she",
+        "her",
+        "they",
+        "them",
+        "driver",
+        "drivers",
+        "car",
+        "cars",
+        "behind",
+        "ahead",
+        "leader",
+        "last",
+        "lap",
+        "laps",
+        "previous",
+        "the",
+        "was",
+        "what",
+        "and",
+        "than",
+        "faster",
+        "slower",
+    }
+)
+
+
 def _fuzzy_score(query_folded: str, candidate: str) -> float:
     cand = _fold(candidate)
     if not cand:
         return 0.0
-    if cand in query_folded:
+    if cand in _NON_DRIVER_QUERY_WORDS:
+        return 0.0
+    if re.search(rf"\b{re.escape(cand)}\b", query_folded):
         return 1.0
     query_tokens = query_folded.split()
     tokens = _name_tokens(candidate)
@@ -353,8 +396,15 @@ def resolve_driver(
         car = next((c for c in field.cars if _int(c.get("position")) == target), None)
         return car, "behind", {**trace, "resolved": "behind", "position": target}
 
+    if re.search(r"\bbehind me\b", q) or re.search(r"\b(drivers?|cars?)\s+behind(\s+me)?\b", q):
+        if player_pos is None:
+            return None, "missing", trace
+        target = player_pos + 1
+        car = next((c for c in field.cars if _int(c.get("position")) == target), None)
+        return car, "behind", {**trace, "resolved": "behind", "position": target}
+
     if (
-        re.search(r"\b(him|her|lui|lei)\b", q)
+        re.search(r"\b(him|her|lui|lei|he)\b", q)
         and to is None
         and player_pos is not None
         and not re.search(
