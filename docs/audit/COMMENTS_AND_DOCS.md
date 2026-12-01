@@ -19,7 +19,7 @@
 ## Final pass (presentation)
 
 - `telemetry/live_race_engineer.py` module docstring: corrected “polls Postgres” → HTTP `/telemetry` (executable AST unchanged vs prior head).
-- Examiner README, `docs/LOCAL_WORKSPACE.md`, `.env.example` (names only).
+- Examiner README, `docs/LOCAL_WORKSPACE.md`, `.env.example` (names only). Markdown link / AST checks recorded in `VALIDATION_RESULTS.md` (no helper scripts in repo).
 
 ## Intentionally not mass-edited
 

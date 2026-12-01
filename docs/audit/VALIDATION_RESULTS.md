@@ -22,16 +22,34 @@ Command: `python -m unittest tests.test_replay_harness.SlowHarnessTests.test_s2_
 | --- | --- | --- |
 | Result | OK | OK |
 
-**CI:** `safe-regression` + `slow-replay-s2` on branch `cleanup/build-2.3-audit` (see latest commit on PR #111).
+**CI:** `safe-regression` + `slow-replay-s2` on branch `cleanup/build-2.3-audit` (PR #111).
 
-## Final presentation pass (2026-12-01)
+## Out-of-band checks (not shipped in repo)
 
-| Check | Result |
+These were run locally during the audit; executable helper scripts were **not** merged per freeze scope.
+
+### Markdown relative links
+
+- **65** relative links scanned under `README.md` and `docs/**/*.md`
+- **0** broken (after `EVIDENCE_INDEX` FULL ARCHITECTURE path fix)
+
+### AST proof (docstring-only Python edit)
+
+Compared vs commit `a43aad6` with module docstrings stripped:
+
+| File | Result |
 | --- | --- |
-| Markdown relative links | **50** checked at pass start → **1** broken (`EVIDENCE_INDEX` FULL ARCH) → **0** broken after fix (`python3 scripts/check_markdown_links.py`) |
-| Secrets scan (tracked tree) | No live API keys; one intentional test fixture `sk-testtrace…` in `tests/test_engineer_v2_trace.py` |
-| Executable AST (docstring-only `.py` edit) | `telemetry/live_race_engineer.py`: module body AST identical vs `a43aad6` after stripping module docstring |
-| Tracked files | **905** (`5409e24`) → **910** (`ea4aa58`; see `REPOSITORY_TREES.md`) |
+| `telemetry/live_race_engineer.py` | **AST identical** (executable nodes only); docstring text updated |
+
+No other `.py` files changed between `a43aad6` and the presentation/doc commits.
+
+### Secrets scan (tracked tree)
+
+No live API keys; intentional test fixture `sk-testtrace…` in `tests/test_engineer_v2_trace.py` only.
+
+## Tracked inventory (PR head)
+
+See `REPOSITORY_TREES.md` for counts at the latest commit on this branch.
 
 ## Not run locally (owner)
 

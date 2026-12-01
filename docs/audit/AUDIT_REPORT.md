@@ -43,8 +43,8 @@ See `docs/architecture/FULL ARCHITECTURE.md` for the 2026-11-10 deep dive (some 
 
 | Metric | Baseline `1d0676f` | After cleanup |
 | --- | --- | --- |
-| Git-tracked files | 888 | 905+ after presentation pass (see `REPOSITORY_TREES.md` at PR head) |
-| Python `.py` files (tracked) | 441 | 442 |
+| Git-tracked files | 888 | **908** (after removing audit helper scripts; see `REPOSITORY_TREES.md`) |
+| Python `.py` files (tracked) | 441 | **442** (`git ls-files '*.py'`) |
 | Python LOC (`wc -l` on `*.py`) | 153 795 | ~153 800 (net neutral; shared helper) |
 | Root `requirements.txt` packages | 12 | 12 (unchanged) |
 | Removed dependencies | — | 0 |

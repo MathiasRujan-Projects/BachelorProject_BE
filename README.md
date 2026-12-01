@@ -66,7 +66,7 @@ requirements.txt           Runtime dependencies (Python 3.11 in CI)
 
 | Material | Location |
 | --- | --- |
-| Committed metrics / manifests | `models/phase4/`, `models/phase5/`, `models/phase6–10/` |
+| Committed metrics / manifests | `models/phase4/` … `models/phase9/` (tracked; no `models/phase10/` in Git) |
 | Large eval packs (2026-11-10) | `models/phase4/eval_*_2026-11-10/` |
 | Trained binaries | **Gitignored** (`models/**/*.pkl`, `*.joblib`); regenerate via phase scripts or owner copies |
 | Phase validation write-ups (archive) | `docs/archive/validation/PHASE_*.md` |
@@ -106,10 +106,10 @@ Full replay and DB isolation rules: `AGENTS.md`, `docs/REPLAY.md`.
 
 | Process | Command |
 | --- | --- |
-| API + UDP | `python -m uvicorn main:app --host 0.0.0.0 --port 8000` or `.\start-dev.ps1` |
-| Live race engineer | `python -m telemetry.live_race_engineer` or `.\start-live-race-engineer.ps1` |
+| API + UDP | From **this repo root**: `.\start-dev.ps1` (uvicorn :8000) or `python -m uvicorn main:app --host 0.0.0.0 --port 8000` |
+| Live race engineer | `.\start-live-race-engineer.ps1` or `python -m telemetry.live_race_engineer` |
 | Voice talkback | `powershell -File .\scripts\start_voice_talkback.ps1` |
-| Full local kit | Parent folder `.\start-dev.ps1` (per README in monorepo layout) |
+| Monorepo kit | If Backend lives under a parent `BachelorProject` folder, that parent may ship a combined `start-dev.ps1`; a **backend-only clone** uses the scripts in this directory |
 
 Useful HTTP routes: `GET /telemetry`, `GET /api/udp/status`, `GET /api/race-engineer/brief`, `POST /api/race-engineer/ask`.
 
