@@ -6,6 +6,7 @@ import queue
 import threading
 from typing import Any, Dict, List, Optional, Tuple
 
+from telemetry.env_bool import env_bool as _env_bool
 from telemetry.parser import participant_rows_for_mysql, row_for_mysql_table
 
 _SKIP = object()
@@ -115,13 +116,6 @@ _REPLACE_PARTICIPANTS_SQL = (
     "ai_controlled) VALUES (%(session_uid)s, %(vehicle_idx)s, %(driver_id)s, %(name)s, %(team_id)s, "
     "%(race_number)s, %(nationality)s, %(ai_controlled)s)"
 )
-
-
-def _env_bool(name: str, default: bool = False) -> bool:
-    v = os.getenv(name)
-    if v is None:
-        return default
-    return v.strip().lower() in ("1", "true", "yes", "on")
 
 
 def _mysql_config_from_env() -> Dict[str, Any]:

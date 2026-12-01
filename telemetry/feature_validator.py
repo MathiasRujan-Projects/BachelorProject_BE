@@ -1012,7 +1012,7 @@ def render_report(result: ValidationResult) -> str:
 
 
 def default_report_path() -> Path:
-    return find_backend_dir() / "PHASE_2_1_VALIDATION.md"
+    return find_backend_dir() / "docs" / "archive" / "validation" / "PHASE_2_1_VALIDATION.md"
 
 
 def run_validation() -> ValidationResult:
@@ -1039,7 +1039,7 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         nargs="?",
         const="DEFAULT",
         default="DEFAULT",
-        help="Markdown path (default: Backend/PHASE_2_1_VALIDATION.md). Pass empty string to skip.",
+        help="Markdown path (default: docs/archive/validation/PHASE_2_1_VALIDATION.md). Pass empty string to skip.",
     )
     p.add_argument("-v", "--verbose", action="store_true")
     return p.parse_args(argv)

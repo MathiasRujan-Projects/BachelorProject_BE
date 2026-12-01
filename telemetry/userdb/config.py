@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 from typing import Optional
 
+from telemetry.env_bool import env_bool as _env_bool
 from telemetry.lap_builder import find_backend_dir
 
 SCHEMA_VERSION = 1
@@ -16,13 +17,6 @@ DEFAULT_QUEUE_MAX = 8000
 DEFAULT_BATCH_MS = 50.0
 DEFAULT_BATCH_ROWS = 400
 GAME_TICK_HZ = 60
-
-
-def _env_bool(name: str, default: bool = False) -> bool:
-    v = os.getenv(name)
-    if v is None:
-        return default
-    return v.strip().lower() in ("1", "true", "yes", "on")
 
 
 def default_db_path() -> Path:
