@@ -25,7 +25,7 @@ recordings/
 replay_exports/
 data/userdb/
 .fastf1_cache/
-reports/
+reports/*
 !reports/.gitkeep
 *.bak
 .env.*
