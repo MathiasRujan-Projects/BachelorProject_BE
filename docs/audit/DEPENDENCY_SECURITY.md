@@ -25,4 +25,4 @@ No secret values were read from disk. No dependency version bumps in this freeze
 
 ## `.gitignore` — `reports/*`
 
-Previously ignored only `reports/phase5_forecast_vs_persistence.json` and `reports/p6_live_api_eval.json`. Now `reports/*` with `!reports/.gitkeep`. **No tracked report artefacts** except `.gitkeep`; tests use `tmp` paths for E0/P6 JSON. Offline scripts still write under `reports/` (gitignored, same as before).
+Previously ignored only `reports/phase5_forecast_vs_persistence.json` and `reports/p6_live_api_eval.json`. Now `reports/*` with `!reports/.gitkeep`. **No tracked report artefacts** except `.gitkeep`; tests use `tmp` paths for E0/P6 JSON. Offline scripts still write under `reports/` (gitignored, same as before). Any report JSON that **must** be committed (e.g. a frozen eval artefact for the thesis) requires `git add -f reports/<file>` because the directory is ignored wholesale.

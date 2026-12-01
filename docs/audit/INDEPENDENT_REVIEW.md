@@ -16,7 +16,7 @@ Self-check over the diff vs `1d0676f` after the initial cleanup commits.
 
 ## External independent review (2026-12-01)
 
-**Verdict (initial):** NOT READY — tests/CI matched baseline, `env_bool` semantics verified, but freeze rules violated.
+**Verdict (initial, `e5e00ab`):** NOT READY — tests/CI matched baseline, `env_bool` semantics verified, but freeze rules violated.
 
 | Finding | Resolution on branch |
 | --- | --- |
@@ -26,4 +26,16 @@ Self-check over the diff vs `1d0676f` after the initial cleanup commits.
 | PHASE 3/4 CLIs still write repo root | **Unchanged** (by design); documented in README + FW-13 |
 | Audit metrics / trees / REMOVED_AND_ARCHIVED accuracy | **Updated** in follow-up commits |
 
-**Re-verdict expected:** READY after push and green `safe-regression` + `slow-replay-s2`.
+## External delta review (`5409e241`)
+
+**Verdict: READY WITH NITS** (no blockers).
+
+| Check | Result |
+| --- | --- |
+| Archive moves (21/21) | Byte-identical to baseline (rename similarity **R100**); no pure deletes |
+| `archive/track-map-configs/*.bak` (7) | SHA-256 match vs `1d0676f` |
+| Runtime code delta | `env_bool` dedup + `start-live-race-engineer.ps1` comment + `.gitignore` only (contracts reverted) |
+| Tests | **2411** run, **0** fail, **45** skip |
+| CI | `safe-regression` + `slow-replay-s2` **green** on `5409e241` |
+
+Remaining nits: diagram doc path strings, audit prose polish (addressed in follow-up docs commits).
