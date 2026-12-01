@@ -1,4 +1,4 @@
-# F1 26 AI Race Engineer (backend)
+# F1 26 Personal AI Race Engineer (backend)
 
 Personalised race engineer for EA SPORTS F1 26: UDP telemetry in, Phase 5 pit authority out, radio and push-to-talk on top. Shadow outputs and forecasts are **not** pit instructions.
 
