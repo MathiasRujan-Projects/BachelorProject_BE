@@ -1,6 +1,6 @@
 # Repository trees (from git ls-files at staged HEAD)
 
-Commit: pending final presentation pass
+Commit: `ea4aa587f3745c49fd7fbf7b8d307cc844a199bd`
 
 ## Tracked file count: 910
 

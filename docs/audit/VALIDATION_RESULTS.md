@@ -31,7 +31,7 @@ Command: `python -m unittest tests.test_replay_harness.SlowHarnessTests.test_s2_
 | Markdown relative links | **50** checked at pass start → **1** broken (`EVIDENCE_INDEX` FULL ARCH) → **0** broken after fix (`python3 scripts/check_markdown_links.py`) |
 | Secrets scan (tracked tree) | No live API keys; one intentional test fixture `sk-testtrace…` in `tests/test_engineer_v2_trace.py` |
 | Executable AST (docstring-only `.py` edit) | `telemetry/live_race_engineer.py`: module body AST identical vs `a43aad6` after stripping module docstring |
-| Tracked files | **905** at `5409e24` presentation baseline → see `REPOSITORY_TREES.md` after final commit |
+| Tracked files | **905** (`5409e24`) → **910** (`ea4aa58`; see `REPOSITORY_TREES.md`) |
 
 ## Not run locally (owner)
 
