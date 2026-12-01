@@ -18,8 +18,10 @@ CLI (from the Backend directory)::
     python -m telemetry.live_race_engineer --session-uid 6150552979700733157
     python -m telemetry.live_race_engineer --session-uid 6150552979700733157 --from-lap 24 --once
 
-UDP ingestion stays in the FastAPI process. Completed-lap analysis polls
-Postgres. In-lap analysis polls GET /telemetry.
+UDP ingestion stays in the FastAPI process. Completed-lap and in-lap analysis
+both poll ``GET /telemetry`` on the FastAPI process (file hand-offs such as
+``race_brief.json`` are written locally; optional Postgres is behind
+``F1_PG_ENABLED`` in the API process, not a separate poll target for this loop).
 
 Session recovery stays in this module. A missing telemetry packet is not a
 new session and not a flashback. A red flag, a restart and a real session

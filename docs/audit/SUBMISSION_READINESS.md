@@ -1,19 +1,34 @@
 # Academic submission readiness
 
-## Ready
+## Merge-readiness verdict
 
-- Frozen behaviour with replay-heavy regression (2400+ tests)
-- Clear authority model in `AGENTS.md` and `README.md`
-- Academic evidence preserved under `models/phase*`, archived validation markdown, and diagram exports in `docs/diagrams/export/`
-- CI workflow `replay.yml` defines `safe-regression` and `slow-replay-s2` gates
+**READY FOR OWNER MERGE** (after personal live smoke test) — PR #111, branch `cleanup/build-2.3-audit`.
 
-## Before defence (owner actions)
+| Gate | Status |
+| --- | --- |
+| External delta review | READY WITH NITS (addressed) |
+| CI `safe-regression` + `slow-replay-s2` | Green on latest head |
+| Freeze contracts | FastAPI title, CLI paths, `.bak` archive preserved |
+| Behaviour | No runtime logic changes in final pass (docstring/README/docs only) |
 
-1. Merge cleanup PR after green CI and personal smoke test (live kit per `docs/LIVE_TEST_BUILD1.md`)
-2. Align thesis figures with `docs/diagrams/` exports and note any FULL ARCHITECTURE path change
-3. Confirm eval JSON packs cited in report match committed paths
-4. Decide whether to publish trained `.pkl` / `.joblib` artefacts (gitignored) for examiner reproduction
+Agent does **not** merge. PR #74 remains untouched.
+
+## Ready for examiners
+
+- Examiner-facing [`README.md`](../../README.md) with map, entry points, limitations, Future Work links
+- Audit bundle [`docs/audit/`](AUDIT_REPORT.md) (items 1–12)
+- Architecture: [`docs/architecture/FULL ARCHITECTURE.md`](../architecture/FULL%20ARCHITECTURE.md) (historical; README is the live index)
+- Evidence: `models/phase*`, `docs/archive/validation/`, `archive/track-map-configs/*.bak`
+- `.env.example` lists variable **names** only; no secrets in git
+
+## Owner actions before merge
+
+1. Local smoke test per `docs/LIVE_TEST_BUILD1.md` / `docs/V2_LIVE_TEST.md`
+2. If an empty **`scratch/`** folder remains on Windows, inspect with commands in [`docs/LOCAL_WORKSPACE.md`](../LOCAL_WORKSPACE.md) (not tracked on branch)
+3. Confirm thesis figure paths (`docs/diagrams/export/`) and citation of eval JSON under `models/`
+4. Supply gitignored `.pkl`/`.joblib` locally if examiners must rerun live refit
+5. Review and approve PR #111 merge into `feature/v2-orchestrator`
 
 ## This cleanup PR contribution
 
-Improves navigability (less root clutter, audit bundle under `docs/audit/`) without altering demonstrated system behaviour.
+Root declutter, audit documentation, README and workspace hygiene, without changing demonstrated race-engineering behaviour.

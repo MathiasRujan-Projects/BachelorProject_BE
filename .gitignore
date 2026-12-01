@@ -1,5 +1,6 @@
 .env
 .venv/
+venv/
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -16,9 +17,8 @@ models/phase4/race_brief.json
 models/phase5/strategy_prior.joblib
 models/phase5/live/
 models/**/*.tmp
-logs/live_validation/
-logs/voice_talkback/
-logs/engineer_v2/
+logs/
+*.log
 # Raw UDP replay captures. Layout: telemetry/replay/contract.py
 recordings/
 # Local Postgres exports. A sanitized schema or a small fixture can be copied out and committed on purpose.

@@ -24,7 +24,7 @@ Links use BE branch `feature/race-engineer-baseline` (`88546d9`) or FE `feature/
 | Phase 3 | [PHASE_3_VALIDATION.md](../archive/validation/PHASE_3_VALIDATION.md) | |
 | Phase 4 | [PHASE_4_VALIDATION.md](../archive/validation/PHASE_4_VALIDATION.md) | Supplement with the metrics/eval folders above. |
 | Phase 5 validation markdown | — | **Gap:** no `PHASE_5_VALIDATION.md` at the repo root. |
-| Full architecture | [FULL ARCHITECTURE.md](../architecture/FULL%20ARCHITECTURE.md) | |
+| Full architecture | [FULL ARCHITECTURE.md](../architecture/FULL ARCHITECTURE.md) | |
 
 ## Test suites and latest counts
 
