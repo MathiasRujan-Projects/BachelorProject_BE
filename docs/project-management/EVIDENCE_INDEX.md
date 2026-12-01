@@ -13,18 +13,18 @@ Links use BE branch `feature/race-engineer-baseline` (`88546d9`) or FE `feature/
 | Phase 4 eval packs (10 Nov 2026) | [eval_de_correctness_2026-11-10](https://github.com/Tiaszz-03/BachelorProject_BE/tree/feature/race-engineer-baseline/models/phase4/eval_de_correctness_2026-11-10), [eval_driving_modes_2026-11-10](https://github.com/Tiaszz-03/BachelorProject_BE/tree/feature/race-engineer-baseline/models/phase4/eval_driving_modes_2026-11-10), [eval_full_corpus_2026-11-10](https://github.com/Tiaszz-03/BachelorProject_BE/tree/feature/race-engineer-baseline/models/phase4/eval_full_corpus_2026-11-10), [eval_residual_2026-11-10](https://github.com/Tiaszz-03/BachelorProject_BE/tree/feature/race-engineer-baseline/models/phase4/eval_residual_2026-11-10) | Folders on baseline. |
 | Phase 4 feature list / config | [feature_list.json](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/models/phase4/feature_list.json), [config.json](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/models/phase4/config.json) | |
 | Phase 5 metrics and training manifest | [metrics.json](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/models/phase5/metrics.json), [train_manifest.json](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/models/phase5/train_manifest.json), [config.json](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/models/phase5/config.json), [v1/](https://github.com/Tiaszz-03/BachelorProject_BE/tree/feature/race-engineer-baseline/models/phase5/v1) | Large metrics file (~236 KB). Write-up still needed. |
-| Tyre-degradation feasibility notebook | [ml/tyre_deg_feasibility.ipynb](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/ml/tyre_deg_feasibility.ipynb) | Notebook-only deps in [ml/requirements.txt](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/ml/requirements.txt). |
+| Tyre-degradation feasibility notebook | [docs/experiments/tyre-deg/tyre_deg_feasibility.ipynb](../experiments/tyre-deg/tyre_deg_feasibility.ipynb) | Notebook-only deps in [requirements.txt](../experiments/tyre-deg/requirements.txt). |
 | Trained binaries | gitignored (`*.pkl`, `*.joblib`) | Not in Git; say so in the report if examiners need them. |
 
 ## Phase validation docs
 
 | Item | Where | Notes |
 | --- | --- | --- |
-| Phase 2.1 | [PHASE_2_1_VALIDATION.md](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/PHASE_2_1_VALIDATION.md) | On baseline and `main`. |
-| Phase 3 | [PHASE_3_VALIDATION.md](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/PHASE_3_VALIDATION.md) | |
-| Phase 4 | [PHASE_4_VALIDATION.md](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/PHASE_4_VALIDATION.md) | Supplement with the metrics/eval folders above. |
+| Phase 2.1 | [PHASE_2_1_VALIDATION.md](../archive/validation/PHASE_2_1_VALIDATION.md) | Archived from repo root (build-2.3 audit). |
+| Phase 3 | [PHASE_3_VALIDATION.md](../archive/validation/PHASE_3_VALIDATION.md) | |
+| Phase 4 | [PHASE_4_VALIDATION.md](../archive/validation/PHASE_4_VALIDATION.md) | Supplement with the metrics/eval folders above. |
 | Phase 5 validation markdown | — | **Gap:** no `PHASE_5_VALIDATION.md` at the repo root. |
-| Full architecture | [FULL ARCHITECTURE.md](https://github.com/Tiaszz-03/BachelorProject_BE/blob/feature/race-engineer-baseline/FULL%20ARCHITECTURE.md) | |
+| Full architecture | [FULL ARCHITECTURE.md](../architecture/FULL ARCHITECTURE.md) | |
 
 ## Test suites and latest counts
 

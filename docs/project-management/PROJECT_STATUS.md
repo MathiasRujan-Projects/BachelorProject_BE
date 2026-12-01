@@ -22,7 +22,7 @@ Highest earned bucket only. Notes may mention tests or `main` without changing t
 | --- | --- | --- |
 | UDP telemetry | Fully integrated | `telemetry/udp_listener.py`, `parser.py`, `state.py` on baseline and on `main`. Covered by the safe regression (see test results). Live validation of the current code is unconfirmed: recorded real sessions exist (DB exports, replay fixtures), but it is not yet confirmed which code version captured them. Pending Mathias's confirmation. |
 | ML predictions | Fully integrated | `ml_models.py`, `feature_builder.py`, `residual_models.py`, `personalized_ml.py`, `models/phase4/` (metrics and `eval_*_2026-11-10/`). On baseline and `main`. |
-| Tyre degradation | Fully integrated | `ml/tyre_deg_feasibility.ipynb` plus stint/residual modules; FE `Tyres_type/` assets. On baseline and `main`. |
+| Tyre degradation | Fully integrated | `docs/experiments/tyre-deg/tyre_deg_feasibility.ipynb` plus stint/residual modules; FE `Tyres_type/` assets. On baseline and `main`. |
 | Phase 5 pit strategy | Fully integrated | Sole authority for optional BOX/STAY_OUT; mandatory-stop, damage-repair and critical-tyre (≥70%) safety BOX paths are separate (`decision_engine.py`, `pit_window.py`, `models/phase5/`). On baseline and `main`. Automated tests exist; not Live-validated on the evidence we have. |
 | Opponent analysis (shadow) | Fully integrated | Phase 8 shadow only — not a radio command (`opponent_*`, `shadow_undercut.py`, `models/phase8/`). On baseline and `main`. |
 | OpenAI conversation (V1 talkback STT) | Fully integrated | Phase 9 desktop talkback / `gpt-4o-mini-transcribe` path is on baseline and `main`. README still lists live-microphone limitations. |
