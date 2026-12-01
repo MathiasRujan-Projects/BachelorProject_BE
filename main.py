@@ -86,7 +86,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("app")
 
-app = FastAPI(title="F1 26 Telemetry Bridge")
+app = FastAPI(title="F1 2025 Telemetry Bridge")
 TRACK_MODELS_DIR = _BACKEND_DIR / "track-models"
 TRACK_IMAGES_DIR = _BACKEND_DIR / "track-images"
 TRACK_IMAGE_DIRS = (TRACK_IMAGES_DIR, _BACKEND_DIR.parent / "Frontend" / "TrackImages")

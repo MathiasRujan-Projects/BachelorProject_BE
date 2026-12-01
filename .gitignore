@@ -28,6 +28,7 @@ data/userdb/
 reports/*
 !reports/.gitkeep
 *.bak
+!archive/track-map-configs/*.bak
 .env.*
 !.env.example
 models/phase4/*.lock

@@ -1,4 +1,6 @@
-=== Baseline tag build-2.3 / commit 1d0676f (top-level) ===
+# Repository trees (from git ls-files)
+
+## Baseline commit 1d0676f — top-level
 .github
 .gitignore
 AGENTS.md
@@ -27,15 +29,15 @@ track-map-configs
 track-models
 validate_e2e.py
 
-=== Revised (top-level) ===
+## Revised branch — top-level
 AGENTS.md
 archive
 database
 docs
-logs
+.github
+.gitignore
 main.py
 models
-__pycache__
 README.md
 replay.py
 reports
@@ -50,81 +52,71 @@ track-images
 track-map-configs
 track-models
 validate_e2e.py
-### telemetry/ (depth 2)
-telemetry
-telemetry/engineer_v2
-telemetry/engineer_v2/fixtures
-telemetry/engineer_v2/__pycache__
-telemetry/__pycache__
-telemetry/replay
-telemetry/replay/__pycache__
-telemetry/userdb
-telemetry/userdb/__pycache__
-telemetry/voice_talkback
-telemetry/voice_talkback/assets
-telemetry/voice_talkback/__pycache__
-telemetry/voice_talkback/v2
 
-### tests/ (depth 2)
-tests
-tests/fixtures
-tests/__pycache__
-tests/replay
-tests/replay/baselines
-tests/replay/captures
-tests/replay/expectations
-tests/replay/__pycache__
-tests/replay/real
-tests/replay/real_scenarios
-tests/replay/scenarios
+## Baseline — file count by top directory
+    275 models
+    238 telemetry
+    218 tests
+     63 docs
+     35 track-map-configs
+     27 scripts
+      7 scratch
+      3 track-models
+      2 track-images
+      2 ml
+      2 database
+      1 validate_e2e.py
+      1 tools
+      1 start-live-race-engineer.ps1
+      1 start-dev.ps1
+      1 requirements.txt
+      1 replay.py
+      1 README.md
+      1 PHASE_4_VALIDATION.md
+      1 PHASE_3_VALIDATION.md
+      1 PHASE_2_1_VALIDATION.md
+      1 main.py
+      1 .gitignore
+      1 .github
+      1 FULL ARCHITECTURE.md
+      1 Data Output from F1 25 2026 Season Pack (1).pdf
+      1 AGENTS.md
 
-### models/ (depth 2)
-models
-models/phase10
-models/phase4
-models/phase4/eval_de_correctness_2026-11-10
-models/phase4/eval_driving_modes_2026-11-10
-models/phase4/eval_full_corpus_2026-11-10
-models/phase4/eval_residual_2026-11-10
-models/phase5
-models/phase5/v1
-models/phase6
-models/phase6/early_stop
-models/phase6/fresh_pace
-models/phase6/next_stint
-models/phase6/ns1_validation_2026-11-10
-models/phase6/pit_loss
-models/phase6/pit_window
-models/phase6/race_start
-models/phase6/strategy_benchmark_2026-11-10
-models/phase6/synthetic_race_barcelona
-models/phase7
-models/phase7/driver_dna_v1
-models/phase7/driver_parameter_model_v1
-models/phase7/personalization_lifecycle_v1
-models/phase7/personalized_ml_v1
-models/phase8
-models/phase8/live_snapshot_validation
-models/phase8/opponent_foundation_v1
-models/phase8/opponent_strategy_shadow_v1
-models/phase8/shadow_undercut_v1
-models/phase9
-models/phase9/voice_talkback_v1
-models/real_pit_cost
-models/red_flag
+## Revised — file count by top directory
+    275 models
+    239 telemetry
+    218 tests
+     83 docs
+     28 track-map-configs
+     27 scripts
+      8 archive
+      3 track-models
+      2 track-images
+      2 database
+      1 validate_e2e.py
+      1 tools
+      1 start-live-race-engineer.ps1
+      1 start-dev.ps1
+      1 requirements.txt
+      1 reports
+      1 replay.py
+      1 README.md
+      1 main.py
+      1 .gitignore
+      1 .github
+      1 AGENTS.md
 
-### docs/ (depth 2)
+## Revised — docs/ (depth 2)
 docs
 docs/architecture
-docs/archive
 docs/archive/validation
 docs/audit
 docs/diagrams
-docs/diagrams/export
+docs/diagrams/export/png
+docs/diagrams/export/svg
 docs/diagrams/notes
 docs/diagrams/src
 docs/diagrams/style
-docs/experiments
 docs/experiments/tyre-deg
 docs/project-management
 docs/project-management/sources
@@ -132,9 +124,12 @@ docs/references
 docs/userdb
 docs/v2
 
-### scripts/ (depth 2)
-scripts
-scripts/__pycache__
-scripts/replay_db
-scripts/replay_db/__pycache__
-
+## Revised — archive/
+archive/scratch/README.md
+archive/scratch/an1.py
+archive/scratch/an2.py
+archive/scratch/an3.py
+archive/scratch/dbg_jeddah.py
+archive/scratch/harness.py
+archive/scratch/sessions.py
+archive/scratch/timing.py

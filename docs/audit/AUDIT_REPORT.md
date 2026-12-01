@@ -43,7 +43,7 @@ See `docs/architecture/FULL ARCHITECTURE.md` for the 2026-11-10 deep dive (some 
 
 | Metric | Baseline `1d0676f` | After cleanup |
 | --- | --- | --- |
-| Git-tracked files | 888 | 897 (+audit bundle, archive READMEs, −7 `.bak`, +`telemetry/env_bool.py`) |
+| Git-tracked files | 888 | 905 (+audit bundle, +7 archived `.bak`, +`telemetry/env_bool.py`; −7 live `.bak`) |
 | Python `.py` files (tracked) | 441 | 442 |
 | Python LOC (`wc -l` on `*.py`) | 153 795 | ~153 800 (net neutral; shared helper) |
 | Root `requirements.txt` packages | 12 | 12 (unchanged) |

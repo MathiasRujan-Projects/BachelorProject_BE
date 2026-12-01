@@ -12,5 +12,8 @@
 | FW-08 | Remove `cryptography` if MySQL SSL unused in practice | Security hygiene | Needs live MySQL verification |
 | FW-09 | `.env.example` template without secrets | Onboarding | Requires owner-approved var list |
 | FW-10 | Deep dead-code pass on CLI-only `telemetry/*_study.py` | Maintenance | High false-positive risk |
+| FW-11 | Rename FastAPI `info.title` to **F1 26 Telemetry Bridge** | `main.py` OpenAPI metadata | Treated as API contract metadata during freeze; reverted in audit fix pass |
+| FW-12 | Point `feature_validator` default `--write-report` to `docs/archive/validation/` | CLI only | Would change default write location vs baseline root path |
+| FW-13 | Align PHASE 3/4 regeneration output with `docs/archive/validation/` | `race_state.py`, `decision_replay.py` | Would change CLI write paths; document only until post-submission |
 
 See also `docs/project-management/PROJECT_STATUS.md` and `docs/project-management/MASTER_ROADMAP.md`.

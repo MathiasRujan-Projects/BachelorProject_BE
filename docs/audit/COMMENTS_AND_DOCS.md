@@ -2,8 +2,8 @@
 
 ## Code / script labels (this PR)
 
-- `main.py`: FastAPI title `F1 2025 Telemetry Bridge` → `F1 26 Telemetry Bridge` (OpenAPI metadata only)
 - `start-live-race-engineer.ps1`: header comment clarifies HTTP poll, not Postgres
+- FastAPI `info.title` left at **`F1 2025 Telemetry Bridge`** (freeze contract); F1 26 rename → FW-11
 
 ## Archive READMEs added
 
