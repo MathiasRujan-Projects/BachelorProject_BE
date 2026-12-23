@@ -1,0 +1,60 @@
+@startuml D08_pit_decision_activity
+' D08 - Phase 5 pit decision per completed lap (activity). Project Report §3.9, Fig 3.8(a) (final, set by the Report Writer).
+' Evidence: live_race_engineer.py (tick, process_completed_lap, strategy_for), strategy_sim.py (simulate,
+' resolve_compound_rule, enumerate_plans, _rule_ok), pit_window.py (decide, delay_cost), decision_engine.py (decide)
+' all @287f2131c477 (verified by Grok @7e631d3, same code). pit_window.decide L212–278 (collapsed here, detail D08b). See notes/D08_notes.md.
+' Round 6: pit_window.decide collapsed into one activity, detail in D08b_pit_window_decide.puml.
+' Round 5: readability pass only (sequential steps merged into multi-line boxes, side-by-side guards). No fact changes.
+!include ../style/plantandgo.skin.puml
+skinparam ActivityFontSize 17
+skinparam defaultFontSize 17
+skinparam ActivityDiamondFontSize 16
+skinparam ArrowFontSize 16
+skinparam note {
+  FontSize 16
+}
+
+start
+partition "live_race_engineer\n(LiveOrchestrator.tick, every 1 s)" {
+  :Read newest completed lap;
+  if (Read failed?) then (yes)
+    :Note telemetry gap\n(not a flashback);
+    stop
+  elseif (Next lap L has an\nofficial time?) then (no)
+    :Wait, or skip L without a decision\nonce a later lap is complete;
+    stop
+  else (yes)
+    :Build race state and features\n→ Phase 4 predictions (inputs only)\n→ strategy_for(L): Phase 5 forecast (strategy_model);
+  endif
+}
+partition "strategy_sim.simulate(L)" {
+  if (Prior loaded, total laps known,\nclean lap in current stint?) then (no)
+    :Strategy unavailable;
+  else (yes)
+    :Resolve compound rule\n(required / not required / unknown)\n→ Enumerate plans to the flag:\n    0, 1 or 2 stops x compounds;\n    min stint, tyre sets,\n    two-compound rule\n→ Cost each plan: lap times + fuel\n    + pit loss + damage + wear cliff;
+    :pit_window.decide (see D08b);
+    if (BOX but stint < 4 laps, not mandatory,\nrace longer than 5 laps?) then (yes)
+      :STAY_OUT (early_stint);
+    endif
+    :brief_strategy: call, box_this_lap;
+  endif
+}
+partition "decision_engine.decide" {
+  if (Phase 5 strategy usable\nand green lap?) then (yes)
+    :Score BOX from Phase 5\n(box_source =\nphase5_strategy_sim);
+  elseif (critical_tyre_condition:\nwear >= 70 % on a green lap?) then (yes)
+    :Degraded-mode safety BOX\n(box_source =\nphase4_critical_tyre);
+  else (no)
+    :Optional BOX suppressed\n(optional_box_suppressed);
+  endif
+  :Pick one action (BOX / STAY_OUT / driving mode)\n→ live_race_engineer (publish): format message,\n    score radio, publish to live_messages (lap_radio);
+}
+stop
+
+floating note right
+  SC / VSC / red flag use the separate
+  track-event path (sc_strategy,
+  red_flag_strategy), see D02.
+  Box threshold: see D08b.
+end note
+@enduml

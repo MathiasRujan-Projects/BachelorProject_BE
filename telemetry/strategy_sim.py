@@ -79,15 +79,17 @@ import itertools
 import json
 import logging
 import math
+import os
 import sys
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from typing import Any, Callable, Optional, Sequence
+from types import SimpleNamespace
+from typing import Any, Callable, Mapping, Optional, Sequence
 
 import numpy as np
 
 from telemetry.decision_engine import DEFAULT_PIT_LOSS_MS, EARLY_STINT_LAPS
-from telemetry.feature_validator import COMPOUND_NAMES
+from telemetry.feature_validator import COMPOUND_NAMES  # noqa: F401 used in parse_compound_token
 from telemetry import pit_window
 from telemetry.ml_models import to_jsonable
 from telemetry.fresh_pace import FreshPaceModel
@@ -145,6 +147,8 @@ FULL_RACE_LAPS = {
     27: 63, 29: 50, 30: 57, 31: 50, 32: 57,
 }
 STANDARD_DISTANCE_FRACTIONS = (0.25, 0.35, 0.50, 1.0)
+# Lap-count tolerance when matching 25/35/50% presets (e.g. Monza 50% = 26.5 → 27 laps).
+RACE_DISTANCE_LAP_TOLERANCE = 1
 PRIOR_WEAR_REF_AGE = 5.0
 N_ALTERNATIVES = 5
 
@@ -214,7 +218,12 @@ class Plan:
     cliff_ms: float
     stint_wear_end: list[Optional[float]]
     repair_front_wing: bool = False
+    cap_penalty_ms: float = 0.0
     flags: list[str] = field(default_factory=list)
+
+    def timing_total_ms(self) -> float:
+        """Race cost for pit-window timing (excludes wear-above-cap surcharge)."""
+        return self.total_ms - float(self.cap_penalty_ms)
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -229,7 +238,9 @@ class Plan:
                 "pit_ms": self.pit_ms,
                 "damage_ms": self.damage_ms,
                 "cliff_ms": self.cliff_ms,
+                "cap_penalty_ms": self.cap_penalty_ms,
             },
+            "cap_penalty_ms": self.cap_penalty_ms,
             "stint_wear_end_pct": self.stint_wear_end,
             "flags": self.flags,
         }
@@ -246,7 +257,13 @@ def new_stint_model(state: LiveState, prior: StrategyPrior, code: int) -> StintM
     slope = state.slope_ms_per_lap + prior.slope_ms(soft_new, temp) - prior.slope_ms(soft_cur, temp)
     w_cur = prior.wear_rate_pct(soft_cur, temp, PRIOR_WEAR_REF_AGE)
     w_new = prior.wear_rate_pct(soft_new, temp, PRIOR_WEAR_REF_AGE)
-    wear = state.wear_rate_pct * (w_new / w_cur) if w_cur > 0 else w_new
+    if w_cur > 0:
+        wear = state.wear_rate_pct * (w_new / w_cur)
+    else:
+        wear = w_new
+    if soft_cur is not None and soft_new is not None and soft_new > soft_cur:
+        softness_ratio = max(1.0, float(soft_new) / float(soft_cur))
+        wear = max(wear, state.wear_rate_pct * softness_ratio)
     return StintModel(code, fresh, max(0.0, slope), max(0.0, wear))
 
 
@@ -299,6 +316,21 @@ def _cliff_laps(wear_start: Optional[float], rate: float, n: int) -> int:
     return min(n, math.ceil((end - WEAR_CLIFF_PCT) / rate))
 
 
+def stint_lap_count(completed_lap: int, last_lap_in_stint: int) -> int:
+    """Inclusive lap count for one stint: laps (completed_lap + 1) .. last_lap_in_stint.
+
+    ``last_lap_in_stint`` is the in-lap on the stint compound (pit at end of that lap).
+  Final stint uses ``last_lap_in_stint == total_laps``.
+    """
+    return max(0, int(last_lap_in_stint) - int(completed_lap))
+
+
+def plan_stint_lap_counts(completed_lap: int, total_laps: int, stops: Sequence[tuple[int, int]]) -> list[int]:
+    """Per-stint inclusive lap counts; sum equals ``total_laps - completed_lap``."""
+    bounds = [int(completed_lap)] + [int(p) for p, _ in stops] + [int(total_laps)]
+    return [stint_lap_count(bounds[i], bounds[i + 1]) for i in range(len(bounds) - 1)]
+
+
 def current_stint_cost(state: LiveState, n: int) -> tuple[float, Optional[float], int]:
     """Corrected lap-time sum, wear at end, laps above cliff for laps L+1..L+n on the current tyres."""
     if n <= 0:
@@ -343,17 +375,27 @@ def _positive_int(value: Any) -> Optional[int]:
     return n if n > 0 else None
 
 
+def _preset_lap_counts(full: int, frac: float) -> set[int]:
+    if frac == 1.0:
+        base = {full}
+    else:
+        target = full * frac
+        base = {int(math.floor(target)), int(round(target)), int(math.ceil(target))}
+    tol = RACE_DISTANCE_LAP_TOLERANCE
+    out: set[int] = set()
+    for n in base:
+        out.update(range(n - tol, n + tol + 1))
+    return {n for n in out if n > 0}
+
+
 def _standard_distance_band(track_id: Optional[int], total_laps: int) -> Optional[str]:
     full = FULL_RACE_LAPS.get(int(track_id)) if track_id is not None else None
     if not full:
         return None
     labels = {0.25: "25%", 0.35: "35%", 0.50: "50%", 1.0: "100%"}
+    laps = int(total_laps)
     for frac in STANDARD_DISTANCE_FRACTIONS:
-        target = full * frac
-        accepted = {int(target), round(target)}
-        if frac == 1.0:
-            accepted = {full}
-        if int(total_laps) in accepted:
+        if laps in _preset_lap_counts(full, frac):
             return labels[frac]
     return None
 
@@ -367,11 +409,13 @@ def resolve_compound_rule(
     current_compound: Optional[int] = None,
     override: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Decide whether a dry two-compound stop is obligatory.
+    """Whether this session must use at least two dry compounds in a feasible plan.
 
-    Five-lap standard races are not obligatory. 25%, 35%, 50% and 100% presets
-    of a known circuit are. Anything else on a race session is unknown and is
-    not treated as mandatory. Callers that omit the session keep the old rule.
+    Returns ``status`` (``required`` / ``not_required`` / ``unknown``), ``source``
+    (e.g. ``standard_50%``, ``unrecognised_distance``), and ``min_stint_laps``.
+    Five-lap races are not obligatory. Preset 25/35/50/100% distances on a known
+    track require two compounds. Unlisted lap counts on a race default to
+    ``required``; non-race sessions and wet nominations are ``not_required``.
     """
     known = {COMPOUND_CHANGE_REQUIRED, COMPOUND_CHANGE_NOT_REQUIRED, COMPOUND_RULE_UNKNOWN}
     if override in known:
@@ -392,6 +436,8 @@ def resolve_compound_rule(
             band = _standard_distance_band(track_id, laps)
             if band:
                 status, source = COMPOUND_CHANGE_REQUIRED, f"standard_{band}"
+            elif kind in RACE_SESSION_TYPES:
+                status, source = COMPOUND_CHANGE_REQUIRED, "unrecognised_distance_race_default"
             else:
                 status, source = COMPOUND_RULE_UNKNOWN, "unrecognised_distance"
     # The three-lap floor is a planning heuristic, not a sporting regulation.
@@ -452,13 +498,14 @@ def enumerate_plans(
 
     def build_one(stops: list[tuple[int, int]], repair: bool) -> Optional[Plan]:
         bounds = [L] + [p for p, _ in stops] + [T]
-        n_cur = bounds[1] - bounds[0]
+        stint_counts = [stint_lap_count(bounds[i], bounds[i + 1]) for i in range(len(bounds) - 1)]
+        n_cur = stint_counts[0]
         laps, wear_end, cliff = current_stint_cost(state, n_cur)
         wears: list[Optional[float]] = [wear_end]
         uses: dict[int, int] = {}
         beyond_life = False
         for k, (_p, code) in enumerate(stops):
-            n = bounds[k + 2] - bounds[k + 1]
+            n = stint_counts[k + 1]
             if n < int(min_stint_laps):
                 return None
             nth = uses.get(code, 0)
@@ -482,11 +529,15 @@ def enumerate_plans(
             else sum(float(pit_loss_for_lap(int(p))) for p, _ in stops)
         )
         pit = stop_cost + (dmg.repair_ms() if repair else 0.0)
-        damage_ms = dmg.lap_delta_ms(False) * n_cur + dmg.lap_delta_ms(repair) * (T - bounds[1])
+        after_first_stop = sum(stint_counts[1:]) if stops else 0
+        damage_ms = dmg.lap_delta_ms(False) * n_cur + dmg.lap_delta_ms(repair) * after_first_stop
         cliff_ms = cliff * CLIFF_PENALTY_MS_PER_LAP
+        cap_penalty = sum(_wear_above_cap_penalty_ms(w) for w in wears)
         flags: list[str] = []
         if cliff:
             flags.append("wear_above_cliff")
+        if cap_penalty > 0:
+            flags.append("wear_above_cap")
         if damaged and not repair:
             flags.append("damage_not_repaired")
         if beyond_life:
@@ -494,11 +545,12 @@ def enumerate_plans(
         laps_total = laps + fuel_ms
         return Plan(
             stops=stops,
-            total_ms=laps_total + pit + damage_ms + cliff_ms,
+            total_ms=laps_total + pit + damage_ms + cliff_ms + cap_penalty,
             laps_ms=laps_total,
             pit_ms=pit,
             damage_ms=damage_ms,
             cliff_ms=cliff_ms,
+            cap_penalty_ms=cap_penalty,
             stint_wear_end=wears,
             repair_front_wing=repair,
             flags=flags,
@@ -534,12 +586,97 @@ def enumerate_plans(
                 continue
             for c1, c2 in pairs:
                 plans.extend(build([(p1, c1), (p2, c2)]))
-    plans.sort(key=lambda p: p.total_ms)
-    return plans
+    legal = [p for p in plans if _rule_ok(used, [c for _, c in p.stops], compound_rule=compound_rule)]
+    legal = _select_plans_wear_cliff(legal, L)
+    if legal and any("cliff_exceeded" in p.flags for p in legal):
+        box_lap = L + 1
+        legal.sort(
+            key=lambda p: (
+                _max_stint_wear_pct(p),
+                0 if (p.stops and int(p.stops[0][0]) == box_lap) else 1,
+                p.total_ms,
+            )
+        )
+    else:
+        legal.sort(key=lambda p: p.total_ms)
+    return legal
+
+
+def plan_wear_cliff_margin_pct() -> float:
+    """Headroom below WEAR_CLIFF_PCT (70%).
+
+    Default 8% → cap 62%. Matches observed pace loss ramping steeply above ~65% in
+  race wear data; leaves margin for a ~6.9%/lap C5 stint (8 laps ≈ 55% from fresh).
+    """
+    raw = os.getenv("F1_PLAN_WEAR_CLIFF_MARGIN_PCT", "8")
+    try:
+        return max(0.0, float(raw))
+    except (TypeError, ValueError):
+        return 8.0
+
+
+def plan_wear_cap_pct() -> float:
+    return WEAR_CLIFF_PCT - plan_wear_cliff_margin_pct()
+
+
+def _wear_above_cap_penalty_ms(wear_end: Optional[float]) -> float:
+    if wear_end is None:
+        return 0.0
+    cap = plan_wear_cap_pct()
+    if wear_end <= cap:
+        return 0.0
+    per_pct = float(os.getenv("F1_WEAR_ABOVE_CAP_MS_PER_PCT", "800"))
+    return (float(wear_end) - cap) * per_pct
+
+
+def _max_stint_wear_pct(plan: Plan) -> float:
+    vals = [float(w) for w in plan.stint_wear_end if w is not None]
+    return max(vals) if vals else 0.0
+
+
+def _plan_exceeds_wear_cap(plan: Plan) -> bool:
+    return _max_stint_wear_pct(plan) > plan_wear_cap_pct()
+
+
+def _plan_exceeds_wear_cliff(plan: Plan) -> bool:
+    return _max_stint_wear_pct(plan) > WEAR_CLIFF_PCT
+
+
+def _select_plans_wear_cliff(plans: list[Plan], lap_number: int) -> list[Plan]:
+    """Hard-filter only plans above the observed cliff (70%).
+
+    Plans between the planning cap and the cliff stay legal and pay cap surcharges
+    in ``total_ms``. If every plan is over the cliff, keep the least-bad set.
+    """
+    under_cliff = [p for p in plans if not _plan_exceeds_wear_cliff(p)]
+    if under_cliff:
+        return under_cliff
+    if not plans:
+        return []
+    box_lap = int(lap_number) + 1
+
+    def order_key(p: Plan) -> tuple[float, int, float]:
+        over = _max_stint_wear_pct(p) - WEAR_CLIFF_PCT
+        box_pref = 0 if (p.stops and int(p.stops[0][0]) == box_lap) else 1
+        return (max(0.0, over), box_pref, p.total_ms)
+
+    ordered = sorted(plans, key=order_key)
+    for p in ordered:
+        if _plan_exceeds_wear_cliff(p) and "cliff_exceeded" not in p.flags:
+            p.flags.append("cliff_exceeded")
+    return ordered
+
+
+def _filter_plans_wear_cliff_margin(plans: list[Plan], *, lap_number: int = 0) -> list[Plan]:
+    return _select_plans_wear_cliff(plans, lap_number)
 
 
 def tyre_choice(
-    current: Optional[int], given: Optional[Sequence[int]], ctx: Optional[PitContext]
+    current: Optional[int],
+    given: Optional[Sequence[int]],
+    ctx: Optional[PitContext],
+    *,
+    include_wet: bool = False,
 ) -> dict[str, Any]:
     """Compounds a new stint may use, and where that list comes from.
 
@@ -549,6 +686,27 @@ def tyre_choice(
     """
     if given:
         return {"compounds": list(given), "source": "given", "set_wear": None, "set_life": None, "summary": None}
+    wet_codes = (INTER_COMPOUND, WET_COMPOUND)
+    if include_wet and ctx is not None and ctx.has_tyre_sets and current is not None and int(current) in DRY_CODES:
+        dry_spare = ctx.spare_sets(DRY_CODES)
+        wet_spare = ctx.spare_sets(wet_codes)
+        codes = sorted(set(dry_spare) | set(wet_spare))
+        spare = {c: (dry_spare.get(c) or wet_spare.get(c) or []) for c in codes}
+        return {
+            "compounds": codes,
+            "source": TELEMETRY,
+            "set_wear": {c: [s.wear_pct for s in spare[c]] for c in codes},
+            "set_life": {c: [s.life_span_laps for s in spare[c]] for c in codes},
+            "summary": [
+                {
+                    "compound": c,
+                    "compound_name": compound_label(c),
+                    "sets": len(spare[c]),
+                    "wear_pct": [s.wear_pct for s in spare[c]],
+                }
+                for c in codes
+            ],
+        }
     if ctx is not None and ctx.has_tyre_sets and current is not None and int(current) in DRY_CODES:
         spare = ctx.spare_sets(DRY_CODES)
         codes = sorted(spare)
@@ -649,6 +807,10 @@ def simulate(
     track_id: Optional[int] = None,
     weather: Optional[int] = None,
     compound_rule: Optional[str] = None,
+    weather_snapshot: Optional[Mapping[str, Any]] = None,
+    field_tyres: Optional[Mapping[int, tuple[int, int]]] = None,
+    field_laps: Optional[Mapping[int, Sequence[float]]] = None,
+    wet_crossover_previous: Optional[Mapping[str, Any]] = None,
 ) -> dict[str, Any]:
     """Best plan at the end of lap L. Future rows in ``history`` are ignored.
 
@@ -683,18 +845,33 @@ def simulate(
         "total_laps": int(total_laps),
         "box_lap_if_now": current.lap_number + 1,
     }
-    state = build_state(current, seen, prior)
+    state = build_state(
+        current,
+        seen,
+        prior,
+        total_laps=int(total_laps),
+        track_id=track_id,
+        allow_provisional=True,
+    )
+    provisional = not clean_stint_laps(seen, current)
     if state is None:
         out.update(available=False, reason="no clean lap in the current stint yet")
         return to_jsonable(out)
     code = current.compound_at_start
     used = {int(s.compound_at_start) for s in seen if s.compound_at_start is not None}
-    tyres = tyre_choice(code, compounds, pit_context)
+    from telemetry.wet_crossover import maybe_apply_wet_crossover, wet_candidates_active
+
+    include_wet = wet_candidates_active(weather, weather_snapshot, field_tyres, current_compound=code)
+    tyres = tyre_choice(code, compounds, pit_context, include_wet=include_wet)
     cands = tyres["compounds"]
     dmg = damage or Damage()
     if wing_by_lap is not None:
         anchor_laps = clean_stint_laps(seen, current)[-ANCHOR_LAPS:]
-        anchor_pct = sum(wing_by_lap.get(s.lap_number, 0.0) for s in anchor_laps) / len(anchor_laps)
+        anchor_pct = (
+            sum(wing_by_lap.get(s.lap_number, 0.0) for s in anchor_laps) / len(anchor_laps)
+            if anchor_laps
+            else 0.0
+        )
         now_pct = dmg.front_wing_pct if damage is not None else wing_by_lap.get(current.lap_number, 0.0)
         dmg = replace(dmg, front_wing_pct=now_pct, anchor_front_wing_pct=anchor_pct)
     stint_models, fresh_source = None, prior.model_version
@@ -755,12 +932,20 @@ def simulate(
     best = plans[0]
     alternatives = _distinct(plans, N_ALTERNATIVES + 1)[1:]
     box_now = current.lap_number + 1
+    best_box_now = next((p for p in plans if p.stops and p.stops[0][0] == box_now), None)
+    best_stay = next((p for p in plans if not p.stops or p.stops[0][0] > box_now), None)
+    box_vs = (
+        None
+        if best_box_now is None or best_stay is None
+        else best_box_now.timing_total_ms() - best_stay.timing_total_ms()
+    )
     window = pit_window.decide(
         pit_window.cost_curve(plans),
         current.lap_number,
         total_laps,
         window_calibration,
         previous_call=previous_call,
+        box_now_vs_stay_ms=box_vs,
     )
     lis = current.lap_in_stint
     too_early = lis is not None and int(lis) < EARLY_STINT_LAPS
@@ -768,8 +953,32 @@ def simulate(
     # pit entry, so the guard would ban every optional repair. Longer races
     # keep it, including a mandatory compound stop which is already exempt.
     short_race = int(total_laps) <= STANDARD_SHORT_RACE_LAPS
-    if window.get("call") == "BOX" and too_early and window.get("reason") != "mandatory" and not short_race:
-        window = {**window, "call": "STAY_OUT", "reason": "early_stint"}
+    cheapest_now = bool(best.stops and best.stops[0][0] == box_now)
+    if too_early and window.get("reason") != "mandatory" and not short_race:
+        if window.get("call") == "BOX":
+            window = {**window, "call": "STAY_OUT", "reason": "early_stint"}
+        elif window.get("call") == "STAY_OUT" and cheapest_now:
+            window = {**window, "reason": "early_stint"}
+    wet_memory = None
+    wet_trace = None
+    if include_wet:
+        baseline_ms = float(state.anchor_ms) if state.anchor_ms is not None else None
+        window, best, wet_memory, wet_trace = maybe_apply_wet_crossover(
+            window=window,
+            best=best,
+            live_lap=current.lap_number,
+            total_laps=int(total_laps),
+            current_compound=code,
+            weather=weather,
+            weather_snapshot=weather_snapshot,
+            field_tyres=field_tyres,
+            field_laps=field_laps,
+            player_index=player_index,
+            history=seen,
+            baseline_ms=baseline_ms,
+            pit_context=pit_context,
+            previous_state=wet_crossover_previous,
+        )
     inputs["box_threshold"] = LEARNED if window["calibrated"] else ASSUMPTION
     rejoin = None
     if cars is not None and player_index is not None:
@@ -778,10 +987,9 @@ def simulate(
         rejoin = estimate_rejoin(
             cars, int(player_index), float(pit_info["pit_loss_ms"]) / 1000.0, period="green"
         )
-    best_box_now = next((p for p in plans if p.stops and p.stops[0][0] == box_now), None)
-    best_stay = next((p for p in plans if not p.stops or p.stops[0][0] > box_now), None)
     out.update(
         available=True,
+        provisional=provisional,
         compounds_considered=[{"compound": c, "compound_name": compound_label(c)} for c in cands],
         compounds_used=sorted(used),
         pit_loss=pit_info,
@@ -794,19 +1002,17 @@ def simulate(
             "repair_ms": dmg.repair_ms(),
         },
         box_this_lap=window["call"] == "BOX",
-        cheapest_is_box_now=bool(best.stops and best.stops[0][0] == box_now),
+        cheapest_is_box_now=cheapest_now,
         pit_window=window,
         rejoin=rejoin,
+        wet_crossover=wet_trace,
+        wet_crossover_state=wet_memory,
         best=best.to_json(),
         margin_to_next_ms=(alternatives[0].total_ms - best.total_ms) if alternatives else None,
         margin_to_next_lap_ms=(plans[1].total_ms - best.total_ms) if len(plans) > 1 else None,
         best_if_box_now=None if best_box_now is None else best_box_now.to_json(),
         best_if_stay_out=None if best_stay is None else best_stay.to_json(),
-        box_now_vs_stay_ms=(
-            None
-            if best_box_now is None or best_stay is None
-            else best_box_now.total_ms - best_stay.total_ms
-        ),
+        box_now_vs_stay_ms=box_vs,
         alternatives=[p.to_json() for p in alternatives],
         n_plans=len(plans),
         state={
@@ -815,9 +1021,152 @@ def simulate(
             "wear_end_pct": state.wear_end_pct,
             "fuel_end_kg": state.fuel_end_kg,
         },
+        cost_basis=_cost_basis(
+            state,
+            prior,
+            lap=current.lap_number,
+            total_laps=int(total_laps),
+            current_compound=code,
+            compounds=cands,
+            stint_models=stint_models,
+            pit_loss_ms=float(pit_info["pit_loss_ms"]),
+            pit_loss_source=str(pit_info.get("source") or "fixed_default"),
+            min_stint_laps=int(rule["min_stint_laps"]),
+            compound_rule=str(rule["status"]),
+            tyre_labels=_tyre_labels(pit_context),
+            damage_unrepaired_ms=dmg.lap_delta_ms(False),
+            damage_repaired_ms=dmg.lap_delta_ms(True),
+            repair_ms=dmg.repair_ms(),
+        ),
         tyre_labels=_tyre_labels(pit_context),
     )
     return to_jsonable(out)
+
+
+def cost_explicit_stops(
+    basis: Mapping[str, Any],
+    stops: Sequence[tuple[int, int]],
+    *,
+    repair: bool = False,
+) -> Optional[dict[str, Any]]:
+    """Cost one named plan with the same stint functions the live simulator uses.
+
+    Fuel is omitted. It is the same additive term for every plan that covers
+    the same remaining laps, so it does not change the difference. The result
+    is remaining-race cost from the end of ``basis["lap"]``, not elapsed time.
+    """
+    lap = int(basis["lap"])
+    total = int(basis["total_laps"])
+    if any(int(p) <= lap or int(p) >= total for p, _ in stops):
+        return None
+    ordered = [int(p) for p, _ in stops]
+    if ordered != sorted(ordered) or len(ordered) != len(set(ordered)):
+        return None
+    bounds = [lap] + ordered + [total]
+    min_stint = int(basis.get("min_stint_laps") or 1)
+    stint_counts = [stint_lap_count(bounds[i], bounds[i + 1]) for i in range(len(bounds) - 1)]
+    if any(n < min_stint for n in stint_counts[1:]):
+        return None
+    state = SimpleNamespace(
+        tyre_age_at_start=float(basis["tyre_age_at_start"]),
+        anchor_ms=float(basis["anchor_ms"]),
+        slope_ms_per_lap=float(basis["slope_ms_per_lap"]),
+        anchor_age=float(basis["anchor_age"]),
+        wear_end_pct=basis.get("wear_end_pct"),
+        wear_rate_pct=float(basis["wear_rate_pct"]),
+    )
+    n_cur = stint_counts[0]
+    current_ms, wear_end, cliff = current_stint_cost(state, n_cur)
+    laps_ms = current_ms
+    new_ms = 0.0
+    wears: list[Optional[float]] = [wear_end]
+    raw_models = basis.get("models") if isinstance(basis.get("models"), dict) else {}
+    for index, (_pit, code) in enumerate(stops):
+        n = stint_counts[index + 1]
+        model_raw = raw_models.get(str(int(code))) or raw_models.get(int(code))
+        if not isinstance(model_raw, dict):
+            return None
+        model = StintModel(
+            int(code),
+            float(model_raw["fresh_ms"]),
+            float(model_raw["slope_ms"]),
+            float(model_raw["wear_rate_pct"]),
+        )
+        laps_i, wear_i, cliff_i = new_stint_cost(model, n, 0.0)
+        laps_ms += laps_i
+        new_ms += laps_i
+        cliff += cliff_i
+        wears.append(wear_i)
+    pit_ms = len(stops) * float(basis["pit_loss_ms"])
+    if repair:
+        pit_ms += float(basis.get("repair_ms") or 0.0)
+    damage_rate = float(basis.get("damage_repaired_ms") or 0.0) if repair else float(basis.get("damage_unrepaired_ms") or 0.0)
+    after_first_stop = sum(stint_counts[1:]) if stops else 0
+    damage_ms = float(basis.get("damage_unrepaired_ms") or 0.0) * n_cur + damage_rate * after_first_stop
+    cliff_ms = cliff * CLIFF_PENALTY_MS_PER_LAP
+    total_ms = laps_ms + pit_ms + damage_ms + cliff_ms
+    return {
+        "stops": [{"lap": int(p), "compound": int(c)} for p, c in stops],
+        "total_ms": total_ms,
+        "laps_ms": laps_ms,
+        "current_stint_ms": current_ms,
+        "new_stint_ms": new_ms,
+        "pit_ms": pit_ms,
+        "damage_ms": damage_ms,
+        "cliff_ms": cliff_ms,
+        "stint_wear_end": wears,
+        "cliff_laps": cliff,
+    }
+
+
+def _cost_basis(
+    state: LiveState,
+    prior: StrategyPrior,
+    *,
+    lap: int,
+    total_laps: int,
+    current_compound: Optional[int],
+    compounds: Sequence[int],
+    stint_models: Optional[dict[int, StintModel]],
+    pit_loss_ms: float,
+    pit_loss_source: str,
+    min_stint_laps: int,
+    compound_rule: str,
+    tyre_labels: dict[int, str],
+    damage_unrepaired_ms: float,
+    damage_repaired_ms: float,
+    repair_ms: float,
+) -> dict[str, Any]:
+    models: dict[str, dict[str, float]] = {}
+    for code in compounds:
+        model = (stint_models or {}).get(int(code)) or new_stint_model(state, prior, int(code))
+        models[str(int(code))] = {
+            "fresh_ms": model.fresh_ms,
+            "slope_ms": model.slope_ms,
+            "wear_rate_pct": model.wear_rate_pct,
+        }
+    return {
+        "lap": int(lap),
+        "total_laps": int(total_laps),
+        "anchor_ms": state.anchor_ms,
+        "anchor_age": state.anchor_age,
+        "tyre_age_at_start": state.tyre_age_at_start,
+        "slope_ms_per_lap": state.slope_ms_per_lap,
+        "wear_end_pct": state.wear_end_pct,
+        "wear_rate_pct": state.wear_rate_pct,
+        "current_compound": None if current_compound is None else int(current_compound),
+        "pit_loss_ms": float(pit_loss_ms),
+        "pit_loss_source": pit_loss_source,
+        "min_stint_laps": int(min_stint_laps),
+        "compound_rule": compound_rule,
+        "model_version": prior.model_version,
+        "models": models,
+        "tyre_labels": {str(k): v for k, v in tyre_labels.items()},
+        "damage_unrepaired_ms": float(damage_unrepaired_ms),
+        "damage_repaired_ms": float(damage_repaired_ms),
+        "repair_ms": float(repair_ms),
+        "fuel_note": "Fuel is omitted from both totals because it is the same over the same remaining laps.",
+    }
 
 
 def _tyre_labels(ctx: Optional[PitContext]) -> dict[int, str]:
@@ -837,6 +1186,513 @@ def _tyre_labels(ctx: Optional[PitContext]) -> dict[int, str]:
     return labels
 
 
+@dataclass
+class PlanForPitState:
+    """Snapshot at end of lap L for a pure what-if pit query (no LLM)."""
+
+    live_state: LiveState
+    prior: Optional[StrategyPrior]
+    lap_number: int
+    total_laps: int
+    current_compound: Optional[int]
+    used_compounds: set[int]
+    compounds: Sequence[int]
+    compound_rule: str
+    min_stint_laps: int
+    pit_loss_ms: float
+    damage: Damage = field(default_factory=Damage)
+    stint_models: Optional[dict[int, StintModel]] = None
+    set_wear: Optional[dict[int, list[float]]] = None
+    set_life: Optional[dict[int, list[Optional[int]]]] = None
+    pit_loss_for_lap: Optional[Callable[[int], float]] = None
+    baseline_total_ms: Optional[float] = None
+    window_calibration: Optional[pit_window.Calibration] = None
+    wear_worst_end_pct: Optional[float] = None
+    prior_source: str = "joblib"
+
+
+_COMPOUND_TOKEN_PATTERNS: dict[str, int] = {
+    "c0": 21,
+    "c1": 20,
+    "c2": 19,
+    "c3": 18,
+    "c4": 17,
+    "c5": 16,
+    "c6": 22,
+    "soft": 16,
+    "softs": 16,
+    "medium": 17,
+    "mediums": 17,
+    "hard": 18,
+    "hards": 18,
+    "inter": 7,
+    "intermediate": 7,
+    "inters": 7,
+    "intermediates": 7,
+    "wet": 8,
+    "wets": 8,
+    "morbida": 16,
+    "morbide": 16,
+    "media": 17,
+    "medie": 17,
+    "dura": 18,
+    "dure": 18,
+    "intermedia": 7,
+    "intermedie": 7,
+    "bagnata": 8,
+    "bagnato": 8,
+    "bagnate": 8,
+}
+# Global C-codes and wet compounds only; soft/medium/hard names are session-specific (tyre_labels).
+_C_TOKEN_TO_ACTUAL_NAMES = frozenset(
+    {f"c{i}" for i in range(7)}
+    | {"inter", "intermediate", "inters", "intermediates", "intermedia", "intermedie", "wet", "wets", "bagnata", "bagnato", "bagnate"}
+)
+
+
+def parse_compound_token(
+    token: Any,
+    basis: Mapping[str, Any],
+    *,
+    tyre_labels: Optional[Mapping[Any, Any]] = None,
+) -> Optional[int]:
+    if token is None or token == "":
+        return None
+    try:
+        code = int(token)
+        return code if code in COMPOUND_NAMES or code in DRY_CODES or code in (7, 8) else code
+    except (TypeError, ValueError):
+        pass
+    raw = str(token).strip().lower().replace(" tyres", "").replace("tyres", "")
+    labels = dict(tyre_labels or basis.get("tyre_labels") or {})
+    from telemetry.driver_tyre_speech import map_from_labels
+
+    session_map = map_from_labels(labels)
+    spoken_actual = session_map.actual_for_spoken(raw)
+    if spoken_actual is not None:
+        return spoken_actual
+    if raw in _COMPOUND_TOKEN_PATTERNS and raw in _C_TOKEN_TO_ACTUAL_NAMES:
+        return _COMPOUND_TOKEN_PATTERNS[raw]
+    for code, name in labels.items():
+        if str(name).lower().rstrip("s") == raw.rstrip("s") or str(name).lower() == raw:
+            try:
+                return int(code)
+            except (TypeError, ValueError):
+                continue
+    from telemetry.voice_talkback.counterfactual import _compound_code
+
+    return _compound_code(dict(basis), str(token).strip())
+
+
+def sim_snapshot_from_brief(brief: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+    strategy = brief.get("strategy")
+    if not isinstance(strategy, Mapping) or not strategy.get("available"):
+        return None
+    basis = strategy.get("cost_basis")
+    if not isinstance(basis, Mapping):
+        return None
+    fc = brief.get("forecast") if isinstance(brief.get("forecast"), Mapping) else {}
+    state_blob = fc.get("state") if fc.get("available") and isinstance(fc.get("state"), Mapping) else {}
+    models = basis.get("models") if isinstance(basis.get("models"), Mapping) else {}
+    compounds: list[dict[str, Any]] = []
+    for key in models:
+        try:
+            code = int(key)
+        except (TypeError, ValueError):
+            continue
+        compounds.append({"compound": code, "compound_name": compound_label(code)})
+    stops = strategy.get("stops") or []
+    best = {"stops": stops, "total_ms": basis.get("baseline_total_ms")}
+    return {
+        "available": True,
+        "lap_number": strategy.get("lap") or brief.get("lap"),
+        "total_laps": strategy.get("total_laps"),
+        "compounds_considered": compounds,
+        "compounds_used": list(strategy.get("compounds_used") or basis.get("compounds_used") or []),
+        "compound_rule": strategy.get("compound_rule"),
+        "min_stint_laps": strategy.get("min_stint_laps"),
+        "cost_basis": dict(basis),
+        "pit_loss": strategy.get("pit_loss"),
+        "best": best,
+        "state": dict(state_blob),
+    }
+
+
+def live_state_from_sim_snapshot(sim: Mapping[str, Any]) -> LiveState:
+    state_blob = sim.get("state") if isinstance(sim.get("state"), Mapping) else {}
+    basis = sim.get("cost_basis") if isinstance(sim.get("cost_basis"), Mapping) else {}
+    return LiveState(
+        session_uid=0,
+        lap_number=int(sim.get("lap_number") or 0),
+        softness=None,
+        track_temperature=None,
+        tyre_age_at_start=float(
+            state_blob.get("tyre_age_at_start")
+            or state_blob.get("anchor_age")
+            or basis.get("anchor_age")
+            or 0
+        ),
+        anchor_ms=float(state_blob.get("anchor_ms") or basis.get("anchor_ms") or 90_000),
+        anchor_age=float(state_blob.get("anchor_age") or basis.get("anchor_age") or 0),
+        anchor_fuel_mid_kg=50.0,
+        slope_ms_per_lap=float(state_blob.get("slope_ms_per_lap") or 0),
+        slope_prior_ms=float(state_blob.get("slope_ms_per_lap") or 0),
+        slope_observed_ms=None,
+        n_slope_laps=int(state_blob.get("n_slope_laps") or 0),
+        wear_end_pct=state_blob.get("wear_end_pct"),
+        wear_rate_pct=float(state_blob.get("wear_rate_pct") or 0),
+        wear_prior_pct=float(state_blob.get("wear_rate_pct") or 0),
+        n_wear_laps=int(state_blob.get("n_wear_laps") or 0),
+        fuel_end_kg=state_blob.get("fuel_end_kg"),
+        fuel_rate_kg=None,
+    )
+
+
+def plan_for_pit_state_from_sim(
+    sim: Mapping[str, Any],
+    live_state: LiveState,
+    prior: Optional[StrategyPrior],
+    *,
+    prior_source: str = "joblib",
+) -> Optional[PlanForPitState]:
+    if not sim.get("available"):
+        return None
+    basis = sim.get("cost_basis")
+    if not isinstance(basis, dict):
+        return None
+    try:
+        compounds = [int(c["compound"]) for c in sim.get("compounds_considered") or []]
+    except (KeyError, TypeError, ValueError):
+        compounds = []
+    used_raw = sim.get("compounds_used") or []
+    used = {int(c) for c in used_raw}
+    pit = sim.get("pit_loss") if isinstance(sim.get("pit_loss"), dict) else {}
+    best = sim.get("best") if isinstance(sim.get("best"), dict) else {}
+    return PlanForPitState(
+        live_state=live_state,
+        prior=prior,
+        lap_number=int(sim["lap_number"]),
+        total_laps=int(sim["total_laps"]),
+        current_compound=basis.get("current_compound"),
+        used_compounds=used,
+        compounds=compounds or list(used),
+        compound_rule=str(sim.get("compound_rule") or COMPOUND_CHANGE_REQUIRED),
+        min_stint_laps=int(sim.get("min_stint_laps") or MIN_STINT_LAPS),
+        pit_loss_ms=float(basis.get("pit_loss_ms") or pit.get("pit_loss_ms") or PIT_LOSS_MS),
+        wear_worst_end_pct=live_state.wear_end_pct,
+        baseline_total_ms=float(best.get("total_ms")) if best.get("total_ms") is not None else None,
+        prior_source=prior_source,
+    )
+
+
+def _effective_prior(state: PlanForPitState):
+    from telemetry.strategy_model import fit_prior as _fit_prior
+
+    if state.prior is not None:
+        return state.prior
+    return _fit_prior([])
+
+
+def _ordinal_tyre_labels(compounds: Sequence[int]) -> dict[str, str]:
+    from telemetry.driver_tyre_speech import SessionTyreMap
+
+    tyre_map = SessionTyreMap()
+    tyre_map.dry_actuals.update(int(c) for c in compounds)
+    return {
+        str(code): slot
+        for code in compounds
+        if (slot := tyre_map.slot_for_actual(int(code))) is not None
+    }
+
+
+def plan_for_pit(
+    state: PlanForPitState,
+    pit_lap: int,
+    compound: Optional[int] = None,
+) -> dict[str, Any]:
+    """Best legal plan with first stop on ``pit_lap``. Pure; suitable for orchestrator tools."""
+    import time
+
+    started = time.perf_counter()
+    trace_id = f"pfp-{state.lap_number}-{pit_lap}-{int(started * 1000)}"
+    tyre_labels = _ordinal_tyre_labels(state.compounds)
+    out: dict[str, Any] = {
+        "available": False,
+        "pit_lap": int(pit_lap),
+        "requested_compound": None if compound is None else int(compound),
+        "recommended_compound": None,
+        "recommended_compound_name": None,
+        "plan": None,
+        "stops_remaining": 0,
+        "delta_vs_baseline_ms": None,
+        "delta_vs_baseline_s": None,
+        "wear_worst_end_pct": state.wear_worst_end_pct,
+        "wear_projection_end_pct": None,
+        "laps_to_worst_cliff": None,
+        "uncertainty_ms": None,
+        "uncertainty_source": "none",
+        "legal": None,
+        "requested_feasible": None,
+        "explanation": None,
+        "best_alternative_compound": None,
+        "best_alternative_compound_name": None,
+        "best_alternative_plan": None,
+        "best_alternative_delta_ms": None,
+        "trace": {
+            "trace_id": trace_id,
+            "engine": "plan_for_pit",
+            "model_version": state.prior.model_version if state.prior else "no_prior",
+            "prior_source": state.prior_source,
+        },
+        "tyre_labels": tyre_labels,
+    }
+    if state.prior_source == "no_prior":
+        out["uncertainty_ms"] = float(os.getenv("F1_PLAN_FOR_PIT_NO_PRIOR_UNCERTAINTY_MS", "2500"))
+        out["uncertainty_source"] = "no_prior"
+    if compound is not None:
+        out["requested_compound_name"] = compound_label(int(compound))
+    if pit_lap <= state.lap_number:
+        out["reason"] = "pit_lap_not_in_future"
+        out["trace"]["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
+        return to_jsonable(out)
+    if pit_lap >= state.total_laps:
+        out["reason"] = "pit_lap_after_finish"
+        out["trace"]["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
+        return to_jsonable(out)
+    prior = _effective_prior(state)
+    plans = enumerate_plans(
+        state.live_state,
+        prior,
+        total_laps=state.total_laps,
+        current_compound=state.current_compound,
+        used_compounds=state.used_compounds,
+        compounds=state.compounds,
+        damage=state.damage,
+        pit_loss_ms=state.pit_loss_ms,
+        stint_models=state.stint_models,
+        set_wear=state.set_wear,
+        set_life=state.set_life,
+        pit_loss_for_lap=state.pit_loss_for_lap,
+        compound_rule=state.compound_rule,
+        min_stint_laps=state.min_stint_laps,
+    )
+    if not plans:
+        out["reason"] = "no_feasible_plan"
+        out["trace"]["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
+        return to_jsonable(out)
+    baseline_ms = state.baseline_total_ms if state.baseline_total_ms is not None else plans[0].total_ms
+    forced = [p for p in plans if p.stops and int(p.stops[0][0]) == int(pit_lap)]
+    if compound is not None:
+        forced = [p for p in forced if int(p.stops[0][1]) == int(compound)]
+    if not forced:
+        explanation: Optional[str] = None
+        at_lap = [p for p in plans if p.stops and int(p.stops[0][0]) == int(pit_lap)]
+        cap = plan_wear_cap_pct()
+        requested_feasible = False
+        with_compound: list[Plan] = []
+        if compound is not None:
+            if not _rule_ok(
+                state.used_compounds,
+                [int(compound)],
+                compound_rule=state.compound_rule,
+            ):
+                explanation = (
+                    f"{compound_label(compound)} violates the two-compound rule "
+                    f"({state.compound_rule})."
+                )
+            else:
+                with_compound = [p for p in at_lap if int(p.stops[0][1]) == int(compound)]
+                if with_compound:
+                    worst = _max_stint_wear_pct(with_compound[0])
+                    if worst > cap:
+                        explanation = (
+                            f"{compound_label(compound)} would exceed wear cap by "
+                            f"{worst - cap:.1f}% (cap {cap:.0f}%, cliff {WEAR_CLIFF_PCT:.0f}%)."
+                        )
+                    else:
+                        explanation = f"No feasible plan stops on {compound_label(compound)} at lap {pit_lap}."
+                else:
+                    explanation = f"No plan uses {compound_label(compound)} at lap {pit_lap}."
+            requested_feasible = bool(with_compound) if compound is not None else False
+            legal_at = [p for p in at_lap if int(p.stops[0][1]) != int(compound)] if compound is not None else at_lap
+            if legal_at:
+                rec = min(legal_at, key=lambda p: p.total_ms)
+                code = int(rec.stops[0][1])
+                delta = rec.total_ms - baseline_ms
+                out["best_alternative_compound"] = code
+                out["best_alternative_compound_name"] = compound_label(code)
+                out["best_alternative_plan"] = rec.to_json()
+                out["best_alternative_delta_ms"] = round(delta, 1)
+                out["trace"]["cap_penalty_ms"] = float(rec.cap_penalty_ms)
+                extra = f" Best alternative is {compound_label(code)}, delta {delta / 1000.0:+.1f} s."
+                explanation = (explanation or "Requested compound not feasible at this pit lap.") + extra
+        else:
+            explanation = explanation or "No plan stops at this pit lap."
+        out.update(
+            available=True,
+            reason="no_legal_plan_at_pit_lap",
+            legal=False if compound is not None else None,
+            requested_feasible=requested_feasible if compound is not None else None,
+            explanation=explanation,
+        )
+        out["trace"]["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
+        return to_jsonable(out)
+    best = min(forced, key=lambda p: p.total_ms)
+    rec_code = int(best.stops[0][1])
+    wears = [w for w in best.stint_wear_end if w is not None and float(w) > 0.0]
+    wear_end = max(wears) if wears else None
+    if wear_end is None and state.live_state.wear_rate_pct and remaining_laps > 0:
+        last_code = int(best.stops[-1][1]) if best.stops else rec_code
+        model = StintModel(
+            last_code,
+            state.live_state.anchor_ms,
+            state.live_state.slope_ms_per_lap,
+            state.live_state.wear_rate_pct,
+        )
+        _, projected, _ = new_stint_cost(model, int(remaining_laps), wear_start=0.0)
+        wear_end = projected
+    remaining_laps = (
+        stint_lap_count(state.lap_number, state.total_laps)
+        if not best.stops
+        else stint_lap_count(int(best.stops[-1][0]), state.total_laps)
+    )
+    cliff_laps = _cliff_laps(wear_end, state.live_state.wear_rate_pct, remaining_laps)
+    delta = best.total_ms - baseline_ms
+    target = best.stops[0][0] if best.stops else None
+    unc_ms: Optional[float] = None
+    if state.window_calibration is not None and target is not None:
+        base_target = plans[0].stops[0][0] if plans[0].stops else None
+        if base_target is not None:
+            unc_ms = state.window_calibration.u(abs(int(pit_lap) - int(base_target)))
+            out["uncertainty_source"] = "pit_window_calibration"
+    req_ok = compound is None or int(rec_code) == int(compound)
+    out.update(
+        available=True,
+        legal=True,
+        requested_feasible=req_ok,
+        explanation=f"{compound_label(rec_code)} at lap {pit_lap}: delta {delta / 1000.0:+.1f} s vs baseline.",
+        recommended_compound=rec_code,
+        recommended_compound_name=compound_label(rec_code),
+        plan=best.to_json(),
+        stops_remaining=len(best.stops),
+        delta_vs_baseline_ms=round(delta, 1),
+        delta_vs_baseline_s=round(delta / 1000.0, 3),
+        wear_projection_end_pct=wear_end,
+        laps_to_worst_cliff=cliff_laps,
+        uncertainty_ms=unc_ms,
+        manage_notes=_manage_notes(best, state),
+    )
+    out["trace"]["cap_penalty_ms"] = float(best.cap_penalty_ms)
+    out["trace"]["latency_ms"] = round((time.perf_counter() - started) * 1000, 3)
+    out["trace"]["n_plans_considered"] = len(forced)
+    return to_jsonable(out)
+
+
+def _manage_notes(plan: Plan, state: PlanForPitState) -> list[str]:
+    notes: list[str] = []
+    if "wear_above_cliff" in plan.flags:
+        notes.append("wear_cliff_risk")
+    if plan.repair_front_wing:
+        notes.append("wing_repair_in_plan")
+    if state.wear_worst_end_pct is not None and state.wear_worst_end_pct >= WEAR_CLIFF_PCT * 0.85:
+        notes.append("manage_worst_corner_wear")
+    w = plan.stint_wear_end[-1] if plan.stint_wear_end else None
+    if w is not None and w >= WEAR_CLIFF_PCT * 0.8:
+        notes.append("final_stint_wear")
+    return notes
+
+
+def is_real_tyre_stop(previous: LapSnapshot, current: LapSnapshot) -> bool:
+    """True when the car is on a new tyre stint (compound change or age reset)."""
+    if previous.compound_at_start is not None and current.compound_at_start is not None:
+        if int(previous.compound_at_start) != int(current.compound_at_start):
+            return True
+    if previous.tyre_age_at_start is not None and current.tyre_age_at_start is not None:
+        if int(current.tyre_age_at_start) < int(previous.tyre_age_at_start):
+            return True
+    return False
+
+
+def build_new_plan_event(
+    *,
+    lap_number: int,
+    compound_at_start: Optional[int],
+    strategy: Optional[Mapping[str, Any]],
+    sim: Optional[Mapping[str, Any]],
+) -> Optional[dict[str, Any]]:
+    """Concise payload for the radio layer after an unannounced stop."""
+    if not strategy or not strategy.get("available"):
+        return None
+    if sim is not None and not sim.get("available"):
+        return None
+    plan = strategy.get("plan")
+    stops = []
+    best = (sim or {}).get("best") if isinstance(sim, dict) else None
+    if isinstance(best, dict):
+        stops = best.get("stops") or []
+    wear_end = strategy.get("wear_end_pct")
+    if wear_end is None and isinstance(sim, dict):
+        best_wear = (sim.get("best") or {}).get("stint_wear_end")
+        if isinstance(best_wear, list) and best_wear:
+            try:
+                wear_end = float(best_wear[-1])
+            except (TypeError, ValueError):
+                wear_end = None
+    labels = (sim or {}).get("tyre_labels") if isinstance(sim, dict) else {}
+    return to_jsonable(
+        {
+            "kind": "phase5_new_plan",
+            "lap": lap_number,
+            "compound": compound_at_start,
+            "compound_name": compound_label(compound_at_start),
+            "tyre_labels": labels,
+            "provisional": bool((sim or {}).get("provisional")),
+            "plan_text": plan or plan_text(best),
+            "target_lap": strategy.get("target_lap"),
+            "stops_remaining": len(stops),
+            "call": strategy.get("call"),
+            "manage": _manage_notes_from_brief(strategy, sim),
+            "wear_projection_end_pct": wear_end,
+        }
+    )
+
+
+def _manage_notes_from_brief(strategy: Mapping[str, Any], sim: Optional[Mapping[str, Any]]) -> list[str]:
+    notes: list[str] = []
+    if strategy.get("mandatory_stop"):
+        notes.append("mandatory_stop_pending")
+    flags = []
+    if isinstance(sim, dict) and isinstance(sim.get("best"), dict):
+        flags = list(sim["best"].get("flags") or [])
+    if "wear_above_cliff" in flags:
+        notes.append("wear_cliff_risk")
+    return notes
+
+
+def new_plan_radio_line(event: Mapping[str, Any], *, labels: Optional[Mapping[Any, Any]] = None) -> str:
+    """Plan-only post-stop line (pit exit and unannounced stop); no Stop confirmed."""
+    from telemetry.driver_tyre_speech import driver_facing_plan_line
+    from telemetry.voice_talkback.fast_path import clamp_spoken
+
+    label_map = labels or event.get("tyre_labels")
+    plan_raw = event.get("plan_text") or "updated plan"
+    plan = driver_facing_plan_line(plan_raw, labels=label_map) if plan_raw != "updated plan" else plan_raw
+    stops = event.get("stops_remaining")
+    parts: list[str] = []
+    if stops == 0 or plan == "no stop":
+        parts.append("Run to the end.")
+    elif plan and plan != "updated plan":
+        parts.append(f"Plan: {plan}.")
+    else:
+        parts.append("Phase 5 plan updated.")
+    if stops is not None and stops > 0:
+        if int(stops) == 1:
+            parts.append("One more stop.")
+        else:
+            parts.append(f"{int(stops)} more stops.")
+    return clamp_spoken(" ".join(parts).strip())
+
+
 def plan_text(plan: Optional[dict[str, Any]]) -> Optional[str]:
     """Spoken-style plan, e.g. "lap 32 C4, lap 51 C4, new wing"."""
     if not plan:
@@ -853,13 +1709,34 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
         return {"available": False, "reason": (sim or {}).get("reason")}
     best = sim["best"]
     stops = best.get("stops") or []
-    code = stops[0].get("compound") if stops else None
+    try:
+        live = int(sim["lap_number"])
+    except (KeyError, TypeError, ValueError):
+        live = 0
+    from telemetry.strategy_stops import upcoming_stops
+
+    upcoming = upcoming_stops(stops, live)
+    code = upcoming[0].get("compound") if upcoming else (stops[0].get("compound") if stops else None)
     labels = sim.get("tyre_labels") if isinstance(sim.get("tyre_labels"), dict) else {}
     spoken = labels.get(str(code)) if code is not None else None
     alt = (sim.get("alternatives") or [None])[0]
     margin = sim.get("margin_to_next_ms")
     box_vs = sim.get("box_now_vs_stay_ms")
     w = sim.get("pit_window") or {}
+    basis = sim.get("cost_basis") if isinstance(sim.get("cost_basis"), dict) else {}
+    from telemetry.driver_tyre_speech import driver_plan_text
+    from telemetry.prerace_strategy import describe_stints
+    label_map = labels if isinstance(labels, dict) else {}
+
+    try:
+        remaining: Optional[list[dict[str, Any]]] = describe_stints(
+            int(sim["lap_number"]),
+            int(sim["total_laps"]),
+            basis.get("current_compound"),
+            [(int(s["lap"]), int(s["compound"])) for s in stops],
+        )
+    except (KeyError, TypeError, ValueError):
+        remaining = None
     return {
         "available": True,
         "lap": sim["lap_number"],
@@ -884,9 +1761,17 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
         "box_threshold_s": None if w.get("box_threshold_ms") is None else round(w["box_threshold_ms"] / 1000.0, 2),
         "box_threshold_source": w.get("box_threshold_source"),
         "plan": plan_text(best),
-        "stops": [{"lap": s["lap"], "compound_name": s["compound_name"]} for s in best["stops"]],
+        "driver_plan": driver_plan_text(best, labels=label_map),
+        "stops": [
+            {"lap": s["lap"], "compound": s.get("compound"), "compound_name": s["compound_name"]}
+            for s in (upcoming if upcoming else best["stops"])
+        ],
+        "stops_remaining": len(upcoming if upcoming else stops),
+        # Remaining race from the end of ``lap``: the first entry is only the rest of the current stint.
+        "stints": remaining,
         "repair_front_wing": best.get("repair_front_wing", False),
         "alternative": plan_text(alt),
+        "driver_alternative": driver_plan_text(alt, labels=label_map) if alt else None,
         "alternative_loss_s": None if margin is None else round(margin / 1000.0, 1),
         "box_now_vs_stay_s": None if box_vs is None else round(box_vs / 1000.0, 1),
         "compound_rule": sim.get("compound_rule"),
@@ -903,6 +1788,8 @@ def brief_strategy(sim: Optional[dict[str, Any]]) -> dict[str, Any]:
         "tyre_sets": sim.get("tyre_sets"),
         "game": sim.get("game"),
         "rejoin": sim.get("rejoin"),
+        "cost_basis": sim.get("cost_basis"),
+        "wet_crossover": sim.get("wet_crossover"),
     }
 
 

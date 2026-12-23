@@ -111,7 +111,7 @@ class RaceContext:
     wear_delta: Optional[float] = None
     tyre_life: Optional[int] = None
     tyre_life_source: str = "missing"
-    fuel_laps: Optional[float] = None
+    fuel_surplus_laps: Optional[float] = None
     fuel_margin: Optional[float] = None
     fuel_source: str = "missing"
     damage: dict[str, Any] = field(default_factory=dict)
@@ -127,9 +127,31 @@ class RaceContext:
     last_message: Optional[str] = None
     style: str = "calm"
     now: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    field_cars: list[dict[str, Any]] = field(default_factory=list)
+    player_last_lap_ms: Optional[int] = None
+    pace_delta_ms: Optional[float] = None
+    # Pre-race identity. Defaults keep a context with no lifecycle block unverified.
+    lifecycle_phase: str = "idle"
+    lifecycle_provisional: bool = False
+    provisional_track_id: Optional[int] = None
+    provisional_track_name: Optional[str] = None
+    bound_to_session: bool = False
+    bound_session_uid: Optional[str] = None
+    bound_track_id: Optional[int] = None
+    bound_prior_session_uids: tuple[str, ...] = ()
+    telemetry_snapshot: dict[str, Any] = field(default_factory=dict, repr=False)
+    brief_snapshot: dict[str, Any] = field(default_factory=dict, repr=False)
 
 
 def _live_lap(telemetry: Mapping[str, Any]) -> Optional[int]:
+    from telemetry.formation_hold import effective_live_race_lap, in_formation_hold
+
+    tel = dict(telemetry) if isinstance(telemetry, dict) else {}
+    if in_formation_hold(tel):
+        return None
+    mapped = effective_live_race_lap(tel)
+    if mapped is not None:
+        return mapped
     lap = telemetry.get("lap") if isinstance(telemetry.get("lap"), dict) else {}
     race = telemetry.get("race_state") if isinstance(telemetry.get("race_state"), dict) else {}
     for value in (lap.get("current_lap_num"), race.get("lap_number")):
@@ -137,6 +159,15 @@ def _live_lap(telemetry: Mapping[str, Any]) -> Optional[int]:
         if number is not None and number >= 1:
             return number
     return None
+
+
+def _player_context_lap(telemetry: Mapping[str, Any], raw_player_lap: Optional[int]) -> Optional[int]:
+    from telemetry.formation_hold import in_formation_hold
+
+    if in_formation_hold(dict(telemetry) if isinstance(telemetry, dict) else {}):
+        return None
+    live = _live_lap(telemetry)
+    return live if live is not None else raw_player_lap
 
 
 def _player_row(telemetry: Mapping[str, Any]) -> dict[str, Any]:
@@ -250,7 +281,7 @@ def _decision_fresh(
         return False, age
     live = _live_lap(telemetry)
     brief_live = _int(brief.get("live_lap"))
-    if live is not None and brief_live is not None and live > brief_live:
+    if live is not None and brief_live is not None and live > brief_live + 1:
         return False, age
     return True, age
 
@@ -274,6 +305,33 @@ def _weather_view(tel: Mapping[str, Any], strategy: Mapping[str, Any], live: Opt
     snap = dict(snap)
     snap["shadow"] = shadow
     return snap
+
+
+def _valid_lap_ms(value: Any) -> Optional[int]:
+    number = _int(value)
+    if number is None or number < 40000 or number > 180000:
+        return None
+    return number
+
+
+def _named_cars(cars: list[dict[str, Any]], names: dict[int, str], player: Optional[int]) -> list[dict[str, Any]]:
+    named: list[dict[str, Any]] = []
+    for car in cars:
+        idx = _int(car.get("vehicle_idx"))
+        named.append(
+            {
+                "vehicle_idx": idx,
+                "name": names.get(idx) if idx is not None else None,
+                "position": car.get("position"),
+                "last_lap_time_ms": _valid_lap_ms(car.get("last_lap_time_ms")),
+                "current_lap_num": car.get("current_lap_num"),
+                "compound_actual": car.get("compound_actual"),
+                "tyre_age_laps": car.get("tyre_age_laps"),
+                "in_pit": car.get("in_pit"),
+                "player": idx is not None and idx == player,
+            }
+        )
+    return named
 
 
 def load_shadow_row(root: Path, session_uid: Any) -> tuple[str, Optional[dict[str, Any]]]:
@@ -344,7 +402,7 @@ def build_context(
     ahead = _gap_fact(
         role="ahead",
         player_position=position if position_source == GAP_OBSERVED else _int(player.get("position")),
-        player_lap=_int(player.get("current_lap_num")) or live,
+        player_lap=_player_context_lap(tel, _int(player.get("current_lap_num"))),
         progress_fresh=progress_fresh,
         player_source=str(player.get("delta_source") or "missing"),
         cars=cars,
@@ -364,7 +422,7 @@ def build_context(
     behind = _gap_fact(
         role="behind",
         player_position=_int(player.get("position")) if progress_fresh else None,
-        player_lap=_int(player.get("current_lap_num")) or live,
+        player_lap=_player_context_lap(tel, _int(player.get("current_lap_num"))),
         progress_fresh=progress_fresh,
         player_source=str(player.get("position_source") or "missing"),
         cars=cars,
@@ -383,9 +441,11 @@ def build_context(
     session = tel.get("session") if isinstance(tel.get("session"), dict) else {}
     total = _int(session.get("total_laps")) or _int(strategy.get("total_laps")) or _int(brief_map.get("total_laps"))
     fuel = tel.get("fuel") if isinstance(tel.get("fuel"), dict) else {}
-    fuel_laps = _num(fuel.get("remaining_laps"))
+    fuel_surplus_laps = _num(fuel.get("fuel_surplus_laps"))
+    if fuel_surplus_laps is None:
+        fuel_surplus_laps = _num(fuel.get("remaining_laps"))
     fuel_source = "missing"
-    if fuel_laps is not None and fuel_laps > 0:
+    if fuel_surplus_laps is not None and fuel_surplus_laps != 0:
         fuel_source = "live_udp"
     elif fresh and forecast.get("available") and forecast.get("fuel_margin_laps") is not None:
         fuel_source = "phase5_forecast"
@@ -427,6 +487,21 @@ def build_context(
     samples = session.get("weather_forecast")
     if isinstance(samples, list) and samples and isinstance(samples[0], dict):
         rain = _int(samples[0].get("rain_percentage"))
+    lifecycle_block = tel.get("session_lifecycle") if isinstance(tel.get("session_lifecycle"), dict) else {}
+    life_phase = str(lifecycle_block.get("phase") or "idle")
+    if life_phase not in (
+        "idle",
+        "pre_race_provisional",
+        "live_confirmed",
+        "mismatch",
+        "ended",
+        "interrupted",
+    ):
+        life_phase = "idle"
+    user_choice = lifecycle_block.get("user_choice") if isinstance(lifecycle_block.get("user_choice"), dict) else {}
+    binding = lifecycle_block.get("binding") if isinstance(lifecycle_block.get("binding"), dict) else {}
+    prior_raw = binding.get("prior_session_uids") if isinstance(binding.get("prior_session_uids"), list) else []
+    bound = life_phase == "live_confirmed" and bool(binding.get("bound_to_session"))
     return RaceContext(
         session_uid=uid_key(uid),
         session_live=live_session,
@@ -451,7 +526,7 @@ def build_context(
         wear_delta=_num(tyres.get("wear_delta_avg")),
         tyre_life=life,
         tyre_life_source=life_source,
-        fuel_laps=fuel_laps if fuel_source == "live_udp" else None,
+        fuel_surplus_laps=fuel_surplus_laps if fuel_source == "live_udp" else None,
         fuel_margin=_num(forecast.get("fuel_margin_laps")) if fresh and forecast.get("available") else None,
         fuel_source=fuel_source,
         damage=damage,
@@ -467,4 +542,17 @@ def build_context(
         last_message=last_message,
         style=style if style in ("calm", "concise", "firm") else "calm",
         now=moment,
+        field_cars=_named_cars(cars, names, _int(tel.get("player_car_index"))),
+        player_last_lap_ms=_valid_lap_ms(player.get("last_lap_time_ms")),
+        pace_delta_ms=_num((brief_map.get("pace") or {}).get("delta_previous_lap_ms") if isinstance(brief_map.get("pace"), dict) else None),
+        lifecycle_phase=life_phase,
+        lifecycle_provisional=life_phase == "pre_race_provisional",
+        provisional_track_id=_int(user_choice.get("track_id")),
+        provisional_track_name=None if not user_choice.get("track_name") else str(user_choice.get("track_name")),
+        bound_to_session=bound,
+        bound_session_uid=uid_key(binding.get("session_uid")) if bound else None,
+        bound_track_id=_int(binding.get("track_id")) if bound else None,
+        bound_prior_session_uids=tuple(str(item) for item in prior_raw if item not in (None, "")),
+        telemetry_snapshot=dict(tel),
+        brief_snapshot=dict(brief_map),
     )

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import threading
 import time
 import unittest
@@ -205,14 +206,14 @@ class IntentTests(unittest.TestCase):
 class QueryTests(unittest.TestCase):
     def test_gap_ahead_uses_measured_udp(self):
         spoken = answer_text("What's the gap ahead?", _ctx())
-        self.assertEqual(spoken.text, "Gap ahead, six tenths.")
+        self.assertEqual(spoken.text, "Car ahead is six tenths.")
         self.assertEqual(spoken.sources, ["live_udp"])
         self.assertEqual(spoken.clip_plan[0]["template"], "GAP_AHEAD")
         self.assertEqual(spoken.clip_plan[0]["values"]["gap"], 0.6)
 
     def test_gap_behind(self):
         spoken = answer_text("What's the gap behind?", _ctx())
-        self.assertEqual(spoken.text, "Gap behind, eight tenths.")
+        self.assertEqual(spoken.text, "Car behind is eight tenths.")
         self.assertEqual(spoken.authority, "informational")
 
     def test_player_leading_has_no_car_ahead(self):
@@ -262,6 +263,13 @@ class QueryTests(unittest.TestCase):
     def test_fuel(self):
         on_target = answer_text("How's my fuel?", _ctx())
         self.assertEqual(on_target.text, "Fuel forecast is on target.")
+        surplus = _ctx(
+            telemetry=_telemetry(fuel={"fuel_surplus_laps": 2.4, "in_tank": 38.0}),
+            brief=_brief(forecast={"available": False}),
+        )
+        spoken = answer_text("How's my fuel?", surplus)
+        self.assertIn("over the distance", spoken.text.lower())
+        self.assertNotRegex(spoken.text.lower(), r"fuel for \d")
         short = _ctx(brief=_brief(forecast={"available": True, "fuel_margin_laps": -1.5}))
         self.assertIn("short", answer_text("Do I need to save fuel?", short).text)
         empty = _ctx(brief=_brief(forecast={"available": False}))
@@ -355,7 +363,8 @@ class QueryTests(unittest.TestCase):
             },
         }
         text = answer_text("Where would we rejoin?", _ctx(shadow=shadow, shadow_state="ok")).text
-        self.assertIn("Estimated pit exit is P9", text)
+        self.assertIn("Estimated rejoin", text)
+        self.assertIn("live gaps", text)
         self.assertIn("not verified", text)
         self.assertNotIn("you will rejoin", text.lower())
 
@@ -372,8 +381,8 @@ class QueryTests(unittest.TestCase):
         self.assertIn("Clear", weather.text)
         self.assertIn("28", weather.text)
         again = _ctx()
-        again.last_message = "Gap ahead, six tenths."
-        self.assertEqual(answer_text("Say that again", again).text, "Gap ahead, six tenths.")
+        again.last_message = "Car ahead is six tenths."
+        self.assertEqual(answer_text("Say that again", again).text, "Car ahead is six tenths.")
         tel = _telemetry(cars_progress=[_car(0, 2, 600, 600) | {"result_status": 3}])
         # result_status on the player row finishes the session
         player = dict(_car(0, 2, 600, 600))
@@ -588,15 +597,36 @@ class PipelineTests(unittest.TestCase):
 
     def test_worker_and_tts_failures_are_recoverable(self):
         broken = self._service(recognizer=ScriptRecognizer(RuntimeError("stt down")), synthesizer=Synth(wav=TimeoutError("tts")))
+        self._isolate_audio(broken)
         audio = broken._answer_audio(b"\xff\x0f" * 8000)
         self.assertEqual(audio["reason"], "stt_failed")
         self.assertGreaterEqual(broken.failures, 1)
         text = broken.ask_text("What's the gap ahead?")
-        self.assertEqual(text["text"], "Gap ahead, six tenths.")
+        self.assertEqual(text["text"], "Car ahead is six tenths.")
         self.assertIn(text["playback"], ("no_audio", "error"))
         self.assertGreaterEqual(broken.failures, 2)
         again = TalkbackService(load_config(), context_provider=lambda: _ctx(), synthesizer=Synth(b"ok"), player=ListPlayer())
+        self._isolate_audio(again)
         self.assertEqual(again.ask_text("How are my tyres?").get("playback"), "played")
+
+    def _isolate_audio(self, service: TalkbackService) -> None:
+        """Keep this case off the shared lease and audio bus.
+
+        Those files use wall-clock expiry. A claim left by an earlier test
+        makes the next ask return deferred until the hold expires.
+        """
+        import json
+        import tempfile
+
+        from telemetry.voice_talkback.lease import lease_path
+
+        lease = lease_path()
+        lease.parent.mkdir(parents=True, exist_ok=True)
+        lease.write_text(json.dumps({"until": 0, "priority": 0, "seconds": 0}), encoding="utf-8")
+        folder = Path(tempfile.mkdtemp(prefix="talkback-bus-"))
+        self.addCleanup(shutil.rmtree, folder, True)
+        if service.arbiter is not None:
+            service.arbiter.bus_path = folder / "audio_owner.json"
 
     def test_critical_message_rule(self):
         self.assertTrue(is_critical_message({"speak": True, "kind": "damage", "importance": 4}))

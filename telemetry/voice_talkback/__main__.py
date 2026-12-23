@@ -30,6 +30,7 @@ def _load_env() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     _load_env()
+    _arm_fault_log()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
     parser = argparse.ArgumentParser(description="F1 26 race-engineer push-to-talk")
     parser.add_argument("--discover", action="store_true", help="List microphones and controller buttons")
@@ -70,10 +71,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     from telemetry.voice_talkback.capture import WindowsMicrophone
     from telemetry.voice_talkback.devices import WindowsPoller
+    from telemetry.voice_talkback.feedback import FeedbackBank
+    from telemetry.voice_talkback.profile_radio import apply_profile
     from telemetry.voice_talkback.stt import build_recognizer
     from telemetry.voice_talkback.synth import RadioSynthesizer
 
     player = _player()
+    config = load_config()
+    apply_profile(config)
     service = TalkbackService(
         config,
         recognizer=build_recognizer(
@@ -89,14 +94,34 @@ def main(argv: list[str] | None = None) -> int:
         player=player,
         poller=WindowsPoller(config.wheel_api, config.wheel_index if config.wheel_button else None),
         capture=WindowsMicrophone(config.mic_device, config.sample_rate),
+        feedback=FeedbackBank(),
         feed_reader=_feed,
         log_path=find_backend_dir() / "logs" / "voice_talkback" / "events.jsonl",
     )
-    service.start()
+    import os
+
+    from telemetry.voice_talkback.llm_intent import build_interpreter
+
+    port = int(os.getenv("TALKBACK_CONTROL_PORT", "8765") or "8765")
+    service.interpreter = build_interpreter()
+    service.publish_turns = True
+    if player is None:
+        from telemetry.voice_talkback.arbiter import WindowsPlayer
+
+        service.cue_player = WindowsPlayer()
+    if not service.start(control_port=port):
+        logging.getLogger("telemetry.voice_talkback").error(
+            "talkback did not start; control port %s is already in use", port
+        )
+        return 1
     logging.getLogger("telemetry.voice_talkback").info(
-        "talkback listening key=%s wheel_button=%s style=%s",
+        "talkback listening key=%s mode=%s wheel_button=%s wheel=%s feedback=%s/%s style=%s",
         config.ptt_key,
+        config.mode,
         config.wheel_button,
+        config.wheel_name or config.wheel_api,
+        int(config.feedback_open),
+        int(config.feedback_close),
         config.resolved_style(),
     )
     try:
@@ -108,6 +133,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _player():
+    import os
+
+    if (os.getenv("F1_ENGINEER_V2_LIVE") or "").strip().lower() in {"1", "true", "yes", "on"}:
+        # The browser is the only renderer. This process must not open winsound.
+        return None
     from telemetry.voice_talkback.arbiter import WindowsPlayer
 
     return WindowsPlayer()
@@ -117,6 +147,22 @@ def _feed() -> dict:
     from telemetry.live_message_feed import read_live_messages
 
     return read_live_messages()
+
+
+def _arm_fault_log() -> None:
+    """Keep a native traceback if the talkback process is killed by an access violation."""
+    import faulthandler
+
+    path = find_backend_dir() / "logs" / "voice_talkback" / "faulthandler.log"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(path, "a", encoding="utf-8")
+    except OSError:
+        faulthandler.enable(all_threads=True)
+        return
+    faulthandler.enable(handle, all_threads=True)
+    # The handle has to stay open for the life of the process.
+    globals()["_FAULT_LOG"] = handle
 
 
 if __name__ == "__main__":

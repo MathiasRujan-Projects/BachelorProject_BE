@@ -109,6 +109,10 @@ class FlashbackTests(unittest.TestCase):
         src.complete(14)
         self.assertEqual([r.lap_number for r in orch.tick()], [13, 14])
         src.flashback_to(14)
+        # One lower reading is a gap. The same reading again is a flashback.
+        self.assertEqual(orch.tick(), [])
+        self.assertIsNone(orch.rewound_to)
+        self.assertEqual(orch.last_processed_lap, 14)
         self.assertEqual(orch.tick(), [])
         self.assertEqual((orch.last_processed_lap, orch.rewound_to), (13, 13))
         self.assertEqual(src.discarded_after, [13])
@@ -120,6 +124,8 @@ class FlashbackTests(unittest.TestCase):
         src.complete(1)
         orch.tick()
         src.flashback_to(1)
+        self.assertEqual(orch.tick(), [])
+        self.assertIsNone(orch.rewound_to)
         self.assertEqual(orch.tick(), [])
         self.assertEqual((orch.last_processed_lap, src.discarded_after), (0, [0]))
         src.complete(1)
@@ -369,9 +375,11 @@ class InLapPulseTests(unittest.TestCase):
         def fetch():
             return tel
 
-        pulser = InLapPulser(interval_s=20.0, fetch=fetch, clock=lambda: clock["t"])
-        first = pulser.maybe_emit(emit=False)
-        second = pulser.maybe_emit(emit=False)
+        brief = {"strategy": {"call": "BOX"}, "updated_utc": "fresh"}
+        with mock.patch("telemetry.live_race_engineer.read_brief", return_value=brief):
+            pulser = InLapPulser(interval_s=20.0, fetch=fetch, clock=lambda: clock["t"])
+            first = pulser.maybe_emit(emit=False)
+            second = pulser.maybe_emit(emit=False)
         self.assertIsNotNone(first)
         self.assertEqual(first.decision.get("action"), "BOX")
         self.assertIsNone(second)
@@ -455,7 +463,7 @@ class InLapPulseTests(unittest.TestCase):
             },
         )
         self.assertIn("P4", good)
-        self.assertIn("C5", good)
+        self.assertIn("softs", good.lower())
         self.assertIn("1.640 s", good)
 
 

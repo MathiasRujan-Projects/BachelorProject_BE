@@ -1,174 +1,153 @@
-# F1 26 AI Race Engineer
+# F1 26 Personal AI Race Engineer (backend)
 
-Personalised race engineer for EA SPORTS F1 26. The backend ingests UDP telemetry, stores it, and keeps operational pit calls separate from experimental predictions.
+Personalised race engineer for EA SPORTS F1 26: UDP telemetry in, Phase 5 pit authority out, radio and push-to-talk on top. Shadow outputs and forecasts are **not** pit instructions.
 
-This is an academic prototype. A shadow result is not a pit instruction.
+**Related:** [Frontend](https://github.com/Tiaszz-03/BachelorProject_FE) · [ElevenLabs-Radio clips](https://github.com/Tiaszz-03/ElevenLabs-Radio)
 
-[Frontend](https://github.com/Tiaszz-03/BachelorProject_FE) · [Radio library](https://github.com/Tiaszz-03/ElevenLabs-Radio)
+## What this repository does
 
-## Overview
-
-The service listens for F1 26 telemetry on UDP port 20777, keeps a live snapshot, and can write that snapshot to PostgreSQL. A separate process turns completed laps into a Phase 5 pit call. Voice questions and weather forecasts do not change that call.
-
-| Layer | What it may do |
+| Layer | Responsibility |
 | --- | --- |
-| Operational | Phase 5 chooses BOX or STAY_OUT. The recorded `PIT_002` clip speaks a box call. |
-| Experimental | Phase 8 opponent strategy, pit-rejoin estimates, and the weather reading. They are labelled shadow and are not radio commands. |
-| Informational | Push-to-talk answers, formation-lap lines, and final-lap lines. |
+| **Operational** | Phase 5 chooses `BOX` or `STAY_OUT` (live race engineer + `race_brief.json`). |
+| **Experimental** | Phase 8 opponent/shadow strategy, rejoin estimates, weather reads — labelled shadow. |
+| **Informational** | Push-to-talk answers, formation/final-lap lines, analytics APIs. |
 
-## Features
+Phase 5 is the only path that **authorises** a box call. Talkback and V2 orchestration **read** it; they do not override it. See `AGENTS.md` for freeze rules.
 
-- Live UDP decode for the 2026 packet format, including the session weather forecast.
-- FastAPI snapshot at `GET /telemetry`, plus session analytics under `/sessions` and `/session/{id}/...`.
-- Optional PostgreSQL recording. TimescaleDB is the intended store. Recording stays off unless `F1_PG_ENABLED=1`.
-- Phase 5 strategy on completed laps, including the five-lap no-stop rule and the dry-compound obligation.
-- Phase 7 Driver DNA profile and the personalised model lifecycle API.
-- Phase 8 opponent field, strategic snapshots, and shadow undercut, overcut, and rejoin output.
-- Phase 9 push-to-talk on Right Ctrl, OpenAI transcription, and answers spoken with the existing ElevenLabs voice.
-- Weather questions and a shadow comparison of the forecast with the Phase 5 pit window.
-- Compound and MFD lines appended after `PIT_002` when a visual tyre name already exists.
-
-## Architecture
+## Architecture (frozen build 2.3)
 
 ```mermaid
 flowchart LR
-  subgraph car [On track]
-    Game[F1 26]
-    Driver[Driver]
-  end
-  Game -->|UDP 20777| Api[FastAPI]
-  Api --> Live[Live snapshot]
-  Live --> Pg[(PostgreSQL)]
-  Api --> Dash[Frontend]
-  Lap[Completed-lap engineer] --> P5[Phase 5 BOX or STAY_OUT]
-  Lap --> P8[Phase 8 shadow]
-  P5 --> Radio[Recorded radio]
-  Radio --> Lib[ElevenLabs-Radio clips]
-  Driver -->|Right Ctrl| Talk[Talkback]
-  Live --> Talk
-  P5 --> Talk
-  P8 --> Talk
-  Talk --> Stt[OpenAI transcription]
-  Talk --> Tts[ElevenLabs speech]
+  Game[F1 26 UDP :20777] --> Api[FastAPI main.py]
+  Api --> State[TelemetryState]
+  State --> Pg[(PostgreSQL optional)]
+  Api --> LRE[live_race_engineer]
+  LRE --> P5[Phase 5 pit decision]
+  P5 --> Brief[race_brief.json]
+  Brief --> Radio[radio_orchestrator]
+  Driver[Driver PTT] --> Talk[voice_talkback]
+  Talk --> Api
 ```
 
-Phase 5 is the only arrow that authorises a pit call. Talkback reads it. It does not write it.
+Deep dive (historical 2026-11 audit, may predate some v2 routes): [`docs/architecture/FULL ARCHITECTURE.md`](docs/architecture/FULL%20ARCHITECTURE.md). Diagram exports: [`docs/diagrams/`](docs/diagrams/README.md).
 
-## Technology
+## Repository map
 
-| Piece | Role |
+Tracked layout at audit (`cleanup/build-2.3-audit`). Full listing: [`docs/audit/REPOSITORY_TREES.md`](docs/audit/REPOSITORY_TREES.md).
+
+```text
+main.py                    FastAPI app, UDP listener thread, REST/WS
+replay.py                  CLI shim → telemetry.replay
+telemetry/                 Runtime: parser, strategy, pit window, radio, engineer v2, replay
+tests/                     Unit + replay contract tests (2400+ in safe regression)
+models/                    Phase metrics, JSONL eval packs, manifests (not live .pkl in git)
+docs/                      REPLAY, live-test kits, diagrams, audit bundle (build 2.3)
+docs/audit/                Comprehensive audit + Future Work + known issues
+docs/archive/validation/   Archived PHASE_2_1–4 validation markdown (regen may write repo root)
+archive/                   Scratch scripts, track-map .bak editor backups
+scripts/                   Live test launchers, replay tiers, offline eval writers
+database/                  Legacy MySQL schema reference
+track-map-configs/         Live JSON map configs (API serves *.json only)
+requirements.txt           Runtime dependencies (Python 3.11 in CI)
+.env.example               Variable names only — copy to .env (gitignored)
+```
+
+### Where core logic lives
+
+| Concern | Location |
 | --- | --- |
-| Python 3.11 | Language used for the test runs in this project |
-| FastAPI and uvicorn | HTTP API and WebSocket |
-| psycopg | PostgreSQL client |
-| scikit-learn | Installed for the model code. Live pit calls do not retrain it |
-| OpenAI `gpt-4o-mini-transcribe` | Push-to-talk transcription when no local model is installed |
-| ElevenLabs `eleven_v4` | Dynamic answers and the prerecorded clips |
+| Pit call authority (Phase 5) | `telemetry/decision_engine.py`, `telemetry/pit_window.py`, `telemetry/strategy_sim.py`, `telemetry/live_race_engineer.py` |
+| UDP → state | `telemetry/parser.py`, `telemetry/state.py`, `main.py` |
+| Radio clip plan | `telemetry/radio_orchestrator.py`, `telemetry/radio_importance.py` |
+| Push-to-talk / V2 | `telemetry/voice_talkback/`, `telemetry/engineer_v2/` |
+| Replay regression | `telemetry/replay/`, `tests/test_replay_*.py`, `tests/replay/` |
+
+### ML models and evaluation evidence
+
+| Material | Location |
+| --- | --- |
+| Committed metrics / manifests | `models/phase4/` … `models/phase9/` (tracked; no `models/phase10/` in Git) |
+| Large eval packs (2026-11-10) | `models/phase4/eval_*_2026-11-10/` |
+| Trained binaries | **Gitignored** (`models/**/*.pkl`, `*.joblib`); regenerate via phase scripts or owner copies |
+| Phase validation write-ups (archive) | `docs/archive/validation/PHASE_*.md` |
+| Tyre-deg feasibility notebook | `docs/experiments/tyre-deg/tyre_deg_feasibility.ipynb` |
+
+## Prerequisites
+
+- Python **3.11** (matches GitHub Actions `replay.yml`)
+- F1 26 with UDP telemetry to this machine, port **20777**
+- Optional: PostgreSQL/Timescale (`F1_PG_ENABLED=1`)
+- Voice: OpenAI + ElevenLabs API keys (see `.env.example`)
+- Recorded `PIT_002` and clip library: clone [ElevenLabs-Radio](https://github.com/Tiaszz-03/ElevenLabs-Radio) beside this repo when testing full radio assembly
 
 ## Installation
-
-From this directory on Windows:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+copy .env.example .env
+# Edit .env locally — never commit it.
 ```
 
-Create a `.env` in this directory and keep it out of Git. The process loads it from here. There is no `.env.example` in the repository.
+## Configuration
 
-PostgreSQL is optional. To record:
+`.env` is loaded from this directory (gitignored). Names are listed in `.env.example`. Common flags:
 
-```text
-F1_PG_ENABLED=1
-F1_PG_HOST=127.0.0.1
-F1_PG_PORT=5433
-F1_PG_USER=postgres
-F1_PG_PASSWORD=
-F1_PG_DATABASE=telemetry
-```
-
-Speech and dynamic radio need:
-
-```text
-OPENAI_API_KEY=
-ELEVENLABS_API_KEY=
-ELEVENLABS_VOICE_ID=
-ELEVENLABS_MODEL_ID=eleven_v4
-```
-
-Do not commit those values.
-
-## Quick start
-
-Three processes:
-
-```powershell
-.\start-dev.ps1
-```
-
-```powershell
-python -m telemetry.live_race_engineer
-```
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\start_voice_talkback.ps1
-```
-
-Point the game's UDP telemetry at this PC, port 20777. The API is `http://127.0.0.1:8000`. Useful routes:
-
-| Route | Purpose |
+| Variable | Purpose |
 | --- | --- |
-| `GET /telemetry` | Latest decoded snapshot |
-| `GET /api/udp/status` | Whether packets are arriving |
-| `GET /api/race-engineer/brief` | Latest Phase 5 brief |
-| `POST /api/radio/render` | WAV for a recorded clip plan |
-| `POST /api/race-engineer/ask` | Typed question against the brief |
+| `F1_PG_ENABLED` | `1` enables PostgreSQL sink in the API process |
+| `F1_RADIO_PLANNER` | CI uses `rules` (no paid GPT clip planner) |
+| `OPENAI_API_KEY`, `ELEVENLABS_*` | Speech / dynamic TTS |
 
-Push-to-talk defaults to Right Ctrl. The wheel is not bound. Discover devices, then set a button yourself:
+Full replay and DB isolation rules: `AGENTS.md`, `docs/REPLAY.md`.
+
+## Launch (entry points)
+
+| Process | Command |
+| --- | --- |
+| API + UDP | From **this repo root**: `.\start-dev.ps1` (uvicorn :8000) or `python -m uvicorn main:app --host 0.0.0.0 --port 8000` |
+| Live race engineer | `.\start-live-race-engineer.ps1` or `python -m telemetry.live_race_engineer` |
+| Voice talkback | `powershell -File .\scripts\start_voice_talkback.ps1` |
+| Monorepo kit | If Backend lives under a parent `BachelorProject` folder, that parent may ship a combined `start-dev.ps1`; a **backend-only clone** uses the scripts in this directory |
+
+Useful HTTP routes: `GET /telemetry`, `GET /api/udp/status`, `GET /api/race-engineer/brief`, `POST /api/race-engineer/ask`.
+
+## Testing and replay
 
 ```powershell
-python -m telemetry.voice_talkback --discover
-```
-
-## Testing
-
-The safe suite skips six tests that write the database or frozen ns1 metadata:
-
-```powershell
+$env:F1_RADIO_PLANNER = "rules"
+$env:F1_PG_ENABLED = "0"
 python models/phase8/opponent_foundation_v1/run_safe_regression.py
 ```
 
-The command does not call ElevenLabs and does not write the database.
+Slow full-race replay (CI `slow-replay-s2`):
 
-## Layout
-
-```text
-telemetry/                 UDP, strategy, radio, talkback
-models/phase9/             Phase 9 notes and the shipped MP3 pack
-scripts/start_voice_talkback.ps1
-main.py                    FastAPI app
+```powershell
+$env:F1_REPLAY_SLOW = "1"
+python -m unittest tests.test_replay_harness.SlowHarnessTests.test_s2_full_race_passes -v
 ```
 
-The 32 Phase 9 clips and `pack/metadata/phase9_radio.json` are loaded by checksum. `PIT_002` still comes from the [ElevenLabs-Radio](https://github.com/Tiaszz-03/ElevenLabs-Radio) project next to this repo. A clone of this repo alone can play the new lines. It cannot assemble `PIT_002` until that library is present.
+Procedure and tiers: `docs/REPLAY.md`.
 
-## Limitations
+## Further documentation
 
-- Shadow undercut, rejoin, and weather readings are not pit calls.
-- The game does not send the MFD highlight, so the engineer cannot confirm a tyre selection.
-- The five-lights line is recorded and is not selected. There is no light-counter field.
-- A final-lap line can be said again after a flashback rewinds the lap.
-- Forecast samples are live only. They are not written to PostgreSQL.
-- A Thrustmaster T248R button has not been bound on the development machine.
-- Live microphone, weather, and full-race audio still need a session in F1 26.
-
-## Bachelor project
-
-The work is a personalised race engineer for one driver: telemetry in, a pit call out, and a radio the driver can answer. Operational decisions stay on the Phase 5 path that was already validated. Later phases add evidence beside that path. They do not replace it.
-
-## Related repositories
-
-| Repository | What it holds |
+| Document | Content |
 | --- | --- |
-| [BachelorProject_FE](https://github.com/Tiaszz-03/BachelorProject_FE) | Live view and analytics dashboard |
-| [ElevenLabs-Radio](https://github.com/Tiaszz-03/ElevenLabs-Radio) | The 96-message library and the Phase 9 source recordings |
+| [`docs/audit/AUDIT_REPORT.md`](docs/audit/AUDIT_REPORT.md) | Build 2.3 cleanup audit index |
+| [`docs/audit/FUTURE_WORK.md`](docs/audit/FUTURE_WORK.md) | Ideas **not** in freeze |
+| [`docs/audit/KNOWN_ISSUES.md`](docs/audit/KNOWN_ISSUES.md) | Limitations and CI notes |
+| [`docs/LOCAL_WORKSPACE.md`](docs/LOCAL_WORKSPACE.md) | Empty `scratch/` folders, caches, editor excludes |
+| [`AGENTS.md`](AGENTS.md) | Contributor constraints (Phase 5 authority, replay contract) |
+
+## Implemented vs limitations vs Future Work
+
+**Implemented (submission scope):** UDP ingest, optional DB, Phase 5 pit loop, radio delivery, replay regression suite, engineer v2 talkback (see `docs/project-management/PROJECT_STATUS.md`).
+
+**Known limitations (sample):** Shadow strategy is not a pit call; MFD tyre confirm not in UDP; Ridge live metrics weaker than naive baselines; full Timescale DDL not in repo — see [`docs/audit/KNOWN_ISSUES.md`](docs/audit/KNOWN_ISSUES.md) and README limitations in prior builds.
+
+**Future Work:** [`docs/audit/FUTURE_WORK.md`](docs/audit/FUTURE_WORK.md) — not implemented during feature freeze.
+
+## Bachelor project context
+
+Single-driver race engineer prototype for academic submission (deadline 18 Dec 2026). Operational behaviour is frozen at tag **build-2.3**; cleanup is on branch `cleanup/build-2.3-audit` ([PR #111](https://github.com/Tiaszz-03/BachelorProject_BE/pull/111)).

@@ -41,17 +41,36 @@ def _model() -> str:
     return (os.getenv("TALKBACK_TTS_MODEL") or os.getenv("ELEVENLABS_MODEL_ID") or "eleven_v4").strip()
 
 
+def _tts_url(voice: str, latency: Optional[int]) -> str:
+    """PCM request. Talkback adds ElevenLabs latency optimization on the same voice."""
+    query = "output_format=pcm_16000"
+    if latency is not None:
+        level = max(0, min(4, int(latency)))
+        query += f"&optimize_streaming_latency={level}"
+    return f"https://api.elevenlabs.io/v1/text-to-speech/{voice}?{query}"
+
+
 class RadioSynthesizer:
-    def __init__(self, timeout_s: float = 6.0, model: str = "") -> None:
+    def __init__(self, timeout_s: float = 6.0, model: str = "", optimize_streaming_latency: Optional[int] = None) -> None:
         self.timeout_s = timeout_s
         self.model = model
+        self.optimize_streaming_latency = optimize_streaming_latency
 
     def synthesize(self, result: Answer, style: str) -> Optional[bytes]:
-        if result.clip_plan:
-            wav = self._clips(result.clip_plan)
+        plan = getattr(result, "clip_plan", None)
+        if plan:
+            wav = self._clips(plan)
             if wav:
                 return wav
-        return self._tts(result.text, style)
+            from telemetry.radio_delivery import authoritative_plan, clip_signature, log_delivery
+
+            # A box / race-control / damage line stays the recorded clip.
+            # A missing file is silence plus a log, not another voice.
+            if authoritative_plan(plan):
+                logger.warning("authoritative radio clip unavailable; not using another voice")
+                log_delivery("failed", clip_signature(plan) or "clips", reason="authoritative_clip_unavailable")
+                return None
+        return self._tts(getattr(result, "text", ""), style)
 
     def _clips(self, plan: list) -> Optional[bytes]:
         try:
@@ -69,14 +88,31 @@ class RadioSynthesizer:
         spoken = " ".join(str(text or "").split())
         if not spoken:
             return None
+        from telemetry.radio_delivery import log_delivery, voice_decision
+
+        decision = voice_decision()
+        ident = hashlib.sha256(spoken.encode("utf-8")).hexdigest()[:16]
+        if not decision.get("allow_tts"):
+            # The engineer voice is the configured ElevenLabs id. A different
+            # voice, including the operating-system voice, is not used.
+            logger.info(
+                "dynamic radio skipped (%s); refusing a different voice",
+                decision.get("reason"),
+            )
+            log_delivery("failed", ident, reason=str(decision.get("reason") or "voice_unavailable"))
+            return None
         key = _api_key()
-        voice = _voice_id()
+        voice = str(decision.get("voice_id") or "")
         if not key or not voice:
-            logger.info("dynamic radio skipped; ElevenLabs voice is not configured")
+            log_delivery("failed", ident, reason="voice_unconfigured")
             return None
         model = self.model or _model()
+        from telemetry.spoken_text import prepare_for_tts
+
+        spoken = prepare_for_tts(spoken)
+        if not spoken:
+            return None
         tag = _TAGS.get(style, "[calm]")
-        payload_text = f"{tag} {spoken}"
         digest = hashlib.sha256(f"{voice}|{model}|{style}|{spoken}".encode("utf-8")).hexdigest()
         cached = _cache_dir() / f"{digest}.wav"
         if cached.is_file():
@@ -84,8 +120,15 @@ class RadioSynthesizer:
                 return cached.read_bytes()
             except OSError:
                 pass
+        payload_text = f"{tag} {spoken}"
         body = json.dumps({"text": payload_text, "model_id": model}).encode("utf-8")
-        url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=pcm_16000"
+        # eleven_v3/v4 reject optimize_streaming_latency (HTTP 400 unsupported_model).
+        latency = (
+            None
+            if str(model).startswith(("eleven_v3", "eleven_v4"))
+            else self.optimize_streaming_latency
+        )
+        url = _tts_url(voice, latency)
         req = urllib.request.Request(
             url,
             data=body,

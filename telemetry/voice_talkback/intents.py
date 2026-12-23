@@ -9,6 +9,12 @@ import re
 from typing import Optional
 
 INTENTS = (
+    "GAP_LEADER",
+    "GAP_TARGET",
+    "DRIVER_LOOKUP",
+    "GAP_TREND",
+    "TARGET_LAP_TIME",
+    "OVERTAKE_STRATEGY",
     "REPEAT_LAST_MESSAGE",
     "UNDERCUT_OPPORTUNITY",
     "OVERCUT_OPPORTUNITY",
@@ -36,6 +42,7 @@ INTENTS = (
     "AIR_TEMPERATURE",
     "RAIN_BEFORE_PIT",
     "WEATHER_STRATEGY",
+    "WET_TYRE_CHOICE",
     "NEXT_COMPOUND",
     "MFD_STATUS",
     "UNKNOWN_INTENT",
@@ -135,6 +142,40 @@ PHRASES: dict[str, tuple[str, ...]] = {
         "red flag",
         "yellow flag",
         "vsc",
+    ),
+    "GAP_LEADER": (
+        "gap to the leader",
+        "gap with the leader",
+        "how far from the leader",
+        "distance to the leader",
+        "distacco dal leader",
+        "distanza dal leader",
+    ),
+    "DRIVER_LOOKUP": (
+        "where is",
+        "dove e",
+        "dov e",
+    ),
+    "GAP_TREND": (
+        "am i gaining",
+        "are we gaining",
+        "how much time have i gained",
+        "closing on",
+        "dropping back",
+    ),
+    "TARGET_LAP_TIME": (
+        "target lap",
+        "what is my target",
+        "what is our target",
+        "what is our next target",
+        "what is my next target",
+        "lap time do i need",
+        "lap time to catch",
+    ),
+    "OVERTAKE_STRATEGY": (
+        "pass the cars ahead",
+        "wait until they pit",
+        "overtake or wait",
     ),
     "GAP_AHEAD": (
         "how close is the car ahead",
@@ -264,7 +305,13 @@ PHRASES: dict[str, tuple[str, ...]] = {
         "how's the weather",
         "hows the weather",
         "weather",
-        "rain",
+    ),
+    "WET_TYRE_CHOICE": (
+        "put on the inters",
+        "box for inters",
+        "pit for wets",
+        "switch to wets",
+        "what if we box for inters",
     ),
 }
 

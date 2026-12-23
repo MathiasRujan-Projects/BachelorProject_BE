@@ -37,6 +37,7 @@ SPACING_SC_S = 0.4
 OTHERS_PIT_SHARE = 0.45
 ACTIVE_STATUS = 2  # result_status: 2 active
 PIT_LANE_STATUSES = (1, 2)  # pit_status: 1 pitting, 2 in pit area
+PIT_LANE_STATUS = frozenset(PIT_LANE_STATUSES)
 
 
 @dataclass(frozen=True)
@@ -117,6 +118,35 @@ def estimate_rejoin(
             f"{round(share * 100)}% of the field stops too (measured on 18 stops, small sample)"
         ),
     }
+
+
+def rejoin_with_neighbors(
+    cars: Sequence[Car],
+    player_index: int,
+    stop_cost_s: float,
+    *,
+    period: str,
+    names: Optional[Mapping[int, str]] = None,
+) -> Optional[dict[str, Any]]:
+    """``estimate_rejoin`` plus named neighbours around the expected slot."""
+    est = estimate_rejoin(cars, player_index, stop_cost_s, period=period)
+    if est is None:
+        return None
+    slot = int(est["rejoin_expected"])
+    label = names or {}
+    ordered = sorted(cars, key=lambda c: c.position)
+    neighbours = []
+    for car in ordered:
+        if abs(car.position - slot) <= 2:
+            neighbours.append(
+                {
+                    "position": car.position,
+                    "index": car.index,
+                    "name": label.get(car.index),
+                    "gap_to_leader_s": round(car.gap_s, 3),
+                }
+            )
+    return {**est, "neighbours": neighbours}
 
 
 def rejoin_line(positions: Optional[Mapping[str, Any]]) -> Optional[str]:

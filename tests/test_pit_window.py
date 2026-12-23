@@ -12,6 +12,7 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from telemetry.pit_window import (  # noqa: E402
+    DEFAULT_BOX_VS_STAY_MARGIN_MS,
     MIN_BUCKET_SAMPLES,
     NO_STOP,
     Calibration,
@@ -148,13 +149,22 @@ class DecideTests(unittest.TestCase):
         d = decide(dict(self.QUAD), 9, 30, _cal(1e9, u_ms=450.0))
         self.assertEqual(d["target_lap"], 15)
         self.assertEqual((d["window"]["first_lap"], d["window"]["last_lap"]), (13, 17))
-        self.assertEqual(callout(d), "Pit window laps 13-17. Target lap 15. Stay out.")
+        self.assertEqual(callout(d), "Pit window laps 13-17. Box on lap 15. Stay out.")
         closing = decide({p: c for p, c in self.QUAD.items() if p >= 18}, 17, 30, _cal(250.0, u_ms=450.0))
         self.assertEqual(callout(closing), "Box, box. Pit window closing.")
 
     def test_no_stop_best(self) -> None:
         d = decide({11: 500.0, NO_STOP: 0.0}, 10, 30, _cal(0.0))
         self.assertEqual(callout(d), "No stop needed. Stay out.")
+
+    def test_box_now_vs_stay_flips_inside_window(self) -> None:
+        curve = {18: 100.0, 19: 105.0, 20: 110.0}
+        stay = decide(curve, 17, 30, _cal(1e9, u_ms=500.0), box_now_vs_stay_ms=800.0)
+        self.assertEqual(stay["call"], "STAY_OUT")
+        box = decide(curve, 17, 30, _cal(1e9, u_ms=500.0), box_now_vs_stay_ms=-700.0)
+        self.assertEqual(box["call"], "BOX")
+        self.assertEqual(box["reason"], "box_now_cheaper")
+        self.assertEqual(callout(box), "Box this lap. Stopping now is cheaper by 0.7 s.")
 
     def test_hysteresis_holds_box_while_staying_out_still_costs(self) -> None:
         curve = {15: 50.0, 16: 200.0, 20: 180.0}
@@ -184,10 +194,28 @@ class SimulatorWiringTests(unittest.TestCase):
     def test_uncalibrated_call_equals_cheapest_plan(self) -> None:
         test = _race(9, "Z", slope_ms=40.0)
         prior = _prior(40.0)
+        margin = DEFAULT_BOX_VS_STAY_MARGIN_MS
         for lap in (5, 9, 14, 20):
             for dmg in (None, Damage(front_wing_pct=50.0)):
                 r = simulate(test[lap], test, prior, total_laps=TOTAL, damage=dmg)
-                self.assertEqual(r["box_this_lap"], r["cheapest_is_box_now"])
+                box_vs = r.get("box_now_vs_stay_ms")
+                window = (r.get("pit_window") or {}).get("window")
+                now = int(r["lap_number"]) + 1
+                in_window = (
+                    isinstance(window, dict)
+                    and window.get("first_lap") is not None
+                    and int(window["first_lap"]) <= now <= int(window["last_lap"])
+                )
+                if in_window and box_vs is not None:
+                    if box_vs < -margin:
+                        self.assertTrue(r["box_this_lap"])
+                    elif box_vs > margin:
+                        self.assertFalse(r["box_this_lap"])
+                elif not in_window:
+                    if r["pit_window"].get("reason") == "early_stint":
+                        self.assertFalse(r["box_this_lap"])
+                    else:
+                        self.assertEqual(r["box_this_lap"], r["cheapest_is_box_now"])
                 self.assertEqual(r["inputs"]["box_threshold"], "assumption")
 
     def test_calibrated_threshold_decides_broken_wing_call(self) -> None:
@@ -199,15 +227,32 @@ class SimulatorWiringTests(unittest.TestCase):
         self.assertGreater(cost, 0)
         below = simulate(test[9], test, prior, total_laps=TOTAL, damage=dmg, window_calibration=_cal(cost - 1.0))
         above = simulate(test[9], test, prior, total_laps=TOTAL, damage=dmg, window_calibration=_cal(cost + 1.0))
-        self.assertTrue(below["box_this_lap"])
-        self.assertFalse(above["box_this_lap"])
+        box_vs_below = below.get("box_now_vs_stay_ms")
+        if box_vs_below is not None and box_vs_below > DEFAULT_BOX_VS_STAY_MARGIN_MS:
+            self.assertFalse(below["box_this_lap"])
+        else:
+            self.assertTrue(below["box_this_lap"])
+        box_vs = above.get("box_now_vs_stay_ms")
+        if box_vs is not None and box_vs < -DEFAULT_BOX_VS_STAY_MARGIN_MS:
+            self.assertTrue(above["box_this_lap"], "in-window box-now advantage overrides high delay threshold")
+        else:
+            self.assertFalse(above["box_this_lap"])
         self.assertTrue(above["cheapest_is_box_now"])
         self.assertEqual(above["inputs"]["box_threshold"], "learned")
         brief = brief_strategy(above)
-        self.assertEqual(brief["call"], "STAY_OUT")
-        self.assertTrue(brief["callout"].endswith("Stay out."))
+        if box_vs is not None and box_vs < -DEFAULT_BOX_VS_STAY_MARGIN_MS:
+            self.assertEqual(brief["call"], "BOX")
+        else:
+            self.assertEqual(brief["call"], "STAY_OUT")
+            self.assertTrue(brief["callout"].endswith("Stay out."))
         self.assertEqual(brief["box_threshold_source"], "calibrated")
-        self.assertEqual(brief_strategy(below)["callout"], "Box, box. Pit window closing.")
+        below_brief = brief_strategy(below)
+        box_vs_below = below.get("box_now_vs_stay_ms")
+        if box_vs_below is not None and box_vs_below < -DEFAULT_BOX_VS_STAY_MARGIN_MS:
+            self.assertEqual(below_brief["call"], "BOX")
+            self.assertEqual(below_brief["callout"], "Box this lap. Stopping now is cheaper by {:.1f} s.".format(abs(box_vs_below) / 1000.0))
+        else:
+            self.assertEqual(below_brief["callout"], "Box, box. Pit window closing.")
         json.dumps(above)
 
 

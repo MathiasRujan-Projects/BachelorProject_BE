@@ -107,6 +107,7 @@ class SnapshotRecorder:
         self.persisted = 0
         self.skipped = 0
         self.failed = 0
+        self.dropped = 0
         self.table_present: Optional[bool] = None
         self.last_error: Optional[str] = None
         self.last_status: Optional[str] = None
@@ -134,6 +135,7 @@ class SnapshotRecorder:
                 "persisted": self.persisted,
                 "skipped": self.skipped,
                 "failed": self.failed,
+                "dropped": self.dropped,
                 "queue_depth": self._queue.qsize(),
                 "queue_capacity": self.capacity,
                 "table_present": self.table_present,
@@ -174,6 +176,38 @@ class SnapshotRecorder:
         with self._lock:
             self.queued += 1
         return "queued"
+
+    def drop_queued(self, *, session_uid: Any = None) -> int:
+        """Discard queued snapshots so a new session cannot flush the old one.
+
+        ``session_uid`` keeps that session's rows and drops every other session.
+        Omit it to drop the whole queue. An item the writer has already taken
+        is left to finish. This is not a persistence failure.
+        """
+        dropped = 0
+        kept: list[dict[str, Any]] = []
+        while True:
+            try:
+                item = self._queue.get_nowait()
+            except queue.Empty:
+                break
+            self._queue.task_done()
+            item_uid = item.get("session_uid") if isinstance(item, dict) else None
+            if session_uid is not None and str(item_uid) == str(session_uid):
+                kept.append(item)
+                continue
+            dropped += 1
+        for item in kept:
+            try:
+                self._queue.put_nowait(item)
+            except queue.Full:
+                dropped += 1
+                logger.error("snapshot queue full while keeping session %s lap %s", session_uid, item.get("completed_lap"))
+        if dropped:
+            with self._lock:
+                self.dropped += dropped
+            logger.info("dropped %s queued decision snapshot(s) from an old session", dropped)
+        return dropped
 
     def _ensure_thread(self) -> None:
         if self._thread is not None:

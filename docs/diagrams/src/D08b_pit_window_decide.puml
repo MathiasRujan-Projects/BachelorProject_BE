@@ -1,0 +1,44 @@
+@startuml D08b_pit_window_decide
+' D08b - pit_window.decide, all branches (detail of D08). Project Report §3.9, Fig 3.8(b) (final, set by the Report Writer).
+' Evidence: pit_window.py (decide, delay_cost) @287f2131c477 (verified by Grok @7e631d3, same code). pit_window.decide L212–278. See notes/D08_notes.md (section D08b).
+' Round 6: split out of D08 (approved). Branch order exactly as pit_window.py L212–278. No fact changes.
+!include ../style/plantandgo.skin.puml
+!pragma useVerticalIf on
+skinparam ActivityFontSize 17
+skinparam defaultFontSize 17
+skinparam ActivityDiamondFontSize 16
+skinparam ArrowFontSize 16
+skinparam note {
+  FontSize 16
+}
+
+start
+partition "pit_window.decide(cost curve, calibration,\nprevious call)  [L212–278]" {
+  if (Cost curve empty?) then (yes)
+    :STAY_OUT\n(no_feasible_plan);
+  else (no)
+    :Build window metadata: best plan,\nwindow = stop laps within U(k),\nno_stop_competitive, mandatory_stop;
+    if (Stopping this lap (L+1)\nnot in curve?) then (yes)
+      :STAY_OUT\n(cannot_stop_this_lap);
+    elseif (delay_cost is None\n(no stay-out option)?) then (yes)
+      :BOX\n(mandatory /\nonly_option);
+    else (no)
+      :Set delay_cost_ms;
+      if (delay cost >\nbox_threshold_ms?) then (yes)
+        :BOX\n(window_closing);
+      elseif (previous call BOX\nand delay cost > 0?) then (yes)
+        :BOX held\n(window_closing);
+      else (no)
+        :STAY_OUT\n(no_stop /\nin_or_before_window);
+      endif
+    endif
+  endif
+}
+stop
+
+floating note right
+  Box threshold: calibrated value when a
+  pit_window calibration exists, otherwise
+  0 ms ("uncalibrated: box when cheapest").
+end note
+@enduml

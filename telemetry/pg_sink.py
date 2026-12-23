@@ -20,6 +20,7 @@ import queue
 import threading
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from telemetry.env_bool import env_bool as _env_bool
 from telemetry.lap_builder import load_pg_kwargs
 from telemetry.mysql_sink import parsed_to_db_rows
 from telemetry.opponent_telemetry import (
@@ -696,13 +697,6 @@ def to_pg_int32(value: Any) -> Optional[int]:
     if n >= _INT32_MAX:
         n -= 2**32
     return n
-
-
-def _env_bool(name: str, default: bool = False) -> bool:
-    v = os.getenv(name)
-    if v is None:
-        return default
-    return v.strip().lower() in ("1", "true", "yes", "on")
 
 
 def _zero(value: Any, default: Any = 0) -> Any:
@@ -1478,7 +1472,11 @@ class TelemetryPgSink:
                     break
 
             if isinstance(item, dict):
+                from telemetry.formation_hold import REGISTRY as _formation
+
+                item = _formation.apply_parsed(item)
                 rows, meta = parsed_to_pg_rows(item)
+                rows = _formation.filter_pg_rows(item, rows)
                 rows = self._new_tyre_sets(rows)
                 uid = meta.get("session_uid")
                 rows.extend(self.setup_adjust_rows(item, uid))

@@ -1,0 +1,78 @@
+@startuml D10_v2_component_draft
+' D10 - Race Engineer V2 component view. DRAFT on PR #40 @b8e7449 (rebased Round 4 from 2e816d4) (cursor/v2-live -> cursor/v2-b-conversation).
+' Project Report §3.13, Fig 3.12 (final number, set by the Report Writer; diagram is a draft). See notes/D10_notes.md.
+!include ../style/plantandgo.skin.puml
+skinparam nodesep 10
+skinparam componentStyle rectangle
+skinparam defaultFontSize 16
+skinparam ArrowFontSize 15
+skinparam note {
+  FontSize 15
+}
+skinparam ranksep 30
+
+title Draft – to be frozen after M1 live test\n<size:11>Basis: BE PR #40 @b8e7449 (open; PR head will move); FE PR #8 @8522094. All V2 parts: Automated-tested (PR #40, not yet integrated)</size>
+
+actor "Driver" as Driver #99EE66
+
+package "voice_talkback process (V1, modified in PR #40)" as VT {
+  component "service.py\nPTT capture + STT\n(build_recognizer)" as SVC
+}
+
+package "API process  main.py (PR #40 routes)" as API {
+  component "POST /api/race-engineer/talk\nPOST /api/race-engineer/ptt" as TALK <<AT>>
+  component "POST /api/radio/speak\nInstrumentedRadioSynthesizer\ntalkback synth cap 6 s (talkback_synth_cap_s);\nother kinds 6 s (TTS_DEFAULT_S)\n409: interrupted · stale (> 120 s) ·\nvoice unconfigured · preempted" as SPEAK <<AT>>
+  component "/api/race-engineer/realtime/connect\n410 when F1_ENGINEER_V2_LIVE=1" as RT <<AT>>
+}
+
+package "telemetry/engineer_v2  (PR #40)" as V2 {
+  component "LiveTurn (turn.py)\nstage caps: STT 2.5 s, LLM 1.5 s" as LT <<AT>>
+  component "RaceContextBuilder (context.py)\n+ model_facts (Phase 5 brief,\ndriver profile, shadow)" as CTX <<AT>>
+  component "ConversationMemory (memory.py)\nclass: question / concern /\nsuggestion / instruction" as MEM <<AT>>
+  component "ConversationLayer\n(conversation.py)" as CONV <<AT>>
+  component "proposals.py\nconfirmed record:\nadopted_by_strategy = false" as PROP <<AT>>
+  component "ValidatingLlm (llm.py)\nOpenAiLlmProvider | FakeLlm\n(grounding check)" as LLM <<AT>>
+  component "VoiceOrchestrator\n+ RadioArbiter + PreRaceIntro (intro.py)" as VO <<AT>>
+  component "policy.py (proactive radio)\nnot imported on the live stack;\nlive use Planned (UC9)" as POL <<planned>>
+}
+
+artifact "live_messages.json\n(kind talkback, priority 20;\npriority 40 preempts)" as FEED
+artifact "Holding lines talkback_ack\n\"Copy, give me a second.\" /\n\"Copy, I'll come back to you.\"\npriority 20, prerecorded clips\n(after 1.5 s, skipped if answer ready;\npage does not play this kind yet)" as ACK <<AT>>
+artifact "race_brief.json\n(Phase 5, read-only)" as BRIEF
+component "Race control page (race-radio.js)\nRadioAudioBus (FE PR #8)\nsingle player" as FEBUS <<AT>>
+component "counterfactual\n(voice_talkback, V1)" as CF
+cloud "OpenAI API" as OpenAI #FFCC33
+cloud "ElevenLabs API" as Eleven #FF9999
+
+Driver --> SVC : push-to-talk
+SVC --> TALK : transcript /\nPTT state
+TALK --> LT
+LT --> CTX
+CTX ..> BRIEF : reads
+LT --> MEM
+MEM --> CONV : question
+MEM --> PROP : suggestion /\ninstruction
+PROP --> CF : evaluate_proposal
+CONV --> LLM : phrase draft
+LLM ..> OpenAI : only if F1_ENGINEER_V2_LLM=openai\nand key set (default gpt-4.1-mini,\nF1_ENGINEER_V2_MODEL)
+LT --> VO : Utterance
+VO --> FEED : publish row
+VO --> ACK : publish_holding_ack
+ACK --> FEED : row kind talkback_ack
+FEBUS --> TALK : typed question
+FEED --> FEBUS : feed row
+FEBUS --> SPEAK : play row
+SPEAK ..> Eleven : TTS when no clip
+
+note bottom of PROP
+  No write path to the Phase 5 call.
+  FUTURE_STRATEGY_HOOK is documented only
+  (owner approval required).
+end note
+
+legend bottom left
+  Dashed yellow = Automated-tested (PR #40, not yet integrated)
+  Grey italic = Planned
+  Plain = existing baseline module used by V2
+endlegend
+@enduml

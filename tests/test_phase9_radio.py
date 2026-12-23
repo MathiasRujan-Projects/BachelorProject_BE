@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from telemetry.phase9_radio import CATALOG, RaceCues, final_pool, start_pool, supplement_box_clips
+from telemetry.phase9_radio import CATALOG, RaceCues, final_pool, formation_lap_pool, start_pool, supplement_box_clips
 
 
 def _race(**extra):
@@ -51,12 +51,16 @@ class CueTests(unittest.TestCase):
     def test_formation_then_green_does_not_repeat_or_mention_lights_late(self):
         cues = RaceCues()
         first = cues.consider(_race(session={"session_type": 15, "total_laps": 71, "safety_car_status": 3}))
-        self.assertEqual(first.kind, "start")
+        self.assertEqual(first.kind, "formation")
+        self.assertIn(first.clip_id, {row["id"] for row in formation_lap_pool()})
         self.assertNotIn("PHASE9_START_004", first.clip_id)
+        self.assertNotIn("lights", first.text.lower())
         again = cues.consider(_race(session={"session_type": 15, "total_laps": 71, "safety_car_status": 3}))
         self.assertIsNone(again)
         racing = cues.consider(_race())
-        self.assertIsNone(racing)
+        self.assertEqual(racing.kind, "start")
+        self.assertIn(racing.clip_id, {row["id"] for row in start_pool(71)})
+        self.assertIsNone(cues.consider(_race()))
 
     def test_first_green_without_formation_is_not_a_lights_call(self):
         cue = RaceCues().consider(_race())
@@ -65,6 +69,30 @@ class CueTests(unittest.TestCase):
 
     def test_qualifying_is_silent(self):
         self.assertIsNone(RaceCues().consider(_race(session={"session_type": 8, "total_laps": 0, "safety_car_status": 0})))
+
+    def test_final_lap_zero_remaining_is_not_fuel_short(self):
+        cues = RaceCues()
+        cue = cues.consider(
+            _race(
+                lap={"current_lap_num": 71},
+                fuel={"remaining_laps": 0.0, "in_tank": 30.0},
+            )
+        )
+        self.assertEqual(cue.kind, "final")
+        careful = {row["id"] for row in final_pool(fuel_short=True, damaged=False, close=False)}
+        self.assertNotIn(cue.clip_id, careful)
+
+    def test_final_lap_fuel_deficit_selects_careful_clip(self):
+        cues = RaceCues()
+        cue = cues.consider(
+            _race(
+                lap={"current_lap_num": 71},
+                fuel={"fuel_surplus_laps": -0.5, "remaining_laps": -0.5},
+            )
+        )
+        self.assertEqual(cue.kind, "final")
+        careful = {row["id"] for row in final_pool(fuel_short=True, damaged=False, close=False)}
+        self.assertIn(cue.clip_id, careful)
 
     def test_final_lap_once_and_not_after_the_flag(self):
         cues = RaceCues()
@@ -78,13 +106,36 @@ class CueTests(unittest.TestCase):
         )
         self.assertIsNone(RaceCues().consider(done))
 
-    def test_flashback_can_announce_the_final_lap_again(self):
+    def test_flashback_does_not_repeat_final_lap(self):
+        """Final-lap is a one-shot informational message: not repeated after flashback."""
         cues = RaceCues()
-        cues.consider(_race(lap={"current_lap_num": 71}))
+        first = cues.consider(_race(lap={"current_lap_num": 71}))
+        self.assertEqual(first.kind, "final")
         self.assertIsNone(cues.consider(_race(lap={"current_lap_num": 71})))
+        # Flashback to lap 70
         cues.consider(_race(lap={"current_lap_num": 70}))
+        # Drive lap 71 again: final lap should NOT be announced again
         again = cues.consider(_race(lap={"current_lap_num": 71}))
-        self.assertEqual(again.kind, "final")
+        self.assertIsNone(again)
+
+    def test_new_session_allows_final_lap_again(self):
+        """Final lap suppressed after flashback within session, but new session resets."""
+        cues = RaceCues()
+        
+        # Session 1: final lap on lap 71
+        first = cues.consider(_race(session_uid=100, lap={"current_lap_num": 71}))
+        self.assertEqual(first.kind, "final")
+        
+        # Same session, same lap: silent
+        self.assertIsNone(cues.consider(_race(session_uid=100, lap={"current_lap_num": 71})))
+        
+        # Flashback within session 1: still silent
+        cues.consider(_race(session_uid=100, lap={"current_lap_num": 70}))
+        self.assertIsNone(cues.consider(_race(session_uid=100, lap={"current_lap_num": 71})))
+        
+        # Session 2 (new session_uid): final lap should be announced again
+        second = cues.consider(_race(session_uid=200, lap={"current_lap_num": 71}))
+        self.assertEqual(second.kind, "final", "new session allows final lap line")
 
     def test_same_session_picks_the_same_start_line(self):
         a = RaceCues().consider(_race(session={"session_type": 15, "total_laps": 71, "safety_car_status": 3}))

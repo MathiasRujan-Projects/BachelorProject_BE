@@ -1,13 +1,23 @@
 from __future__ import annotations
 
+import logging
 import math
 from collections import deque
 from copy import deepcopy
 from threading import Lock
 from typing import Any, Dict, List
 
-from telemetry.parser import empty_lap_positions, merge_lap_positions
+from telemetry.parser import (
+    PACKET_ID_EVENT,
+    PACKET_ID_FINAL_CLASSIFICATION,
+    PACKET_ID_SESSION,
+    empty_lap_positions,
+    merge_lap_positions,
+)
+from telemetry.session_lifecycle import get_lifecycle, note_authoritative_udp_session, note_session_ended
 from telemetry.setup_advisor import classify_frame, summarize
+
+logger = logging.getLogger("telemetry.state")
 
 
 DEFAULT_TELEMETRY: Dict[str, Any] = {
@@ -136,6 +146,7 @@ class TelemetryState:
         return out
 
     def update(self, data: Dict[str, Any]) -> None:
+        packet = data
         with self._lock:
             had_session = isinstance(data.get("session"), dict) or isinstance(data.get("session_data"), dict)
             tyre_patch: Dict[str, Any] = {}
@@ -247,6 +258,25 @@ class TelemetryState:
                     if packet_key not in data:
                         self._latest.pop(key, None)
             self._latest.update(data)
+            try:
+                from telemetry.driver_tyre_speech import (
+                    clear_session_map,
+                    learn_from_pit_sets,
+                    learn_from_telemetry,
+                )
+
+                uid = self._latest.get("session_uid")
+                if uid_changed and uid is not None:
+                    clear_session_map(uid)
+                if uid not in (None, "", 0) and ("tyre_data" in data or "cars_compounds" in data):
+                    learn_from_telemetry(dict(self._latest), session_uid=uid)
+                if uid not in (None, "", 0) and "tyre_sets" in data:
+                    ts = data.get("tyre_sets")
+                    sets = ts.get("sets") if isinstance(ts, dict) else None
+                    if isinstance(sets, list) and sets:
+                        learn_from_pit_sets(sets, session_uid=uid)
+            except Exception:
+                logger.debug("session tyre map update skipped", exc_info=True)
             if had_session and data.get("session_time") is not None:
                 self._latest["weather_session_time"] = data.get("session_time")
             if (uid_changed or flashback) and not had_session:
@@ -260,6 +290,35 @@ class TelemetryState:
                     stored.pop(key, None)
                 self._latest["session_data"] = stored
                 self._latest.pop("weather_session_time", None)
+            try:
+                from telemetry.formation_hold import REGISTRY
+
+                merged = REGISTRY.apply_parsed(dict(self._latest))
+                self._latest["_formation_hold"] = bool(merged.get("_formation_hold"))
+                if not merged.get("_formation_hold"):
+                    for key in ("lap", "race_state"):
+                        if key in merged and isinstance(merged[key], dict):
+                            self._latest[key] = merged[key]
+                try:
+                    from telemetry.formation_prerace import DRAFT_STORE
+
+                    from telemetry.prerace_strategy import build_prerace
+                    from telemetry.strategy_model import load_prior
+
+                    uid = self._latest.get("session_uid")
+                    if uid not in (None, "", 0):
+                        stamp = data.get("session_time")
+                        age = 0.0 if stamp is not None else None
+                        DRAFT_STORE.maybe_update(
+                            dict(self._latest),
+                            prior=load_prior(),
+                            packet_age_s=age,
+                            build=build_prerace,
+                        )
+                except Exception:
+                    logger.exception("formation prerace draft failed")
+            except Exception:
+                logger.exception("formation hold update failed")
             self._record_setup_frame(data)
             position = data.get("position")
             if isinstance(position, dict):
@@ -281,6 +340,10 @@ class TelemetryState:
                         if abs(first["x"] - x) < 8.0 and abs(first["z"] - z) < 8.0:
                             track_map["frozen"] = True
             self._capture_if_needed()
+        try:
+            _observe_packet_identity(packet)
+        except Exception:
+            logger.exception("session lifecycle observation failed")
 
     def start_capture(self) -> None:
         with self._lock:
@@ -386,4 +449,79 @@ class TelemetryState:
             out = deepcopy(self._latest)
             out["setup_evidence"] = summarize(list(self._setup_flags))
             out["motion_ex"] = deepcopy(self._motion_ex)
-            return out
+        out["session_lifecycle"] = get_lifecycle().view()
+        uid = out.get("session_uid")
+        try:
+            from telemetry.formation_prerace import DRAFT_STORE
+
+            if uid not in (None, "", 0):
+                draft_view = DRAFT_STORE.view(int(uid))
+                out["prerace_draft"] = draft_view.get("draft")
+                out["prerace_frozen"] = draft_view.get("frozen")
+        except Exception:
+            logger.exception("prerace draft view failed")
+        _enrich_formation_status(out)
+        return out
+
+
+def _enrich_formation_status(out: dict[str, Any]) -> None:
+    """Explicit formation flags for the frontend (backward compatible)."""
+    try:
+        from telemetry.formation_hold import in_formation_hold
+
+        hold = in_formation_hold(out)
+    except Exception:
+        hold = bool(out.get("_formation_hold"))
+    session = out.get("session") if isinstance(out.get("session"), dict) else {}
+    session_data = out.get("session_data") if isinstance(out.get("session_data"), dict) else {}
+    try:
+        raw = session.get("safety_car_status")
+        if raw is None:
+            raw = session_data.get("safety_car_status")
+        safety = int(raw or 0)
+    except (TypeError, ValueError):
+        safety = 0
+    formation = bool(hold or safety == 3)
+    out["formation_lap"] = formation
+    out["in_formation_hold"] = formation
+    if formation and isinstance(session, dict) and session.get("safety_car_status") is None:
+        merged = dict(session)
+        merged["safety_car_status"] = 3
+        out["session"] = merged
+
+
+def _observe_packet_identity(data: Dict[str, Any]) -> None:
+    """Session packets identify the circuit. Other packets do not.
+
+    A lap or telemetry packet can carry a session_uid before the circuit is
+    known. Those are ignored here so a menu, or a zeroed header, cannot invent
+    a track. Final classification and SEND close a session that was already seen.
+    """
+    if not isinstance(data, dict):
+        return
+    try:
+        packet_id = int(data.get("packet_id"))
+    except (TypeError, ValueError):
+        return
+    uid = data.get("session_uid")
+    if packet_id == PACKET_ID_FINAL_CLASSIFICATION:
+        note_session_ended(uid, reason="final_classification")
+        return
+    if packet_id == PACKET_ID_EVENT:
+        event = data.get("events") if isinstance(data.get("events"), dict) else {}
+        if event.get("event_type") == "SEND":
+            note_session_ended(uid, reason="session_ended")
+        return
+    if packet_id != PACKET_ID_SESSION:
+        return
+    session = data.get("session") if isinstance(data.get("session"), dict) else {}
+    session_data = data.get("session_data") if isinstance(data.get("session_data"), dict) else {}
+    track_id = session_data.get("track_id", session.get("track_id"))
+    note_authoritative_udp_session(
+        uid,
+        track_id,
+        track_name=session.get("track_name"),
+        session_type=session_data.get("session_type", session.get("session_type")),
+        player_car_index=data.get("player_car_index"),
+        total_laps=session_data.get("total_laps"),
+    )

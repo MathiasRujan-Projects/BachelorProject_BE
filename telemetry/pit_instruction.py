@@ -26,9 +26,12 @@ def visual_tyre_name(strategy: Optional[Mapping[str, Any]]) -> Optional[str]:
 
 def box_reminder(strategy: Optional[Mapping[str, Any]], *, urgent: bool = False) -> str:
     """Short suffix. The word Box stays in the call that this is attached to."""
+    wing = ""
+    if isinstance(strategy, Mapping) and strategy.get("repair_front_wing"):
+        wing = " Change the front wing."
     name = visual_tyre_name(strategy)
     if name:
-        return f"{name}. Check the MFD and confirm the stop."
+        return f"{name}.{wing} Check the MFD and confirm the stop."
     if urgent:
         return "Check tyre selection on the MFD and confirm the stop."
     return "Check tyre selection on the MFD and confirm the stop."

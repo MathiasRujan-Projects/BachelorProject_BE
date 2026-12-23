@@ -117,6 +117,9 @@ class LapSnapshot:
     wear_avg_start: Optional[float] = None
     wear_avg_end: Optional[float] = None
     wear_delta_avg: Optional[float] = None
+    wear_worst_start: Optional[float] = None
+    wear_worst_end: Optional[float] = None
+    wear_delta_worst: Optional[float] = None
     pit_this_lap: bool = False
     had_safety_car: bool = False
     max_sector_flag: Optional[int] = None
@@ -282,7 +285,9 @@ def is_wear_reset_plausible(s: LapSnapshot) -> bool:
     """Old→new tyre set inside the lap window. Not a degradation sample."""
     if s.wear_delta_avg is None:
         return False
-    return s.wear_delta_avg < WEAR_RESET_THRESHOLD and s.pit_this_lap
+    if s.wear_delta_avg < WEAR_RESET_THRESHOLD and (s.pit_this_lap or s.is_inlap):
+        return True
+    return s.wear_delta_avg < WEAR_RESET_THRESHOLD * 10 and s.is_inlap
 
 
 def is_singleton_pit_stint(members: Sequence[LapSnapshot]) -> bool:
@@ -379,7 +384,13 @@ def build_race_state(current: LapSnapshot, history: Sequence[LapSnapshot]) -> di
     aggregates (recent fuel, stint length among seen laps). Callers should pass
     the full session; extra future laps are ignored, never read for pace.
     """
-    seen = [s for s in history if s.lap_number <= current.lap_number]
+    seen = [
+        s
+        for s in history
+        if s.lap_number <= current.lap_number
+        and s.session_uid == current.session_uid
+        and s.vehicle_idx == current.vehicle_idx
+    ]
     seen = sorted(seen, key=lambda s: s.lap_number)
     stint_mem = _stint_members(seen, current.stint_id)
     race_stint = is_race_stint(stint_mem) if stint_mem else False

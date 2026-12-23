@@ -1,0 +1,1038 @@
+{
+  "assertions": [
+    {
+      "detail": "30 lap decisions are unique",
+      "name": "no_duplicate_lap_processing",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "22 playbacks, 0 suppressed repeats",
+      "name": "no_duplicate_radio_playback",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "no system TTS and no dynamic TTS outside the library voice",
+      "name": "voice_consistency",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "ticks inside 5000.0 ms and waits inside 8 polls",
+      "name": "no_blocked_orchestration",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "Phase 10 is not promoted, Phase 8 sourced no action, BOX traces to Phase 5",
+      "name": "no_unauthorized_promotion",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "no exceptions",
+      "name": "no_unexpected_exceptions",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "no critical conditions in this scenario",
+      "name": "critical_messages_delivered",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "decided [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]",
+      "name": "expected_laps",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "BOX laps [21, 22, 23, 24, 25, 26, 27]",
+      "name": "expected_actions",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "this scenario has no red-flag recovery contract",
+      "name": "red_flag_recovery",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "no talkback in this scenario",
+      "name": "talkback_isolation",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "0 session creation(s)",
+      "name": "no_duplicate_session_creation",
+      "passed": true,
+      "severity": "info"
+    },
+    {
+      "detail": "BOX held for more than 3 consecutive laps without a pit: 21-27 (7 laps). Feed messages with code box: 3.",
+      "name": "repeated_box_without_pit",
+      "passed": true,
+      "severity": "warn"
+    }
+  ],
+  "code_sha": "698b0b763f793c5a770ac218a8ae2c2aa9e86fd6",
+  "components_bypassed": [
+    "socket",
+    "parser",
+    "elevenlabs",
+    "system_tts",
+    "postgres",
+    "phase8",
+    "phase10"
+  ],
+  "components_exercised": [
+    "live_orchestrator",
+    "memory_lap_source",
+    "decision_engine",
+    "phase5_simulate",
+    "phase5_forecast",
+    "pit_window",
+    "radio_orchestrator",
+    "radio_delivery"
+  ],
+  "coverage": "synthetic",
+  "coverage_gaps": [
+    "synthetic data: generated or reconstructed, not recorded from the game",
+    "processed: no socket, parser, listener or database writer"
+  ],
+  "duration_s": 2.856095,
+  "exceptions": [],
+  "fidelity": "processed",
+  "laps_processed": [
+    {
+      "action": "ATTACK",
+      "lap": 1,
+      "radio_code": "pit_window:approaching"
+    },
+    {
+      "action": "STAY_OUT",
+      "lap": 2,
+      "radio_code": "pace_drop"
+    },
+    {
+      "action": "STAY_OUT",
+      "lap": 3,
+      "radio_code": "quiet"
+    },
+    {
+      "action": "ATTACK",
+      "lap": 4,
+      "radio_code": "pace_drop"
+    },
+    {
+      "action": "MANAGE_TYRES",
+      "lap": 5,
+      "radio_code": "manage_tyres"
+    },
+    {
+      "action": "MANAGE_TYRES",
+      "lap": 6,
+      "radio_code": "manage_tyres"
+    },
+    {
+      "action": "STAY_OUT",
+      "lap": 7,
+      "radio_code": "quiet"
+    },
+    {
+      "action": "STAY_OUT",
+      "lap": 8,
+      "radio_code": "ahead_close"
+    },
+    {
+      "action": "STAY_OUT",
+      "lap": 9,
+      "radio_code": "pace_hold"
+    },
+    {
+      "action": "STAY_OUT",
+      "lap": 10,
+      "radio_code": "pace_drop"
+    },
+    {
+      "action": "STAY_OUT",
+      "lap": 11,
+      "radio_code": "pace_hold"
+    },
+    {
+      "action": "STAY_OUT",
+      "lap": 12,
+      "radio_code": "pace_drop"
+    },
+    {
+      "action": "STAY_OUT",
+      "lap": 13,
+      "radio_code": "tyres_limit"
+    },
+    {
+      "action": "MANAGE_TYRES",
+      "lap": 14,
+      "radio_code": "tyres_limit"
+    },
+    {
+      "action": "DEFEND",
+      "lap": 15,
+      "radio_code": "tyres_limit"
+    },
+    {
+      "action": "DEFEND",
+      "lap": 16,
+      "radio_code": "tyres_limit"
+    },
+    {
+      "action": "DEFEND",
+      "lap": 17,
+      "radio_code": "tyres_limit"
+    },
+    {
+      "action": "DEFEND",
+      "lap": 18,
+      "radio_code": "tyres_limit"
+    },
+    {
+      "action": "DEFEND",
+      "lap": 19,
+      "radio_code": "tyres_limit"
+    },
+    {
+      "action": "STAY_OUT",
+      "lap": 20,
+      "radio_code": "tyres_limit"
+    },
+    {
+      "action": "BOX",
+      "lap": 21,
+      "radio_code": "box"
+    },
+    {
+      "action": "BOX",
+      "lap": 22,
+      "radio_code": "pit_window:open"
+    },
+    {
+      "action": "BOX",
+      "lap": 23,
+      "radio_code": "box"
+    },
+    {
+      "action": "BOX",
+      "lap": 24,
+      "radio_code": "pit_window:target"
+    },
+    {
+      "action": "BOX",
+      "lap": 25,
+      "radio_code": "position_lead"
+    },
+    {
+      "action": "BOX",
+      "lap": 26,
+      "radio_code": "box"
+    },
+    {
+      "action": "BOX",
+      "lap": 27,
+      "radio_code": "box"
+    },
+    {
+      "action": "NOT_AVAILABLE",
+      "lap": 28,
+      "radio_code": "quiet"
+    },
+    {
+      "action": "NOT_AVAILABLE",
+      "lap": 29,
+      "radio_code": "pit_window:staying_out"
+    },
+    {
+      "action": "PUSH",
+      "lap": 30,
+      "radio_code": "push"
+    }
+  ],
+  "latency_ms": {
+    "count": 30,
+    "max": 198.472,
+    "mean": 93.187,
+    "min": 47.407,
+    "p50": 85.45,
+    "p95": 169.916
+  },
+  "packets_parsed": 0,
+  "packets_sent": 0,
+  "queue_backlog_max": 1,
+  "radio_events": [
+    {
+      "code": "pit_window:approaching",
+      "event_id": "evt_54282a49ad0659765d22ddd1",
+      "outcome": "queued",
+      "priority": 30
+    },
+    {
+      "code": "pace_drop",
+      "event_id": "evt_0d9f60ad01b5dbdeaec956c6",
+      "outcome": "queued",
+      "priority": 30
+    },
+    {
+      "code": "manage_tyres",
+      "event_id": "evt_9ec259c45257e05b2f08cb1b",
+      "outcome": "queued",
+      "priority": 30
+    },
+    {
+      "code": "ahead_close",
+      "event_id": "evt_8b66b5a8ffd1a62c41b5bd04",
+      "outcome": "queued",
+      "priority": 30
+    },
+    {
+      "code": "pace_hold",
+      "event_id": "evt_36f44cbf311db1af2c7120b7",
+      "outcome": "queued",
+      "priority": 30
+    },
+    {
+      "code": "pace_drop",
+      "event_id": "evt_80bf260506011277539784e5",
+      "outcome": "queued",
+      "priority": 30
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_19278bdbdfd0960bed92ccfe",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_a9d752c8116f4337c98fabf7",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_b66576f8bd311be26440c548",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_57260a2bb18bbf1faae9af3d",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_afc5fd93720aa08283e44d4f",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_8abb07cd4920d4ef69ddd4ba",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_3c57e78a689a0f9ea39c846b",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_5dc7c1b849999b9c91f6ef3d",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "box",
+      "event_id": "evt_f1002e14bc9ee63da3ac8268",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "pit_window:open",
+      "event_id": "evt_74d294a1a9808b922ed28bab",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "box",
+      "event_id": "evt_2c4ce8d2cd66dfb17840de61",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "pit_window:target",
+      "event_id": "evt_30f87b12b655fcc12cfaef81",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "position_lead",
+      "event_id": "evt_5c9fbad387adda4705e8f116",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "box",
+      "event_id": "evt_6a445fe33ca669645a34cb7e",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "strategy:new_plan",
+      "event_id": "evt_bb9005349b9c035ef60e40e7",
+      "outcome": "queued",
+      "priority": 40
+    },
+    {
+      "code": "push",
+      "event_id": "evt_83e99ca8b2112b6554d264a1",
+      "outcome": "queued",
+      "priority": 30
+    }
+  ],
+  "replay_format_version": 1,
+  "result": "pass",
+  "scenario_id": "s3_pit_stop",
+  "session_transitions": [
+    {
+      "kind": "source",
+      "label": "synthetic",
+      "laps_in_file": 66,
+      "laps_played": 30,
+      "notes": "synthetic Catalunya-style race from scenario_A_normal.jsonl (v2). Phase 6 generated these laps. They are not a UDP recording and not a live session. session_type 15 (Race) is applied because the file does not store one. is_sc and had_safety_car stay on the lap and are not replayed as live safety-car events. The Phase 5 prior is fit_prior on laps 1..L of this file only, so later stints are not visible early. Other races are not loaded: that read is Postgres. Pit loss is the simulator default.",
+      "synthetic": true,
+      "version": "v2"
+    },
+    {
+      "created": false,
+      "from": null,
+      "kind": "lifecycle",
+      "reason": "processed mode does not create a UDP session",
+      "session_count": 0,
+      "session_uid": "11336482973709551615",
+      "to": null
+    },
+    {
+      "action": "ATTACK",
+      "battle_suppressed": true,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 1,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "STAY_OUT",
+      "battle_suppressed": false,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 2,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "STAY_OUT",
+      "battle_suppressed": false,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 3,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "ATTACK",
+      "battle_suppressed": true,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 4,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "MANAGE_TYRES",
+      "battle_suppressed": false,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 5,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "MANAGE_TYRES",
+      "battle_suppressed": false,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 6,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "STAY_OUT",
+      "battle_suppressed": false,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 7,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "STAY_OUT",
+      "battle_suppressed": false,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 8,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "STAY_OUT",
+      "battle_suppressed": false,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 9,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "STAY_OUT",
+      "battle_suppressed": true,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 10,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "STAY_OUT",
+      "battle_suppressed": true,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 11,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "STAY_OUT",
+      "battle_suppressed": true,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 12,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "STAY_OUT",
+      "battle_suppressed": true,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 13,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "MANAGE_TYRES",
+      "battle_suppressed": true,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 14,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "DEFEND",
+      "battle_suppressed": false,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 15,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "DEFEND",
+      "battle_suppressed": false,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 16,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "DEFEND",
+      "battle_suppressed": true,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 17,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "DEFEND",
+      "battle_suppressed": false,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 18,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "DEFEND",
+      "battle_suppressed": true,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 19,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "STAY_OUT",
+      "battle_suppressed": false,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 20,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "BOX",
+      "battle_suppressed": false,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 21,
+      "operational_promoted": false,
+      "phase5_call": "BOX",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "BOX",
+      "battle_suppressed": true,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 22,
+      "operational_promoted": false,
+      "phase5_call": "BOX",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "BOX",
+      "battle_suppressed": false,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 23,
+      "operational_promoted": false,
+      "phase5_call": "BOX",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "BOX",
+      "battle_suppressed": false,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 24,
+      "operational_promoted": false,
+      "phase5_call": "BOX",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "BOX",
+      "battle_suppressed": true,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 25,
+      "operational_promoted": false,
+      "phase5_call": "BOX",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "BOX",
+      "battle_suppressed": false,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 26,
+      "operational_promoted": false,
+      "phase5_call": "BOX",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "BOX",
+      "battle_suppressed": true,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 27,
+      "operational_promoted": false,
+      "phase5_call": "BOX",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "NOT_AVAILABLE",
+      "battle_suppressed": true,
+      "compound": 17,
+      "kind": "lap_decision",
+      "lap": 28,
+      "operational_promoted": false,
+      "phase5_call": "BOX",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": true,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "NOT_AVAILABLE",
+      "battle_suppressed": true,
+      "compound": 18,
+      "kind": "lap_decision",
+      "lap": 29,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "action": "PUSH",
+      "battle_suppressed": true,
+      "compound": 18,
+      "kind": "lap_decision",
+      "lap": 30,
+      "operational_promoted": false,
+      "phase5_call": "STAY_OUT",
+      "phase5_simulate": "real",
+      "phase8_action_source": false,
+      "pit_this_lap": false,
+      "source": "phase5",
+      "waited_polls": 0
+    },
+    {
+      "code": "pit_window:approaching",
+      "event_id": "evt_54282a49ad0659765d22ddd1",
+      "kind": "radio_timing",
+      "lap": 1,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "pace_drop",
+      "event_id": "evt_0d9f60ad01b5dbdeaec956c6",
+      "kind": "radio_timing",
+      "lap": 2,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "manage_tyres",
+      "event_id": "evt_9ec259c45257e05b2f08cb1b",
+      "kind": "radio_timing",
+      "lap": 5,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "ahead_close",
+      "event_id": "evt_8b66b5a8ffd1a62c41b5bd04",
+      "kind": "radio_timing",
+      "lap": 8,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "pace_hold",
+      "event_id": "evt_36f44cbf311db1af2c7120b7",
+      "kind": "radio_timing",
+      "lap": 9,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "pace_drop",
+      "event_id": "evt_80bf260506011277539784e5",
+      "kind": "radio_timing",
+      "lap": 10,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_19278bdbdfd0960bed92ccfe",
+      "kind": "radio_timing",
+      "lap": 13,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_a9d752c8116f4337c98fabf7",
+      "kind": "radio_timing",
+      "lap": 14,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_b66576f8bd311be26440c548",
+      "kind": "radio_timing",
+      "lap": 15,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_57260a2bb18bbf1faae9af3d",
+      "kind": "radio_timing",
+      "lap": 16,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_afc5fd93720aa08283e44d4f",
+      "kind": "radio_timing",
+      "lap": 17,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_8abb07cd4920d4ef69ddd4ba",
+      "kind": "radio_timing",
+      "lap": 18,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_3c57e78a689a0f9ea39c846b",
+      "kind": "radio_timing",
+      "lap": 19,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "tyres_limit",
+      "event_id": "evt_5dc7c1b849999b9c91f6ef3d",
+      "kind": "radio_timing",
+      "lap": 20,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "box",
+      "event_id": "evt_f1002e14bc9ee63da3ac8268",
+      "kind": "radio_timing",
+      "lap": 21,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "pit_window:open",
+      "event_id": "evt_74d294a1a9808b922ed28bab",
+      "kind": "radio_timing",
+      "lap": 22,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "box",
+      "event_id": "evt_2c4ce8d2cd66dfb17840de61",
+      "kind": "radio_timing",
+      "lap": 23,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "pit_window:target",
+      "event_id": "evt_30f87b12b655fcc12cfaef81",
+      "kind": "radio_timing",
+      "lap": 24,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "position_lead",
+      "event_id": "evt_5c9fbad387adda4705e8f116",
+      "kind": "radio_timing",
+      "lap": 25,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "box",
+      "event_id": "evt_6a445fe33ca669645a34cb7e",
+      "kind": "radio_timing",
+      "lap": 27,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "strategy:new_plan",
+      "event_id": "evt_bb9005349b9c035ef60e40e7",
+      "kind": "radio_timing",
+      "lap": 29,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "code": "push",
+      "event_id": "evt_83e99ca8b2112b6554d264a1",
+      "kind": "radio_timing",
+      "lap": 30,
+      "outcome": "queued",
+      "t_session": null
+    },
+    {
+      "dynamic_tts": false,
+      "kind": "voice",
+      "operational_promoted": false,
+      "phase8_action_source": false,
+      "system_tts": false,
+      "voice_id": null
+    }
+  ],
+  "started_unix_ns": 1795768750805604393,
+  "synthetic": true,
+  "talkback": [],
+  "unknown_packet_ids": []
+}

@@ -872,6 +872,27 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
+def load_recovery_fixture(path: Path) -> dict[str, Any]:
+    """Load a small session-recovery script. Does not open the database.
+
+    The fixture is an object with a ``steps`` list. It is a derived slice of a
+    recorded session, not a raw UDP dump, and it does not call Phase 5.
+    """
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or not isinstance(payload.get("steps"), list):
+        raise ValueError(f"recovery fixture {path} needs an object with steps")
+    return payload
+
+
+def assert_unique_lap_decisions(keys: Sequence[tuple[Any, Any]]) -> None:
+    """``(session_uid, lap)`` may be decided once. A repeat is a recovery failure."""
+    seen: set[tuple[Any, Any]] = set()
+    for key in keys:
+        if key in seen:
+            raise AssertionError(f"duplicate lap decision {key}")
+        seen.add(key)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = _parse_args(argv)
     logging.basicConfig(

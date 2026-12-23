@@ -87,6 +87,11 @@ def _duration(path: Path) -> float:
 
 
 def generate_missing() -> dict:
+    """Record catalog lines that are not on disk yet, including the holding acks.
+
+    PHASE9_ACK_001…007 holding lines are skipped when MP3 and checksum
+    are already in the manifest. This does not run from the live server.
+    """
     key, voice, model = _settings()
     root = radio_root()
     folder = root / "audio" / "PHASE9"

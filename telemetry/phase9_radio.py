@@ -81,16 +81,43 @@ CATALOG: tuple[dict[str, Any], ...] = (
         intensity=2,
         trigger="box_mfd_unknown",
     ),
-    _clip("PHASE9_START_001", "Focus on the lights now. Let's get a good start.", "[calm] Focus on the lights now. Let's get a good start.", group="start", emotion="neutral", intensity=0, trigger="formation"),
-    _clip("PHASE9_START_002", "All right. Eyes on the lights. Let's make this count.", "[calm, determined] All right. Eyes on the lights. Let's make this count.", group="start", emotion="calm", intensity=1, trigger="formation"),
-    _clip("PHASE9_START_003", "Stay sharp. Good launch, clean first corner.", "[encouraging, focused] Stay sharp. Good launch, clean first corner.", group="start", emotion="encouraging", intensity=2, trigger="formation"),
+    _clip(
+        "PHASE9_FORMATION_001",
+        "Formation lap. Bring the tyres, brakes, and engine up to temperature.",
+        "[calm, professional] Formation lap. Bring the tyres, brakes, and engine up to temperature.",
+        group="formation",
+        emotion="calm",
+        intensity=0,
+        trigger="formation_lap",
+    ),
+    _clip(
+        "PHASE9_FORMATION_002",
+        "Formation lap. Warm the tyres and brakes.",
+        "[calm, professional] Formation lap. Warm the tyres and brakes.",
+        group="formation",
+        emotion="calm",
+        intensity=0,
+        trigger="formation_lap",
+    ),
+    _clip(
+        "PHASE9_FORMATION_003",
+        "Formation lap. Build temperatures before the start.",
+        "[calm, professional] Formation lap. Build temperatures before the start.",
+        group="formation",
+        emotion="calm",
+        intensity=0,
+        trigger="formation_lap",
+    ),
+    _clip("PHASE9_START_001", "Focus on the lights now. Let's get a good start.", "[calm] Focus on the lights now. Let's get a good start.", group="start", emotion="neutral", intensity=0, trigger="race_start"),
+    _clip("PHASE9_START_002", "All right. Eyes on the lights. Let's make this count.", "[calm, determined] All right. Eyes on the lights. Let's make this count.", group="start", emotion="calm", intensity=1, trigger="race_start"),
+    _clip("PHASE9_START_003", "Stay sharp. Good launch, clean first corner.", "[encouraging, focused] Stay sharp. Good launch, clean first corner.", group="start", emotion="encouraging", intensity=2, trigger="race_start"),
     _clip("PHASE9_START_004", "Five lights coming. Stay focused.", "[focused, tense] Five lights coming. Stay focused.", group="start", emotion="focused", intensity=2, trigger="lights_unverified"),
-    _clip("PHASE9_START_005", "Smooth launch. Keep it clean into turn one.", "[calm, reassuring] Smooth launch. Keep it clean into turn one.", group="start", emotion="calm", intensity=1, trigger="formation"),
-    _clip("PHASE9_START_006", "Everything's ready. Let's have a strong start.", "[optimistic, focused] Everything's ready. Let's have a strong start.", group="start", emotion="optimistic", intensity=2, trigger="formation"),
-    _clip("PHASE9_START_007", "Eyes forward. Hit your marks.", "[serious, focused] Eyes forward. Hit your marks.", group="start", emotion="serious", intensity=1, trigger="formation"),
-    _clip("PHASE9_START_008", "All right, let's have a good one. Focus on the start.", "[encouraging, confident] All right, let's have a good one. Focus on the start.", group="start", emotion="encouraging", intensity=2, trigger="formation"),
-    _clip("PHASE9_START_009", "Stay patient into the first corner. We have a long race ahead.", "[calm] Stay patient into the first corner. We have a long race ahead.", group="start", emotion="neutral", intensity=0, trigger="formation_long"),
-    _clip("PHASE9_START_010", "Here we go. Eyes on the lights.", "[focused, confident] Here we go. Eyes on the lights.", group="start", emotion="focused", intensity=2, trigger="formation"),
+    _clip("PHASE9_START_005", "Smooth launch. Keep it clean into turn one.", "[calm, reassuring] Smooth launch. Keep it clean into turn one.", group="start", emotion="calm", intensity=1, trigger="race_start"),
+    _clip("PHASE9_START_006", "Everything's ready. Let's have a strong start.", "[optimistic, focused] Everything's ready. Let's have a strong start.", group="start", emotion="optimistic", intensity=2, trigger="race_start"),
+    _clip("PHASE9_START_007", "Eyes forward. Hit your marks.", "[serious, focused] Eyes forward. Hit your marks.", group="start", emotion="serious", intensity=1, trigger="race_start"),
+    _clip("PHASE9_START_008", "All right, let's have a good one. Focus on the start.", "[encouraging, confident] All right, let's have a good one. Focus on the start.", group="start", emotion="encouraging", intensity=2, trigger="race_start"),
+    _clip("PHASE9_START_009", "Stay patient into the first corner. We have a long race ahead.", "[calm] Stay patient into the first corner. We have a long race ahead.", group="start", emotion="neutral", intensity=0, trigger="race_start_long"),
+    _clip("PHASE9_START_010", "Here we go. Eyes on the lights.", "[focused, confident] Here we go. Eyes on the lights.", group="start", emotion="focused", intensity=2, trigger="race_start"),
     _clip("PHASE9_GREEN_001", "Good start. Settle into the rhythm.", "[encouraging, focused] Good start. Settle into the rhythm.", group="green", emotion="encouraging", intensity=1, trigger="first_green"),
     _clip("PHASE9_GREEN_002", "We're racing now. Keep it clean.", "[calm, focused] We're racing now. Keep it clean.", group="green", emotion="calm", intensity=1, trigger="first_green"),
     _clip("PHASE9_FINAL_001", "Final lap now. Bring it home.", "[encouraging, focused] Final lap now. Bring it home.", group="final", emotion="encouraging", intensity=2, trigger="final"),
@@ -106,6 +133,126 @@ CATALOG: tuple[dict[str, Any], ...] = (
     _clip("PHASE9_EMO_NEUTRAL", "All right, let's get a good start.", "[calm] All right, let's get a good start.", group="preview", emotion="neutral", intensity=0, trigger="preview"),
     _clip("PHASE9_EMO_FIRM", "All right, let's get a good start.", "[firm, focused] All right, let's get a good start.", group="preview", emotion="firm", intensity=2, trigger="preview"),
     _clip("PHASE9_EMO_EXCITED", "All right, let's get a good start.", "[excited] All right, let's get a good start.", group="preview", emotion="excited", intensity=3, trigger="preview"),
+    _clip("PHASE9_ACK_001", "Copy.", "[calm] Copy.", group="ack", emotion="calm", intensity=0, trigger="holding_ack"),
+    _clip(
+        "PHASE9_ACK_002",
+        "Copy, checking.",
+        "[calm] Copy, checking.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack",
+    ),
+    _clip(
+        "PHASE9_ACK_003",
+        "Got that, I'll get back to you.",
+        "[calm] Got that, I'll get back to you.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack",
+    ),
+    _clip(
+        "PHASE9_ACK_004",
+        "We're checking.",
+        "[calm] We're checking.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack",
+    ),
+    _clip(
+        "PHASE9_ACK_005",
+        "Understood, give me a second.",
+        "[calm] Understood, give me a second.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack",
+    ),
+    _clip(
+        "PHASE9_ACK_006",
+        "Copy, stand by.",
+        "[calm] Copy, stand by.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack",
+    ),
+    _clip(
+        "PHASE9_ACK_007",
+        "Roger, looking into it.",
+        "[calm] Roger, looking into it.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack",
+    ),
+    _clip(
+        "PHASE9_ACK_GAP_001",
+        "Copy, checking gaps.",
+        "[calm] Copy, checking gaps.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack_gap",
+    ),
+    _clip(
+        "PHASE9_ACK_GAP_002",
+        "On it, pulling gap data.",
+        "[calm] On it, pulling gap data.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack_gap",
+    ),
+    _clip(
+        "PHASE9_ACK_WEATHER_001",
+        "Copy, checking weather.",
+        "[calm] Copy, checking weather.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack_weather",
+    ),
+    _clip(
+        "PHASE9_ACK_WEATHER_002",
+        "Roger, looking at the forecast.",
+        "[calm] Roger, looking at the forecast.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack_weather",
+    ),
+    _clip(
+        "PHASE9_ACK_STRAT_001",
+        "Copy, running strategy.",
+        "[calm] Copy, running strategy.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack_strategy",
+    ),
+    _clip(
+        "PHASE9_ACK_STRAT_002",
+        "On it, checking tyres and pit window.",
+        "[calm] On it, checking tyres and pit window.",
+        group="ack",
+        emotion="calm",
+        intensity=0,
+        trigger="holding_ack_strategy",
+    ),
+)
+
+# Spoken while a talkback answer is still being prepared (rotated at runtime).
+HOLDING_ACK_IDS = (
+    "PHASE9_ACK_001",
+    "PHASE9_ACK_002",
+    "PHASE9_ACK_003",
+    "PHASE9_ACK_004",
+    "PHASE9_ACK_005",
+    "PHASE9_ACK_006",
+    "PHASE9_ACK_007",
 )
 
 BY_ID = {row["id"]: row for row in CATALOG}
@@ -153,6 +300,46 @@ def load_available(root: Optional[Path] = None) -> dict[str, Path]:
             continue
         found[str(clip_id)] = audio
     return found
+
+
+def holding_ack_clip(root: Optional[Path] = None) -> Optional[dict[str, Any]]:
+    """Backward-compatible alias for :func:`next_holding_ack_clip`."""
+    return next_holding_ack_clip(root)
+
+
+def next_holding_ack_clip(
+    root: Optional[Path] = None,
+    *,
+    question: str = "",
+) -> Optional[dict[str, Any]]:
+    """Next rotated prerecorded holding line, or None when no ack MP3 exists.
+
+    Nothing is synthesized on the hot path. Clips are cached under the ElevenLabs
+    radio library (``python -m telemetry.phase9_radio_build``). Contextual pools
+    (gap, weather, strategy) fall back to generic ``PHASE9_ACK_*`` clips.
+    """
+    from telemetry.engineer_v2.holding_ack_context import (
+        holding_ack_category,
+        holding_ack_pool,
+        pick_from_pool,
+    )
+    from telemetry.engineer_v2.holding_ack_rotation import clip_payload
+
+    category = holding_ack_category(question)
+    pool = holding_ack_pool(category)
+    roots = [root] if root is not None else [radio_root(), pack_root()]
+    for candidate in roots:
+        try:
+            have = load_available(candidate)
+        except Exception:
+            continue
+        clip_id = pick_from_pool(list(have.keys()), pool)
+        if clip_id is None:
+            continue
+        payload = clip_payload(clip_id)
+        if payload is not None:
+            return payload
+    return None
 
 
 def supplement_box_clips(radio: Optional[Mapping[str, Any]], available: Optional[set[str]] = None) -> list[dict[str, str]]:
@@ -207,18 +394,40 @@ def _pick(uid: int, rows: list[dict[str, Any]], avoid: Optional[str]) -> Optiona
     return chosen
 
 
+def formation_lap_pool() -> list[dict[str, Any]]:
+    """Lines while ``safety_car_status`` is formation (3). Not race-start motivation."""
+    return [row for row in CATALOG if row["group"] == "formation" and row["trigger"] == "formation_lap"]
+
+
 def start_pool(total_laps: Optional[int]) -> list[dict[str, Any]]:
-    """Formation-lap lines. The five-lights line stays out: the game does not send a light count."""
+    """Race-start motivation at lights out (LGOT). The five-lights line stays out: the game does not send a light count."""
     rows = []
     for row in CATALOG:
         if row["group"] != "start":
             continue
         if row["trigger"] == "lights_unverified":
             continue
-        if row["trigger"] == "formation_long" and (total_laps is None or total_laps < LONG_RACE_LAPS):
+        if row["trigger"] == "race_start_long" and (total_laps is None or total_laps < LONG_RACE_LAPS):
+            continue
+        if row["trigger"] not in ("race_start", "race_start_long"):
             continue
         rows.append(row)
     return rows
+
+
+def fuel_margin_is_short(remaining: Optional[float]) -> bool:
+    """Deficit or margin under 1.5 laps. Exactly 0 / missing is unknown (not short)."""
+    if remaining is None:
+        return False
+    try:
+        laps = float(remaining)
+    except (TypeError, ValueError):
+        return False
+    if laps == 0:
+        return False
+    if laps < 0:
+        return True
+    return laps < 1.5
 
 
 def final_pool(*, fuel_short: bool, damaged: bool, close: bool, push: bool = False) -> list[dict[str, Any]]:
@@ -246,6 +455,7 @@ class RaceCues:
 
     def __init__(self) -> None:
         self.uid: Optional[int] = None
+        self.formation_done = False
         self.start_done = False
         self.green_done = False
         self.final_done = False
@@ -270,8 +480,8 @@ class RaceCues:
         lap = _live_lap(telemetry)
         if lap is None:
             return None
-        if self.last_lap is not None and lap < self.last_lap:
-            self.final_done = False
+        # Track lap progression but do not reset done flags on flashback.
+        # One-shot informational messages (start, final lap) should not repeat.
         self.last_lap = lap
         try:
             safety = int(session.get("safety_car_status") or 0)
@@ -283,8 +493,24 @@ class RaceCues:
             total = 0
         if _finished(telemetry):
             return None
-        if safety == FORMATION and not self.start_done:
+        from telemetry.formation_hold import in_formation_hold
+
+        in_hold = in_formation_hold(dict(telemetry)) or safety == FORMATION
+        if in_hold and not self.formation_done:
             self.saw_formation = True
+            chosen = _pick(uid, formation_lap_pool(), self.last_clip)
+            if chosen is None:
+                return None
+            self.formation_done = True
+            self.last_clip = chosen["id"]
+            return Cue(chosen["id"], chosen["text"], lap, "formation")
+        if (
+            safety == 0
+            and self.saw_formation
+            and self.formation_done
+            and not self.start_done
+            and lap <= 1
+        ):
             chosen = _pick(uid, start_pool(total or None), self.last_clip)
             if chosen is None:
                 return None
@@ -292,6 +518,10 @@ class RaceCues:
             self.last_clip = chosen["id"]
             return Cue(chosen["id"], chosen["text"], lap, "start")
         if safety == 0 and not self.start_done and not self.green_done and lap <= 1 and not self.saw_formation:
+            from telemetry.formation_hold import pre_race_start_cue_hold
+
+            if pre_race_start_cue_hold(dict(telemetry)):
+                return None
             greens = [row for row in CATALOG if row["group"] == "green"]
             chosen = _pick(uid, greens, self.last_clip)
             if chosen is None:
@@ -305,10 +535,16 @@ class RaceCues:
 
     def _final(self, telemetry: Mapping[str, Any], uid: int, lap: int) -> Optional[Cue]:
         fuel = telemetry.get("fuel") if isinstance(telemetry.get("fuel"), dict) else {}
-        try:
-            remaining = float(fuel.get("remaining_laps"))
-        except (TypeError, ValueError):
+        raw = fuel.get("fuel_surplus_laps", fuel.get("remaining_laps"))
+        remaining: Optional[float]
+        if raw is None:
             remaining = None
+        else:
+            try:
+                remaining = float(raw)
+            except (TypeError, ValueError):
+                remaining = None
+        fuel_short = fuel_margin_is_short(remaining)
         damage = telemetry.get("car_damage") if isinstance(telemetry.get("car_damage"), dict) else {}
         try:
             wing = int(damage.get("front_wing_damage") or 0)
@@ -318,10 +554,10 @@ class RaceCues:
         chosen = _pick(
             uid,
             final_pool(
-                fuel_short=remaining is not None and 0 < remaining < 1.5,
+                fuel_short=fuel_short,
                 damaged=wing >= 30,
                 close=gap is not None and gap < 1500,
-                push=gap is not None and 1500 <= gap <= 4000 and not (remaining is not None and 0 < remaining < 1.5) and wing < 30,
+                push=gap is not None and 1500 <= gap <= 4000 and not fuel_short and wing < 30,
             ),
             self.last_clip,
         )

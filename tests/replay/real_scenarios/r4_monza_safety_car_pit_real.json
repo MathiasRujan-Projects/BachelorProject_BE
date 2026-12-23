@@ -1,0 +1,92 @@
+{
+  "assertions": [
+    {
+      "name": "no_duplicate_lap_processing",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_radio_playback",
+      "params": {}
+    },
+    {
+      "name": "voice_consistency",
+      "params": {}
+    },
+    {
+      "name": "no_blocked_orchestration",
+      "params": {}
+    },
+    {
+      "name": "no_unauthorized_promotion",
+      "params": {}
+    },
+    {
+      "name": "no_unexpected_exceptions",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_session_creation",
+      "params": {}
+    },
+    {
+      "name": "talkback_isolation",
+      "params": {}
+    },
+    {
+      "name": "repeated_box_without_pit",
+      "params": {
+        "max_consecutive_box": 3
+      }
+    },
+    {
+      "name": "expected_laps",
+      "params": {}
+    },
+    {
+      "name": "expected_actions",
+      "params": {}
+    },
+    {
+      "name": "critical_messages_delivered",
+      "params": {}
+    }
+  ],
+  "description": "REAL_PROCESSED Monza session 6911927446674222524, laps 40-52. Real in-laps 43-44, full safety car 3885.1-4400.4 s (laps 45-49). Progress is seeded at lap 39. Decoded Postgres rows, not raw UDP. Engineer outputs are the observed baseline on 48faca7.",
+  "expected": {
+    "box_laps": [
+      42
+    ],
+    "coverage_gaps": [
+      "window laps 40-52 of 53; progress seeded at lap 39, the Phase 5 prior sees only the window",
+      "one poll per lap"
+    ],
+    "critical_codes": [
+      "track:sc_deployed",
+      "track:sc_ending",
+      "track:restart"
+    ],
+    "data_origin": "REAL_PROCESSED",
+    "skipped_laps": [],
+    "track_events": [
+      "sc_deployed",
+      "sc_ending",
+      "restart"
+    ]
+  },
+  "fidelity": "processed",
+  "id": "r4_monza_safety_car_pit_real",
+  "mode": "processed",
+  "pace": "flat",
+  "replay_format_version": 1,
+  "session_uid": 6911927446674222524,
+  "source_path": "tests/replay/real/monza_6911927446674222524_l40-52.json",
+  "speed": 1000.0,
+  "synthetic": false,
+  "tags": [
+    "safety_car",
+    "pit",
+    "multi_circuit",
+    "real_processed"
+  ],
+  "track": "Monza"
+}

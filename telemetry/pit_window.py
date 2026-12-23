@@ -45,6 +45,7 @@ import numpy as np
 logger = logging.getLogger("telemetry.pit_window")
 
 NO_STOP = "none"
+DEFAULT_BOX_VS_STAY_MARGIN_MS = 500.0
 # k buckets (laps between the two stop laps); the last one is open-ended.
 K_EDGES: tuple[int, ...] = (1, 2, 3, 4, 6, 9, 13, 20)
 MIN_BUCKET_SAMPLES = 20
@@ -60,13 +61,21 @@ def bucket(k: int) -> int:
     return idx
 
 
+def _plan_timing_cost(p: Any) -> float:
+    fn = getattr(p, "timing_total_ms", None)
+    if callable(fn):
+        return float(fn())
+    return float(p.total_ms) - float(getattr(p, "cap_penalty_ms", 0.0) or 0.0)
+
+
 def cost_curve(plans: Sequence[Any]) -> dict[Any, float]:
     """Best plan cost per first-stop lap (and NO_STOP). ``plans`` are strategy_sim.Plan objects."""
     curve: dict[Any, float] = {}
     for p in plans:
         key = p.stops[0][0] if p.stops else NO_STOP
-        if key not in curve or p.total_ms < curve[key]:
-            curve[key] = p.total_ms
+        cost = _plan_timing_cost(p)
+        if key not in curve or cost < curve[key]:
+            curve[key] = cost
     return curve
 
 
@@ -215,6 +224,9 @@ def decide(
     total_laps: int,
     calibration: Optional[Calibration],
     previous_call: Optional[str] = None,
+    *,
+    box_now_vs_stay_ms: Optional[float] = None,
+    box_margin_ms: float = DEFAULT_BOX_VS_STAY_MARGIN_MS,
 ) -> dict[str, Any]:
     """Pit window and the call at the end of ``lap``.
 
@@ -269,10 +281,32 @@ def decide(
         return out
     option, cost = dc
     out.update(delay_cost_ms=cost, best_delay_option=option if option == NO_STOP else int(option))
+    w = out.get("window")
+    in_window = (
+        isinstance(w, dict)
+        and w.get("first_lap") is not None
+        and w.get("last_lap") is not None
+        and int(w["first_lap"]) <= now <= int(w["last_lap"])
+    )
+    margin = float(box_margin_ms)
+    if in_window and box_now_vs_stay_ms is not None:
+        out["box_now_vs_stay_ms"] = box_now_vs_stay_ms
+        out["box_margin_ms"] = margin
+        if box_now_vs_stay_ms < -margin:
+            out.update(call="BOX", reason="box_now_cheaper")
+        elif box_now_vs_stay_ms > margin:
+            out.update(call="STAY_OUT", reason="in_or_before_window")
+        elif previous_call == "BOX":
+            out.update(call="BOX", reason="window_hysteresis")
+        else:
+            out.update(call="STAY_OUT", reason="window_hysteresis")
+        return out
     if cost > out["box_threshold_ms"]:
         out.update(call="BOX", reason="window_closing")
     elif previous_call == "BOX" and cost > 0:
         out.update(call="BOX", reason="window_closing")
+    elif box_now_vs_stay_ms is not None and calibration is None and box_now_vs_stay_ms < -margin:
+        out.update(call="BOX", reason="box_now_cheaper")
     else:
         out.update(call="STAY_OUT", reason="no_stop" if best_key == NO_STOP else "in_or_before_window")
     return out
@@ -286,6 +320,11 @@ def callout(window_decision: Optional[dict[str, Any]], *, box_reason: Optional[s
     if d.get("call") == "BOX":
         if (box_reason or d.get("reason")) == "mandatory":
             return "Box, box. Last lap for the mandatory stop."
+        if d.get("reason") == "box_now_cheaper":
+            ms = d.get("box_now_vs_stay_ms")
+            if ms is not None:
+                return f"Box this lap. Stopping now is cheaper by {abs(float(ms)) / 1000.0:.1f} s."
+            return "Box this lap. Stopping now is cheaper."
         return "Box, box. Pit window closing."
     if d.get("best_is_no_stop"):
         return "No stop needed. Stay out."
@@ -293,7 +332,7 @@ def callout(window_decision: Optional[dict[str, Any]], *, box_reason: Optional[s
     if not w:
         return "Stay out."
     rng = f"lap {w['first_lap']}" if w["first_lap"] == w["last_lap"] else f"laps {w['first_lap']}-{w['last_lap']}"
-    target = f" Target lap {d['target_lap']}." if d.get("target_lap") is not None else ""
+    target = f" Box on lap {d['target_lap']}." if d.get("target_lap") is not None else ""
     return f"Pit window {rng}.{target} Stay out."
 
 

@@ -56,6 +56,7 @@ Vehicles missing from ``session_participant`` are skipped (FK ``fk_lap_participa
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -238,7 +239,11 @@ def lap_sectors(
 
 
 def completed_lap_time_ms(next_last_lap_time: Optional[int]) -> Optional[int]:
-    """Lap L time = last_lap_time on lap L+1, only if strictly greater than 500 ms."""
+    """Lap L time = last_lap_time on lap L+1, only if strictly greater than 500 ms.
+
+    None means the official time is not in this row. This function does not
+    wait. The live engineer waits a bounded number of polls, then skips.
+    """
     if next_last_lap_time is None:
         return None
     try:
@@ -307,13 +312,77 @@ def derive_lap_records(windows: Sequence[LapWindow]) -> list[LapRecord]:
     return out
 
 
-def find_backend_dir() -> Path:
-    for p in [Path.cwd(), *Path.cwd().parents]:
-        if (p / ".env").exists() and (p / "telemetry").is_dir():
-            return p
-        if (p / "Backend" / ".env").exists() and (p / "Backend" / "telemetry").is_dir():
-            return p / "Backend"
+def _validate_backend_root(root: Path) -> Path:
+    resolved = root.expanduser().resolve()
+    if not (resolved / "telemetry").is_dir():
+        raise FileNotFoundError(f"Not a backend root (missing telemetry/): {resolved}")
+    if not (resolved / "main.py").is_file():
+        raise FileNotFoundError(f"Not a backend root (missing main.py): {resolved}")
+    return resolved
+
+
+def _package_backend_root() -> Path:
     return Path(__file__).resolve().parents[1]
+
+
+def find_backend_dir() -> Path:
+    """Backend repo root for models, logs, and phase-4 live JSON.
+
+    ``F1_BACKEND_DIR`` (absolute path to the clone) wins over cwd heuristics so
+    sibling ``Backend`` trees with a ``.env`` are never picked when working from
+    ``Backend-build21`` without a local ``.env``.
+    """
+    override = os.environ.get("F1_BACKEND_DIR", "").strip()
+    if override:
+        return _validate_backend_root(Path(override))
+    start = Path.cwd().resolve()
+    candidates: list[Path] = []
+    for p in [start, *start.parents]:
+        if not (p / "telemetry").is_dir() or not (p / "main.py").is_file():
+            continue
+        candidates.append(p)
+    if candidates:
+        # Nearest ancestor that looks like this repo (not a sibling Backend/).
+        return candidates[0]
+    return _validate_backend_root(_package_backend_root())
+
+
+LIVE_BACKEND_ARTIFACTS: tuple[str, ...] = (
+    "models/phase5/config.json",
+    "models/phase5/damage_cost.json",
+    "models/phase6/pit_window/active.json",
+    "models/phase9/voice_talkback_v1/pack/metadata/phase9_radio.json",
+)
+
+
+def missing_live_backend_artifacts(root: Optional[Path] = None) -> list[str]:
+    """Relative paths missing under the backend root (empty if layout is complete)."""
+    base = _validate_backend_root(root or find_backend_dir())
+    missing: list[str] = []
+    for rel in LIVE_BACKEND_ARTIFACTS:
+        if not (base / rel).is_file():
+            missing.append(rel)
+    active = base / "models/phase6/pit_window/active.json"
+    if active.is_file():
+        try:
+            version = json.loads(active.read_text(encoding="utf-8")).get("active")
+        except Exception:
+            version = None
+        if version:
+            cal = base / "models/phase6/pit_window" / str(version) / "calibration.json"
+            if not cal.is_file():
+                missing.append(f"models/phase6/pit_window/{version}/calibration.json")
+    return missing
+
+
+def assert_path_under_backend(path: Path, *, root: Optional[Path] = None) -> Path:
+    base = _validate_backend_root(root or find_backend_dir())
+    resolved = path.expanduser().resolve()
+    try:
+        resolved.relative_to(base)
+    except ValueError as exc:
+        raise ValueError(f"Path {resolved} is outside backend root {base}") from exc
+    return resolved
 
 
 def load_pg_kwargs() -> dict[str, Any]:

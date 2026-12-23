@@ -1,0 +1,140 @@
+@startuml D18_domain_model
+' D18 - Conceptual domain model (UML class diagram). Project Report §3.2, Fig 3.2 (final, set by the Report Writer; PD-approved).
+' Evidence: BE 287f2131c477; DriverProposal from PR #40 @2e816d4. See notes/D18_notes.md.
+' Conceptual level: names and attributes are domain terms, each traced to a code field in the notes.
+!include ../style/plantandgo.skin.puml
+hide methods
+hide circle
+skinparam nodesep 14
+skinparam ranksep 26
+skinparam defaultFontSize 16
+skinparam ArrowFontSize 15
+skinparam classAttributeFontSize 15
+skinparam note {
+  FontSize 15
+}
+skinparam class<<actor>> {
+  BackgroundColor #FFCC66
+}
+skinparam class<<AT>> {
+  BorderStyle dashed
+  BackgroundColor #FFFFDD
+}
+
+class Driver <<actor>>
+class DriverProfile {
+  profile_id
+  archetype
+  n_races
+}
+
+class Track {
+  track_id
+  name
+  length_m
+}
+class Session {
+  session_uid
+  session_type
+  total_laps
+}
+class Participant {
+  vehicle_idx
+  role : player | opponent
+}
+class Lap {
+  lap_number
+  lap_time_ms
+  pit_this_lap
+  end_position
+}
+class Stint {
+  stint_id
+  compound
+  tyre_age_at_start
+}
+class TyreState {
+  session_time
+  tyre_wear : per wheel
+  tyre_age_laps
+}
+class CarDamage {
+  session_time
+  front_wing_damage
+}
+class TyreSet {
+  set_idx
+  compound
+  wear_pct
+  available
+}
+class RaceEvent {
+  kind
+  phase
+  lap
+}
+class StrategyPlan {
+  stops : lap + compound
+  total_ms
+  repair_front_wing
+}
+class PitWindowDecision {
+  call : BOX | STAY_OUT
+  reason
+  window : first..last lap
+  target_lap
+}
+class EngineerDecision {
+  action
+  reason
+  confidence
+  box_source
+}
+class RadioMessage {
+  event_id
+  kind
+  priority
+  playback
+}
+class DriverProposal <<AT>> {
+  requested_lap
+  compound
+  delta_s
+  adopted_by_strategy = false
+}
+
+Track "1" -- "0..*" Session : hosts >
+Session "1" *-- "1..*" Participant : has >
+Session "1" *-- "0..*" RaceEvent : records >
+Participant "1" *-- "0..*" Lap : drives >
+Participant "1" *-- "1..*" Stint : runs >
+Stint "1" o-- "1..*" Lap : groups >
+Participant "1" -- "0..*" TyreState : sampled as >
+Participant "1" -- "0..*" CarDamage : sampled as >
+Participant "1" -- "0..*" TyreSet : owns >
+Lap "1" -- "0..1" PitWindowDecision : decided at end of <
+PitWindowDecision "1" -- "1..*" StrategyPlan : compares >
+StrategyPlan "0..*" -- "0..*" TyreSet : fits >
+Lap "1" -- "0..1" EngineerDecision : decided at end of <
+EngineerDecision "0..*" -- "0..1" PitWindowDecision : takes BOX / STAY_OUT from >
+RaceEvent "0..1" -- "0..*" RadioMessage : triggers >
+EngineerDecision "0..1" -- "0..*" RadioMessage : announced by >
+Driver "1" -- "0..*" RadioMessage : hears >
+Driver "1" -- "1" Participant : is (player) >
+Driver "1" -- "0..1" DriverProfile : described by >
+Driver "1" -- "0..*" DriverProposal : makes >
+DriverProposal "0..*" -- "0..1" EngineerDecision : compared with published >
+
+note "TyreState, CarDamage and TyreSet\nare sent for the player car only\n(packets 6, 10, 12)." as N1
+N1 .. TyreState
+note "Only Phase 5 (PitWindowDecision) decides an\noptional BOX / STAY_OUT. A DriverProposal is\nstored with adopted_by_strategy = false and\nnever changes the call." as N2
+N2 .. DriverProposal
+
+legend bottom
+  <size:15>Conceptual domain model (attributes are key domain</size>
+  <size:15>fields, not full code classes).</size>
+  <size:15>Yellow = baseline concept, status per PM.</size>
+  <size:15>Dashed «AT» = Automated-tested (PR #40, not yet integrated).</size>
+  <size:15>Orange «actor» = external human actor.</size>
+endlegend
+@enduml

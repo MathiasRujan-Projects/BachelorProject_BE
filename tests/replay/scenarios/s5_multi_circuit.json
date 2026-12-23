@@ -1,0 +1,37 @@
+{
+  "assertions": [
+    {
+      "name": "no_unexpected_exceptions",
+      "params": {}
+    },
+    {
+      "name": "no_duplicate_session_creation",
+      "params": {}
+    },
+    {
+      "name": "voice_consistency",
+      "params": {}
+    }
+  ],
+  "description": "Multi-circuit processed replay requires DB export or future raw recordings. Phase 6 synthetic races are Catalunya only. Phase 8 Singapore figures are calibration notes, not lap rows.",
+  "expected": {
+    "coverage_gaps": [
+      "real multi-circuit coverage is in tests/replay/real_scenarios (REAL_PROCESSED, 7 circuits)"
+    ],
+    "data_origin": "unavailable",
+    "skip_reason": "requires DB export or future raw recordings"
+  },
+  "fidelity": "processed",
+  "id": "s5_multi_circuit",
+  "mode": "processed",
+  "pace": "flat",
+  "replay_format_version": 1,
+  "session_uid": null,
+  "source_path": "models/phase8/multi_circuit_processed.jsonl",
+  "speed": 1000.0,
+  "synthetic": false,
+  "tags": [
+    "multi_circuit"
+  ],
+  "track": null
+}

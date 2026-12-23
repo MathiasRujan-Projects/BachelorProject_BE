@@ -494,20 +494,21 @@ def _valid_gap_ms(v: Any) -> Optional[float]:
 
 
 def _live_compound_name(telemetry: dict[str, Any], tyres: dict[str, Any]) -> str:
+    from telemetry.driver_tyre_speech import driver_compound_name, learn_from_telemetry
+
     compound_row = _player_row(telemetry, "cars_compounds")
-    for code in (
-        compound_row.get("tyre_compound_visual"),
-        tyres.get("tyre_compound_visual"),
-        tyres.get("tyre_compound_actual"),
-    ):
-        if _is_missing(code):
-            continue
-        try:
-            name = COMPOUND_NAMES.get(int(code))
-        except (TypeError, ValueError):
-            continue
-        if name:
-            return name
+    row = compound_row if isinstance(compound_row, dict) else tyres
+    actual = row.get("tyre_compound_actual") or tyres.get("tyre_compound_actual")
+    visual = row.get("tyre_compound_visual") or tyres.get("tyre_compound_visual")
+    learn_from_telemetry(telemetry, session_uid=telemetry.get("session_uid"))
+    spoken = driver_compound_name(
+        int(actual) if actual not in (None, "") else None,
+        visual=int(visual) if visual not in (None, "") else None,
+        session_uid=telemetry.get("session_uid"),
+        style="speech",
+    )
+    if spoken:
+        return spoken
     return NA
 
 
@@ -516,6 +517,7 @@ def format_inlap_race_engineer_message(
     live_lap: int,
     telemetry: dict[str, Any],
     last_decision: Optional[dict[str, Any]] = None,
+    phase5_action: Optional[str] = None,
 ) -> str:
     """In-lap update from live UDP snapshot. Does not run ML or Decision Engine."""
     last_decision = last_decision or {}
@@ -575,8 +577,12 @@ def format_inlap_race_engineer_message(
     )
     de_action = last_decision.get("action")
     if repairs:
-        rec = "BOX"
-        rec_note = "Observed damage this lap -- box at the end of THIS lap"
+        if phase5_action in ("BOX", "STAY_OUT"):
+            rec = phase5_action.replace("_", " ")
+            rec_note = "Phase 5 optional call (damage repair costed in sim)"
+        else:
+            rec = "BOX"
+            rec_note = "Observed damage this lap -- box at the end of THIS lap"
         rec_detail = "; ".join(repairs)
     elif not _is_missing(de_action):
         rec = str(de_action).replace("_", " ")
@@ -610,7 +616,7 @@ def format_inlap_race_engineer_message(
         "",
         "FUEL  (observed now)",
         f"In tank:               {_fmt_float(fuel.get('in_tank'), 2)} kg",
-        f"Laps left:             {_fmt_float(fuel.get('remaining_laps'), 2)}",
+        f"Fuel surplus (laps):   {_fmt_float(fuel.get('fuel_surplus_laps', fuel.get('remaining_laps')), 2)}",
         "",
         "POSITION  (observed)",
         f"Position:              {_fmt_pos(pos)}",

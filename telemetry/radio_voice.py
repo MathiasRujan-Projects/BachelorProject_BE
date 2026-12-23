@@ -215,7 +215,10 @@ def local_reply(question: str, brief: dict[str, Any]) -> str:
     outlook = brief.get("forecast") if isinstance(brief.get("forecast"), dict) else {}
     call = f"The call is {action}."
     if reason:
-        call = f"{call} {reason}."
+        from telemetry.decision_reason_speech import decision_reason_is_internal
+
+        if not decision_reason_is_internal(reason):
+            call = f"{call} {reason}."
     plan = f" Plan is {strategy['plan']}." if strategy.get("available") and strategy.get("plan") else ""
 
     setting = _setting_reply(q, controls)
@@ -463,6 +466,9 @@ def session_body() -> dict[str, Any]:
                     "transcription": {"model": "gpt-4o-mini-transcribe"},
                     "turn_detection": None,
                 },
+                # Interactive OpenAI session only. Race-radio playback does not
+                # use this voice and does not fall back to it when a clip or
+                # the configured ElevenLabs voice is missing.
                 "output": {"voice": "alloy"},
             },
             "tools": [_TOOL],

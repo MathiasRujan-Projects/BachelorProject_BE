@@ -1,4 +1,4 @@
-# Start the Live Race Engineer (polls Postgres; not UDP).
+# Start the Live Race Engineer (python -m telemetry.live_race_engineer; polls HTTP /telemetry).
 # Uses the same Backend virtualenv as .\start-dev.ps1.
 # Usage: .\start-live-race-engineer.ps1
 

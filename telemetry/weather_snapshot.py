@@ -92,12 +92,25 @@ def snapshot_from_telemetry(telemetry: Optional[Mapping[str, Any]]) -> dict[str,
     else:
         accuracy_label = "not_set"
     uid = tel.get("session_uid")
+    rain_now = None
+    for row in samples:
+        try:
+            ahead = int(row["minutes_ahead"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if ahead > 1:
+            continue
+        pct = row.get("rain_percentage")
+        if isinstance(pct, int):
+            rain_now = pct
+            break
     return {
         "session_uid": None if uid in (None, "", 0, "0") else uid,
         "session_type": session_type,
         "current_weather": WEATHER_NAMES.get(weather) if weather in WEATHER_NAMES else None,
         "current_weather_code": weather if weather in WEATHER_NAMES else None,
         "current_wet": weather in WET_CODES if weather in WEATHER_NAMES else None,
+        "current_rain_percentage": rain_now,
         "air_temperature_c": _temp(session.get("air_temperature") if session.get("air_temperature") is not None else stored.get("air_temperature")),
         "track_temperature_c": _temp(
             session.get("track_temperature") if session.get("track_temperature") is not None else stored.get("track_temperature")

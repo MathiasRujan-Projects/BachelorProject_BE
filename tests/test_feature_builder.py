@@ -138,14 +138,28 @@ class StintDetectionTests(unittest.TestCase):
             )
         )
 
-    def test_pit_count_increase_opens_stint(self) -> None:
-        self.assertTrue(
+    def test_pit_count_alone_does_not_open_stint(self) -> None:
+        self.assertFalse(
             is_new_stint(
                 lap_number=20,
                 tyre_age=5,
                 prev_tyre_age=4,
                 pit_stops=2,
                 prev_pit_stops=1,
+                has_previous=True,
+            )
+        )
+
+    def test_compound_change_opens_stint(self) -> None:
+        self.assertTrue(
+            is_new_stint(
+                lap_number=20,
+                tyre_age=0,
+                prev_tyre_age=4,
+                pit_stops=2,
+                prev_pit_stops=1,
+                compound=19,
+                prev_compound=18,
                 has_previous=True,
             )
         )
