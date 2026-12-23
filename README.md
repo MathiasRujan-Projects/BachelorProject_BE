@@ -2,7 +2,7 @@
 
 Personalised race engineer for EA SPORTS F1 26: UDP telemetry in, Phase 5 pit authority out, radio and push-to-talk on top. Shadow outputs and forecasts are **not** pit instructions.
 
-**Related:** [Frontend](https://github.com/Tiaszz-03/BachelorProject_FE) · [ElevenLabs-Radio clips](https://github.com/Tiaszz-03/ElevenLabs-Radio)
+**Related:** [Frontend](https://github.com/MathiasRujan-Projects/BachelorProject_FE) · [ElevenLabs-Radio clips](https://github.com/MathiasRujan-Projects/ElevenLabs-Radio)
 
 ## What this repository does
 
@@ -14,7 +14,7 @@ Personalised race engineer for EA SPORTS F1 26: UDP telemetry in, Phase 5 pit au
 
 Phase 5 is the only path that **authorises** a box call. Talkback and V2 orchestration **read** it; they do not override it. See `AGENTS.md` for freeze rules.
 
-## Architecture (frozen build 2.3)
+## Architecture (`v1.0.0-thesis`)
 
 ```mermaid
 flowchart LR
@@ -33,7 +33,7 @@ Deep dive (historical 2026-11 audit, may predate some v2 routes): [`docs/archite
 
 ## Repository map
 
-Tracked layout at audit (`cleanup/build-2.3-audit`). Full listing: [`docs/audit/REPOSITORY_TREES.md`](docs/audit/REPOSITORY_TREES.md).
+Tracked layout at `v1.0.0-thesis` (feature freeze: 1 Dec 2026). Full listing: [`docs/audit/REPOSITORY_TREES.md`](docs/audit/REPOSITORY_TREES.md).
 
 ```text
 main.py                    FastAPI app, UDP listener thread, REST/WS
@@ -78,7 +78,7 @@ requirements.txt           Runtime dependencies (Python 3.11 in CI)
 - F1 26 with UDP telemetry to this machine, port **20777**
 - Optional: PostgreSQL/Timescale (`F1_PG_ENABLED=1`)
 - Voice: OpenAI + ElevenLabs API keys (see `.env.example`)
-- Recorded `PIT_002` and clip library: clone [ElevenLabs-Radio](https://github.com/Tiaszz-03/ElevenLabs-Radio) beside this repo when testing full radio assembly
+- Recorded `PIT_002` and clip library: clone [ElevenLabs-Radio](https://github.com/MathiasRujan-Projects/ElevenLabs-Radio) beside this repo when testing full radio assembly
 
 ## Installation
 
@@ -130,6 +130,12 @@ python -m unittest tests.test_replay_harness.SlowHarnessTests.test_s2_full_race_
 
 Procedure and tiers: `docs/REPLAY.md`.
 
+### Validation status (`v1.0.0-thesis`)
+
+- **Automated CI:** `safe-regression` and `slow-replay-s2` passed on `v1.0.0-thesis` (`4478b69`).
+- **Prior live sessions:** Live telemetry and radio runs were recorded prior to the 1 Dec 2026 feature freeze.
+- **Post-cleanup integrated live smoke test:** **Deferred** — not run after the final cleanup and not claimed as passed.
+
 ## Further documentation
 
 | Document | Content |
@@ -150,4 +156,4 @@ Procedure and tiers: `docs/REPLAY.md`.
 
 ## Bachelor project context
 
-Single-driver race engineer prototype for academic submission (deadline 18 Dec 2026). Operational behaviour is frozen at tag **build-2.3**; cleanup is on branch `cleanup/build-2.3-audit` ([PR #111](https://github.com/Tiaszz-03/BachelorProject_BE/pull/111)).
+Single-driver race engineer prototype for the VIA University College bachelor project submission (18 Dec 2026). Feature freeze took effect on **1 Dec 2026**; the frozen academic release is [**`v1.0.0-thesis`**](https://github.com/MathiasRujan-Projects/BachelorProject_BE/releases/tag/v1.0.0-thesis) (`4478b69`, incorporating [PR #111](https://github.com/MathiasRujan-Projects/BachelorProject_BE/pull/111)).
